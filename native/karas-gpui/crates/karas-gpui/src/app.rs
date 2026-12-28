@@ -38,10 +38,15 @@ use karas_core::workspace::{
     workspace_path,
 };
 
+#[cfg(test)]
+mod e2e;
 mod feed;
+mod topics;
 
 use feed::{Feed, FeedSlot, SidePending};
+use topics::{TopicsState, bot_key, draft_key};
 
+use crate::mark::Key;
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::browser::BrowserPane;
 use crate::chat_view::{
@@ -80,6 +85,7 @@ use crate::theme::KarasTheme;
 gpui::actions!(karas, [Quit]);
 
 const DRAFTS_FILE: &str = "drafts.json";
+const MAX_ATTACHMENTS: usize = 6;
 
 #[derive(Debug, Clone, Default)]
 pub struct LaunchOptions {
@@ -236,6 +242,11 @@ pub struct KarasApp {
     new_chat_sel: usize,
     /// The session just started. A snapshot without it was asked for before.
     launched: Option<(String, Instant)>,
+    /// First messages of bots whose session is being started, by bot.
+    starting_bots: HashMap<String, String>,
+    /// The model and effort picked for a bot that has no session yet.
+    start_model: String,
+    start_effort: String,
     dictation: Option<DictationRun>,
 
     // Child entities
@@ -252,6 +263,7 @@ pub struct KarasApp {
     bot_name_input: Entity<KarasTextInput>,
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
+    topics: TopicsState,
     demo_rich: bool,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
@@ -299,6 +311,18 @@ impl KarasApp {
         let side_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
             inp.font_size = theme.ui_font(cfg.ui.font_size) - 0.5;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let topic_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "", true, true);
+            inp.font_size = theme.ui_font(cfg.ui.font_size);
+            inp.apply_theme(&theme);
+            inp
+        });
+        let topic_title_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "", false, false);
+            inp.font_size = theme.ui_font(cfg.ui.font_size);
             inp.apply_theme(&theme);
             inp
         });
@@ -527,6 +551,29 @@ impl KarasApp {
             _ => {}
         })
         .detach();
+        cx.subscribe(&topic_input, |this, _, ev, cx| match ev {
+            InputEvent::Changed(_) => {
+                this.topics.mention_idx = 0;
+                cx.notify();
+            }
+            InputEvent::Submitted(_) => this.submit_topic(false, cx),
+            InputEvent::HistoryPrev => {
+                this.topics.mention_idx = this.topics.mention_idx.saturating_sub(1);
+                cx.notify();
+            }
+            InputEvent::HistoryNext => {
+                this.topics.mention_idx += 1;
+                cx.notify();
+            }
+            _ => {}
+        })
+        .detach();
+        let wh = window.window_handle();
+        cx.subscribe(&topic_title_input, move |this, _, ev, cx| match ev {
+            InputEvent::Submitted(_) => this.create_topic(wh, cx),
+            _ => cx.notify(),
+        })
+        .detach();
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -630,6 +677,9 @@ impl KarasApp {
             new_chat_cwd: String::new(),
             new_chat_sel: 0,
             launched: None,
+            starting_bots: HashMap::new(),
+            start_model: String::new(),
+            start_effort: String::new(),
             dictation: None,
             terminal_view,
             composer_input,
@@ -643,6 +693,7 @@ impl KarasApp {
             bot_name_input,
             bot_prompt_input,
             side_input,
+            topics: TopicsState::new(topic_input, topic_title_input),
             demo_rich: opts.demo_rich,
             _bg_tasks: Vec::new(),
         };
@@ -696,6 +747,16 @@ impl KarasApp {
                 async {}
             })
             .detach();
+
+            let topics_task = cx.spawn(async move |this, cx| {
+                loop {
+                    if this.update(cx, |app, cx| app.poll_topics(cx)).is_err() {
+                        break;
+                    }
+                    cx.background_executor().timer(Duration::from_millis(800)).await;
+                }
+            });
+            app._bg_tasks.push(topics_task);
 
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
@@ -2144,6 +2205,31 @@ flowchart LR
         self.snapshot.panes.iter().find(|p| p.id == id)
     }
 
+    /// Stands in for the session of the open bot until its first message starts one.
+    fn bot_pane(&self) -> Option<HerdrPane> {
+        let id = self.active_bot_id.as_ref().filter(|_| self.active_pane_id.is_none())?;
+        Some(HerdrPane {
+            id: bot_key(id),
+            agent: "omp".to_string(),
+            cwd: self.start_folder(),
+            ..Default::default()
+        })
+    }
+
+    /// Where a session starts that isn't given a folder.
+    fn start_folder(&self) -> String {
+        let first = self.snapshot.panes.first().map(|p| p.cwd.clone());
+        first.unwrap_or_else(|| {
+            dirs::home_dir().map_or_else(|| "/".to_string(), |p| p.to_string_lossy().into_owned())
+        })
+    }
+
+    /// What is being written belongs to this session, or to this bot if it has none yet.
+    fn composer_key(&self) -> Option<String> {
+        let bot = || self.active_bot_id.as_deref().map(bot_key);
+        self.active_pane_id.clone().or_else(bot)
+    }
+
     /// Notices what the last frame showed and this one doesn't, and keeps it for its way out.
     fn track_leaving(&mut self, cx: &mut Context<Self>) {
         let end_after = |wait: Duration, end: fn(&mut Self), cx: &mut Context<Self>| {
@@ -2192,10 +2278,20 @@ flowchart LR
             .active_pane()
             .map(|p| p.display_agent())
             .unwrap_or("omp");
-        self.model_cache
+        let mut launch = self
+            .model_cache
             .get(agent)
             .cloned()
-            .unwrap_or_else(|| load_agent_models_cached(agent, ""))
+            .unwrap_or_else(|| load_agent_models_cached(agent, ""));
+        if self.active_pane_id.is_none() {
+            if !self.start_model.is_empty() {
+                launch.current_model = self.start_model.clone();
+            }
+            if !self.start_effort.is_empty() {
+                launch.current_effort = self.start_effort.clone();
+            }
+        }
+        launch
     }
 
     fn sync_traffic_lights(&self, window: &mut Window) {
@@ -2254,6 +2350,11 @@ flowchart LR
         for (input, text) in [
             (&self.composer_input, tr(lang, "Ask anything…", "输入消息…")),
             (&self.side_input, tr(lang, "Ask on the side…", "在旁边问一句…")),
+            (
+                &self.topics.input,
+                tr(lang, "Message everyone, @ calls a member…", "说点什么，@ 可以叫某个成员…"),
+            ),
+            (&self.topics.title, tr(lang, "e.g. Release 0.4", "比如：0.4 发版")),
             (&self.search_input, tr(lang, "Filter chats…", "筛选会话…")),
             (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
             (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
@@ -2303,6 +2404,12 @@ flowchart LR
             i.font_size = ui_f - 0.5;
             i.apply_theme(&th);
         });
+        for input in [&self.topics.input, &self.topics.title] {
+            input.update(cx, |i, _| {
+                i.font_size = ui_f;
+                i.apply_theme(&th);
+            });
+        }
         if let Some(browser) = &self.browser {
             let lang = self.lang;
             browser.update(cx, |b, cx| b.apply_theme(th, lang, cx));
@@ -2407,6 +2514,15 @@ flowchart LR
             .map(|p| (p.id.clone(), p.address.clone()))
             .collect();
         self.partition = partition_bot_panes(&self.workspace, &live_pairs);
+        // Members' sessions are listed with their topic, not among the chats.
+        let in_topics: Vec<String> = self
+            .snapshot
+            .panes
+            .iter()
+            .filter(|p| self.is_topic_session(p))
+            .map(|p| p.id.clone())
+            .collect();
+        self.partition.owned_panes.extend(in_topics);
     }
 
     fn take_workspace(&mut self, wf: KarasWorkspaceFile, mtime: Option<SystemTime>) {
@@ -2502,6 +2618,9 @@ flowchart LR
                     };
                     post_desktop_notification("Karas", sub, &title);
                 }
+                // A member is done with every call; what it has to say it posts.
+                NotificationEvent::Finished { pane_id, .. }
+                    if snap.panes.iter().any(|p| p.id == pane_id && self.is_topic_session(p)) => {}
                 NotificationEvent::Finished { title, .. } => {
                     post_desktop_notification(
                         "Karas",
@@ -2633,7 +2752,9 @@ flowchart LR
 
     /// Makes the browser when it is first shown, and gives the keyboard back when it is hidden.
     fn sync_browser(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.inspector_open && self.inspector_tab == InspectorTab::Browser;
+        let shown = self.inspector_open
+            && self.inspector_tab == InspectorTab::Browser
+            && !self.topics.is_shown();
         match &self.browser {
             None if shown => {
                 let (theme, lang) = (self.theme, self.lang);
@@ -2738,6 +2859,7 @@ flowchart LR
     }
 
     fn select_pane(&mut self, pane_id: String, cx: &mut Context<Self>) {
+        self.leave_topic(cx);
         if self.active_pane_id.as_deref() == Some(pane_id.as_str()) {
             self.activity.mark_read(&pane_id);
             cx.notify();
@@ -2794,7 +2916,9 @@ flowchart LR
         let modal_closed =
             self.active_modal == ActiveModal::None && self.modal_shown != ActiveModal::None;
         let terminal = self.terminal_view.read(cx).focus_handle(cx);
-        let composer = self.composer_input.read(cx).focus_handle(cx);
+        let composer = self.main_input().read(cx).focus_handle(cx);
+        let hidden_composer = self.topics.is_shown()
+            && self.composer_input.read(cx).focus_handle(cx).is_focused(window);
         let shown = self.shown_surface();
         // The one that isn't on screen still has it from the session before.
         let misplaced = self.active_modal == ActiveModal::None
@@ -2804,6 +2928,7 @@ flowchart LR
                 ActiveSurface::Split => false,
             };
         let stranded = misplaced
+            || hidden_composer
             || window.focused(cx).is_none()
             || modal_closed
                 && (self.focus_handle.is_focused(window)
@@ -2825,10 +2950,10 @@ flowchart LR
     /// Puts what is being written away with the open session.
     fn stash_draft(&mut self, cx: &mut Context<Self>) {
         self.dictation = None;
-        if let Some(id) = &self.active_pane_id {
+        if let Some(key) = self.composer_key() {
             let text = self.composer_input.read(cx).text().to_string();
             let attachments = std::mem::take(&mut self.attachments);
-            self.composer_mem.save_draft(id, text, attachments);
+            self.composer_mem.save_draft(&key, text, attachments);
         }
     }
 
@@ -2846,9 +2971,13 @@ flowchart LR
             let draft = drafts.entry(id.clone()).or_default();
             draft.append(&stashed.text, &stashed.attachments);
         }
-        if let Some(id) = &self.active_pane_id {
-            let draft = drafts.entry(id.clone()).or_default();
+        if let Some(key) = self.composer_key() {
+            let draft = drafts.entry(key).or_default();
             draft.append(self.composer_input.read(cx).text(), &self.attachments);
+        }
+        if let Some(id) = &self.topics.open {
+            let draft = drafts.entry(draft_key(id)).or_default();
+            draft.append(self.topics.input.read(cx).text(), &[]);
         }
         drafts.retain(|_, draft| !draft.is_empty());
         if drafts == self.saved_drafts {
@@ -2893,12 +3022,18 @@ flowchart LR
         cx.notify();
     }
     fn select_bot(&mut self, bot_id: String, cx: &mut Context<Self>) {
+        self.leave_topic(cx);
         if let Some(home) = self.partition.home_pane_by_bot.get(&bot_id).cloned() {
             self.select_pane(home, cx);
         } else {
             self.stash_draft(cx);
-            self.composer_input.update(cx, |i, cx| i.clear(cx));
+            let draft = self.composer_mem.take_draft(&bot_key(&bot_id));
+            self.attachments = draft.attachments;
+            self.composer_input.update(cx, |i, cx| i.set_text(draft.text, cx));
             self.active_pane_id = None;
+            self.start_model.clear();
+            self.start_effort.clear();
+            self.ensure_active_models_loaded(cx);
             self.model_menu_open = false;
             self.effort_menu_open = false;
             self.refresh_feed(FeedSlot::Main, cx);
@@ -2912,6 +3047,9 @@ flowchart LR
     /// What the main area shows: the chosen surface, but only the terminal for a session without
     /// an agent, and no terminal without a session.
     fn shown_surface(&self) -> ActiveSurface {
+        if self.topics.is_shown() {
+            return ActiveSurface::Chat;
+        }
         match self.active_pane() {
             Some(pane) if !pane.has_agent() => ActiveSurface::Terminal,
             Some(_) => self.surface,
@@ -2991,6 +3129,35 @@ flowchart LR
             });
         }
         cx.notify();
+    }
+
+    /// Attaches these files, once they are on the machine of the open session.
+    fn attach_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let client = self.herdr.clone();
+        let address = self.active_pane().map(|p| p.address.clone());
+        cx.spawn(async move |this, cx| {
+            let upload = move |local: PathBuf| {
+                let name = local
+                    .file_name()
+                    .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
+                let remote = client.as_ref().zip(address.as_ref()).and_then(|(client, address)| {
+                    let bytes = std::fs::read(&local).ok()?;
+                    client.put_file(address, &name, &bytes).ok()
+                });
+                let path = remote.unwrap_or_else(|| local.to_string_lossy().into_owned());
+                PendingAttachment { name, path }
+            };
+            let uploaded: Vec<_> = cx
+                .background_executor()
+                .spawn(async move { paths.into_iter().take(MAX_ATTACHMENTS).map(upload).collect() })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let room = MAX_ATTACHMENTS.saturating_sub(app.attachments.len());
+                app.attachments.extend(uploaded.into_iter().take(room));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn execute_slash_command(&mut self, cmd: &str, cx: &mut Context<Self>) {
@@ -3126,6 +3293,9 @@ flowchart LR
             return;
         }
         let Some(pane) = self.active_pane().cloned() else {
+            if let Some(bot) = self.active_bot_id.clone() {
+                self.start_bot_chat(bot, raw_text, cx);
+            }
             return;
         };
         self.dictation = None;
@@ -3203,17 +3373,32 @@ flowchart LR
         .detach();
     }
 
-    fn launch_bot_session(&mut self, bot_id: String, home: bool, cx: &mut Context<Self>) {
-        let cwd = self
-            .snapshot
-            .panes
-            .first()
-            .map(|p| p.cwd.clone())
-            .unwrap_or_else(|| {
-                dirs::home_dir()
-                    .map(|p| p.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "/".to_string())
-            });
+    /// Starts the bot's session with what is in the composer.
+    fn start_bot_chat(&mut self, bot_id: String, text: String, cx: &mut Context<Self>) {
+        if self.starting_bots.contains_key(&bot_id) {
+            return;
+        }
+        self.dictation = None;
+        let attachments = std::mem::take(&mut self.attachments);
+        self.composer_input.update(cx, |input, cx| input.clear(cx));
+        let files = attachments.iter().map(|a| format!("@{}", a.path));
+        let message = std::iter::once(text.clone()).filter(|t| !t.is_empty()).chain(files);
+        let message = message.collect::<Vec<_>>().join("\n");
+        self.starting_bots.insert(bot_id.clone(), message.clone());
+        cx.notify();
+        self.launch_bot_session(bot_id, true, message, ComposerDraft { text, attachments }, cx);
+    }
+
+    /// Starts the bot's own session with `task`, or a worker's. `back` is what was written for it,
+    /// to be written again if it can't be started.
+    fn launch_bot_session(
+        &mut self,
+        bot_id: String,
+        home: bool,
+        task: String,
+        back: ComposerDraft,
+        cx: &mut Context<Self>,
+    ) {
         let instructions = self
             .workspace
             .bots
@@ -3222,11 +3407,13 @@ flowchart LR
             .map(|b| b.base_prompt.clone())
             .unwrap_or_default();
         let base_prompt = instructions.clone();
+        let key = bot_key(&bot_id);
+        let bot = bot_id.clone();
         let record = move |app: &mut Self, address: &str, cx: &mut Context<Self>| {
             let session = KarasProfileSession {
                 id: format!("s-{}", uuid::Uuid::new_v4()),
                 title: if home { "Home" } else { "Worker" }.to_string(),
-                owner: bot_id.clone(),
+                owner: bot.clone(),
                 home,
                 agent: "omp".to_string(),
                 base_prompt,
@@ -3237,24 +3424,69 @@ flowchart LR
             };
             app.change_workspace(cx, |wf| wf.sessions.push(session));
             if !home {
-                app.expanded_bots.insert(bot_id);
+                app.expanded_bots.insert(bot);
+                return;
+            }
+            app.starting_bots.remove(&bot);
+            // What was written meanwhile goes to the session.
+            let key = bot_key(&bot);
+            if app.composer_key().as_ref() == Some(&key) {
+                app.stash_draft(cx);
+                app.composer_input.update(cx, |input, cx| input.clear(cx));
+            }
+            let draft = app.composer_mem.take_draft(&key);
+            app.composer_mem.save_draft(&format!("hc:{address}"), draft.text, draft.attachments);
+        };
+        let message = task.clone();
+        let then = move |app: &mut Self, address: Option<&str>, cx: &mut Context<Self>| {
+            if !home {
+                return;
+            }
+            if let Some(address) = address {
+                return app.note_sent(address, &message);
+            }
+            app.starting_bots.remove(&bot_id);
+            let mut draft = back;
+            if app.composer_key().as_ref() == Some(&key) {
+                draft.append(app.composer_input.read(cx).text(), &app.attachments);
+                app.attachments = draft.attachments;
+                app.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
+            } else {
+                let since = app.composer_mem.take_draft(&key);
+                draft.append(&since.text, &since.attachments);
+                app.composer_mem.save_draft(&key, draft.text, draft.attachments);
             }
         };
-        let start =
-            AgentStart { cwd, agent: "omp".to_string(), instructions, ..Default::default() };
-        self.launch_session(start, record, cx);
+        let (model, effort) = if home {
+            (self.start_model.clone(), self.start_effort.clone())
+        } else {
+            Default::default()
+        };
+        let start = AgentStart {
+            cwd: self.start_folder(),
+            agent: "omp".to_string(),
+            model,
+            effort,
+            instructions,
+            task,
+            ..Default::default()
+        };
+        self.launch_session(start, record, then, cx);
     }
 
-    /// Starts an agent and shows its session. `record` gets the address before that.
+    /// Starts an agent and shows its session. `record` gets the address before that, `then` once
+    /// it is shown, or `None` if it couldn't be started.
     fn launch_session(
         &mut self,
         start: AgentStart,
         record: impl FnOnce(&mut Self, &str, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, Option<&str>, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
         let Some(client) = self.herdr.clone() else {
             let offline = tr(self.lang, "herdr is offline", "herdr 未连接").to_string();
             self.flash_banner(offline, cx);
+            then(self, None, cx);
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -3278,8 +3510,12 @@ flowchart LR
                         .iter()
                         .find(|(_, pane)| **pane == id)
                         .map(|(bot, _)| bot.clone());
+                    then(app, Some(&address), cx);
                 }
-                Err(err) => app.flash_banner(err.to_string(), cx),
+                Err(err) => {
+                    app.flash_banner(err.to_string(), cx);
+                    then(app, None, cx);
+                }
             });
         })
         .detach();
@@ -3344,7 +3580,7 @@ flowchart LR
             workspace,
             ..Default::default()
         };
-        self.launch_session(start, |_, _, _| {}, cx);
+        self.launch_session(start, |_, _, _| {}, |_, _, _| {}, cx);
         cx.notify();
     }
 
@@ -3614,12 +3850,13 @@ flowchart LR
                         && matches!(self.shown_surface(), ActiveSurface::Chat | ActiveSurface::Split)
                         && !self.any_text_surface_focused(window, cx)
                     {
-                        let fh = self.composer_input.read(cx).focus_handle(cx);
+                        let input = self.main_input().clone();
+                        let fh = input.read(cx).focus_handle(cx);
                         window.focus(&fh, cx);
                         if let Some(clip) = cx.read_from_clipboard().and_then(|c| c.text())
                             && !clip.is_empty()
                         {
-                            self.composer_input.update(cx, |inp, cx| {
+                            input.update(cx, |inp, cx| {
                                 let mut next = inp.text().to_string();
                                 next.push_str(&clip);
                                 inp.set_text(next, cx);
@@ -3773,9 +4010,10 @@ flowchart LR
             && !ch.chars().all(|c| c.is_control())
         {
             let ch_owned = ch.to_string();
-            let fh = self.composer_input.read(cx).focus_handle(cx);
+            let input = self.main_input().clone();
+            let fh = input.read(cx).focus_handle(cx);
             window.focus(&fh, cx);
-            self.composer_input.update(cx, |inp, cx| {
+            input.update(cx, |inp, cx| {
                 let mut next = inp.text().to_string();
                 next.push_str(&ch_owned);
                 inp.set_text(next, cx);
@@ -4218,6 +4456,7 @@ impl Render for KarasApp {
         // ---- Sidebar ----
         let pinned_set = self.activity.pinned_set();
         let draft_set = self.composer_mem.draft_pane_ids();
+        let topic_shown = self.topics.is_shown();
         let sidebar_el = {
             let search_q = self.search_input.read(cx).text().to_string();
             let cb = SidebarCallbacks {
@@ -4297,7 +4536,10 @@ impl Render for KarasApp {
                 on_new_bot_worker: {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |bid| {
-                        defer_app(&acx, &e, move |a, cx| a.launch_bot_session(bid, false, cx));
+                        defer_app(&acx, &e, move |a, cx| {
+                            let (task, back) = Default::default();
+                            a.launch_bot_session(bid, false, task, back, cx);
+                        });
                     })
                 },
                 on_select_pane: {
@@ -4385,6 +4627,14 @@ impl Render for KarasApp {
                     a.resizing_sidebar = true;
                     cx.notify();
                 }),
+                on_topic: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |action| {
+                        defer_win(&acx, wh, &e, move |a, win, cx| {
+                            a.on_topic_action(action, win, cx);
+                        });
+                    })
+                },
             };
 
             render_sidebar(SidebarViewData {
@@ -4394,8 +4644,10 @@ impl Render for KarasApp {
                 snapshot: &self.snapshot,
                 bots: &self.workspace.bots,
                 partition: &self.partition,
-                active_pane_id: self.active_pane_id.as_deref(),
-                active_bot_id: self.active_bot_id.as_deref(),
+                active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
+                active_bot_id: self.active_bot_id.as_deref().filter(|_| !topic_shown),
+                topics: &self.topics.list,
+                active_topic: self.topics.open.as_deref(),
                 viewport_h: f32::from(window.viewport_size().height),
                 selected_workspace: self.selected_workspace.as_deref(),
                 search_open: self.search_open,
@@ -4522,52 +4774,9 @@ impl Render for KarasApp {
                                     ),
                                 });
                                 cx.spawn(async move |this, cx| {
-                                    let Ok(Ok(Some(paths))) = rx.await else {
-                                        return;
-                                    };
-                                    let (herdr_opt, pane_addr) = this
-                                        .read_with(cx, |app, _| {
-                                            (
-                                                app.herdr.clone(),
-                                                app.active_pane().map(|p| p.address.clone()),
-                                            )
-                                        })
-                                        .unwrap_or((None, None));
-                                    let uploaded: Vec<PendingAttachment> = cx
-                                        .background_executor()
-                                        .spawn(async move {
-                                            let mut items = Vec::new();
-                                            for local_path in paths.into_iter().take(6) {
-                                                let name = local_path
-                                                    .file_name()
-                                                    .map(|n| n.to_string_lossy().to_string())
-                                                    .unwrap_or_else(|| "file".to_string());
-                                                let resolved = if let (Some(c), Some(addr)) =
-                                                    (&herdr_opt, &pane_addr)
-                                                    && let Ok(bytes) = std::fs::read(&local_path)
-                                                    && let Ok(remote) = c.put_file(addr, &name, &bytes)
-                                                {
-                                                    remote
-                                                } else {
-                                                    local_path.to_string_lossy().to_string()
-                                                };
-                                                items.push(PendingAttachment {
-                                                    name,
-                                                    path: resolved,
-                                                });
-                                            }
-                                            items
-                                        })
-                                        .await;
-                                    let _ = this.update(cx, |app, cx| {
-                                        for item in uploaded {
-                                            if app.attachments.len() >= 6 {
-                                                break;
-                                            }
-                                            app.attachments.push(item);
-                                        }
-                                        cx.notify();
-                                    });
+                                    if let Ok(Ok(Some(paths))) = rx.await {
+                                        let _ = this.update(cx, |app, cx| app.attach_files(paths, cx));
+                                    }
                                 })
                                 .detach();
                             });
@@ -4597,11 +4806,11 @@ impl Render for KarasApp {
                         Arc::new(move |mid| {
                             defer_app(&acx, &e, move |a, cx| {
                                 a.model_menu_open = false;
-                                let ag = a
-                                    .active_pane()
-                                    .map(|p| p.display_agent().to_string())
-                                    .unwrap_or_else(|| "omp".to_string());
-                                if let Some(cmd) = model_switch_command(&ag, &mid) {
+                                let Some(pane) = a.active_pane() else {
+                                    a.start_model = mid;
+                                    return cx.notify();
+                                };
+                                if let Some(cmd) = model_switch_command(pane.display_agent(), &mid) {
                                     a.send_slash_command(cmd, cx);
                                 }
                             });
@@ -4617,11 +4826,11 @@ impl Render for KarasApp {
                         Arc::new(move |lvl| {
                             defer_app(&acx, &e, move |a, cx| {
                                 a.effort_menu_open = false;
-                                let ag = a
-                                    .active_pane()
-                                    .map(|p| p.display_agent().to_string())
-                                    .unwrap_or_else(|| "omp".to_string());
-                                if let Some(cmd) = effort_switch_command(&ag, &lvl) {
+                                let Some(pane) = a.active_pane() else {
+                                    a.start_effort = lvl;
+                                    return cx.notify();
+                                };
+                                if let Some(cmd) = effort_switch_command(pane.display_agent(), &lvl) {
                                     a.send_slash_command(cmd, cx);
                                 }
                             });
@@ -4680,12 +4889,6 @@ impl Render for KarasApp {
                                 a.lightbox_zoom = 1.0;
                                 cx.notify();
                             });
-                        })
-                    },
-                    on_start_bot_home: {
-                        let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |bid| {
-                            defer_app(&acx, &e, move |a, cx| a.launch_bot_session(bid, true, cx));
                         })
                     },
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),
@@ -4851,7 +5054,7 @@ impl Render for KarasApp {
                             defer_app(&acx, &e, move |a, cx| {
                                 let mut added = 0usize;
                                 for path in paths {
-                                    if a.attachments.len() >= 6 {
+                                    if a.attachments.len() >= MAX_ATTACHMENTS {
                                         break;
                                     }
                                     let name = path
@@ -4912,6 +5115,12 @@ impl Render for KarasApp {
                     },
                 };
 
+                let active_pane = active_pane.clone().or_else(|| self.bot_pane());
+                let starting = self
+                    .active_bot_id
+                    .as_ref()
+                    .filter(|_| self.active_pane_id.is_none())
+                    .and_then(|id| self.starting_bots.get(id));
                 let composer_has_text = !self.composer_input.read(cx).text().trim().is_empty();
                 let composer_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window);
                 let working_elapsed_secs = active_pane.as_ref().and_then(|pn| {
@@ -4947,7 +5156,7 @@ impl Render for KarasApp {
                     pane: active_pane.as_ref(),
                     bot: active_bot.as_ref(),
                     transcript: &self.feed.snapshot,
-                    sent: self.sent_message(),
+                    sent: self.sent_message().or(starting.map(String::as_str)),
                     transcript_loading: self.feed.loading(),
                     shown_seq: self.feed.shown_seq,
                     launch: &launch,
@@ -5004,7 +5213,7 @@ impl Render for KarasApp {
                         )
                         .child(
                             div()
-                                .id("split-resize-handle")
+                                .key("split-resize-handle")
                                 .w(gpui::px(5.0))
                                 .h_full()
                                 .flex_shrink_0()
@@ -5145,6 +5354,7 @@ impl Render for KarasApp {
                 ),
         );
         let side_dock = self.render_side_dock(wh, cx);
+        let topic_page = self.render_topics(wh, cx);
 
         // ---- Active Modal Overlay ----
         let modal = self
@@ -5521,7 +5731,7 @@ impl Render for KarasApp {
             let (e_rb, acx_rb) = (e.clone(), acx.clone());
             let (e_ed, acx_ed) = (e.clone(), acx.clone());
             div()
-                .id("ext-cfg-error-banner")
+                .key("ext-cfg-error-banner")
                 .absolute()
                 .top(gpui::px(52.0))
                 .right(gpui::px(16.0))
@@ -5576,7 +5786,7 @@ impl Render for KarasApp {
                         .gap(gpui::px(8.0))
                         .child(
                             div()
-                                .id("ext-cfg-edit-btn")
+                                .key("ext-cfg-edit-btn")
                                 .px(gpui::px(9.0))
                                 .py(gpui::px(4.5))
                                 .rounded(gpui::px(6.0))
@@ -5596,7 +5806,7 @@ impl Render for KarasApp {
                         )
                         .child(
                             div()
-                                .id("ext-cfg-rollback-btn")
+                                .key("ext-cfg-rollback-btn")
                                 .px(gpui::px(10.0))
                                 .py(gpui::px(4.5))
                                 .rounded(gpui::px(6.0))
@@ -5616,7 +5826,7 @@ impl Render for KarasApp {
         });
 
         let mut root = div()
-            .id("karas-root-window")
+            .key("karas-root-window")
             .track_focus(&self.focus_handle)
             .size_full()
             .relative()
@@ -5744,18 +5954,22 @@ impl Render for KarasApp {
                     .border_color(th.divider)
                     .overflow_hidden()
             })
-            .child(header)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .child(main_surface)
-                    .child(side_dock)
-                    .children(inspector_el),
-            );
+            .map(|d| match topic_page {
+                Some((topic_header, page)) => d
+                    .child(topic_header)
+                    .child(div().flex_1().min_h_0().w_full().flex().child(page)),
+                None => d.child(header).child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .child(main_surface)
+                        .child(side_dock)
+                        .children(inspector_el),
+                ),
+            });
 
         let sb_w = (self.cfg.sidebar.width as f32).clamp(210.0, 380.0);
         let open_target: f32 = if self.sidebar_open { 1.0 } else { 0.0 };

@@ -10,6 +10,7 @@ use gpui::{
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{OpenUiNode, OpenUiValue};
 
+use crate::mark::Key;
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -1111,7 +1112,7 @@ fn render_tabs(
         let on_change = props.on_change.clone();
 
         let btn = div()
-            .id(SharedString::from(format!(
+            .key(SharedString::from(format!(
                 "oui-tab-{}-{}-{}",
                 props.form_key, path, idx
             )))
@@ -1265,6 +1266,7 @@ fn render_input(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) ->
         .to_string();
 
     let field = div()
+        .key(SharedString::from(format!("oui-field-{field_name}")))
         .w_full()
         .min_h(px(if is_textarea { 52.0 } else { 32.0 }))
         .px(px(10.0))
@@ -1341,7 +1343,7 @@ fn render_choice(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) -
         let on_change = props.on_change.clone();
 
         let mut pill = div()
-            .id(SharedString::from(format!(
+            .key(SharedString::from(format!(
                 "oui-opt-{}-{}-{}",
                 props.form_key, path, idx
             )))
@@ -1437,7 +1439,7 @@ fn render_checkbox(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str)
         });
 
     let mut row = div()
-        .id(SharedString::from(format!(
+        .key(SharedString::from(format!(
             "oui-chk-{}-{}",
             props.form_key, path
         )))
@@ -1530,7 +1532,7 @@ fn render_button(
     };
 
     div()
-        .id(SharedString::from(format!(
+        .key(SharedString::from(format!(
             "oui-btn-{}-{}",
             props.form_key, path
         )))

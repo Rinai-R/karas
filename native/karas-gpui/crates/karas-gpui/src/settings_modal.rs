@@ -16,6 +16,7 @@ use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow};
 use karas_core::i18n::{Lang, tr};
 use karas_core::workspace::{BOT_COLORS, BOT_PRESETS, KarasBot};
 
+use crate::mark::Key;
 use crate::components::{KarasTextInput, svg_icon};
 use crate::motion::{
     SegmentedItem, modal_backdrop_fade, modal_card_glide, popover_entrance,
@@ -307,7 +308,7 @@ fn nav_row(
     on_click: Arc<dyn Fn() + 'static>,
 ) -> gpui::Stateful<Div> {
     div()
-        .id(id)
+        .key(id)
         .w_full()
         .min_h(px(42.0))
         .py(px(8.0))
@@ -338,7 +339,7 @@ fn pill_btn(
 ) -> gpui::Stateful<Div> {
     let id: SharedString = id.into();
     div()
-        .id(id)
+        .key(id)
         .px(px(9.0))
         .py(px(4.0))
         .rounded(px(6.0))
@@ -383,7 +384,7 @@ fn stepper_row(
                 .gap(px(6.0))
                 .child(
                     div()
-                        .id(SharedString::from(format!("{id_prefix}-dec")))
+                        .key(SharedString::from(format!("{id_prefix}-dec")))
                         .size(px(24.0))
                         .rounded(px(6.0))
                         .bg(th.muted)
@@ -410,7 +411,7 @@ fn stepper_row(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("{id_prefix}-inc")))
+                        .key(SharedString::from(format!("{id_prefix}-inc")))
                         .size(px(24.0))
                         .rounded(px(6.0))
                         .bg(th.muted)
@@ -476,7 +477,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
             let parent = p.page.parent();
             d.child(
                 div()
-                    .id("settings-back-btn")
+                    .key("settings-back-btn")
                     .size(px(28.0))
                     .rounded(px(7.0))
                     .flex()
@@ -498,7 +499,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         )
         .child(
             div()
-                .id("settings-close-btn")
+                .key("settings-close-btn")
                 .size(px(28.0))
                 .rounded(px(7.0))
                 .flex()
@@ -511,7 +512,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         );
 
     let card = div()
-        .id("settings-modal-card")
+        .key("settings-modal-card")
         .max_h(px(640.0))
         .rounded(px(14.0))
         .bg(th.popover)
@@ -525,7 +526,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         .child(header)
         .child(
             div()
-                .id("settings-body-scroll")
+                .key("settings-body-scroll")
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -538,7 +539,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
     );
 
     let backdrop = div()
-        .id("settings-modal-backdrop")
+        .key("settings-modal-backdrop")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.50))
@@ -747,7 +748,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
     // Group 3: Edit configuration (settings.jsonc)
     let group3 = settings_group(th).child(
         div()
-            .id("set-nav-config")
+            .key("set-nav-config")
             .w_full()
             .py(px(10.0))
             .px(px(12.0))
@@ -798,7 +799,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         )
         .child(
             div()
-                .id("set-nav-about")
+                .key("set-nav-about")
                 .py(px(3.0))
                 .px(px(6.0))
                 .rounded(px(5.0))
@@ -852,7 +853,7 @@ fn render_theme_page(p: &SettingsModalProps<'_>) -> Div {
 
         group = group.child(
             div()
-                .id(SharedString::from(format!("set-theme-{}", preset.id)))
+                .key(SharedString::from(format!("set-theme-{}", preset.id)))
                 .w_full()
                 .min_h(px(42.0))
                 .py(px(8.0))
@@ -1223,7 +1224,7 @@ fn render_font_page(p: &SettingsModalProps<'_>, slot: FontSlot) -> Div {
                 let edit = edit.clone();
                 let face = (!value.is_empty()).then(|| slot.face(&value));
                 div()
-                    .id(("set-font", i))
+                    .key(("set-font", i))
                     .w_full()
                     .h(px(FONT_ROW_H))
                     .px(px(12.0))
@@ -1451,7 +1452,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
         ))
         .child(
             div()
-                .id("set-cfg-save")
+                .key("set-cfg-save")
                 .px(px(11.0))
                 .py(px(4.5))
                 .rounded(px(6.0))
@@ -1598,7 +1599,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
             .child(status_el)
             .child(
                 div()
-                    .id("set-cfg-done")
+                    .key("set-cfg-done")
                     .px(px(14.0))
                     .py(px(5.0))
                     .rounded(px(7.0))
@@ -1724,9 +1725,10 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     let label = |text: &'static str| {
         div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(th.muted_fg).child(text)
     };
-    let field = |input: &Entity<KarasTextInput>, min_h: f32| {
+    let field = |id: &'static str, input: &Entity<KarasTextInput>, min_h: f32| {
         let focus = input.clone();
         div()
+            .key(id)
             .px(px(10.0))
             .py(px(7.0))
             .min_h(px(min_h))
@@ -1745,7 +1747,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     // One of the avatars to choose from, ringed when it is the bot's.
     let choice = |id: SharedString, chosen: bool, face: AnyElement| {
         div()
-            .id(id)
+            .key(id)
             .size(px(42.0))
             .flex_shrink_0()
             .rounded_full()
@@ -1807,7 +1809,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
         let chosen = p.draft.color == *hex;
         let on_set = p.on_set_color.clone();
         div()
-            .id(SharedString::from(format!("bot-col-{hex}")))
+            .key(SharedString::from(format!("bot-col-{hex}")))
             .size(px(24.0))
             .rounded_full()
             .border_2()
@@ -1822,7 +1824,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     });
 
     let backdrop = div()
-        .id("bot-modal-bg")
+        .key("bot-modal-bg")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.50))
@@ -1833,7 +1835,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
         .child(modal_card_glide(
             "bot-modal-glide",
             div()
-                .id("bot-modal-card")
+                .key("bot-modal-card")
                 .w(px(480.0))
                 .rounded(px(14.0))
                 .bg(th.popover)
@@ -1863,7 +1865,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
                         )
                         .child(
                             div()
-                                .id("bot-close-x")
+                                .key("bot-close-x")
                                 .size(px(28.0))
                                 .rounded(px(7.0))
                                 .flex()
@@ -1889,7 +1891,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
                                 .flex_col()
                                 .gap(px(5.0))
                                 .child(label(tr(lang, "Name", "名称")))
-                                .child(field(&p.name_input, 32.0)),
+                                .child(field("bot-name", &p.name_input, 32.0)),
                         ),
                 )
                 .child(
@@ -1917,7 +1919,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
                         .flex_col()
                         .gap(px(5.0))
                         .child(label(tr(lang, "Instructions", "指令")))
-                        .child(field(&p.prompt_input, 92.0))
+                        .child(field("bot-prompt", &p.prompt_input, 92.0))
                         .child(
                             div()
                                 .text_size(px(11.5))
@@ -1936,7 +1938,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
                         .justify_between()
                         .child(if let Some(del) = p.on_delete {
                             div()
-                                .id("bot-del-btn")
+                                .key("bot-del-btn")
                                 .ml(px(-10.0))
                                 .px(px(10.0))
                                 .py(px(6.0))
@@ -1953,7 +1955,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
                         })
                         .child(
                             div()
-                                .id("bot-save-btn")
+                                .key("bot-save-btn")
                                 .px(px(16.0))
                                 .py(px(7.0))
                                 .rounded(px(8.0))
@@ -2017,7 +2019,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
     let chevron = |id: &'static str, icon: &'static str, dir: isize| {
         let step = p.on_step_folder.clone();
         div()
-            .id(id)
+            .key(id)
             .size(px(22.0))
             .flex_shrink_0()
             .rounded(px(6.0))
@@ -2048,7 +2050,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         .when(p.many_folders, |d| d.child(chevron("new-ws-prev", "icons/chevron-left.svg", -1)))
         .child(
             div()
-                .id("new-ws")
+                .key("new-ws")
                 .h(px(22.0))
                 .px(px(6.0))
                 .rounded(px(6.0))
@@ -2085,7 +2087,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         }
         rows = rows.child(
             div()
-                .id(SharedString::from(format!("new-ag-{agent}")))
+                .key(SharedString::from(format!("new-ag-{agent}")))
                 .h(px(34.0))
                 .px(px(10.0))
                 .rounded(px(8.0))
@@ -2159,7 +2161,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
 
     let on_close = p.on_close.clone();
     let backdrop = div()
-        .id("new-chat-bg")
+        .key("new-chat-bg")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.20))
@@ -2171,7 +2173,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         .child(popover_entrance(
             "new-chat-pop",
             div()
-                .id("new-chat-card")
+                .key("new-chat-card")
                 .w(px(400.0))
                 .rounded(px(12.0))
                 .overflow_hidden()
@@ -2209,7 +2211,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
     let (on_cancel, on_cancel_bg, on_confirm) = (p.on_cancel.clone(), p.on_cancel, p.on_confirm);
     let button = |id: &'static str| {
         div()
-            .id(id)
+            .key(id)
             .px(px(14.0))
             .py(px(6.5))
             .rounded(px(8.0))
@@ -2219,7 +2221,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
             .active(|s| s.opacity(0.74))
     };
     let backdrop = div()
-        .id("close-session-bg")
+        .key("close-session-bg")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.50))
@@ -2230,7 +2232,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
         .child(modal_card_glide(
             "close-session-glide",
             div()
-                .id("close-session-card")
+                .key("close-session-card")
                 .w(px(360.0))
                 .rounded(px(14.0))
                 .bg(th.popover)
@@ -2424,7 +2426,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
             let cb = p.on_pick.clone();
             rows.push(
                 div()
-                    .id(SharedString::from(format!("pal-item-{idx}-{}", item.id)))
+                    .key(SharedString::from(format!("pal-item-{idx}-{}", item.id)))
                     .h(px(34.0))
                     .px(px(10.0))
                     .rounded(px(8.0))
@@ -2507,7 +2509,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
     }
 
     let card = div()
-        .id("command-palette-card")
+        .key("command-palette-card")
         .w(px(540.0))
         .max_h(px(440.0))
         .rounded(px(14.0))
@@ -2570,7 +2572,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
         );
 
     let backdrop = div()
-        .id("command-palette-bg")
+        .key("command-palette-bg")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.44))

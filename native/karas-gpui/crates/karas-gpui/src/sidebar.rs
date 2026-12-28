@@ -18,7 +18,9 @@ use gpui::{
 use karas_core::config::KarasConfig;
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
+use karas_core::topic::Topic;
 use karas_core::workspace::{BotPartition, KarasBot};
+use crate::mark::Key;
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
 use crate::glide::{GlideList, ListOrigin};
 use crate::image_cache::load_data_url_image;
@@ -27,6 +29,7 @@ use crate::motion::{
     rise_in, rotating_chevron, spinning_svg, tooltip_view,
 };
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
+use crate::topic_view::{OnTopic, TopicAction};
 
 const BOT_ROW_H: f32 = 34.0;
 const PANE_ROW_H: f32 = 32.0;
@@ -94,6 +97,7 @@ pub struct SidebarCallbacks {
     pub on_new_chat: Arc<dyn Fn(String) + 'static>,
     pub on_open_settings: Arc<dyn Fn() + 'static>,
     pub on_start_resize: Arc<dyn Fn() + 'static>,
+    pub on_topic: OnTopic,
 }
 
 pub struct SidebarViewData<'a> {
@@ -105,6 +109,8 @@ pub struct SidebarViewData<'a> {
     pub partition: &'a BotPartition,
     pub active_pane_id: Option<&'a str>,
     pub active_bot_id: Option<&'a str>,
+    pub topics: &'a [Topic],
+    pub active_topic: Option<&'a str>,
     pub viewport_h: f32,
     pub selected_workspace: Option<&'a str>,
     pub search_open: bool,
@@ -234,7 +240,7 @@ fn sidebar_icon_btn(
     th: KarasTheme,
 ) -> gpui::Stateful<Div> {
     div()
-        .id(id)
+        .key(id)
         .size(px(28.0))
         .rounded(px(7.0))
         .flex()
@@ -323,7 +329,7 @@ fn popover_menu_row(
     th: KarasTheme,
 ) -> gpui::Stateful<Div> {
     div()
-        .id(id)
+        .key(id)
         .h(px(28.0))
         .px(px(8.0))
         .rounded(px(6.0))
@@ -546,7 +552,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .justify_between()
             .child(
                 div()
-                    .id("sb-bots-toggle")
+                    .key("sb-bots-toggle")
                     .flex()
                     .items_center()
                     .gap(px(4.0))
@@ -567,7 +573,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             )
             .child(
                 div()
-                    .id("sb-new-bot-btn")
+                    .key("sb-new-bot-btn")
                     .size(px(24.0))
                     .rounded(px(6.0))
                     .flex()
@@ -593,7 +599,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             scroll_children.push(
                 "bots-empty",
                 div()
-                    .id("sb-bot-empty-new")
+                    .key("sb-bot-empty-new")
                     .mx(px(8.0))
                     .h(px(32.0))
                     .px(px(8.0))
@@ -676,7 +682,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 scroll_children.push(
                     format!("bot-{}", bot.id),
                     div()
-                        .id(SharedString::from(format!("sb-bot-{}", bot.id)))
+                        .key(SharedString::from(format!("sb-bot-{}", bot.id)))
                         .group(grp_name)
                         .mx(px(8.0))
                         .h(px(BOT_ROW_H))
@@ -740,7 +746,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         .when_some(status, |d, (label, mark)| {
                             d.child(
                                 div()
-                                    .id(SharedString::from(format!("sb-bot-status-{}", bot.id)))
+                                    .key(SharedString::from(format!("sb-bot-status-{}", bot.id)))
                                     .size(px(12.0))
                                     .flex_shrink_0()
                                     .flex()
@@ -752,7 +758,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         })
                         .child(
                             div()
-                                .id(SharedString::from(format!("sb-bot-neww-{}", bot.id)))
+                                .key(SharedString::from(format!("sb-bot-neww-{}", bot.id)))
                                 .size(px(20.0))
                                 .rounded(px(5.0))
                                 .flex()
@@ -769,7 +775,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         )
                         .child(
                             div()
-                                .id(SharedString::from(format!("sb-bot-edit-{}", bot.id)))
+                                .key(SharedString::from(format!("sb-bot-edit-{}", bot.id)))
                                 .size(px(20.0))
                                 .rounded(px(5.0))
                                 .flex()
@@ -787,7 +793,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         .when(!workers.is_empty(), |d| {
                             d.child(
                                 div()
-                                    .id(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
+                                    .key(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
                                     .pl(px(5.0))
                                     .pr(px(0.0))
                                     .h(px(20.0))
@@ -867,13 +873,181 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     }
 
     // =========================================================================
+    // TOPICS (group chats; their members' sessions show here rather than among the chats)
+    // =========================================================================
+    let on_topic = data.cb.on_topic.clone();
+    let (on_new_topic, on_first_topic) = (on_topic.clone(), on_topic.clone());
+    let mut topics: Vec<&Topic> = data
+        .topics
+        .iter()
+        .filter(|t| !t.archived || data.active_topic == Some(t.id.as_str()))
+        .filter(|t| q.is_empty() || t.title.to_lowercase().contains(&q))
+        .collect();
+    topics.sort_by_key(|t| std::cmp::Reverse(t.updated));
+    scroll_children.push(
+        "topics-head",
+        div()
+            .pl(px(16.0))
+            .pr(px(10.25))
+            .pt(px(14.0))
+            .pb(px(4.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(with_alpha(th.muted_fg, 0.80))
+                    .child(tr(lang, "Topics", "话题")),
+            )
+            .child(
+                div()
+                    .key("sb-new-topic-btn")
+                    .size(px(24.0))
+                    .rounded(px(6.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor(CursorStyle::PointingHand)
+                    .hover(move |s| s.bg(th.hover))
+                    .active(|s| s.opacity(0.68))
+                    .tooltip(tooltip_view(tr(lang, "New topic", "新建话题"), None, th))
+                    .on_click(move |_, _, _| on_new_topic(TopicAction::New))
+                    .child(svg_icon("icons/plus.svg", 12.5, with_alpha(th.muted_fg, 0.72))),
+            )
+            .into_any_element(),
+    );
+    if topics.is_empty() {
+        scroll_children.push(
+            "topics-empty",
+            div()
+                .key("sb-topic-empty-new")
+                .mx(px(8.0))
+                .h(px(32.0))
+                .px(px(8.0))
+                .rounded(px(8.0))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover))
+                .on_click(move |_, _, _| on_first_topic(TopicAction::New))
+                .child(svg_icon("icons/plus.svg", 13.5, with_alpha(th.muted_fg, 0.7)))
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(with_alpha(th.muted_fg, 0.75))
+                        .child(tr(lang, "New topic", "新建话题")),
+                )
+                .into_any_element(),
+        );
+    }
+    for topic in topics {
+        let is_active = data.active_topic == Some(topic.id.as_str());
+        let unread = !is_active && topic.latest > topic.read;
+        let sessions = || {
+            topic
+                .members
+                .iter()
+                .filter(|m| !m.address.is_empty())
+                .filter_map(|m| data.snapshot.panes.iter().find(|p| p.address == m.address))
+        };
+        let status: Option<(&'static str, AnyElement)> = if sessions().any(pane_needs_attention) {
+            let dot = status_dot(terracotta_dot(th), 6.0).into_any_element();
+            Some((tr(lang, "Needs you", "待处理"), dot))
+        } else if sessions().any(pane_is_working) {
+            let spinner = spinning_svg(
+                SharedString::from(format!("sb-topic-spin-{}", topic.id)),
+                "icons/loader.svg",
+                11.5,
+                with_alpha(th.muted_fg, 0.72),
+            );
+            Some((tr(lang, "Working", "运行中"), spinner))
+        } else if unread {
+            Some((tr(lang, "New posts", "有新消息"), status_dot(th.primary, 6.0).into_any_element()))
+        } else {
+            None
+        };
+        let anchor = row_anchor(is_active);
+        let (on_open, id) = (on_topic.clone(), topic.id.clone());
+        scroll_children.push(
+            format!("topic-{}", topic.id),
+            div()
+                .key(SharedString::from(format!("sb-topic-{}", topic.id)))
+                .mx(px(8.0))
+                .h(px(PANE_ROW_H))
+                .px(px(8.0))
+                .rounded(px(8.0))
+                .relative()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .cursor(CursorStyle::PointingHand)
+                .bg(if is_active && anchor.is_none() {
+                    th.selected
+                } else {
+                    hsla(0.0, 0.0, 0.0, 0.0)
+                })
+                .when(!is_active, |d| {
+                    d.child(HoverFade::new(
+                        SharedString::from(format!("sb-topic-hover-{}", topic.id)),
+                        th.hover,
+                        8.0,
+                    ))
+                })
+                .children(anchor)
+                .active(|s| s.opacity(0.74))
+                .on_click(move |_, _, _| on_open(TopicAction::Open(id.clone())))
+                .child(
+                    div().w(px(20.0)).flex_shrink_0().flex().justify_center().child(svg_icon(
+                        "icons/message-square.svg",
+                        14.0,
+                        if is_active { th.fg } else { with_alpha(th.muted_fg, 0.78) },
+                    )),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.5))
+                        .font_weight(if is_active || unread {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .text_color(if is_active || unread { th.fg } else { with_alpha(th.fg, 0.80) })
+                        .child(topic.title.clone()),
+                )
+                .when(data.draft_panes.contains(&format!("topic:{}", topic.id)), |d| {
+                    d.child(svg_icon("icons/pencil.svg", 11.0, with_alpha(th.muted_fg, 0.7)))
+                })
+                .when_some(status, |d, (label, mark)| {
+                    d.child(
+                        div()
+                            .key(SharedString::from(format!("sb-topic-status-{}", topic.id)))
+                            .size(px(12.0))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .tooltip(tooltip_view(label, None, th))
+                            .child(mark),
+                    )
+                })
+                .into_any_element(),
+        );
+    }
+
+    // =========================================================================
     // MODULE 2: CHATS (Workspace filter chips + Pinned / Needs you / Working / Settled)
     // =========================================================================
     let on_drop_chats = data.cb.on_move_pane.clone();
     scroll_children.push(
         "chats-head",
         div()
-            .id("sb-chats-head")
+            .key("sb-chats-head")
             .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| d.owned))
             .drag_over::<DraggedSession>(move |s, _, _, _| s.bg(with_alpha(th.primary, 0.14)))
             .on_drop(move |d: &DraggedSession, _, _| on_drop_chats(d.pane_id.clone(), None))
@@ -893,7 +1067,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             )
             .child(
                 div()
-                    .id("sb-chats-new-btn")
+                    .key("sb-chats-new-btn")
                     .size(px(24.0))
                     .rounded(px(6.0))
                     .flex()
@@ -943,7 +1117,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .size_full()
             });
             div()
-                .id(SharedString::from(format!("sb-ws-chip-{key}")))
+                .key(SharedString::from(format!("sb-ws-chip-{key}")))
                 .relative()
                 .px(px(8.5))
                 .py(px(3.5))
@@ -1307,6 +1481,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     }
     let active_pill = data.active_row.get().map(|(left, top)| {
         div()
+            .key("sb-active-row")
             .absolute()
             .left(left)
             .right(px(8.0))
@@ -1359,7 +1534,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
     // Subtle 5px interactive drag-to-resize edge strip along sidebar's right border.
     let resize_handle = div()
-        .id("sb-resize-handle")
+        .key("sb-resize-handle")
         .absolute()
         .top_0()
         .bottom_0()
@@ -1420,7 +1595,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             + if owned { 29.0 } else { 0.0 };
         let top = (cy_pos - 8.0).min(data.viewport_h - menu_h - 8.0).max(48.0);
         let card = div()
-            .id("sb-ctx-popover")
+            .key("sb-ctx-popover")
             .occlude()
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .w(px(190.0))
@@ -1510,7 +1685,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
                 .child(
                     div()
-                        .id("sb-ctx-bots")
+                        .key("sb-ctx-bots")
                         .max_h(px(140.0))
                         .overflow_y_scroll()
                         .flex()
@@ -1539,7 +1714,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             )
             .child(
                 div()
-                    .id("sb-ctx-close")
+                    .key("sb-ctx-close")
                     .h(px(28.0))
                     .px(px(8.0))
                     .rounded(px(6.0))
@@ -1587,7 +1762,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .flex_col()
                 .child(
                     div()
-                        .id("sb-main-scroll")
+                        .key("sb-main-scroll")
                         .track_scroll(&data.scroll_handle)
                         .flex_1()
                         .min_h_0()
@@ -1762,7 +1937,7 @@ fn render_pane_row(
     let color_mark = flags.active || kind == PaneRowKind::NeedsYou;
 
     div()
-        .id(SharedString::from(format!(
+        .key(SharedString::from(format!(
             "sb-{}-{}",
             match kind {
                 PaneRowKind::NeedsYou => "need",
@@ -1868,7 +2043,7 @@ fn render_pane_row(
         )
         .child(
             div()
-                .id(SharedString::from(format!("sb-pane-trailing-{}", pane.id)))
+                .key(SharedString::from(format!("sb-pane-trailing-{}", pane.id)))
                 .flex_shrink_0()
                 .group_hover(grp_trailing, |s| s.opacity(0.0))
                 .child(trailing),
@@ -1876,7 +2051,7 @@ fn render_pane_row(
         .child(
             // Without an id it has no hover state, so hovering the row wouldn't redraw it.
             div()
-                .id(SharedString::from(format!("sb-pane-actions-{}", pane.id)))
+                .key(SharedString::from(format!("sb-pane-actions-{}", pane.id)))
                 .absolute()
                 .right(px(4.0))
                 .p(px(1.5))
@@ -1891,7 +2066,7 @@ fn render_pane_row(
                 .group_hover(grp_actions, |s| s.opacity(1.0))
                 .child(
                     div()
-                        .id(SharedString::from(format!("sb-pane-pin-{}", pane.id)))
+                        .key(SharedString::from(format!("sb-pane-pin-{}", pane.id)))
                         .size(px(20.0))
                         .rounded(px(5.0))
                         .flex()
@@ -1919,7 +2094,7 @@ fn render_pane_row(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("sb-pane-mute-{}", pane.id)))
+                        .key(SharedString::from(format!("sb-pane-mute-{}", pane.id)))
                         .size(px(20.0))
                         .rounded(px(5.0))
                         .flex()
@@ -1951,7 +2126,7 @@ fn render_pane_row(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("sb-pane-x-{}", pane.id)))
+                        .key(SharedString::from(format!("sb-pane-x-{}", pane.id)))
                         .size(px(20.0))
                         .rounded(px(5.0))
                         .flex()

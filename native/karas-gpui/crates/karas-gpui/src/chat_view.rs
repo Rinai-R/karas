@@ -19,6 +19,7 @@ use karas_core::openui::parse_openui_echo;
 use karas_core::prompt::PendingPrompt;
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind, TranscriptSnapshot};
 use karas_core::workspace::KarasBot;
+use crate::mark::Key;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
     QueuedPrompt, SlashCommandDef, render_attachment_strip, render_file_mention_popover,
@@ -228,7 +229,7 @@ fn header_icon_btn(
         gpui::rgb(0xC27850).into()
     };
     div()
-        .id(id)
+        .key(id)
         .relative()
         .size(px(28.0))
         .rounded(px(7.0))
@@ -268,7 +269,7 @@ fn history_nav_btn(
     th: KarasTheme,
 ) -> gpui::Stateful<Div> {
     div()
-        .id(id)
+        .key(id)
         .size(px(24.0))
         .rounded(px(6.0))
         .flex()
@@ -503,7 +504,7 @@ fn dictate_button(
         (false, false) => tr(lang, "Dictate", "语音听写"),
     };
     let button = div()
-        .id("cmp-dictate-btn")
+        .key("cmp-dictate-btn")
         .size(px(26.0))
         .flex_shrink_0()
         .rounded_full()
@@ -545,7 +546,6 @@ pub struct ChatBodyCallbacks {
         Arc<dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>) + 'static>,
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
-    pub on_start_bot_home: Arc<dyn Fn(String) + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
     pub on_load_earlier: Arc<dyn Fn() + 'static>,
@@ -774,66 +774,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .filter(|s| !s.is_empty())
         .unwrap_or(p.transcript.settings.cwd.as_str());
 
-    // Special case: Bot selected with no live home pane yet -> clean Bot Home launch card.
-    if p.pane.is_none()
-        && let Some(bot) = p.bot
-    {
-        let bid = bot.id.clone();
-        let on_start = p.cb.on_start_bot_home.clone();
-        return div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .p(px(28.0))
-            .child(
-                div()
-                    .w(px(420.0))
-                    .p(px(24.0))
-                    .rounded(px(16.0))
-                    .bg(th.card)
-                    .border_1()
-                    .border_color(th.border)
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(render_bot_avatar(bot, 56.0, th))
-                    .child(
-                        div()
-                            .text_size(px(17.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(th.fg)
-                            .child(bot.name.clone()),
-                    )
-                    .when(!bot.base_prompt.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .text_size(px(12.5))
-                                .text_color(th.muted_fg)
-                                .text_center()
-                                .child(bot.base_prompt.clone()),
-                        )
-                    })
-                    .child(
-                        div()
-                            .id("bot-start-home-btn")
-                            .mt(px(6.0))
-                            .px(px(18.0))
-                            .py(px(9.0))
-                            .rounded(px(9.0))
-                            .bg(th.primary)
-                            .cursor(CursorStyle::PointingHand)
-                            .text_size(px(13.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(th.primary_fg)
-                            .on_click(move |_, _, _| on_start(bid.clone()))
-                            .child(tr(lang, "Start Bot Home Session", "启动机器人主会话")),
-                    ),
-            );
-    }
-
     // Special case: no pane selected at all -> sleek Karas welcome landing.
     if p.pane.is_none() {
         let on_new = p.cb.on_new_chat_cta.clone();
@@ -877,7 +817,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     )
                     .child(
                         div()
-                            .id("welcome-new-session-btn")
+                            .key("welcome-new-session-btn")
                             .mt(px(6.0))
                             .px(px(16.0))
                             .py(px(8.0))
@@ -951,7 +891,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .justify_center()
                 .child(
                     div()
-                        .id("chat-load-earlier-btn")
+                        .key("chat-load-earlier-btn")
                         .px(px(12.0))
                         .py(px(5.0))
                         .rounded(px(99.0))
@@ -1015,11 +955,22 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .text_color(th.fg)
                         .child(title),
                 )
+                .when_some(p.bot.filter(|b| fresh && !b.base_prompt.is_empty()), |d, bot| {
+                    d.child(
+                        div()
+                            .max_w(px(420.0))
+                            .text_center()
+                            .line_clamp(3)
+                            .text_size(px(12.5))
+                            .text_color(with_alpha(th.muted_fg, 0.8))
+                            .child(bot.base_prompt.clone()),
+                    )
+                })
                 .child(div().text_size(px(13.0)).text_color(th.muted_fg).child(detail))
                 .when(!fresh, |d| {
                     d.child(
                         div()
-                            .id("empty-open-term-btn")
+                            .key("empty-open-term-btn")
                             .mt(px(6.0))
                             .px(px(12.0))
                             .py(px(5.0))
@@ -1186,7 +1137,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                     } else {
                                         th.muted_fg
                                     })
-                                    .child(text.clone())
+                                    .child(selectable_plain_text(
+                                        format!("note-{}", item.id),
+                                        text.clone(),
+                                        th,
+                                    ))
                                     .into_any_element(),
                             );
                         }
@@ -1237,6 +1192,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             None => tr(lang, "All tasks done", "任务已全部完成"),
         };
         div()
+            .key("todo-strip")
             .w_full()
             .max_w(px(CHAT_COL_MAX_W))
             .mx_auto()
@@ -1380,7 +1336,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let ctx_badge = (m.context_window > 0).then(|| compact_tokens(m.context_window));
             rows.push(
                 div()
-                    .id(SharedString::from(format!("mdl-opt-{idx}")))
+                    .key(SharedString::from(format!("mdl-opt-{idx}")))
                     .px(px(10.0))
                     .py(px(6.0))
                     .rounded(px(7.0))
@@ -1501,7 +1457,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         popover_entrance(
             "cmp-model-pop-anim",
             div()
-                .id("composer-model-popover")
+                .key("composer-model-popover")
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -1605,7 +1561,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let cb = p.cb.on_select_effort.clone();
             pills.push(
                 div()
-                    .id(SharedString::from(format!("eff-opt-{lvl}")))
+                    .key(SharedString::from(format!("eff-opt-{lvl}")))
                     .px(px(10.0))
                     .py(px(6.0))
                     .rounded(px(7.0))
@@ -1644,7 +1600,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         popover_entrance(
             "cmp-effort-pop-anim",
             div()
-                .id("composer-effort-popover")
+                .key("composer-effort-popover")
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -1730,7 +1686,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         let live_label = latest_live_activity(&p.transcript.items, lang);
         let elapsed_str = p.working_elapsed_secs.map(format_elapsed_mmss);
         let capsule = div()
-            .id("chat-working-capsule")
+            .key("chat-working-capsule")
             .w_full()
             .mb(px(8.0))
             .h(px(36.0))
@@ -1776,7 +1732,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             )
             .child(
                 div()
-                    .id("cmp-stop-btn")
+                    .key("cmp-stop-btn")
                     .h(px(24.0))
                     .px(px(9.0))
                     .rounded_full()
@@ -1914,6 +1870,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         })
                         .child(
                             div()
+                                .key("composer-input")
                                 .w_full()
                                 .px(px(14.0))
                                 .min_h(px(28.0))
@@ -1938,7 +1895,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         .gap(px(3.0))
                                         .child(
                                             div()
-                                                .id("cmp-attach-btn")
+                                                .key("cmp-attach-btn")
                                                 .size(px(26.0))
                                                 .flex_shrink_0()
                                                 .rounded_full()
@@ -1971,7 +1928,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         })
                                         .child(
                                             div()
-                                                .id("cmp-model-btn")
+                                                .key("cmp-model-btn")
                                                 .min_w_0()
                                                 .flex_shrink(1.0)
                                                 .h(px(26.0))
@@ -2011,7 +1968,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         )
                                         .child(
                                             div()
-                                                .id("cmp-effort-btn")
+                                                .key("cmp-effort-btn")
                                                 .flex_shrink_0()
                                                 .h(px(26.0))
                                                 .px(px(8.0))
@@ -2051,7 +2008,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         .when_some(ctx_meta, |d, (dot_col, label)| {
                                             d.child(
                                                 div()
-                                                    .id("cmp-ctx-meta")
+                                                    .key("cmp-ctx-meta")
                                                     .h(px(24.0))
                                                     .px(px(7.0))
                                                     .rounded(px(6.0))
@@ -2076,7 +2033,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         })
                                         .child(
                                             div()
-                                                .id("cmp-send-btn")
+                                                .key("cmp-send-btn")
                                                 .size(px(26.0))
                                                 .rounded_full()
                                                 .bg(if can_send {
@@ -2264,7 +2221,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 ))
                 .child(
                     div()
-                        .id("chat-feed-scroll")
+                        .key("chat-feed-scroll")
                         .track_scroll(&p.chat_scroll_handle)
                         .on_scroll(move |ev, _, _| {
                             let dy = match ev.delta {
@@ -2305,7 +2262,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         format!("{} / {}", find_active_pos + 1, find_total)
                     };
                     let find_bar = div()
-                        .id("chat-find-bar")
+                        .key("chat-find-bar")
                         .occlude()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -2342,7 +2299,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         })
                         .child(
                             div()
-                                .id("chat-find-prev-btn")
+                                .key("chat-find-prev-btn")
                                 .size(px(22.0))
                                 .rounded(px(5.0))
                                 .flex()
@@ -2357,7 +2314,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         )
                         .child(
                             div()
-                                .id("chat-find-next-btn")
+                                .key("chat-find-next-btn")
                                 .size(px(22.0))
                                 .rounded(px(5.0))
                                 .flex()
@@ -2372,7 +2329,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         )
                         .child(
                             div()
-                                .id("chat-find-close-btn")
+                                .key("chat-find-close-btn")
                                 .size(px(22.0))
                                 .rounded(px(5.0))
                                 .flex()
@@ -2395,7 +2352,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 })
                 .when(show_jump_pill, |d| {
                     let pill = div()
-                        .id("chat-jump-latest-btn")
+                        .key("chat-jump-latest-btn")
                         .h(px(28.0))
                         .px(px(10.0))
                         .rounded_full()
@@ -2552,7 +2509,7 @@ fn render_msg_hover_bar(
     let resend_text = raw_text.to_string();
     div()
         // group_hover needs an id to redraw when the pointer enters the message.
-        .id(SharedString::from(format!("msg-bar-{msg_id}")))
+        .key(SharedString::from(format!("msg-bar-{msg_id}")))
         .absolute()
         .top(px(-14.0))
         .right(px(6.0))
@@ -2585,7 +2542,7 @@ fn render_msg_hover_bar(
         })
         .child(
             div()
-                .id(SharedString::from(format!("msg-quote-{msg_id}")))
+                .key(SharedString::from(format!("msg-quote-{msg_id}")))
                 .px(px(4.0))
                 .py(px(1.5))
                 .rounded(px(5.0))
@@ -2608,7 +2565,7 @@ fn render_msg_hover_bar(
         .when_some(on_resend, |d, cb| {
             d.child(
                 div()
-                    .id(SharedString::from(format!("msg-resend-{msg_id}")))
+                    .key(SharedString::from(format!("msg-resend-{msg_id}")))
                     .px(px(4.0))
                     .py(px(1.5))
                     .rounded(px(5.0))
@@ -2631,7 +2588,7 @@ fn render_msg_hover_bar(
         })
         .child(
             div()
-                .id(SharedString::from(format!("msg-copy-{msg_id}")))
+                .key(SharedString::from(format!("msg-copy-{msg_id}")))
                 .px(px(4.0))
                 .py(px(1.5))
                 .rounded(px(5.0))
@@ -2789,7 +2746,7 @@ fn render_user_message(
             let title_lb = format!("{} #{} ({cw}×{ch})", tr(lang, "Image", "图片"), idx + 1);
             img_els.push(
                 div()
-                    .id(SharedString::from(format!("usr-img-{msg_id}-{idx}")))
+                    .key(SharedString::from(format!("usr-img-{msg_id}-{idx}")))
                     .w(px(thumb_w))
                     .h(px(thumb_h))
                     .rounded(px(9.0))
@@ -3000,7 +2957,7 @@ fn render_activity_group(
         .overflow_hidden()
         .child(
             div()
-                .id(SharedString::from(format!("act-hdr-{key}")))
+                .key(SharedString::from(format!("act-hdr-{key}")))
                 .h(px(34.0))
                 .px(px(12.0))
                 .flex()
@@ -3153,7 +3110,7 @@ fn render_thinking_row(
         .flex_col()
         .child(
             div()
-                .id(SharedString::from(format!("think-row-{tkey}")))
+                .key(SharedString::from(format!("think-row-{tkey}")))
                 .h(px(TOOL_ROW_H))
                 .px(px(12.0))
                 .flex()
@@ -3572,7 +3529,7 @@ fn render_tool_row(
         .flex_col()
         .child(
             div()
-                .id(SharedString::from(format!("tool-row-{tkey}")))
+                .key(SharedString::from(format!("tool-row-{tkey}")))
                 .h(px(TOOL_ROW_H))
                 .px(px(12.0))
                 .flex()
@@ -3682,7 +3639,7 @@ fn render_tool_row(
                     } else {
                         th.muted_fg
                     })
-                    .child(snippet),
+                    .child(selectable_plain_text(format!("tool-out-{tkey}"), snippet, th)),
             );
         }
         body.into_any_element()
@@ -3778,7 +3735,7 @@ fn render_pending_prompt_card(
 
         option_rows.push(
             div()
-                .id(SharedString::from(format!("prompt-opt-{idx}")))
+                .key(SharedString::from(format!("prompt-opt-{idx}")))
                 .w_full()
                 .px(px(10.0))
                 .py(px(7.5))
@@ -3902,7 +3859,7 @@ fn render_pending_prompt_card(
                     let cancel_cb = on_cancel.clone();
                     d.child(
                         div()
-                            .id("prompt-cancel-btn")
+                            .key("prompt-cancel-btn")
                             .px(px(8.0))
                             .py(px(3.5))
                             .rounded(px(6.0))
@@ -3964,7 +3921,7 @@ fn render_pending_prompt_card(
                         let sub_cb = on_submit.clone();
                         s.child(
                             div()
-                                .id("prompt-submit-btn")
+                                .key("prompt-submit-btn")
                                 .px(px(13.0))
                                 .py(px(5.5))
                                 .rounded(px(7.0))

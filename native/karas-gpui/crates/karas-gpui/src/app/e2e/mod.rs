@@ -1,0 +1,428 @@
+//! End-to-end tests: the real app in an offscreen window with real fonts and rendering, worked
+//! with the mouse and the keyboard, against a [`FakeCore`] on a real socket.
+//!
+//! Each test runs in a process of its own with an empty home, so none sees the user's sessions
+//! or another test's. Screenshots go to `target/e2e`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    AppContext, Bounds, Context, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
+    ScrollEvent, TouchPhase, Window, WindowHandle, point, px, size,
+};
+
+use super::KarasApp;
+use crate::assets::{KarasAssets, bundled_fonts};
+use crate::mark::PLACES;
+use core::FakeCore;
+
+mod chat;
+mod core;
+mod sessions;
+mod settings;
+mod terminal;
+mod topics;
+
+/// What a test's process is told by the environment.
+const HOME_VAR: &str = "KARAS_E2E_HOME";
+const LIMIT: Duration = Duration::from_secs(120);
+const PATIENCE: Duration = Duration::from_secs(15);
+
+const OMP: &str = r#"#!/bin/sh
+echo '{"models":[
+{"provider":"fake","kind":"chat","id":"large","selector":"fake/large","name":"Fake Large","contextWindow":200000,"reasoning":true,"thinking":["low","high"]},
+{"provider":"fake","kind":"chat","id":"small","selector":"fake/small","name":"Fake Small","contextWindow":64000,"reasoning":true,"thinking":["low","high"]}
+]}'
+"#;
+
+struct E2e {
+    cx: HeadlessAppContext,
+    window: WindowHandle<KarasApp>,
+    core: FakeCore,
+    home: PathBuf,
+    mouse: Point<Pixels>,
+    name: String,
+}
+
+/// Runs `scenario` once the sessions `before` sets up are there and the app has started.
+fn e2e<B: Fn(&FakeCore), S: Fn(&mut E2e)>(before: B, scenario: S) {
+    // `Karas::app::e2e::chat::some_test::{{closure}}`
+    let name = std::any::type_name::<S>();
+    let name = name.split("::").skip(1).take_while(|part| !part.starts_with('{'));
+    let name = name.collect::<Vec<_>>().join("::");
+    match std::env::var_os(HOME_VAR) {
+        None => run_apart(&name),
+        Some(home) => {
+            std::thread::spawn(|| {
+                std::thread::sleep(LIMIT);
+                eprintln!("the test hangs");
+                std::process::exit(1);
+            });
+            let home = PathBuf::from(home);
+            let core = FakeCore::listen(&home.join("s"), &home);
+            before(&core);
+            let mut t = E2e::open(core, home, &name);
+            scenario(&mut t);
+            t.shot("end");
+        }
+    }
+}
+
+fn run_apart(name: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    // Short: a socket's path has little room.
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let home = PathBuf::from(format!("/private/tmp/karas-{}", &id[..10]));
+    for dir in ["bin", "tmp", "work"] {
+        std::fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    // Neither which other agents this machine has may matter, nor may a test notify its user or
+    // open something.
+    let nothing = "#!/bin/sh\n";
+    for (name, script) in
+        [("omp", OMP), ("claude", nothing), ("osascript", nothing), ("open", nothing)]
+    {
+        let program = home.join("bin").join(name);
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([name, "--exact", "--nocapture"])
+        .env_clear()
+        .env(HOME_VAR, &home)
+        .env("HOME", &home)
+        .env("TMPDIR", home.join("tmp"))
+        .env("PATH", format!("{}:/usr/bin:/bin", home.join("bin").display()))
+        .env("KARAS_CONFIG_HOME", home.join("config"))
+        .env("HC_TERMINAL_SOCKET", home.join("s"))
+        .env("KARAS_LANG", "en")
+        .env("RUST_BACKTRACE", "1")
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    let (stdout, stderr) =
+        (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{stdout}\n{stderr}");
+    assert!(stdout.contains("1 passed"), "no test is called {name}");
+}
+
+impl E2e {
+    fn open(core: FakeCore, home: PathBuf, name: &str) -> Self {
+        let mut cx = HeadlessAppContext::with_platform(
+            Arc::new(gpui_platform_apple::AppleTextSystem::new()),
+            Arc::new(KarasAssets),
+            gpui_platform::current_headless_renderer,
+        );
+        cx.allow_parking();
+        cx.update(|cx| {
+            cx.text_system().add_fonts(bundled_fonts()).unwrap();
+            crate::components::register_input_keybindings(cx);
+        });
+        let window = cx
+            .open_window(size(px(1440.0), px(900.0)), |window, cx| {
+                cx.new(|cx| KarasApp::new(Default::default(), window, cx))
+            })
+            .unwrap();
+        let mut t =
+            Self { cx, window, core, home, mouse: point(px(0.0), px(0.0)), name: name.to_string() };
+        t.window(|window, _| window.activate_window());
+        t.run(300);
+        t
+    }
+
+    fn window<R>(&mut self, f: impl FnOnce(&mut Window, &mut gpui::App) -> R) -> R {
+        self.cx.update_window(self.window.into(), |_, window, cx| f(window, cx)).unwrap()
+    }
+
+    /// Looks into the app, for what can't be seen on screen.
+    fn app<R>(&mut self, f: impl FnOnce(&mut KarasApp, &mut Context<KarasApp>) -> R) -> R {
+        self.window.update(&mut self.cx, |app, _, cx| f(app, cx)).unwrap()
+    }
+
+    fn frame(&mut self) {
+        self.cx.run_until_parked();
+        self.window(|window, cx| {
+            window.simulate_next_frame(cx);
+        });
+        PLACES.with_borrow_mut(|places| places.clear());
+        self.window(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    /// Lets the app run for this long, at some 60 frames per second.
+    fn run(&mut self, ms: u64) {
+        let end = Instant::now() + Duration::from_millis(ms);
+        let mut last = Instant::now();
+        loop {
+            self.frame();
+            std::thread::sleep(Duration::from_millis(16).saturating_sub(last.elapsed()));
+            let now = Instant::now();
+            self.cx.advance_clock(now - last);
+            last = now;
+            if now >= end {
+                return self.frame();
+            }
+        }
+    }
+
+    /// Waits for `done`, and fails with a screenshot if it doesn't come.
+    #[track_caller]
+    fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            if start.elapsed() > PATIENCE {
+                let shot = self.shot("failed");
+                let names = PLACES.with_borrow(|p| p.keys().cloned().collect::<Vec<_>>());
+                panic!("no {what}, see {}\non screen: {names:?}\n{}", shot.display(), self.text());
+            }
+            self.run(30);
+        }
+    }
+
+    /// Where the element with this id is, if any of it can be seen.
+    fn find(&self, id: &str) -> Option<Bounds<Pixels>> {
+        let place = PLACES.with_borrow(|places| places.get(id).copied())?;
+        let seen = place.visible.size;
+        (seen.width > px(1.0) && seen.height > px(1.0)).then_some(place.visible)
+    }
+
+    fn sees(&self, id: &str) -> bool {
+        self.find(id).is_some()
+    }
+
+    /// The ids on screen that start with `prefix`.
+    fn all(&self, prefix: &str) -> Vec<String> {
+        PLACES.with_borrow(|places| {
+            places.keys().filter(|id| id.starts_with(prefix)).cloned().collect()
+        })
+    }
+
+    #[track_caller]
+    fn bounds(&mut self, id: &str) -> Bounds<Pixels> {
+        self.until(id, |t| t.sees(id));
+        self.find(id).unwrap()
+    }
+
+    fn input(&mut self, event: PlatformInput) {
+        self.window(|window, cx| {
+            window.dispatch_event(event, cx);
+        });
+        self.frame();
+    }
+
+    fn move_to(&mut self, position: Point<Pixels>, pressed: Option<MouseButton>) {
+        self.mouse = position;
+        self.input(PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            pressed_button: pressed,
+            modifiers: Modifiers::default(),
+        }));
+    }
+
+    #[track_caller]
+    fn hover(&mut self, id: &str) {
+        let center = self.bounds(id).center();
+        self.move_to(center, None);
+        self.run(60);
+    }
+
+    fn press(&mut self, button: MouseButton, click_count: usize) {
+        self.input(PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position: self.mouse,
+            modifiers: Modifiers::default(),
+            click_count,
+            first_mouse: false,
+        }));
+    }
+
+    fn release(&mut self, button: MouseButton, click_count: usize) {
+        self.input(PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position: self.mouse,
+            modifiers: Modifiers::default(),
+            click_count,
+        }));
+    }
+
+    fn click_at(&mut self, position: Point<Pixels>) {
+        self.move_to(position, None);
+        self.press(MouseButton::Left, 1);
+        self.release(MouseButton::Left, 1);
+        self.run(60);
+    }
+
+    #[track_caller]
+    fn click(&mut self, id: &str) {
+        // What only shows under the mouse has to be there before the press.
+        self.hover(id);
+        let center = self.bounds(id).center();
+        self.click_at(center);
+    }
+
+    #[track_caller]
+    fn right_click(&mut self, id: &str) {
+        self.hover(id);
+        self.press(MouseButton::Right, 1);
+        self.release(MouseButton::Right, 1);
+        self.run(60);
+    }
+
+    fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) {
+        self.move_to(from, None);
+        self.press(MouseButton::Left, 1);
+        for step in 1..=8 {
+            self.move_to(from + (to - from) * (step as f32 / 8.0), Some(MouseButton::Left));
+        }
+        self.release(MouseButton::Left, 1);
+        self.run(60);
+    }
+
+    /// Turns the wheel under the mouse; positive goes up.
+    fn wheel(&mut self, dy: f32) {
+        self.input(PlatformInput::Scroll(ScrollEvent {
+            position: self.mouse,
+            delta: ScrollDelta::Pixels(point(px(0.0), px(dy))),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: Default::default(),
+        }));
+        self.run(60);
+    }
+
+    /// Presses keys, such as `cmd-c`, one after another.
+    fn keys(&mut self, keys: &'static str) {
+        for key in keys.split(' ') {
+            let key = Keystroke::parse(key).unwrap();
+            self.window(|window, cx| window.dispatch_keystroke(key, cx));
+            self.frame();
+        }
+        self.run(30);
+    }
+
+    fn type_text(&mut self, text: &str) {
+        for ch in text.chars() {
+            let key = Keystroke {
+                modifiers: Modifiers::default(),
+                key: if ch == ' ' { "space".to_string() } else { ch.to_lowercase().to_string() },
+                key_char: Some(ch.to_string()),
+                ..Default::default()
+            };
+            self.window(|window, cx| window.dispatch_keystroke(key, cx));
+        }
+        self.run(30);
+    }
+
+    /// The text of the open conversation as it was last drawn.
+    fn text(&self) -> String {
+        // Without a conversation nothing replaces what the last one drew.
+        let open = |id: &str| PLACES.with_borrow(|places| places.contains_key(id));
+        if !open("composer-input") && !open("topic-input") {
+            return String::new();
+        }
+        let runs = crate::chat_selection::painted();
+        runs.into_iter().map(|(text, _)| text).collect::<Vec<_>>().join("\n")
+    }
+
+    #[track_caller]
+    fn until_text(&mut self, text: &str) {
+        self.until(text, |t| t.text().contains(text));
+    }
+
+    /// Where the paragraph with this text is.
+    #[track_caller]
+    fn text_bounds(&mut self, text: &str) -> Bounds<Pixels> {
+        self.until_text(text);
+        let mut runs = crate::chat_selection::painted().into_iter();
+        runs.find(|(run, _)| run.contains(text)).unwrap().1
+    }
+
+    fn clipboard(&mut self) -> String {
+        let item = self.window(|_, cx| cx.read_from_clipboard());
+        item.and_then(|item| item.text()).unwrap_or_default()
+    }
+
+    fn picture(&mut self) -> image::RgbaImage {
+        self.frame();
+        self.cx.capture_screenshot(self.window.into()).unwrap()
+    }
+
+    /// The pixels of a part of the window.
+    fn picture_of(&mut self, area: Bounds<Pixels>) -> image::RgbaImage {
+        let full = self.picture();
+        let scale = full.width() as f32 / 1440.0;
+        let at = |v: Pixels| (f32::from(v).max(0.0) * scale) as u32;
+        let (x, y) = (at(area.origin.x), at(area.origin.y));
+        image::imageops::crop_imm(&full, x, y, at(area.size.width), at(area.size.height)).to_image()
+    }
+
+    fn shot(&mut self, label: &str) -> PathBuf {
+        let dir = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/e2e"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let test = self.name.trim_start_matches("app::e2e::").replace("::", "-");
+        let path = dir.join(format!("{test}-{label}.png"));
+        self.picture().save(&path).unwrap();
+        path
+    }
+
+    /// The sidebar row of a session, in whichever group it is.
+    fn row(&self, address: &str) -> Option<String> {
+        let ids = ["pane", "need", "work"].map(|group| format!("sb-{group}-hc:{address}"));
+        ids.into_iter().find(|id| self.sees(id))
+    }
+
+    /// Opens a session from the sidebar.
+    #[track_caller]
+    fn open_session(&mut self, address: &str) {
+        self.until("its row", |t| t.row(address).is_some());
+        let row = self.row(address).unwrap();
+        self.click(&row);
+        self.until("the session", |t| t.is_open(address));
+    }
+
+    fn is_open(&mut self, address: &str) -> bool {
+        let id = format!("hc:{address}");
+        self.app(|app, _| app.active_pane_id.as_ref() == Some(&id))
+    }
+
+    /// Writes a message and sends it.
+    #[track_caller]
+    fn send(&mut self, text: &str) {
+        self.click("composer-input");
+        self.type_text(text);
+        self.keys("enter");
+    }
+}
+
+/// How many pixels of the two pictures clearly differ.
+fn difference(a: &image::RgbaImage, b: &image::RgbaImage) -> usize {
+    assert_eq!(a.dimensions(), b.dimensions());
+    let far = |(a, b): (&image::Rgba<u8>, &image::Rgba<u8>)| {
+        a.0.iter().zip(b.0).any(|(a, b)| a.abs_diff(b) > 24)
+    };
+    a.pixels().zip(b.pixels()).filter(|&pair| far(pair)).count()
+}
+
+/// Fails unless the two pictures look the same, saying where they don't.
+#[track_caller]
+fn assert_same(a: &image::RgbaImage, b: &image::RgbaImage, what: &str) {
+    let count = difference(a, b);
+    let mut area = (u32::MAX, u32::MAX, 0, 0);
+    for ((x, y, p), q) in a.enumerate_pixels().zip(b.pixels()) {
+        if p.0.iter().zip(q.0).any(|(p, q)| p.abs_diff(q) > 24) {
+            area = (area.0.min(x), area.1.min(y), area.2.max(x), area.3.max(y));
+        }
+    }
+    assert!(count == 0, "{what}: {count} pixels differ within {area:?}");
+}
+
+/// How many clearly different colours there are.
+fn colours(picture: &image::RgbaImage) -> usize {
+    let coarse = picture.pixels().map(|p| [p[0] >> 4, p[1] >> 4, p[2] >> 4]);
+    coarse.collect::<std::collections::HashSet<_>>().len()
+}

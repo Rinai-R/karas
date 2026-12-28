@@ -1,0 +1,277 @@
+use serde_json::json;
+
+use super::*;
+
+/// Two sessions someone started in terminals of their own, each in its folder.
+fn two_sessions(core: &FakeCore) {
+    for (folder, words) in [("alpha", "First answer."), ("beta", "Second answer.")] {
+        let address = core.add_session("omp", folder);
+        core.reply(&address, words);
+    }
+}
+
+fn add_bot(t: &mut E2e) -> String {
+    t.click("sb-new-bot-btn");
+    t.click("bot-name");
+    t.type_text("Ann");
+    t.click("bot-prompt");
+    t.type_text("Answer in rhymes.");
+    t.click("bot-save-btn");
+    t.until("the editor to close", |t| !t.sees("bot-modal-card"));
+    t.app(|app, _| app.workspace.bots[0].id.clone())
+}
+
+fn typed(t: &mut E2e) -> String {
+    t.app(|app, cx| app.composer_input.read(cx).text().to_string())
+}
+
+#[test]
+fn a_session_started_in_a_terminal_shows_up_and_can_be_talked_to() {
+    e2e(two_sessions, |t| {
+        t.open_session("t2");
+        t.until_text("Second answer.");
+        t.send("What now?");
+        t.until_text("What now?");
+        assert_eq!(t.core.calls("terminal.send")[0]["text"], "What now?");
+        t.core.reply("t2", "Lunch.");
+        t.until_text("Lunch.");
+        assert!(!t.text().contains("First answer."));
+
+        let late = t.core.add_session("claude", "gamma");
+        t.until("a session started later", |t| t.row(&late).is_some());
+    });
+}
+
+#[test]
+fn closing_a_session_asks_and_then_ends_it() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        t.hover("sb-pane-hc:t2");
+        t.click("sb-pane-x-hc:t2");
+        t.click("close-session-cancel");
+        t.until("the question to go", |t| !t.sees("close-session-card"));
+        assert!(t.core.calls("terminal.kill").is_empty());
+
+        t.hover("sb-pane-hc:t2");
+        t.click("sb-pane-x-hc:t2");
+        t.bounds("close-session-card");
+        t.keys("enter");
+        t.until("the session to go", |t| t.row("t2").is_none());
+        assert_eq!(t.core.calls("terminal.kill"), [json!({ "terminal": "t2" })]);
+        assert!(t.is_open("t1"));
+
+        // One that ends by itself goes too, and nothing of it stays open.
+        t.core.set("t1", "state", json!("exited"));
+        t.until("the ended session to go", |t| t.row("t1").is_none());
+        t.until("its conversation to go", |t| !t.text().contains("First answer."));
+    });
+}
+
+#[test]
+fn a_bot_is_talked_to_right_away_and_its_first_message_starts_its_session() {
+    e2e(two_sessions, |t| {
+        let bot = add_bot(t);
+        t.click(&format!("sb-bot-{bot}"));
+        t.until("the bot's page", |t| t.app(|app, _| app.active_pane_id.is_none()));
+        assert!(t.sees("composer-input") && t.core.calls("terminal.run").is_empty());
+
+        t.click("cmp-model-btn");
+        t.click("mdl-opt-1");
+        t.send("Tell me about rain.");
+        t.until("its session", |t| t.is_open("t3"));
+        let argv = t.core.calls("terminal.run")[0]["argv"].clone();
+        let argv: Vec<_> = argv.as_array().unwrap().iter().filter_map(|a| a.as_str()).collect();
+        assert_eq!(argv[..3], ["omp", "--model", "fake/small"]);
+        assert!(argv.iter().any(|a| a.contains("Answer in rhymes.")));
+        assert_eq!(argv.last(), Some(&"Tell me about rain."));
+        t.until_text("Tell me about rain.");
+        t.core.reply("t3", "It falls, again.");
+        t.until_text("It falls, again.");
+
+        // It belongs to the bot, not among the chats, and a click comes back to it.
+        assert!(t.row("t3").is_none());
+        t.open_session("t1");
+        t.click(&format!("sb-bot-{bot}"));
+        t.until_text("It falls, again.");
+        t.send("More.");
+        t.until_text("More.");
+        t.run(1200);
+        assert_eq!(t.bounds("sb-active-row"), t.bounds(&format!("sb-bot-{bot}")));
+        assert_eq!(t.core.calls("terminal.run").len(), 1);
+    });
+}
+
+#[test]
+fn what_is_written_to_a_bot_is_kept_until_its_session_starts() {
+    e2e(two_sessions, |t| {
+        let bot = format!("sb-bot-{}", add_bot(t));
+        t.click(&bot);
+        t.click("composer-input");
+        t.type_text("half a thought");
+        t.open_session("t1");
+        assert_eq!(typed(t), "");
+        t.click(&bot);
+        assert_eq!(typed(t), "half a thought");
+
+        t.core.fail_next("terminal.run", "no such program");
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the try", |t| t.core.calls("terminal.run").len() == 1);
+        t.until("the text to come back", |t| typed(t) == "half a thought");
+        t.keys("enter");
+        t.until("its session", |t| t.is_open("t3"));
+        assert_eq!(typed(t), "");
+    });
+}
+
+#[test]
+fn a_bot_gets_an_avatar_from_the_presets_or_a_picture() {
+    e2e(two_sessions, |t| {
+        let bot = add_bot(t);
+        let row = format!("sb-bot-{bot}");
+        t.hover(&row);
+        t.click(&format!("sb-bot-edit-{bot}"));
+        let presets = t.all("bot-pre-");
+        t.click(&presets[2]);
+        t.bounds("bot-photo");
+        t.click("bot-save-btn");
+        t.until("the editor to close", |t| !t.sees("bot-modal-card"));
+        assert!(t.app(|app, _| app.workspace.bots.len() == 1 && app.workspace.bots[0].name == "Ann"));
+        let saved = std::fs::read_to_string(t.home.join("config/workspace.json")).unwrap();
+        assert!(saved.contains("Ann"));
+    });
+}
+
+#[test]
+fn new_sessions_start_from_every_entry() {
+    e2e(two_sessions, |t| {
+        for (runs, open) in ["sb-new-chat-btn", "sb-chats-new-btn"].iter().enumerate() {
+            t.click(open);
+            t.bounds("new-chat-card");
+            t.keys("enter");
+            let address = format!("t{}", runs + 3);
+            t.until("the new session", |t| t.is_open(&address));
+            t.until("the picker to go", |t| !t.sees("new-chat-card"));
+            assert_eq!(t.core.calls("terminal.run").len(), runs + 1);
+        }
+        t.send("Begin.");
+        t.until_text("Begin.");
+        t.keys("cmd-n");
+        t.bounds("new-chat-card");
+        t.keys("escape");
+        t.until("the picker to go", |t| !t.sees("new-chat-card"));
+        assert_eq!(t.core.calls("terminal.run").len(), 2);
+    });
+}
+
+#[test]
+fn row_actions_show_under_the_mouse_without_covering_each_other() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        t.hover("sb-pane-hc:t2");
+        let row = t.bounds("sb-pane-hc:t2");
+        let actions = ["pin", "mute", "x"].map(|a| t.bounds(&format!("sb-pane-{a}-hc:t2")));
+        for pair in actions.windows(2) {
+            assert!(pair[0].right() <= pair[1].left(), "{actions:?}");
+        }
+        assert!(actions.iter().all(|a| row.contains(&a.center()) && a.right() <= row.right()));
+
+        t.click("sb-pane-pin-hc:t2");
+        t.until("the pinned row on top", |t| {
+            let y = |id: &str| t.row(id).and_then(|row| t.find(&row)).map(|b| b.origin.y);
+            y("t2") < y("t1")
+        });
+        // Pinning isn't opening.
+        assert!(t.is_open("t1"));
+    });
+}
+
+#[test]
+fn workspaces_filter_the_chats_and_take_sessions_from_outside() {
+    e2e(two_sessions, |t| {
+        let chips = t.all("sb-ws-chip-");
+        assert!(chips.len() >= 3, "{chips:?}");
+        let alpha = chips.iter().find(|c| c.ends_with("alpha")).unwrap().clone();
+        t.click(&alpha);
+        t.until("only its sessions", |t| t.row("t1").is_some() && t.row("t2").is_none());
+
+        // What a bot or a session does with `Karas workspace`.
+        let karas = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+            karas_core::workspace_cli::run(&args).unwrap();
+        };
+        karas(&["add", "alpha", "t2"]);
+        t.until("the session put in it", |t| t.row("t2").is_some());
+        karas(&["create", "Release"]);
+        t.until("the new workspace", |t| t.sees("sb-ws-chip-Release"));
+        karas(&["add", "Release", "t1"]);
+        t.click("sb-ws-chip-Release");
+        t.until("only what was put in it", |t| t.row("t1").is_some() && t.row("t2").is_none());
+    });
+}
+
+#[test]
+fn switching_sessions_keeps_what_is_written_in_each() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        t.click("composer-input");
+        t.type_text("for one");
+        t.open_session("t2");
+        assert_eq!(typed(t), "");
+        t.type_text("for two");
+        t.keys("cmd-alt-down");
+        t.until("the other session", |t| t.is_open("t1"));
+        assert_eq!(typed(t), "for one");
+        t.keys("cmd-[");
+        t.until("the session before", |t| t.is_open("t2"));
+        assert_eq!(typed(t), "for two");
+        // Everything of the last one is gone at once.
+        assert!(!t.text().contains("First answer."));
+
+        t.until("the drafts on disk", |t| {
+            let saved = std::fs::read_to_string(t.home.join("config/drafts.json"));
+            saved.is_ok_and(|s| s.contains("for one") && s.contains("for two"))
+        });
+    });
+}
+
+#[test]
+fn a_failed_turn_needs_attention_and_a_working_one_is_shown_working() {
+    e2e(two_sessions, |t| {
+        t.core.record("t1", json!({
+            "role": "assistant", "content": [], "stopReason": "error",
+            "errorMessage": "the provider said no",
+        }));
+        t.until("the failed session among those that need the user", |t| t.sees("sb-need-hc:t1"));
+        t.open_session("t1");
+        t.until_text("the provider said no");
+
+        t.core.set("t2", "status", json!({ "state": "working" }));
+        t.until("the working session", |t| t.sees("sb-work-hc:t2"));
+        t.open_session("t2");
+        t.click("cmp-stop-btn");
+        t.until("the stop", |t| t.core.calls("terminal.interrupt").len() == 1);
+    });
+}
+
+#[test]
+fn the_sidebar_folds_away_smoothly_and_comes_back() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        let open = t.bounds("chat-feed-scroll").left();
+        t.click("sb-collapse-btn");
+        // It only ever moves one way: no jump, no bounce to the right.
+        let mut last = open;
+        for _ in 0..40 {
+            t.run(16);
+            let left = t.find("chat-feed-scroll").unwrap().left();
+            assert!(left <= last + px(1.5), "{left:?} after {last:?}");
+            last = left;
+        }
+        assert!(last < px(40.0), "{last:?}");
+        t.click("hdr-expand-sb");
+        t.until("the sidebar", |t| {
+            t.find("chat-feed-scroll").is_some_and(|b| (b.left() - open).abs() < px(1.0))
+        });
+    });
+}

@@ -293,6 +293,9 @@ pub struct AgentStart {
     pub cwd: String,
     /// Empty or `"shell"` for a plain terminal.
     pub agent: String,
+    /// Empty for the agent's own default.
+    pub model: String,
+    pub effort: String,
     /// Added to the agent's own system prompt.
     pub instructions: String,
     /// The workspace to put it in, if not the one its folder belongs to.
@@ -484,14 +487,17 @@ impl HerdrClient {
 
     /// Starts a session and returns the address of its terminal (e.g. `"t42"`).
     pub fn run_agent(&self, start: &AgentStart) -> Result<String> {
-        let mut argv = build_agent_argv(&start.agent, None, None, None);
+        let mut argv =
+            build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
         argv.extend(instruction_args(&start.agent, &start.instructions)?);
         let task = start.task.trim();
         if !task.is_empty() {
             if argv.is_empty() {
                 bail!("a plain terminal can't be given a task");
             }
-            argv.push(task.to_string());
+            // At the start of an argument these would make it a file or an option.
+            let lead = if task.starts_with(['@', '-']) { "\n" } else { "" };
+            argv.push(format!("{lead}{task}"));
         }
         let mut labels = serde_json::Map::new();
         if !start.workspace.is_empty() {

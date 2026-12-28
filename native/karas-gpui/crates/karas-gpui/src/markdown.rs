@@ -24,6 +24,7 @@ use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
+use crate::mark::Key;
 use crate::chat_selection::{SelectableText, selectable_block};
 use crate::components::svg_icon;
 use crate::image_cache::load_local_file_image;
@@ -1009,7 +1010,7 @@ fn render_inline_image(
             let on_lb = mctx.on_open_lightbox.clone();
 
             return div()
-                .id(SharedString::from(format!(
+                .key(SharedString::from(format!(
                     "md-img-{}-{}",
                     mctx.message_id, idx
                 )))
@@ -1065,7 +1066,7 @@ fn render_inline_image(
             file_name
         };
         return div()
-            .id(SharedString::from(format!(
+            .key(SharedString::from(format!(
                 "md-img-missing-{}-{}",
                 mctx.message_id, idx
             )))
@@ -1099,7 +1100,7 @@ fn render_inline_image(
         url.clone()
     };
     div()
-        .id(SharedString::from(format!(
+        .key(SharedString::from(format!(
             "md-img-url-{}-{}",
             mctx.message_id, idx
         )))
@@ -1530,7 +1531,7 @@ fn render_code_block(
         )
         .child(
             div()
-                .id(SharedString::from(format!(
+                .key(SharedString::from(format!(
                     "md-copy-{}-{}",
                     mctx.message_id, idx
                 )))
@@ -1620,7 +1621,7 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
 
         row = row.child(
             div()
-                .id(SharedString::from(format!(
+                .key(SharedString::from(format!(
                     "md-file-{}-{}",
                     mctx.message_id, idx
                 )))

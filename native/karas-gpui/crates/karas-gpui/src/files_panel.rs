@@ -16,6 +16,7 @@ use gpui::{
 use karas_core::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolKind};
 
+use crate::mark::Key;
 use crate::browser::BrowserPane;
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
@@ -502,7 +503,7 @@ pub fn icon_btn(
     on_click: impl Fn() + 'static,
 ) -> AnyElement {
     div()
-        .id(id.into())
+        .key(id.into())
         .size(px(26.0))
         .flex_shrink_0()
         .rounded(px(7.0))
@@ -742,7 +743,7 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
         .flex_col()
         .child(
             div()
-                .id(SharedString::from(format!("chg-{key}")))
+                .key(SharedString::from(format!("chg-{key}")))
                 .h(px(ROW_H))
                 .mx(px(6.0))
                 .px(px(8.0))
@@ -912,7 +913,7 @@ fn render_tree(p: &FilesPanelProps<'_>) -> AnyElement {
         let (on_dir, on_file) = (p.cb.on_toggle_dir.clone(), p.cb.on_open_file.clone());
         let key = f.path.to_string_lossy();
         div()
-            .id(SharedString::from(format!("ws-{key}")))
+            .key(SharedString::from(format!("ws-{key}")))
             .h(px(27.0))
             .mx(px(6.0))
             .pl(px(8.0 + f.depth as f32 * 14.0))
@@ -1158,7 +1159,7 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
         .child(body)
         .child(
             div()
-                .id("insp-resize-handle")
+                .key("insp-resize-handle")
                 .absolute()
                 .top_0()
                 .bottom_0()

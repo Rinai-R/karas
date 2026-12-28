@@ -10,6 +10,7 @@ mod files_panel;
 mod glide;
 mod image_cache;
 mod macos_chrome;
+mod mark;
 mod markdown;
 mod motion;
 mod openui_view;
@@ -19,6 +20,7 @@ mod side_chat;
 mod sidebar;
 mod terminal_view;
 mod theme;
+mod topic_view;
 use std::path::PathBuf;
 
 use gpui::{

@@ -1,0 +1,104 @@
+use super::*;
+
+fn with_screen(core: &FakeCore) {
+    let address = core.add_session("omp", "work");
+    core.print(&address, "\x1b[2J\x1b[Htop line\r\n\x1b[32mgreen\x1b[0m 中文 wide\r\n> ");
+    core.reply(&address, "Hello.");
+}
+
+fn screen(t: &mut E2e) -> Vec<String> {
+    t.app(|app, cx| app.terminal_view.read(cx).screen())
+}
+
+fn show_terminal(t: &mut E2e) {
+    t.until_text("Hello.");
+    t.click("hdr-mode-term");
+    t.until("the terminal's screen", |t| screen(t).first().is_some_and(|row| row == "top line"));
+}
+
+#[test]
+fn the_terminal_shows_each_row_once_and_fits_its_pane() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        let (cols, rows) = t.core.screen_size("t1");
+        assert!(cols > 100 && rows > 30, "{cols}x{rows}");
+        // A program that fills the screen: every row is there once, the last one whole.
+        let mut full = String::from("\x1b[2J\x1b[H");
+        for row in 1..=rows {
+            full += &format!("\x1b[{row};1Hrow-{row}-");
+        }
+        t.core.print("t1", &full);
+        t.until("the last row", |t| {
+            screen(t).last().is_some_and(|row| *row == format!("row-{rows}-"))
+        });
+        for row in 1..=rows {
+            let name = format!("row-{row}-");
+            assert_eq!(screen(t).iter().filter(|line| **line == name).count(), 1, "{name}");
+        }
+        let pane = t.bounds("ghostty-terminal-root");
+        assert!(pane.bottom() <= px(900.0) && pane.right() <= px(1440.0));
+        t.run(200);
+        let foot = Bounds::new(
+            point(pane.left(), pane.bottom() - px(34.0)),
+            size(px(120.0), px(34.0)),
+        );
+        assert!(colours(&t.picture_of(foot)) > 2, "the last row is cut off");
+    });
+}
+
+#[test]
+fn typing_goes_to_the_program_and_the_size_follows_the_window() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.click("ghostty-terminal-root");
+        t.type_text("ls");
+        t.keys("enter up ctrl-c");
+        t.until("the keys", |t| t.core.typed("t1") == "ls\r\x1b[A\x03");
+
+        let wide = t.core.screen_size("t1").0;
+        t.click("hdr-insp-toggle");
+        t.until("a narrower screen", |t| t.core.screen_size("t1").0 < wide);
+        t.until("its text again", |t| screen(t).iter().filter(|row| *row == "top line").count() == 1);
+        t.click("hdr-insp-toggle");
+        t.until("the size from before", |t| t.core.screen_size("t1").0 == wide);
+    });
+}
+
+#[test]
+fn a_redraw_never_shows_half_a_frame() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.core.print("t1", "\x1b[?25l\x1b[2J\x1b[Hframe one");
+        t.until("the first frame", |t| screen(t)[0] == "frame one");
+        // The program clears the screen and is slow to fill it again.
+        t.core.print("t1", "\x1b[?2026h\x1b[2J\x1b[H");
+        // It has a moment to do so before the screen is shown as it is.
+        let start = Instant::now();
+        let mut looks = 0;
+        while start.elapsed() < Duration::from_millis(80) {
+            t.frame();
+            let row = screen(t)[0].clone();
+            if start.elapsed() < Duration::from_millis(120) {
+                assert_eq!(row, "frame one");
+                looks += 1;
+            }
+        }
+        assert!(looks > 0);
+        t.core.print("t1", "frame two\x1b[?2026l");
+        t.until("the second frame", |t| screen(t)[0] == "frame two");
+    });
+}
+
+#[test]
+fn going_between_terminal_and_conversation_stays_in_the_session() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.click("hdr-mode-chat");
+        t.until_text("Hello.");
+        assert!(t.is_open("t1"));
+        t.until("the terminal to be let go", |t| !t.sees("ghostty-terminal-root"));
+        t.click("hdr-mode-split");
+        t.bounds("ghostty-terminal-root");
+        t.until("both", |t| t.sees("chat-feed-scroll") && screen(t)[0] == "top line");
+    });
+}

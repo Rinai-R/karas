@@ -15,6 +15,7 @@ use objc2::runtime::{AnyObject, NSObject};
 use objc2::{ClassType, class, define_class, msg_send};
 use objc2_foundation::NSString;
 
+use crate::mark::Key;
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::files_panel::{empty_state, icon_btn};
 use crate::macos_chrome::open_external_path;
@@ -262,7 +263,7 @@ impl BrowserPane {
         let (th, lang) = (self.theme, self.lang);
         let servers = self.servers.iter().map(|&port| {
             div()
-                .id(("browser-port", usize::from(port)))
+                .key(("browser-port", usize::from(port)))
                 .h(px(32.0))
                 .px(px(12.0))
                 .rounded(px(8.0))

@@ -46,6 +46,7 @@ use karas_core::herdr::{AttachEvent, AttachSession, HerdrClient};
 use karas_core::i18n::{Lang, resolve_lang, tr};
 use smallvec::SmallVec;
 
+use crate::mark::Key;
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::macos_chrome::open_external_path;
 use crate::motion::{popover_entrance, tooltip_view};
@@ -453,6 +454,12 @@ impl GhosttyTerminalView {
             lang,
             _pump_task: pump_task,
         }
+    }
+
+    /// The rows shown, without the blanks at their ends.
+    #[cfg(test)]
+    pub fn screen(&self) -> Vec<String> {
+        self.last_grid_text.iter().map(|row| row.concat().trim_end().to_string()).collect()
     }
 
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2173,7 +2180,7 @@ impl Render for GhosttyTerminalView {
             .unwrap_or_else(|| tr(lang, "Session ended", "会话已结束").to_string());
 
         div()
-            .id("ghostty-terminal-root")
+            .key("ghostty-terminal-root")
             .track_focus(&self.focus_handle)
             .cursor(CursorStyle::IBeam)
             .size_full()
@@ -2198,7 +2205,7 @@ impl Render for GhosttyTerminalView {
                 };
                 d.child(
                     div()
-                        .id("term-scroll-badge")
+                        .key("term-scroll-badge")
                         .absolute()
                         .top(px(10.0))
                         .right(px(14.0))
@@ -2230,7 +2237,7 @@ impl Render for GhosttyTerminalView {
                     format!("{} / {}", active_pos + 1, total)
                 };
                 let bar = div()
-                    .id("term-find-bar")
+                    .key("term-find-bar")
                     .w(px(310.0))
                     .px(px(10.0))
                     .py(px(6.0))
@@ -2261,7 +2268,7 @@ impl Render for GhosttyTerminalView {
                     })
                     .child(
                         div()
-                            .id("term-find-prev")
+                            .key("term-find-prev")
                             .size(px(22.0))
                             .rounded(px(5.0))
                             .flex()
@@ -2276,7 +2283,7 @@ impl Render for GhosttyTerminalView {
                     )
                     .child(
                         div()
-                            .id("term-find-next")
+                            .key("term-find-next")
                             .size(px(22.0))
                             .rounded(px(5.0))
                             .flex()
@@ -2291,7 +2298,7 @@ impl Render for GhosttyTerminalView {
                     )
                     .child(
                         div()
-                            .id("term-find-close")
+                            .key("term-find-close")
                             .size(px(22.0))
                             .rounded(px(5.0))
                             .flex()
@@ -2315,7 +2322,7 @@ impl Render for GhosttyTerminalView {
             .when(show_exit_pill, |d| {
                 d.child(
                     div()
-                        .id("term-exit-banner")
+                        .key("term-exit-banner")
                         .absolute()
                         .bottom(px(14.0))
                         .left(px(16.0))
@@ -2337,7 +2344,7 @@ impl Render for GhosttyTerminalView {
                         )
                         .child(
                             div()
-                                .id("term-reconnect-btn")
+                                .key("term-reconnect-btn")
                                 .px(px(8.0))
                                 .py(px(2.5))
                                 .rounded(px(6.0))

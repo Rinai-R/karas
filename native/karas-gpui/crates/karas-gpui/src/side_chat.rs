@@ -17,6 +17,7 @@ use karas_core::herdr::HerdrPane;
 use karas_core::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 
+use crate::mark::Key;
 use crate::chat_selection::{
     Surface, selectable_plain_text, selection_span, selection_surface,
 };
@@ -112,7 +113,7 @@ pub fn render_selection_bar(
     let left = f32::from(span.left - view.left()).clamp(8.0, max_left);
 
     let mut bar = div()
-        .id("selection-bar")
+        .key("selection-bar")
         .occlude()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .h(px(BAR_H))
@@ -129,7 +130,7 @@ pub fn render_selection_bar(
         let run = action.run;
         bar = bar.child(
             div()
-                .id(action.id)
+                .key(action.id)
                 .h_full()
                 .px(px(8.0))
                 .rounded(px(6.0))
@@ -203,7 +204,7 @@ fn header_button(
     run: Arc<dyn Fn() + 'static>,
 ) -> AnyElement {
     div()
-        .id(id)
+        .key(id)
         .size(px(24.0))
         .rounded(px(6.0))
         .flex()
@@ -303,7 +304,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
         let on_promote = p.cb.on_promote.clone();
         rows.push(
             div()
-                .id("side-blocked")
+                .key("side-blocked")
                 .px(px(10.0))
                 .py(px(7.0))
                 .rounded(px(9.0))
@@ -401,7 +402,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
             )
             .child(
                 div()
-                    .id(SharedString::from(format!("side-quote-rm-{idx}")))
+                    .key(SharedString::from(format!("side-quote-rm-{idx}")))
                     .size(px(18.0))
                     .rounded(px(5.0))
                     .flex()
@@ -513,10 +514,10 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                         .flex()
                         .items_end()
                         .gap(px(6.0))
-                        .child(div().flex_1().min_w_0().child(p.input))
+                        .child(div().key("side-input").flex_1().min_w_0().child(p.input))
                         .child(
                             div()
-                                .id("side-send")
+                                .key("side-send")
                                 .size(px(24.0))
                                 .rounded_full()
                                 .flex()

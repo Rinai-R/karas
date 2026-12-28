@@ -12,6 +12,7 @@ use gpui::{
 };
 use karas_core::i18n::{Lang, tr};
 
+use crate::mark::Key;
 use crate::chat_view::PendingAttachment;
 use crate::components::svg_icon;
 use crate::image_cache::load_local_file_image;
@@ -142,7 +143,7 @@ pub fn render_slash_popover(
         let desc = tr(lang, def.desc_en, def.desc_zh);
         rows.push(
             div()
-                .id(SharedString::from(format!("slash-cmd-{idx}")))
+                .key(SharedString::from(format!("slash-cmd-{idx}")))
                 .h(px(28.0))
                 .px(px(9.0))
                 .rounded(px(6.0))
@@ -405,7 +406,7 @@ pub fn render_attachment_strip(
 
         chips.push(
             div()
-                .id(SharedString::from(format!("att-chip-{idx}")))
+                .key(SharedString::from(format!("att-chip-{idx}")))
                 .group(group_name.clone())
                 .pl(px(6.0))
                 .pr(px(5.0))
@@ -431,7 +432,7 @@ pub fn render_attachment_strip(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("att-rm-{idx}")))
+                        .key(SharedString::from(format!("att-rm-{idx}")))
                         .size(px(18.0))
                         .rounded(px(5.0))
                         .flex()
@@ -516,7 +517,7 @@ pub fn render_prompt_queue_strip(
 
         rows.push(
             div()
-                .id(SharedString::from(format!("queued-prompt-{}-{}", item.id, idx)))
+                .key(SharedString::from(format!("queued-prompt-{}-{}", item.id, idx)))
                 .w_full()
                 .px(px(8.0))
                 .py(px(4.5))
@@ -574,7 +575,7 @@ pub fn render_prompt_queue_strip(
                         .flex_shrink_0()
                         .child(
                             div()
-                                .id(SharedString::from(format!("queued-send-{idx}")))
+                                .key(SharedString::from(format!("queued-send-{idx}")))
                                 .px(px(7.0))
                                 .py(px(2.5))
                                 .rounded(px(5.0))
@@ -591,7 +592,7 @@ pub fn render_prompt_queue_strip(
                         )
                         .child(
                             div()
-                                .id(SharedString::from(format!("queued-rm-{idx}")))
+                                .key(SharedString::from(format!("queued-rm-{idx}")))
                                 .size(px(20.0))
                                 .rounded(px(5.0))
                                 .flex()
@@ -613,7 +614,7 @@ pub fn render_prompt_queue_strip(
 
     Some(
         div()
-            .id("composer-prompt-queue-strip")
+            .key("composer-prompt-queue-strip")
             .w_full()
             .mb(px(6.0))
             .px(px(10.0))
@@ -784,7 +785,7 @@ pub fn render_file_mention_popover(
         let picked_path = rel_path.clone();
         rows.push(
             div()
-                .id(SharedString::from(format!("file-mention-{idx}")))
+                .key(SharedString::from(format!("file-mention-{idx}")))
                 .h(px(28.0))
                 .px(px(9.0))
                 .rounded(px(6.0))
