@@ -22,10 +22,121 @@ use crate::composer_extras::{
     render_prompt_queue_strip, render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
-use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
-use crate::motion::{popover_entrance, pulsing_dot};
+use crate::markdown::{MarkdownRenderCtx, render_markdown_message, render_selectable_plain_text};
+use crate::motion::{
+    SegmentedItem, popover_entrance, pulsing_dot, rise_in, rotating_chevron,
+    segmented_pill_control, shimmer_text, spinning_svg,
+};
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{render_agent_mark, render_bot_avatar};
+
+/// Unified column geometry shared identically by feed, working capsule, approval card,
+/// todo strip, composer card, and composer footer (Alma `hdcColumn` zero-drift axis).
+const CHAT_COL_MAX_W: f32 = 780.0;
+const CHAT_COL_PAD_X: f32 = 24.0;
+
+fn format_elapsed_mmss(secs: u64) -> String {
+    let m = secs / 60;
+    let s = secs % 60;
+    format!("{m}:{s:02}")
+}
+
+/// Extracts a calm, human-scannable tool summary so collapsed activity pills never dump
+/// raw multi-line shell scripts (`PID=$(pgrep ...) WID=$(swift -e ...)`).
+fn clean_tool_summary(tc: &ToolCall) -> String {
+    let name = tc.name.trim();
+    // Prefer explicit intent (`i`), file path, or concise first non-boilerplate line.
+    if let Some(intent) = tc.input.get("i").and_then(|v| v.as_str()).map(str::trim)
+        && !intent.is_empty()
+    {
+        return intent.chars().take(72).collect();
+    }
+    if let Some(path) = tc
+        .input
+        .get("path")
+        .or_else(|| tc.input.get("file_path"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        && !path.is_empty()
+    {
+        let short = path.rsplit('/').next().unwrap_or(path);
+        return if name.is_empty() {
+            short.to_string()
+        } else {
+            format!("{name} · {short}")
+        };
+    }
+    let raw = tc.summary.trim();
+    if raw.is_empty() {
+        return name.to_string();
+    }
+    let mut s = raw
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#') && *l != "set -e" && *l != "set -euo pipefail")
+        .unwrap_or(raw)
+        .trim();
+    if s.starts_with("PID=")
+        || s.starts_with("WID=")
+        || s.contains("CGWindowList")
+        || s.contains("osascript -e")
+    {
+        return if name.is_empty() {
+            "shell command".to_string()
+        } else {
+            format!("{name} command")
+        };
+    }
+    // Strip flattened leading shell boilerplate (`set -e`, `set -euo pipefail`, `VAR=val `).
+    loop {
+        let before = s;
+        for prefix in ["set -e ", "set -euo pipefail ", "set -o pipefail "] {
+            if let Some(rest) = s.strip_prefix(prefix) {
+                s = rest.trim_start();
+            }
+        }
+        if let Some((tok, rest)) = s.split_once(char::is_whitespace)
+            && let Some((k, v)) = tok.split_once('=')
+            && !k.is_empty()
+            && !v.starts_with("$(")
+            && k.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        {
+            let next = rest.trim_start();
+            if !next.is_empty() {
+                s = next;
+            }
+        }
+        if s == before {
+            break;
+        }
+    }
+    if s.chars().count() > 64 {
+        let mut out: String = s.chars().take(63).collect();
+        out.push('…');
+        out
+    } else {
+        s.to_string()
+    }
+}
+
+fn latest_live_activity(items: &[ChatItem], lang: Lang) -> String {
+    for it in items.iter().rev() {
+        match &it.kind {
+            ChatItemKind::Tool(tc) if !tc.done => {
+                let sum = clean_tool_summary(tc);
+                if !sum.is_empty() {
+                    return sum;
+                }
+            }
+            ChatItemKind::Thinking { .. } => {
+                return tr(lang, "Thinking…", "思考中…").to_string();
+            }
+            ChatItemKind::Assistant { .. } | ChatItemKind::User { .. } => break,
+            _ => {}
+        }
+    }
+    tr(lang, "Working…", "执行中…").to_string()
+}
 use crate::theme::{KarasTheme, with_alpha};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -89,6 +200,7 @@ fn header_icon_btn(
             hsla(0.0, 0.0, 0.0, 0.0)
         })
         .hover(move |s| s.bg(th.hover))
+        .active(|s| s.opacity(0.68))
         .child(svg_icon(
             icon,
             14.5,
@@ -124,6 +236,7 @@ fn history_nav_btn(
         .when(enabled, |d| {
             d.cursor(CursorStyle::PointingHand)
                 .hover(move |s| s.opacity(1.0).bg(th.hover))
+                .active(|s| s.opacity(0.45))
         })
         .child(svg_icon(icon, 13.5, th.fg))
 }
@@ -134,11 +247,8 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
     let on_expand = p.on_expand_sidebar.clone();
     let on_back = p.on_nav_back.clone();
     let on_fwd = p.on_nav_forward.clone();
-    let on_surf_chat = p.on_switch_surface.clone();
-    let on_surf_split = p.on_switch_surface.clone();
-    let on_surf_term = p.on_switch_surface.clone();
+    let on_surf = p.on_switch_surface.clone();
     let on_insp = p.on_toggle_inspector.clone();
-
     let title = if let Some(bot) = p.bot {
         bot.name.clone()
     } else if let Some(pane) = p.pane {
@@ -214,13 +324,15 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                     d.child(
                         div()
                             .text_size(px(13.0))
+                            .line_height(relative(1.0))
                             .text_color(with_alpha(th.muted_fg, 0.85))
                             .whitespace_nowrap()
                             .child(folder_name),
                     )
                     .child(
                         div()
-                            .text_size(px(13.0))
+                            .text_size(px(12.5))
+                            .line_height(relative(1.0))
                             .text_color(with_alpha(th.muted_fg, 0.40))
                             .child("/"),
                     )
@@ -229,6 +341,7 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                     div()
                         .min_w_0()
                         .text_size(px(13.0))
+                        .line_height(relative(1.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(th.fg)
                         .overflow_hidden()
@@ -237,42 +350,50 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         .child(title),
                 ),
         )
-        .child(
+        .child({
+            let active_seg = match p.surface {
+                ActiveSurface::Chat => 0,
+                ActiveSurface::Split => 1,
+                ActiveSurface::Terminal => 2,
+            };
+            let on_pick_seg = Arc::new(move |idx: usize| {
+                let next = match idx {
+                    0 => ActiveSurface::Chat,
+                    1 => ActiveSurface::Split,
+                    _ => ActiveSurface::Terminal,
+                };
+                on_surf(next);
+            });
             div()
                 .flex()
                 .items_center()
-                .gap(px(3.0))
+                .gap(px(4.0))
                 .flex_shrink_0()
-                .child(
-                    header_icon_btn(
-                        "hdr-mode-chat",
-                        "icons/message-square.svg",
-                        p.surface == ActiveSurface::Chat,
-                        false,
-                        th,
-                    )
-                    .on_click(move |_, _, _| on_surf_chat(ActiveSurface::Chat)),
-                )
-                .child(
-                    header_icon_btn(
-                        "hdr-mode-split",
-                        "icons/columns-2.svg",
-                        p.surface == ActiveSurface::Split,
-                        false,
-                        th,
-                    )
-                    .on_click(move |_, _, _| on_surf_split(ActiveSurface::Split)),
-                )
-                .child(
-                    header_icon_btn(
-                        "hdr-mode-term",
-                        "icons/terminal.svg",
-                        p.surface == ActiveSurface::Terminal,
-                        false,
-                        th,
-                    )
-                    .on_click(move |_, _, _| on_surf_term(ActiveSurface::Terminal)),
-                )
+                .child(segmented_pill_control(
+                    "hdr-mode-thumb",
+                    vec![
+                        SegmentedItem {
+                            id: "hdr-mode-chat",
+                            icon: Some("icons/message-square.svg"),
+                            label: None,
+                        },
+                        SegmentedItem {
+                            id: "hdr-mode-split",
+                            icon: Some("icons/columns-2.svg"),
+                            label: None,
+                        },
+                        SegmentedItem {
+                            id: "hdr-mode-term",
+                            icon: Some("icons/terminal.svg"),
+                            label: None,
+                        },
+                    ],
+                    active_seg,
+                    30.0,
+                    28.0,
+                    th,
+                    on_pick_seg,
+                ))
                 .child(
                     div()
                         .w(px(1.0))
@@ -289,8 +410,8 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         th,
                     )
                     .on_click(move |_, _, _| on_insp()),
-                ),
-        )
+                )
+        })
 }
 
 // =========================================================================
@@ -348,6 +469,9 @@ pub struct ChatBodyProps<'a> {
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub composer_input: Entity<KarasTextInput>,
+    pub composer_has_text: bool,
+    pub composer_focused: bool,
+    pub working_elapsed_secs: Option<u64>,
     pub model_search_input: Entity<KarasTextInput>,
     pub model_search_query: &'a str,
     pub model_menu_open: bool,
@@ -565,15 +689,23 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let pane = p.pane.unwrap();
     let is_working = pane.status == "working" || pane.status == "running";
-    // Windowed tail slice for instant 60-120fps layout even on multi-thousand-message sessions.
+    // Group first, then slice the tail N visible conversation blocks so a tool-heavy turn
+    // (e.g., 80 consecutive tool/thinking events = 1 collapsed block) never hides the chat history!
     let total_mem = p.transcript.items.len();
-    let window_cap = p.visible_limit.max(20);
-    let slice_start = total_mem.saturating_sub(window_cap);
-    let older_in_mem = slice_start;
+    let all_blocks = group_chat_items(&p.transcript.items);
+    let block_cap = (p.visible_limit / 2).max(28);
+    let block_start = all_blocks.len().saturating_sub(block_cap);
+    let older_in_mem: usize = all_blocks[..block_start]
+        .iter()
+        .map(|b| match b {
+            FeedBlock::Single(_) => 1,
+            FeedBlock::ActivityGroup { items, .. } => items.len(),
+        })
+        .sum();
     let older_on_disk = p.transcript.total_items.saturating_sub(total_mem);
     let older_count = older_in_mem + older_on_disk;
 
-    let blocks = group_chat_items(&p.transcript.items[slice_start..]);
+    let blocks: Vec<FeedBlock<'_>> = all_blocks.into_iter().skip(block_start).collect();
     let has_blocks = !blocks.is_empty();
     let find_needle = if p.find_open {
         p.find_query.trim().to_lowercase()
@@ -774,58 +906,79 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         );
                     }
                     ChatItemKind::Notice { text } => {
-                        let notice_border = match find_state {
-                            FindMatchState::Active => with_alpha(th.primary, 0.80),
-                            FindMatchState::Matched => with_alpha(th.primary, 0.42),
-                            FindMatchState::None => th.divider,
-                        };
-                        feed_els.push(
-                            div()
-                                .w_full()
-                                .py(px(4.0))
-                                .flex()
-                                .justify_center()
-                                .child(
-                                    div()
-                                        .px(px(10.0))
-                                        .py(px(3.5))
-                                        .rounded(px(99.0))
-                                        .bg(if find_state == FindMatchState::Active {
-                                            with_alpha(th.primary, 0.12)
-                                        } else {
-                                            th.muted
-                                        })
-                                        .border_1()
-                                        .border_color(notice_border)
-                                        .text_size(px(11.0))
-                                        .text_color(th.muted_fg)
-                                        .child(text.clone()),
-                                )
-                                .into_any_element(),
-                        );
+                        let is_short_divider =
+                            text.chars().count() <= 48 && !text.contains('\n');
+                        if is_short_divider {
+                            let line_col = if find_state == FindMatchState::Active {
+                                with_alpha(th.primary, 0.72)
+                            } else {
+                                with_alpha(th.divider, 0.75)
+                            };
+                            feed_els.push(
+                                div()
+                                    .w_full()
+                                    .py(px(8.0))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.0))
+                                    .child(div().flex_1().h(px(1.0)).bg(line_col))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.0))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(if find_state == FindMatchState::Active {
+                                                th.primary
+                                            } else {
+                                                with_alpha(th.muted_fg, 0.78)
+                                            })
+                                            .whitespace_nowrap()
+                                            .child(text.clone()),
+                                    )
+                                    .child(div().flex_1().h(px(1.0)).bg(line_col))
+                                    .into_any_element(),
+                            );
+                        } else {
+                            let is_err = text.contains("502")
+                                || text.contains("error")
+                                || text.contains("Error")
+                                || text.contains("failed");
+                            let border_c = if find_state == FindMatchState::Active {
+                                with_alpha(th.primary, 0.78)
+                            } else if is_err {
+                                with_alpha(th.danger, 0.30)
+                            } else {
+                                with_alpha(th.divider, 0.75)
+                            };
+                            feed_els.push(
+                                div()
+                                    .w_full()
+                                    .min_w_0()
+                                    .px(px(12.0))
+                                    .py(px(8.0))
+                                    .rounded(px(9.0))
+                                    .bg(if is_err {
+                                        with_alpha(th.danger, if th.dark { 0.08 } else { 0.05 })
+                                    } else {
+                                        with_alpha(th.card, 0.55)
+                                    })
+                                    .border_1()
+                                    .border_color(border_c)
+                                    .text_size(px(11.5))
+                                    .line_height(relative(1.48))
+                                    .text_color(if is_err {
+                                        with_alpha(th.danger, 0.90)
+                                    } else {
+                                        th.muted_fg
+                                    })
+                                    .child(text.clone())
+                                    .into_any_element(),
+                            );
+                        }
                     }
                     _ => {}
                 },
             }
         }
-    }
-
-    if is_working {
-        feed_els.push(
-            div()
-                .pt(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(pulsing_dot("chat-working-pulse", th.success, 7.5))
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(th.muted_fg)
-                        .child(tr(lang, "Agent is working…", "Agent 正在执行…")),
-                )
-                .into_any_element(),
-        );
     }
 
     // Pinned Todo Progress Strip above composer (if present).
@@ -852,7 +1005,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .unwrap_or_else(|| tr(lang, "All tasks tracked", "任务列表已更新"));
         div()
             .w_full()
-            .max_w(px(820.0))
+            .max_w(px(CHAT_COL_MAX_W))
             .mx_auto()
             .mb(px(8.0))
             .px(px(12.0))
@@ -1020,15 +1173,22 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             );
         }
 
-        div()
-            .id("composer-model-popover")
-            .absolute()
-            .bottom(px(96.0))
-            .left(px(0.0))
-            .w(px(340.0))
-            .max_h(px(310.0))
-            .rounded(px(12.0))
-            .bg(th.popover)
+        let pop_bottom = if is_working && p.pending_prompt.is_none() {
+            166.0
+        } else {
+            116.0
+        };
+        popover_entrance(
+            "cmp-model-pop-anim",
+            div()
+                .id("composer-model-popover")
+                .absolute()
+                .bottom(px(pop_bottom))
+                .left(px(0.0))
+                .w(px(340.0))
+                .max_h(px(310.0))
+                .rounded(px(12.0))
+                .bg(th.popover)
             .border_1()
             .border_color(th.border)
             .shadow_lg()
@@ -1063,7 +1223,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     .p(px(6.0))
                     .overflow_y_scroll()
                     .children(rows),
-            )
+            ),
+        )
     });
 
     // Optional Effort picker popover.
@@ -1112,22 +1273,30 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     .into_any_element(),
             );
         }
-        div()
-            .id("composer-effort-popover")
-            .absolute()
-            .bottom(px(96.0))
-            .left(px(156.0))
-            .w(px(180.0))
-            .p(px(6.0))
-            .rounded(px(10.0))
-            .bg(th.popover)
-            .border_1()
-            .border_color(th.border)
-            .shadow_lg()
-            .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .children(pills)
+        let pop_bottom = if is_working && p.pending_prompt.is_none() {
+            166.0
+        } else {
+            116.0
+        };
+        popover_entrance(
+            "cmp-effort-pop-anim",
+            div()
+                .id("composer-effort-popover")
+                .absolute()
+                .bottom(px(pop_bottom))
+                .left(px(156.0))
+                .w(px(180.0))
+                .p(px(6.0))
+                .rounded(px(10.0))
+                .bg(th.popover)
+                .border_1()
+                .border_color(th.border)
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .children(pills),
+        )
     });
 
     let att_strip = render_attachment_strip(
@@ -1172,21 +1341,159 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let on_interrupt = p.cb.on_interrupt.clone();
 
     let prompt_card = p.pending_prompt.map(|prompt| {
-        render_pending_prompt_card(
-            prompt,
-            th,
-            lang,
-            p.cb.on_answer_prompt.clone(),
-            p.cb.on_submit_prompt.clone(),
-            p.cb.on_cancel_prompt.clone(),
+        rise_in(
+            "chat-prompt-card-rise",
+            8.0,
+            200,
+            div().w_full().max_w(px(CHAT_COL_MAX_W)).mx_auto().child(
+                render_pending_prompt_card(
+                    prompt,
+                    th,
+                    lang,
+                    p.cb.on_answer_prompt.clone(),
+                    p.cb.on_submit_prompt.clone(),
+                    p.cb.on_cancel_prompt.clone(),
+                ),
+            ),
         )
     });
 
+    // Alma glass Working Capsule (`hdcWorkingBar`) floating cleanly above the composer.
+    let working_capsule = (is_working && p.pending_prompt.is_none()).then(|| {
+        let stop_cb = on_interrupt.clone();
+        let live_label = latest_live_activity(&p.transcript.items, lang);
+        let elapsed_str = p.working_elapsed_secs.map(format_elapsed_mmss);
+        let capsule = div()
+            .id("chat-working-capsule")
+            .w_full()
+            .mb(px(8.0))
+            .h(px(36.0))
+            .pl(px(12.0))
+            .pr(px(6.0))
+            .rounded_full()
+            .bg(with_alpha(th.popover, if th.dark { 0.94 } else { 0.96 }))
+            .border_1()
+            .border_color(with_alpha(th.border, 0.80))
+            .shadow_sm()
+            .flex()
+            .items_center()
+            .gap(px(8.5))
+            .child(spinning_svg(
+                "chat-working-spin",
+                "icons/loader.svg",
+                13.0,
+                with_alpha(th.fg, 0.72),
+            ))
+            .child(shimmer_text(
+                "chat-working-shimmer",
+                live_label,
+                12.5,
+                with_alpha(th.fg, 0.48),
+                with_alpha(th.fg, 0.96),
+            ))
+            .when_some(elapsed_str, |d, clock| {
+                d.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(11.5))
+                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .text_color(with_alpha(th.muted_fg, 0.82))
+                        .child(clock),
+                )
+            })
+            .child(
+                div()
+                    .w(px(1.0))
+                    .h(px(13.0))
+                    .flex_shrink_0()
+                    .bg(with_alpha(th.divider, 0.85)),
+            )
+            .child(
+                div()
+                    .id("cmp-stop-btn")
+                    .h(px(24.0))
+                    .px(px(9.0))
+                    .rounded_full()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.0))
+                    .cursor(CursorStyle::PointingHand)
+                    .hover(move |s| s.bg(th.hover))
+                    .active(|s| s.opacity(0.68))
+                    .on_click(move |_, _, _| stop_cb())
+                    .child(
+                        div()
+                            .size(px(6.5))
+                            .rounded(px(1.5))
+                            .bg(th.fg),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(th.fg)
+                            .child(tr(lang, "Stop", "停止")),
+                    ),
+            );
+        rise_in("chat-working-capsule-rise", 8.0, 220, capsule)
+    });
+
+    let can_send = p.composer_has_text || !p.attachments.is_empty();
+    let on_compact = p.cb.on_compact_context.clone();
+    let folder_disp = p
+        .pane
+        .and_then(|pn| {
+            if !pn.workspace_label.is_empty() {
+                Some(pn.workspace_label.clone())
+            } else {
+                std::path::Path::new(&pn.cwd)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+            }
+        })
+        .unwrap_or_default();
+    let branch_disp = if !p.transcript.settings.git_branch.is_empty() {
+        Some(p.transcript.settings.git_branch.clone())
+    } else {
+        p.pane
+            .filter(|pn| !pn.cwd.is_empty())
+            .map(|pn| karas_core::transcript::git_branch_of(std::path::Path::new(&pn.cwd)))
+            .filter(|b| !b.is_empty())
+    };
+    let ctx_tokens = p.transcript.settings.context_tokens;
+    let model_id = if !p.transcript.settings.model.is_empty() {
+        p.transcript.settings.model.as_str()
+    } else {
+        p.launch.current_model.as_str()
+    };
+    let ctx_max = if p.transcript.settings.context_window > 0 {
+        p.transcript.settings.context_window
+    } else {
+        p.launch.context_window_of(model_id)
+    };
+    let ctx_meta = (ctx_max > 0 && p.pane.is_some()).then(|| {
+        let ratio = (ctx_tokens as f32 / ctx_max as f32).clamp(0.0, 1.0);
+        let dot_col = th.context_tier_color(ratio as f64 * 100.0);
+        let label = format!(
+            "{} / {}",
+            compact_tokens(ctx_tokens),
+            compact_tokens(ctx_max)
+        );
+        (dot_col, label)
+    });
+    let card_border = if p.composer_focused {
+        with_alpha(th.fg, if th.dark { 0.24 } else { 0.28 })
+    } else {
+        with_alpha(th.border, 0.88)
+    };
+    let meta_fg = with_alpha(th.muted_fg, 0.68);
+
     let composer = div()
         .w_full()
-        .px(px(18.0))
-        .pb(px(14.0))
-        .pt(px(4.0))
+        .px(px(CHAT_COL_PAD_X))
+        .pb(px(12.0))
+        .pt(px(2.0))
         .flex()
         .flex_col()
         .items_center()
@@ -1195,14 +1502,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .child(
             div()
                 .w_full()
-                .max_w(px(820.0))
+                .max_w(px(CHAT_COL_MAX_W))
                 .relative()
                 .flex()
                 .flex_col()
-                .children(slash_popover)
-                .children(file_mention_popover)
-                .children(model_popover)
-                .children(effort_popover)
+                .children(working_capsule)
                 .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
                     d.child(
@@ -1220,11 +1524,14 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .child(
                     div()
                         .w_full()
-                        .p(px(12.0))
+                        .pt(px(11.0))
+                        .pb(px(8.0))
+                        .px(px(12.0))
                         .rounded(px(14.0))
                         .bg(th.card)
                         .border_1()
-                        .border_color(th.border)
+                        .border_color(card_border)
+                        .when(p.composer_focused, |d| d.shadow_sm())
                         .flex()
                         .flex_col()
                         .gap(px(8.0))
@@ -1232,36 +1539,44 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .child(div().w_full().min_h(px(28.0)).child(p.composer_input.clone()))
                         .child(
                             div()
+                                .h(px(28.0))
                                 .flex()
                                 .items_center()
                                 .justify_between()
-                                .pt(px(2.0))
+                                .gap(px(8.0))
                                 .child(
                                     div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .overflow_hidden()
                                         .flex()
                                         .items_center()
-                                        .gap(px(4.0))
+                                        .gap(px(3.0))
                                         .child(
                                             div()
                                                 .id("cmp-attach-btn")
-                                                .size(px(28.0))
-                                                .rounded(px(7.0))
+                                                .size(px(26.0))
+                                                .flex_shrink_0()
+                                                .rounded_full()
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
                                                 .cursor(CursorStyle::PointingHand)
                                                 .hover(move |s| s.bg(th.hover))
+                                                .active(|s| s.opacity(0.68))
                                                 .on_click(move |_, _, _| on_attach())
                                                 .child(svg_icon(
                                                     "icons/paperclip.svg",
-                                                    14.0,
+                                                    13.5,
                                                     th.muted_fg,
                                                 )),
                                         )
                                         .child(
                                             div()
                                                 .id("cmp-model-btn")
-                                                .h(px(28.0))
+                                                .min_w_0()
+                                                .flex_shrink(1.0)
+                                                .h(px(26.0))
                                                 .px(px(8.0))
                                                 .rounded(px(7.0))
                                                 .bg(if p.model_menu_open {
@@ -1271,14 +1586,18 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 })
                                                 .flex()
                                                 .items_center()
-                                                .gap(px(5.0))
+                                                .gap(px(4.5))
                                                 .cursor(CursorStyle::PointingHand)
                                                 .hover(move |s| s.bg(th.hover))
+                                                .active(|s| s.opacity(0.70))
                                                 .on_click(move |_, _, _| on_model_btn())
                                                 .child(
                                                     div()
+                                                        .min_w_0()
+                                                        .flex_shrink(1.0)
                                                         .max_w(px(210.0))
                                                         .text_size(px(12.0))
+                                                        .line_height(relative(1.0))
                                                         .font_weight(FontWeight::MEDIUM)
                                                         .text_color(with_alpha(th.fg, 0.86))
                                                         .overflow_hidden()
@@ -1288,14 +1607,15 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 )
                                                 .child(svg_icon(
                                                     "icons/chevron-down.svg",
-                                                    11.5,
+                                                    11.0,
                                                     th.muted_fg,
                                                 )),
                                         )
                                         .child(
                                             div()
                                                 .id("cmp-effort-btn")
-                                                .h(px(28.0))
+                                                .flex_shrink_0()
+                                                .h(px(26.0))
                                                 .px(px(8.0))
                                                 .rounded(px(7.0))
                                                 .bg(if p.effort_menu_open {
@@ -1305,18 +1625,20 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 })
                                                 .flex()
                                                 .items_center()
-                                                .gap(px(5.0))
+                                                .gap(px(4.5))
                                                 .cursor(CursorStyle::PointingHand)
                                                 .hover(move |s| s.bg(th.hover))
+                                                .active(|s| s.opacity(0.70))
                                                 .on_click(move |_, _, _| on_effort_btn())
                                                 .child(svg_icon(
                                                     "icons/sparkles.svg",
-                                                    12.0,
+                                                    11.5,
                                                     th.muted_fg,
                                                 ))
                                                 .child(
                                                     div()
                                                         .text_size(px(12.0))
+                                                        .line_height(relative(1.0))
                                                         .text_color(th.muted_fg)
                                                         .child(active_effort.to_string()),
                                                 ),
@@ -1326,149 +1648,118 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                     div()
                                         .flex()
                                         .items_center()
-                                        .gap(px(6.0))
-                                        .when(is_working, |d| {
-                                            let stop_cb = on_interrupt.clone();
+                                        .gap(px(8.0))
+                                        .flex_shrink_0()
+                                        .when_some(ctx_meta, |d, (dot_col, label)| {
                                             d.child(
                                                 div()
-                                                    .id("cmp-stop-btn")
-                                                    .h(px(28.0))
-                                                    .px(px(9.0))
-                                                    .rounded(px(7.0))
-                                                    .bg(with_alpha(th.danger, 0.14))
+                                                    .id("cmp-ctx-meta")
+                                                    .h(px(24.0))
+                                                    .px(px(7.0))
+                                                    .rounded(px(6.0))
                                                     .flex()
                                                     .items_center()
                                                     .gap(px(5.0))
                                                     .cursor(CursorStyle::PointingHand)
-                                                    .hover(move |s| s.bg(with_alpha(th.danger, 0.22)))
-                                                    .on_click(move |_, _, _| stop_cb())
-                                                    .child(svg_icon(
-                                                        "icons/square.svg",
-                                                        10.5,
-                                                        th.danger,
-                                                    ))
-                                                    .child(
-                                                        div()
-                                                            .text_size(px(11.5))
-                                                            .font_weight(FontWeight::MEDIUM)
-                                                            .text_color(th.danger)
-                                                            .child(tr(lang, "Stop", "停止")),
-                                                    ),
+                                                    .text_size(px(11.0))
+                                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                                    .text_color(meta_fg)
+                                                    .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                                                    .active(|s| s.opacity(0.70))
+                                                    .on_click(move |_, _, _| on_compact())
+                                                    .child(status_dot(dot_col, 5.5))
+                                                    .child(label),
                                             )
                                         })
                                         .child(
                                             div()
                                                 .id("cmp-send-btn")
-                                                .size(px(28.0))
-                                                .rounded(px(99.0))
-                                                .bg(with_alpha(th.fg, 0.12))
+                                                .size(px(26.0))
+                                                .rounded_full()
+                                                .bg(if can_send {
+                                                    th.fg
+                                                } else {
+                                                    with_alpha(th.fg, 0.10)
+                                                })
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
-                                                .cursor(CursorStyle::PointingHand)
-                                                .hover(move |s| s.bg(with_alpha(th.fg, 0.20)))
+                                                .cursor(if can_send {
+                                                    CursorStyle::PointingHand
+                                                } else {
+                                                    CursorStyle::Arrow
+                                                })
+                                                .when(can_send, |d| {
+                                                    d.hover(move |s| s.opacity(0.88))
+                                                        .active(|s| s.opacity(0.68))
+                                                })
                                                 .on_click(move |_, _, _| on_send())
                                                 .child(svg_icon(
                                                     "icons/arrow-up.svg",
-                                                    14.5,
-                                                    th.fg,
+                                                    13.5,
+                                                    if can_send {
+                                                        th.bg
+                                                    } else {
+                                                        with_alpha(th.muted_fg, 0.55)
+                                                    },
                                                 )),
                                         ),
                                 ),
                         ),
                 )
-                .child({
-                    let on_compact = p.cb.on_compact_context.clone();
-                    let folder_disp = p
-                        .pane
-                        .and_then(|pn| {
-                            if !pn.workspace_label.is_empty() {
-                                Some(pn.workspace_label.clone())
-                            } else {
-                                std::path::Path::new(&pn.cwd)
-                                    .file_name()
-                                    .map(|n| n.to_string_lossy().to_string())
-                            }
-                        })
-                        .unwrap_or_default();
-                    let branch_disp = if !p.transcript.settings.git_branch.is_empty() {
-                        Some(p.transcript.settings.git_branch.clone())
-                    } else {
-                        p.pane
-                            .filter(|pn| !pn.cwd.is_empty())
-                            .map(|pn| {
-                                karas_core::transcript::git_branch_of(std::path::Path::new(&pn.cwd))
-                            })
-                            .filter(|b| !b.is_empty())
-                    };
-                    let ctx_tokens = p.transcript.settings.context_tokens;
-                    let model_id = if !p.transcript.settings.model.is_empty() {
-                        p.transcript.settings.model.as_str()
-                    } else {
-                        p.launch.current_model.as_str()
-                    };
-                    let ctx_max = if p.transcript.settings.context_window > 0 {
-                        p.transcript.settings.context_window
-                    } else {
-                        p.launch.context_window_of(model_id)
-                    };
-                    let ctx_meta = (ctx_max > 0 && p.pane.is_some()).then(|| {
-                        let ratio = (ctx_tokens as f32 / ctx_max as f32).clamp(0.0, 1.0);
-                        let dot_col = th.context_tier_color(ratio as f64 * 100.0);
-                        let label = format!(
-                            "{} / {}",
-                            compact_tokens(ctx_tokens),
-                            compact_tokens(ctx_max)
-                        );
-                        (dot_col, label)
-                    });
-                    let meta_fg = with_alpha(th.muted_fg, 0.70);
+                .child(
                     div()
                         .w_full()
-                        .pt(px(7.0))
-                        .px(px(6.0))
+                        .pt(px(6.0))
+                        .px(px(4.0))
                         .flex()
                         .items_center()
-                        .gap(px(14.0))
+                        .justify_between()
+                        .gap(px(12.0))
                         .text_size(px(11.0))
                         .text_color(meta_fg)
-                        .when(!folder_disp.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.5))
-                                    .child(svg_icon("icons/folder.svg", 11.0, meta_fg))
-                                    .child(folder_disp),
-                            )
-                        })
-                        .when_some(branch_disp, |d, br| {
-                            d.child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.5))
-                                    .child(svg_icon("icons/git-branch.svg", 11.0, meta_fg))
-                                    .child(br),
-                            )
-                        })
-                        .when_some(ctx_meta, |d, (dot_col, label)| {
-                            d.child(
-                                div()
-                                    .id("cmp-ctx-meta")
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(5.0))
-                                    .cursor(CursorStyle::PointingHand)
-                                    .hover(move |s| s.text_color(th.fg))
-                                    .on_click(move |_, _, _| on_compact())
-                                    .child(status_dot(dot_col, 5.5))
-                                    .child(label),
-                            )
-                        })
-                }),
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(12.0))
+                                .when(!folder_disp.is_empty(), |d| {
+                                    d.child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.5))
+                                            .child(svg_icon("icons/folder.svg", 11.0, meta_fg))
+                                            .child(folder_disp),
+                                    )
+                                })
+                                .when_some(branch_disp, |d, br| {
+                                    d.child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.5))
+                                            .child(svg_icon("icons/git-branch.svg", 11.0, meta_fg))
+                                            .child(br),
+                                    )
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.5))
+                                .text_color(with_alpha(th.muted_fg, 0.52))
+                                .child(if is_working {
+                                    tr(lang, "↵ queue · ⇧↵ newline", "↵ 排队发送 · ⇧↵ 换行")
+                                } else {
+                                    tr(lang, "↵ send · ⇧↵ newline", "↵ 发送 · ⇧↵ 换行")
+                                }),
+                        ),
+                )
+                .children(slash_popover)
+                .children(file_mention_popover)
+                .children(model_popover)
+                .children(effort_popover),
         );
-
     let on_feed_scroll = p.cb.on_feed_scroll.clone();
     let on_jump = p.cb.on_jump_to_latest.clone();
     let max_scroll_y = f32::from(p.chat_scroll_handle.max_offset().y);
@@ -1499,13 +1790,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .min_w_0()
                         .min_h_0()
                         .overflow_y_scroll()
-                        .px(px(20.0))
+                        .px(px(CHAT_COL_PAD_X))
                         .pt(px(16.0))
-                        .pb(px(52.0))
+                        .pb(px(36.0))
                         .child(
                             div()
                                 .w_full()
-                                .max_w(px(820.0))
+                                .max_w(px(CHAT_COL_MAX_W))
                                 .mx_auto()
                                 .flex()
                                 .flex_col()
@@ -1612,12 +1903,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .when(show_jump_pill, |d| {
                     let pill = div()
                         .id("chat-jump-latest-btn")
-                        .px(px(12.0))
-                        .py(px(6.0))
-                        .rounded(px(99.0))
-                        .bg(th.popover)
+                        .h(px(28.0))
+                        .px(px(10.0))
+                        .rounded_full()
+                        .bg(with_alpha(th.popover, 0.95))
                         .border_1()
-                        .border_color(with_alpha(th.primary, 0.45))
+                        .border_color(with_alpha(th.border, 0.85))
                         .shadow_md()
                         .cursor(CursorStyle::PointingHand)
                         .flex()
@@ -1627,14 +1918,21 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(th.fg)
                         .hover(move |s| s.bg(th.hover))
+                        .active(|s| s.opacity(0.72))
                         .on_click(move |_, _, _| on_jump())
-                        .child(tr(lang, "↓ Jump to latest", "↓ 跳至最新消息"));
+                        .child(svg_icon("icons/chevron-down.svg", 13.0, th.fg))
+                        .when(is_working, |b| {
+                            b.child(pulsing_dot("chat-jump-live-dot", th.primary, 5.5))
+                        });
                     d.child(
                         div()
                             .absolute()
-                            .bottom(px(10.0))
-                            .right(px(24.0))
-                            .child(popover_entrance("chat-jump-pill-anim", pill)),
+                            .bottom(px(12.0))
+                            .left_0()
+                            .right_0()
+                            .flex()
+                            .justify_center()
+                            .child(rise_in("chat-jump-pill-anim", 6.0, 180, pill)),
                     )
                 }),
         )
@@ -1693,6 +1991,7 @@ fn render_msg_hover_bar(
         .absolute()
         .top(px(-14.0))
         .right(px(6.0))
+        .px(px(6.0))
         .py(px(2.5))
         .rounded(px(7.0))
         .bg(with_alpha(th.popover, 0.94))
@@ -1934,14 +2233,18 @@ fn render_user_message(
         .child(
             div()
                 .relative()
-                .max_w(relative(0.86))
+                .max_w(relative(0.84))
                 .min_w_0()
-                .px(px(14.0))
-                .py(px(10.0))
+                .px(px(13.0))
+                .py(px(9.0))
                 .rounded(px(14.0))
                 .bg(th.user_bubble_bg)
                 .border_1()
-                .border_color(bubble_border)
+                .border_color(if find_state == FindMatchState::None {
+                    with_alpha(th.border, 0.55)
+                } else {
+                    bubble_border
+                })
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
@@ -1952,9 +2255,13 @@ fn render_user_message(
                     d.child(
                         div()
                             .text_size(px(ui_font))
-                            .line_height(px(ui_font * 1.5))
+                            .line_height(px(ui_font * 1.52))
                             .text_color(th.fg)
-                            .child(clean_text),
+                            .child(render_selectable_plain_text(
+                                SharedString::from(format!("usr-sel-{msg_id}")),
+                                clean_text,
+                                th,
+                            )),
                     )
                 })
                 .child(render_msg_hover_bar(
@@ -1985,7 +2292,6 @@ fn render_activity_group(
     let mut think_count = 0usize;
     let mut total_add = 0usize;
     let mut total_rem = 0usize;
-    let mut has_error = false;
     let mut running = false;
     let mut last_summary = String::new();
 
@@ -1996,17 +2302,10 @@ fn render_activity_group(
                 tool_count += 1;
                 total_add += tc.diff_added;
                 total_rem += tc.diff_removed;
-                if tc.is_error {
-                    has_error = true;
-                }
                 if !tc.done {
                     running = true;
                 }
-                if !tc.summary.is_empty() {
-                    last_summary = tc.summary.clone();
-                } else {
-                    last_summary = tc.name.clone();
-                }
+                last_summary = clean_tool_summary(tc);
             }
             _ => {}
         }
@@ -2016,7 +2315,7 @@ fn render_activity_group(
         format!(
             "{} · {}",
             if lang == Lang::Zh {
-                format!("{tool_count} 次工具调用 / {think_count} 段思考")
+                format!("{tool_count} 次工具 · {think_count} 段思考")
             } else {
                 format!("{tool_count} tools · {think_count} thoughts")
             },
@@ -2026,9 +2325,9 @@ fn render_activity_group(
         if tool_count == 1 {
             last_summary
         } else if lang == Lang::Zh {
-            format!("{tool_count} 次工具调用 · {last_summary}")
+            format!("{tool_count} 次工具 · {last_summary}")
         } else {
-            format!("{tool_count} tool calls · {last_summary}")
+            format!("{tool_count} tools · {last_summary}")
         }
     } else if lang == Lang::Zh {
         format!("思考过程 ({think_count})")
@@ -2037,18 +2336,10 @@ fn render_activity_group(
     };
 
     let key_click = key.to_string();
-    let header_color = if has_error {
-        th.danger
-    } else if running {
-        th.primary
-    } else {
-        th.muted_fg
-    };
-
     let card_border = match find_state {
         FindMatchState::Active => with_alpha(th.primary, 0.78),
         FindMatchState::Matched => with_alpha(th.primary, 0.42),
-        FindMatchState::None => th.divider,
+        FindMatchState::None => with_alpha(th.divider, 0.75),
     };
     let mut card = div()
         .w_full()
@@ -2056,7 +2347,7 @@ fn render_activity_group(
         .bg(if find_state == FindMatchState::Active {
             with_alpha(th.primary, 0.08)
         } else {
-            with_alpha(th.card, 0.72)
+            with_alpha(th.card, 0.62)
         })
         .border_1()
         .border_color(card_border)
@@ -2065,13 +2356,14 @@ fn render_activity_group(
             div()
                 .id(SharedString::from(format!("act-hdr-{key}")))
                 .px(px(12.0))
-                .py(px(8.0))
+                .py(px(7.5))
                 .flex()
                 .items_center()
                 .justify_between()
                 .gap(px(8.0))
                 .cursor(CursorStyle::PointingHand)
                 .hover(move |s| s.bg(th.hover))
+                .active(|s| s.opacity(0.76))
                 .on_click(move |_, _, _| on_toggle(key_click.clone()))
                 .child(
                     div()
@@ -2080,20 +2372,27 @@ fn render_activity_group(
                         .gap(px(7.0))
                         .min_w_0()
                         .flex_1()
-                        .child(svg_icon(
-                            if expanded {
-                                "icons/chevron-down.svg"
-                            } else {
-                                "icons/chevron-right.svg"
-                            },
-                            12.0,
-                            th.muted_fg,
+                        .child(rotating_chevron(
+                            SharedString::from(format!("act-chev-{key}")),
+                            expanded,
+                            11.5,
+                            with_alpha(th.muted_fg, 0.75),
                         ))
-                        .child(svg_icon("icons/sparkles.svg", 12.5, header_color))
+                        .child(if running {
+                            spinning_svg(
+                                SharedString::from(format!("act-spin-{key}")),
+                                "icons/loader.svg",
+                                12.0,
+                                with_alpha(th.muted_fg, 0.85),
+                            )
+                        } else {
+                            svg_icon("icons/sparkles.svg", 12.0, with_alpha(th.muted_fg, 0.72))
+                                .into_any_element()
+                        })
                         .child(
                             div()
                                 .text_size(px(12.0))
-                                .text_color(th.muted_fg)
+                                .text_color(with_alpha(th.muted_fg, 0.88))
                                 .overflow_hidden()
                                 .text_ellipsis()
                                 .whitespace_nowrap()
@@ -2106,6 +2405,7 @@ fn render_activity_group(
                             .flex()
                             .items_center()
                             .gap(px(5.0))
+                            .flex_shrink_0()
                             .text_size(px(11.0))
                             .font_family("JetBrainsMono Nerd Font Mono")
                             .when(total_add > 0, |s| {
@@ -2131,6 +2431,7 @@ fn render_activity_group(
                             .border_t_1()
                             .border_color(th.divider)
                             .text_size(px(12.0))
+                            .line_height(relative(1.5))
                             .text_color(th.muted_fg)
                             .child(excerpt)
                             .into_any_element(),
@@ -2142,7 +2443,12 @@ fn render_activity_group(
                 _ => {}
             }
         }
-        card = card.child(div().flex().flex_col().children(rows));
+        card = card.child(rise_in(
+            SharedString::from(format!("act-body-{key}")),
+            4.0,
+            180,
+            div().flex().flex_col().children(rows),
+        ));
     }
 
     card.into_any_element()
@@ -2949,5 +3255,35 @@ mod tests {
         assert!(matches!(lines3[0], ToolDiffLine::Header(_)));
         assert!(matches!(lines3[1], ToolDiffLine::Removed(_)));
         assert!(matches!(lines3[2], ToolDiffLine::Added(_)));
+    }
+
+    #[test]
+    fn clean_tool_summary_prefers_intent_and_strips_shell_boilerplate() {
+        let with_intent = ToolCall {
+            id: "a".into(),
+            name: "bash".into(),
+            summary: "PID=$(pgrep Karas)".into(),
+            input: serde_json::json!({"i": "Building release bundle"}),
+            result: None,
+            is_error: false,
+            done: true,
+            diff_added: 0,
+            diff_removed: 0,
+        };
+        assert_eq!(clean_tool_summary(&with_intent), "Building release bundle");
+
+        let raw_script = ToolCall {
+            id: "b".into(),
+            name: "bash".into(),
+            summary: "PID=$(pgrep -n -x Karas) WID=$(swift -e ...)".into(),
+            input: serde_json::json!({}),
+            result: None,
+            is_error: false,
+            done: true,
+            diff_added: 0,
+            diff_removed: 0,
+        };
+        assert_eq!(clean_tool_summary(&raw_script), "bash command");
+        assert_eq!(format_elapsed_mmss(75), "1:15");
     }
 }

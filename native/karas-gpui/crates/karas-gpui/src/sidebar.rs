@@ -19,7 +19,7 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::workspace::{BotPartition, KarasBot};
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
 use crate::image_cache::load_data_url_image;
-use crate::motion::{popover_entrance, spinning_svg};
+use crate::motion::{popover_entrance, rise_in, rotating_chevron, spinning_svg};
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 pub struct SidebarCallbacks {
     pub on_collapse: Arc<dyn Fn() + 'static>,
@@ -195,6 +195,7 @@ fn sidebar_icon_btn(
             hsla(0.0, 0.0, 0.0, 0.0)
         })
         .hover(move |s| s.bg(th.hover))
+        .active(|s| s.opacity(0.68))
         .child(svg_icon(
             icon,
             14.5,
@@ -205,7 +206,7 @@ fn sidebar_icon_btn(
 /// Quiet Alma-style sub-group label (`Pinned`, `Needs you`, `Working`, `Settled`) inside `Chats`.
 fn status_sublabel(label: impl Into<SharedString>, top_pad: f32, th: KarasTheme) -> AnyElement {
     div()
-        .px(px(14.0))
+        .px(px(16.0))
         .pt(px(top_pad))
         .pb(px(3.0))
         .text_size(px(11.0))
@@ -502,21 +503,28 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
     // Optional live search filter bar (recessed borderless pill).
     let search_bar = data.search_open.then(|| {
-        div()
-            .px(px(10.0))
-            .pb(px(8.0))
-            .child(
-                div()
-                    .px(px(9.0))
-                    .py(px(5.0))
-                    .rounded(px(8.0))
-                    .bg(with_alpha(th.muted, 0.85))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(svg_icon("icons/search.svg", 12.5, th.muted_fg))
-                    .child(div().flex_1().min_w_0().child(data.search_input.clone())),
-            )
+        rise_in(
+            "sb-search-rise",
+            -4.0,
+            160,
+            div()
+                .px(px(8.0))
+                .pb(px(8.0))
+                .child(
+                    div()
+                        .px(px(8.0))
+                        .py(px(5.0))
+                        .rounded(px(8.0))
+                        .bg(with_alpha(th.muted, 0.85))
+                        .border_1()
+                        .border_color(with_alpha(th.border, 0.55))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(svg_icon("icons/search.svg", 12.5, th.muted_fg))
+                        .child(div().flex_1().min_w_0().child(data.search_input.clone())),
+                ),
+        )
     });
 
     // Count duplicate titles so identical panes get subtle inline address disambiguation (`t201`).
@@ -567,7 +575,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
     scroll_children.push(
         div()
-            .px(px(14.0))
+            .pl(px(16.0))
+            .pr(px(12.0))
             .pt(px(6.0))
             .pb(px(4.0))
             .flex()
@@ -576,24 +585,35 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .child(
                 div()
                     .id("sb-bots-toggle")
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
                     .cursor(CursorStyle::PointingHand)
                     .text_size(px(12.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(with_alpha(th.muted_fg, 0.80))
                     .hover(move |s| s.text_color(th.fg))
+                    .active(|s| s.opacity(0.70))
                     .on_click(move |_, _, _| on_toggle_bots())
-                    .child(tr(lang, "Bots", "机器人")),
+                    .child(tr(lang, "Bots", "机器人"))
+                    .child(rotating_chevron(
+                        "sb-bots-chev",
+                        !data.bots_collapsed,
+                        10.5,
+                        with_alpha(th.muted_fg, 0.52),
+                    )),
             )
             .child(
                 div()
                     .id("sb-new-bot-btn")
-                    .size(px(22.0))
+                    .size(px(24.0))
                     .rounded(px(6.0))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(th.hover))
+                    .active(|s| s.opacity(0.68))
                     .on_click(move |_, _, _| on_new_bot())
                     .child(svg_icon(
                         "icons/plus.svg",
@@ -675,6 +695,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                             hsla(0.0, 0.0, 0.0, 0.0)
                         })
                         .hover(move |s| s.bg(th.hover))
+                        .active(|s| s.opacity(0.74))
                         .on_click(move |_, _, _| on_sel_bot(bot_id.clone()))
                         .child(render_bot_avatar(bot, 19.0, th))
                         .child(
@@ -743,13 +764,15 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                             d.child(
                                 div()
                                     .id(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
-                                    .px(px(4.0))
+                                    .pl(px(5.0))
+                                    .pr(px(0.0))
                                     .h(px(20.0))
                                     .rounded(px(5.0))
                                     .flex()
                                     .items_center()
                                     .gap(px(3.0))
                                     .hover(move |s| s.bg(th.hover))
+                                    .active(|s| s.opacity(0.70))
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
                                         on_exp_bot(bot_id_exp.clone());
@@ -757,15 +780,13 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                     .child(
                                         div()
                                             .text_size(px(10.5))
+                                            .font_family("JetBrainsMono Nerd Font Mono")
                                             .text_color(with_alpha(th.muted_fg, 0.65))
                                             .child(format!("{}", workers.len())),
                                     )
-                                    .child(svg_icon(
-                                        if expanded {
-                                            "icons/chevron-down.svg"
-                                        } else {
-                                            "icons/chevron-right.svg"
-                                        },
+                                    .child(rotating_chevron(
+                                        SharedString::from(format!("sb-bot-chev-{}", bot.id)),
+                                        expanded,
                                         10.5,
                                         with_alpha(th.muted_fg, 0.65),
                                     )),
@@ -824,7 +845,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     // =========================================================================
     scroll_children.push(
         div()
-            .px(px(14.0))
+            .pl(px(16.0))
+            .pr(px(12.0))
             .pt(px(14.0))
             .pb(px(4.0))
             .flex()
@@ -858,13 +880,14 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .child(
                 div()
                     .id("sb-chats-new-btn")
-                    .size(px(22.0))
+                    .size(px(24.0))
                     .rounded(px(6.0))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(th.hover))
+                    .active(|s| s.opacity(0.68))
                     .on_click(move |_, _, _| on_new_chats(default_cwd.clone()))
                     .child(svg_icon(
                         "icons/plus.svg",
@@ -1223,7 +1246,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     // ---- MINIMAL BORDERLESS FOOTER (Settings + More popover + quiet online count) ----
     let footer = div()
         .h(px(40.0))
-        .px(px(10.0))
+        .pl(px(9.25))
+        .pr(px(10.0))
         .flex()
         .items_center()
         .justify_between()
@@ -1589,7 +1613,8 @@ fn render_pane_row(
         } else {
             hsla(0.0, 0.0, 0.0, 0.0)
         })
-        .hover(move |s| s.bg(th.hover))
+        .hover(move |s| s.bg(th.hover).text_color(th.fg))
+        .active(|s| s.opacity(0.74))
         .on_mouse_down(MouseButton::Right, move |ev, _, cx| {
             cx.stop_propagation();
             on_open_context(

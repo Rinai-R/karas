@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     AnimationExt, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
@@ -50,6 +50,7 @@ use crate::files_panel::{
 use crate::macos_chrome::{
     open_external_path, pick_local_file, post_desktop_notification, set_dock_badge,
 };
+use crate::markdown::{active_chat_selection_text, clear_chat_selection};
 use crate::motion::HDS_SPRING;
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
@@ -122,6 +123,11 @@ pub struct KarasApp {
     cmd_held: bool,
     unread_only: bool,
     resizing_sidebar: bool,
+    resizing_split: bool,
+    resizing_inspector: bool,
+    split_ratio: f32,
+    inspector_width: f32,
+    working_since: HashMap<String, Instant>,
     selected_workspace: Option<String>,
     bots_collapsed: bool,
     expanded_bots: HashSet<String>,
@@ -435,6 +441,11 @@ impl KarasApp {
             cmd_held: false,
             unread_only: false,
             resizing_sidebar: false,
+            resizing_split: false,
+            resizing_inspector: false,
+            split_ratio: 0.54,
+            inspector_width: 320.0,
+            working_since: HashMap::new(),
             selected_workspace: None,
             bots_collapsed: false,
             expanded_bots: HashSet::new(),
@@ -2028,6 +2039,18 @@ flowchart LR
             }
         }
 
+        let now_inst = Instant::now();
+        let live_working_ids: HashSet<String> = snap
+            .panes
+            .iter()
+            .filter(|p| p.status == "working")
+            .map(|p| p.id.clone())
+            .collect();
+        self.working_since
+            .retain(|id, _| live_working_ids.contains(id));
+        for id in live_working_ids {
+            self.working_since.entry(id).or_insert(now_inst);
+        }
         self.snapshot = snap;
         self.recompute_partition();
         if let Some(cur) = &self.active_pane_id
@@ -2647,9 +2670,35 @@ flowchart LR
                 cx.stop_propagation();
                 return;
             }
+            if active_chat_selection_text().is_some() {
+                clear_chat_selection();
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
         }
         if ks.modifiers.platform {
             match ks.key.as_str() {
+                "c" if !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt => {
+                    let any_input_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.search_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.chat_find_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.model_search_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.jsonc_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.bot_name_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.bot_prompt_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.new_chat_cwd_input.read(cx).focus_handle(cx).is_focused(window)
+                        || self.terminal_view.read(cx).focus_handle(cx).is_focused(window);
+                    if !any_input_focused
+                        && let Some(sel_txt) = active_chat_selection_text()
+                        && !sel_txt.is_empty()
+                    {
+                        cx.write_to_clipboard(ClipboardItem::new_string(sel_txt));
+                        self.status_banner = Some(tr(self.lang, "Copied selection", "已复制选中内容").to_string());
+                        cx.notify();
+                        cx.stop_propagation();
+                    }
+                }
                 "," if ks.modifiers.shift => {
                     self.open_settings(SettingsPage::Config, cx);
                     cx.stop_propagation();
@@ -3436,6 +3485,20 @@ impl Render for KarasApp {
                     },
                 };
 
+                let composer_has_text = !self.composer_input.read(cx).text().trim().is_empty();
+                let composer_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window);
+                let working_elapsed_secs = active_pane.as_ref().and_then(|pn| {
+                    if pn.status == "working" {
+                        Some(
+                            self.working_since
+                                .get(&pn.id)
+                                .map(|t| t.elapsed().as_secs())
+                                .unwrap_or(0),
+                        )
+                    } else {
+                        None
+                    }
+                });
                 let chat_el = render_chat_body(ChatBodyProps {
                     cfg: &self.cfg,
                     theme: th,
@@ -3453,6 +3516,9 @@ impl Render for KarasApp {
                     openui_form_state: &self.openui_form_state,
                     submitted_openui: &self.submitted_openui,
                     composer_input: self.composer_input.clone(),
+                    composer_has_text,
+                    composer_focused,
+                    working_elapsed_secs,
                     model_search_input: self.model_search_input.clone(),
                     model_search_query: &m_query,
                     model_menu_open: self.model_menu_open,
@@ -3472,20 +3538,52 @@ impl Render for KarasApp {
                     cb,
                 });
                 if self.surface == ActiveSurface::Split {
+                    let (e_sp, a_sp) = (e.clone(), acx.clone());
+                    let split_pct = self.split_ratio.clamp(0.28, 0.72);
                     div()
                         .flex_1()
                         .min_w_0()
                         .min_h_0()
                         .flex()
                         .flex_row()
-                        .child(chat_el)
+                        .child(
+                            div()
+                                .w(gpui::relative(split_pct))
+                                .min_w_0()
+                                .h_full()
+                                .flex()
+                                .flex_col()
+                                .child(chat_el),
+                        )
+                        .child(
+                            div()
+                                .id("split-resize-handle")
+                                .w(gpui::px(5.0))
+                                .h_full()
+                                .flex_shrink_0()
+                                .flex()
+                                .justify_center()
+                                .cursor(gpui::CursorStyle::ResizeLeftRight)
+                                .hover(move |s| s.bg(crate::theme::with_alpha(th.primary, 0.25)))
+                                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    defer_app(&a_sp, &e_sp, |a, cx| {
+                                        a.resizing_split = true;
+                                        cx.notify();
+                                    });
+                                })
+                                .child(
+                                    div()
+                                        .w(gpui::px(1.0))
+                                        .h_full()
+                                        .bg(crate::theme::with_alpha(th.divider, 0.65)),
+                                ),
+                        )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .h_full()
-                                .border_l_1()
-                                .border_color(crate::theme::with_alpha(th.divider, 0.55))
                                 .child(self.terminal_view.clone()),
                         )
                         .into_any_element()
@@ -3495,18 +3593,22 @@ impl Render for KarasApp {
             }
         };
 
-        // ---- Right Files & Changes Inspector Dock ----
-        let inspector_el = self.inspector_open.then(|| {
+        // ---- Right Files & Changes Inspector Dock (HDS_SPRING smooth slide + drag resize) ----
+        let insp_w = self.inspector_width.clamp(260.0, 520.0);
+        let insp_target: f32 = if self.inspector_open { 1.0 } else { 0.0 };
+        let inspector_inner = {
             let (e1, a1) = (e.clone(), acx.clone());
             let (e2, a2) = (e.clone(), acx.clone());
             let (e3, a3) = (e.clone(), acx.clone());
             let (e4, a4) = (e.clone(), acx.clone());
             let (e5, a5) = (e.clone(), acx.clone());
             let (e6, a6) = (e.clone(), acx.clone());
+            let (e7, a7) = (e.clone(), acx.clone());
             render_files_panel(
                 &self.inspector_snap,
                 self.inspector_tab,
                 &self.inspector_expanded_dirs,
+                insp_w,
                 lang,
                 th,
                 move |path| {
@@ -3552,8 +3654,33 @@ impl Render for KarasApp {
                         cx.notify();
                     });
                 },
+                move || {
+                    defer_app(&a7, &e7, |a, cx| {
+                        a.resizing_inspector = true;
+                        cx.notify();
+                    });
+                },
             )
-        });
+        };
+        let inspector_el = Some(
+            div()
+                .h_full()
+                .flex_shrink_0()
+                .overflow_hidden()
+                .child(inspector_inner)
+                .with_spring(
+                    "insp-collapse-spring",
+                    gpui::SpringAnimation::new(HDS_SPRING)
+                        .to(insp_target)
+                        .from(insp_target)
+                        .with_epsilon(0.002),
+                    move |el, t| {
+                        let clamped = t.clamp(0.0, 1.0);
+                        el.w(gpui::px(insp_w * clamped))
+                            .opacity(clamped.sqrt())
+                    },
+                ),
+        );
 
         // ---- Active Modal Overlay ----
         let modal_el: Option<gpui::AnyElement> = match self.active_modal {
@@ -4092,7 +4219,11 @@ impl Render for KarasApp {
             .relative()
             .flex()
             .flex_row()
-            .bg(if pane_gap > 0.0 { th.bg } else { canvas_bg })
+            .bg(if pane_gap > 0.0 {
+                th.root_fill(&self.cfg)
+            } else {
+                canvas_bg
+            })
             .text_color(th.fg)
             .on_key_down(cx.listener(Self::on_global_key_down))
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
@@ -4115,7 +4246,7 @@ impl Render for KarasApp {
                     }
                 }),
             )
-            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
                 if this.resizing_sidebar {
                     if ev.pressed_button != Some(MouseButton::Left) {
                         this.resizing_sidebar = false;
@@ -4125,6 +4256,43 @@ impl Render for KarasApp {
                     let new_w = ((f32::from(ev.position.x) - gap).round() as u32).clamp(210, 380);
                     if this.cfg.sidebar.width != new_w {
                         this.cfg.sidebar.width = new_w;
+                        cx.notify();
+                    }
+                } else if this.resizing_inspector {
+                    if ev.pressed_button != Some(MouseButton::Left) {
+                        this.resizing_inspector = false;
+                        return;
+                    }
+                    let win_w = f32::from(window.viewport_size().width);
+                    let gap = (this.cfg.pane_gap as f32).min(16.0);
+                    let new_w = (win_w - gap - f32::from(ev.position.x)).clamp(260.0, 520.0);
+                    if (this.inspector_width - new_w).abs() >= 1.0 {
+                        this.inspector_width = new_w;
+                        cx.notify();
+                    }
+                } else if this.resizing_split {
+                    if ev.pressed_button != Some(MouseButton::Left) {
+                        this.resizing_split = false;
+                        return;
+                    }
+                    let win_w = f32::from(window.viewport_size().width);
+                    let gap = (this.cfg.pane_gap as f32).min(16.0);
+                    let left_offset = gap
+                        + if this.sidebar_open {
+                            (this.cfg.sidebar.width as f32).clamp(210.0, 380.0) + gap
+                        } else {
+                            0.0
+                        };
+                    let right_offset = gap
+                        + if this.inspector_open {
+                            this.inspector_width.clamp(260.0, 520.0)
+                        } else {
+                            0.0
+                        };
+                    let avail = (win_w - left_offset - right_offset).max(200.0);
+                    let next_ratio = ((f32::from(ev.position.x) - left_offset) / avail).clamp(0.28, 0.72);
+                    if (this.split_ratio - next_ratio).abs() >= 0.004 {
+                        this.split_ratio = next_ratio;
                         cx.notify();
                     }
                 }
@@ -4137,6 +4305,8 @@ impl Render for KarasApp {
                         let w = this.cfg.sidebar.width;
                         this.mutate_config(window, cx, |c| c.sidebar.width = w);
                     }
+                    this.resizing_inspector = false;
+                    this.resizing_split = false;
                 }),
             )
             .on_mouse_up_out(
@@ -4147,6 +4317,8 @@ impl Render for KarasApp {
                         let w = this.cfg.sidebar.width;
                         this.mutate_config(window, cx, |c| c.sidebar.width = w);
                     }
+                    this.resizing_inspector = false;
+                    this.resizing_split = false;
                 }),
             );
         if !self.cfg.ui.font.trim().is_empty() {
@@ -4176,7 +4348,6 @@ impl Render for KarasApp {
                     .w_full()
                     .flex()
                     .flex_row()
-                    .gap(gpui::px(pane_gap))
                     .child(main_surface)
                     .children(inspector_el),
             );
@@ -4207,7 +4378,7 @@ impl Render for KarasApp {
                     let clamped = t.clamp(0.0, 1.0);
                     el.w(gpui::px(sb_w * clamped))
                         .mr(gpui::px(pane_gap * clamped))
-                        .opacity(clamped)
+                        .opacity(clamped.sqrt())
                 },
             );
 

@@ -152,11 +152,14 @@ impl HerdrPane {
     }
 
     /// Best human-readable title for this pane/conversation.
+    /// Strips redundant leading agent markers (`π`), Braille/ASCII spinners (`⠴`, `.:`),
+    /// and status dingbats (`✳`, `•`) matching Alma's `herdr.ConversationTitle`, while
+    /// preserving meaningful leading emojis (`🐙`, `🏷`, `🔑`).
     pub fn conversation_title(&self) -> String {
         for candidate in [&self.turn_title, &self.label, &self.title] {
-            let trimmed = candidate.trim();
-            if !trimmed.is_empty() {
-                return trimmed.to_string();
+            let cleaned = strip_title_lead(candidate);
+            if !cleaned.is_empty() {
+                return cleaned.to_string();
             }
         }
         let agent = self.display_agent().trim();
@@ -165,6 +168,62 @@ impl HerdrPane {
         }
         self.address.clone()
     }
+}
+
+fn is_title_spinner_or_glyph(c: char) -> bool {
+    if c.is_whitespace() || ('\u{2800}'..='\u{28FF}').contains(&c) {
+        return true;
+    }
+    matches!(
+        c,
+        '✳' | '✽' | '✻' | '✶' | '✢' | '✴' | '✵' | '✸' | '✹' | '✷' | '∗' | '✦' | '✧'
+            | '·' | '•' | '●' | '○' | '◐' | '◑' | '◒' | '◓' | '★' | '☆'
+            | '▪' | '▫' | '▸' | '▹' | '▶' | '▷' | '◆' | '◇' | '❖' | '⏳' | '⌛'
+            | '\u{fe0e}' | '\u{fe0f}'
+    )
+}
+
+/// Strips leading `π` prompt markers, Braille/dingbat spinners, and OMP ASCII spinner
+/// clusters (`.: `, `:. `, `> `, `: `) while preserving meaningful leading emojis.
+pub fn strip_title_lead(raw: &str) -> &str {
+    let mut s = raw.trim();
+    loop {
+        let before = s;
+        // Strip leading Braille spinners, dingbats, and whitespace.
+        s = s.trim_start_matches(is_title_spinner_or_glyph);
+        // Strip leading OMP/Pi `π` marker + immediate separator (`π>`, `π:`, `π `, `π - `).
+        if let Some(rest) = s.strip_prefix('π') {
+            let trimmed = rest.trim_start_matches(|c: char| {
+                c.is_whitespace()
+                    || matches!(c, '>' | ':' | '›' | '❯' | '-' | '—' | '–' | '\u{fe0e}' | '\u{fe0f}')
+            });
+            if !trimmed.is_empty() {
+                s = trimmed;
+            }
+        }
+        // Strip leading OMP ASCII spinner / separator tokens like `.: `, `:. `, `.. `, `> `, `: `
+        // when followed by whitespace (never stripping normal prose or emojis).
+        if let Some(ws_idx) = s.find(char::is_whitespace) {
+            let tok = &s[..ws_idx];
+            if !tok.is_empty()
+                && tok.chars().all(|c| {
+                    matches!(
+                        c,
+                        '.' | ':' | '>' | '›' | '❯' | '-' | '—' | '|' | '/' | '\\' | '*' | '+'
+                    ) || is_title_spinner_or_glyph(c)
+                })
+            {
+                let rest = s[ws_idx..].trim_start();
+                if !rest.is_empty() {
+                    s = rest;
+                }
+            }
+        }
+        if s == before {
+            break;
+        }
+    }
+    s
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1573,6 +1632,18 @@ mod tests {
         assert_eq!(pane.conversation_title(), "omp");
         pane.agent.clear();
         assert_eq!(pane.conversation_title(), "t6");
+    }
+
+    #[test]
+    fn conversation_title_strips_pi_prompt_and_spinners_while_keeping_emojis() {
+        assert_eq!(
+            strip_title_lead("π .: 🐙 ALMA: 优化侧边栏和对话顶部菜单样式"),
+            "🐙 ALMA: 优化侧边栏和对话顶部菜单样式"
+        );
+        assert_eq!(strip_title_lead("π ⠴ Build Karas"), "Build Karas");
+        assert_eq!(strip_title_lead("✳ 🏷 LLM: 理解 LLM"), "🏷 LLM: 理解 LLM");
+        assert_eq!(strip_title_lead("π> Fix sidebar"), "Fix sidebar");
+        assert_eq!(strip_title_lead(".: 🔑 LARK: test"), "🔑 LARK: test");
     }
 
     #[test]

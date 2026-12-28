@@ -1,17 +1,21 @@
 //! Rich native GPUI Markdown renderer with OpenUI cards, syntect code blocks,
 //! GFM tables, inline local images, and clickable file delivery cards.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
 use parking_lot::Mutex;
 
 use gpui::{
-    AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, InteractiveText,
-    ObjectFit, Rgba, SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle,
-    div, img, prelude::*, px, relative,
+    App, AnyElement, Bounds, CursorStyle, Element, ElementId, FontStyle, FontWeight,
+    GlobalElementId, HighlightStyle, Hitbox, HitboxBehavior, Hsla, ImageSource,
+    InspectorElementId, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ObjectFit, Pixels, Rgba, SharedString, StrikethroughStyle, StyledText, SvgRenderer,
+    TextLayout, UnderlineStyle, Window, div, fill, img, point, prelude::*, px, relative, size,
 };
 use karas_core::openui::{
     FileCardRef, extract_file_cards, parse_openui, resolve_image_path,
@@ -22,7 +26,7 @@ use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
-use crate::components::svg_icon;
+use crate::components::{svg_icon, word_range_at};
 use crate::image_cache::load_local_file_image;
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
@@ -497,13 +501,12 @@ impl InlineState {
             any = true;
         }
         if is_code {
-            hl.background_color = Some(with_alpha(th.muted, if th.dark { 0.9 } else { 0.85 }));
+            hl.background_color = Some(with_alpha(th.fg, if th.dark { 0.068 } else { 0.058 }));
             if self.links.is_empty() {
-                hl.color = Some(th.primary);
+                hl.color = Some(with_alpha(th.fg, 0.92));
             }
             any = true;
         }
-
         if any { Some(hl) } else { None }
     }
 
@@ -773,7 +776,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, true);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    let padded = format!(" {code} ");
+                    let padded = format!("\u{202F}{code}\u{202F}");
                     buf.push_styled(&padded, hl, true, link.as_deref());
                 }
             }
@@ -820,6 +823,368 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
 // GPUI element rendering
 // ---------------------------------------------------------------------------
 
+thread_local! {
+    static ACTIVE_CHAT_SELECTION: RefCell<Option<(SharedString, String)>> = const { RefCell::new(None) };
+}
+
+/// Returns the currently drag-selected text inside any Chat message (for global `Cmd+C`).
+pub fn active_chat_selection_text() -> Option<String> {
+    ACTIVE_CHAT_SELECTION.with(|slot| slot.borrow().as_ref().map(|(_, t)| t.clone()))
+}
+
+/// Clears any active text selection across Chat messages.
+pub fn clear_chat_selection() {
+    ACTIVE_CHAT_SELECTION.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+}
+
+fn set_active_chat_selection(key: SharedString, text: String) {
+    ACTIVE_CHAT_SELECTION.with(|slot| {
+        if text.is_empty() {
+            if slot.borrow().as_ref().is_some_and(|(k, _)| k == &key) {
+                *slot.borrow_mut() = None;
+            }
+        } else {
+            *slot.borrow_mut() = Some((key, text));
+        }
+    });
+}
+
+fn is_active_chat_selection(key: &SharedString) -> bool {
+    ACTIVE_CHAT_SELECTION.with(|slot| slot.borrow().as_ref().is_some_and(|(k, _)| k == key))
+}
+
+fn clamp_utf8_boundary(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+#[derive(Default)]
+struct SelectableTextState {
+    anchor: usize,
+    head: usize,
+    dragging: bool,
+}
+
+impl SelectableTextState {
+    fn range(&self, len: usize) -> Range<usize> {
+        let a = self.anchor.min(len);
+        let b = self.head.min(len);
+        a.min(b)..a.max(b)
+    }
+}
+
+/// Native GPUI selectable rich text element supporting mouse drag selection,
+/// double-click word selection (CJK + ASCII), triple-click paragraph selection,
+/// I-beam / pointer cursors, and clickable links.
+struct SelectableText {
+    id: ElementId,
+    key: SharedString,
+    raw_text: SharedString,
+    styled: StyledText,
+    selection_bg: Hsla,
+    links: Vec<(Range<usize>, String)>,
+    cwd: String,
+}
+
+fn paint_selection_quads(
+    layout: &TextLayout,
+    range: Range<usize>,
+    bounds: Bounds<Pixels>,
+    bg: Hsla,
+    window: &mut Window,
+) {
+    if range.is_empty() {
+        return;
+    }
+    let lh = layout.line_height();
+    let Some(start_pt) = layout.position_for_index(range.start) else {
+        return;
+    };
+    let end_pt = layout
+        .position_for_index(range.end)
+        .unwrap_or_else(|| point(bounds.right(), bounds.bottom() - lh));
+
+    let pad_y = px(1.0);
+    let quad_h = (lh - pad_y * 2.0).max(px(4.0));
+    if (start_pt.y - end_pt.y).abs() < lh * 0.5 {
+        let x0 = start_pt.x.max(bounds.left());
+        let x1 = end_pt.x.min(bounds.right());
+        if x1 > x0 {
+            window.paint_quad(fill(
+                Bounds::new(point(x0, start_pt.y + pad_y), size(x1 - x0, quad_h)),
+                bg,
+            ));
+        }
+    } else {
+        // First visual line: start_pt.x .. bounds.right()
+        let x0 = start_pt.x.max(bounds.left());
+        let r0 = bounds.right();
+        if r0 > x0 {
+            window.paint_quad(fill(
+                Bounds::new(point(x0, start_pt.y + pad_y), size(r0 - x0, quad_h)),
+                bg,
+            ));
+        }
+        // Intermediate full wrapped lines
+        let mut y = start_pt.y + lh;
+        let full_w = bounds.size.width;
+        while y + lh * 0.5 < end_pt.y {
+            window.paint_quad(fill(
+                Bounds::new(point(bounds.left(), y + pad_y), size(full_w, quad_h)),
+                bg,
+            ));
+            y += lh;
+        }
+        // Final visual line: bounds.left() .. end_pt.x
+        let x1 = end_pt.x.min(bounds.right());
+        if x1 > bounds.left() {
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(bounds.left(), end_pt.y + pad_y),
+                    size(x1 - bounds.left(), quad_h),
+                ),
+                bg,
+            ));
+        }
+    }
+}
+
+impl Element for SelectableText {
+    type RequestLayoutState = ();
+    type PrepaintState = Hitbox;
+
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let (layout_id, _) = self.styled.request_layout(None, None, window, cx);
+        (layout_id, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        self.styled.prepaint(None, None, bounds, &mut (), window, cx);
+        window.insert_hitbox(bounds, HitboxBehavior::Normal)
+    }
+
+    fn paint(
+        &mut self,
+        global_id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        hitbox: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(gid) = global_id else {
+            self.styled.paint(None, None, bounds, &mut (), &mut (), window, cx);
+            return;
+        };
+        let layout = self.styled.layout().clone();
+        let raw = self.raw_text.clone();
+        let key = self.key.clone();
+        let sel_bg = self.selection_bg;
+        let links = self.links.clone();
+        let cwd = self.cwd.clone();
+
+        // Fetch or allocate persistent Rc<RefCell<SelectableTextState>> during paint so
+        // mouse callbacks mutate state directly without ever calling `with_element_state`.
+        let active_here = is_active_chat_selection(&key);
+        let state_rc = window.with_element_state::<Rc<RefCell<SelectableTextState>>, _>(gid, |st, _| {
+            let rc = st.unwrap_or_else(|| Rc::new(RefCell::new(SelectableTextState::default())));
+            {
+                let mut state = rc.borrow_mut();
+                if !active_here && !state.dragging {
+                    state.anchor = 0;
+                    state.head = 0;
+                }
+            }
+            (Rc::clone(&rc), rc)
+        });
+        let sel_range = state_rc.borrow().range(raw.len());
+        if !sel_range.is_empty() && active_here {
+            paint_selection_quads(&layout, sel_range, bounds, sel_bg, window);
+        }
+
+        self.styled
+            .paint(None, None, bounds, &mut (), &mut (), window, cx);
+
+        // Set I-beam cursor (or pointing hand over clickable links).
+        if hitbox.is_hovered(window) {
+            let hover_pos = window.mouse_position();
+            let over_link = if !links.is_empty() {
+                layout
+                    .index_for_position(hover_pos)
+                    .ok()
+                    .is_some_and(|ix| links.iter().any(|(r, _)| r.contains(&ix)))
+            } else {
+                false
+            };
+            window.set_cursor_style(
+                if over_link {
+                    CursorStyle::PointingHand
+                } else {
+                    CursorStyle::IBeam
+                },
+                hitbox,
+            );
+        }
+
+        // Mouse down: start drag selection, double-click word, triple-click paragraph.
+        let hb_down = hitbox.clone();
+        let layout_down = layout.clone();
+        let raw_down = raw.clone();
+        let key_down = key.clone();
+        let st_down = Rc::clone(&state_rc);
+        window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
+            if phase != gpui::DispatchPhase::Bubble || ev.button != MouseButton::Left {
+                return;
+            }
+            if !hb_down.is_hovered(window) {
+                return;
+            }
+            let raw_idx = match layout_down.index_for_position(ev.position) {
+                Ok(i) | Err(i) => i,
+            };
+            let idx = clamp_utf8_boundary(&raw_down, raw_idx);
+            let next_sel = {
+                let mut state = st_down.borrow_mut();
+                if ev.click_count >= 3 {
+                    state.anchor = 0;
+                    state.head = raw_down.len();
+                    state.dragging = false;
+                } else if ev.click_count == 2 {
+                    let wr = word_range_at(&raw_down, idx);
+                    state.anchor = wr.start;
+                    state.head = wr.end;
+                    state.dragging = false;
+                } else {
+                    state.anchor = idx;
+                    state.head = idx;
+                    state.dragging = true;
+                }
+                state.range(raw_down.len())
+            };
+            let picked = raw_down
+                .get(next_sel)
+                .unwrap_or("")
+                .replace('\u{202F}', "");
+            set_active_chat_selection(key_down.clone(), picked);
+            cx.refresh_windows();
+        });
+
+        // Mouse move: extend active drag selection smoothly.
+        let layout_move = layout.clone();
+        let raw_move = raw.clone();
+        let key_move = key.clone();
+        let st_move = Rc::clone(&state_rc);
+        window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _window, cx| {
+            if phase != gpui::DispatchPhase::Bubble {
+                return;
+            }
+            let updated = {
+                let mut state = st_move.borrow_mut();
+                if !state.dragging {
+                    return;
+                }
+                if ev.pressed_button != Some(MouseButton::Left) {
+                    state.dragging = false;
+                    return;
+                }
+                let raw_idx = match layout_move.index_for_position(ev.position) {
+                    Ok(i) | Err(i) => i,
+                };
+                let idx = clamp_utf8_boundary(&raw_move, raw_idx);
+                if state.head != idx {
+                    state.head = idx;
+                    Some(state.range(raw_move.len()))
+                } else {
+                    None
+                }
+            };
+            if let Some(range) = updated {
+                let picked = raw_move
+                    .get(range)
+                    .unwrap_or("")
+                    .replace('\u{202F}', "");
+                set_active_chat_selection(key_move.clone(), picked);
+                cx.refresh_windows();
+            }
+        });
+
+        // Mouse up: finalize selection or follow clicked link if no drag occurred.
+        let hb_up = hitbox.clone();
+        let layout_up = layout;
+        let st_up = state_rc;
+        window.on_mouse_event(move |ev: &MouseUpEvent, phase, window, _cx| {
+            if phase != gpui::DispatchPhase::Bubble || ev.button != MouseButton::Left {
+                return;
+            }
+            let was_click_only = {
+                let mut state = st_up.borrow_mut();
+                let pure_click = state.dragging && state.anchor == state.head;
+                state.dragging = false;
+                pure_click
+            };
+            if was_click_only && !links.is_empty() && hb_up.is_hovered(window) {
+                if let Ok(ix) = layout_up.index_for_position(ev.position)
+                    && let Some((_, url)) = links.iter().find(|(r, _)| r.contains(&ix))
+                {
+                    if let Some(local) = resolve_image_path(url, &cwd) {
+                        open_external_path(&local.to_string_lossy());
+                    } else {
+                        open_external_path(url);
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// Renders selectable plain text (used for user bubbles so user prompts are drag-selectable too).
+pub fn render_selectable_plain_text(
+    key: impl Into<SharedString>,
+    text: impl Into<SharedString>,
+    th: KarasTheme,
+) -> AnyElement {
+    let key_s: SharedString = key.into();
+    let text_s: SharedString = text.into();
+    SelectableText {
+        id: ElementId::Name(key_s.clone()),
+        key: key_s,
+        styled: StyledText::new(text_s.clone()),
+        raw_text: text_s,
+        selection_bg: with_alpha(th.primary, if th.dark { 0.32 } else { 0.24 }),
+        links: Vec::new(),
+        cwd: String::new(),
+    }
+    .into_any_element()
+}
+
 fn render_inline(
     buf: &InlineBuf,
     mctx: &MarkdownRenderCtx<'_>,
@@ -828,6 +1193,8 @@ fn render_inline(
     let mut parts: Vec<AnyElement> = Vec::new();
 
     if !buf.text.is_empty() {
+        let idx = *id_counter;
+        *id_counter += 1;
         let mut st = StyledText::new(buf.text.clone());
         if !buf.highlights.is_empty() {
             st = st.with_highlights(buf.highlights.clone());
@@ -835,30 +1202,20 @@ fn render_inline(
         if !buf.font_overrides.is_empty() {
             st = st.with_font_family_overrides(buf.font_overrides.clone());
         }
-
-        if buf.links.is_empty() {
-            parts.push(st.into_any_element());
-        } else {
-            let idx = *id_counter;
-            *id_counter += 1;
-            let ranges: Vec<Range<usize>> = buf.links.iter().map(|(r, _)| r.clone()).collect();
-            let urls: Vec<String> = buf.links.iter().map(|(_, u)| u.clone()).collect();
-            let cwd = mctx.cwd.to_string();
-            let interactive = InteractiveText::new(
-                SharedString::from(format!("md-links-{}-{}", mctx.message_id, idx)),
-                st,
-            )
-            .on_click(ranges, move |clicked_ix, _win, _cx| {
-                if let Some(url) = urls.get(clicked_ix) {
-                    if let Some(local) = resolve_image_path(url, &cwd) {
-                        open_external_path(&local.to_string_lossy());
-                    } else {
-                        open_external_path(url);
-                    }
-                }
-            });
-            parts.push(interactive.into_any_element());
-        }
+        let key = SharedString::from(format!("md-sel-{}-{}", mctx.message_id, idx));
+        let sel_bg = with_alpha(mctx.theme.primary, if mctx.theme.dark { 0.32 } else { 0.24 });
+        parts.push(
+            SelectableText {
+                id: ElementId::Name(key.clone()),
+                key,
+                raw_text: SharedString::from(buf.text.clone()),
+                styled: st,
+                selection_bg: sel_bg,
+                links: buf.links.clone(),
+                cwd: mctx.cwd.to_string(),
+            }
+            .into_any_element(),
+        );
     }
 
     for image in &buf.images {
@@ -1062,31 +1419,29 @@ fn render_block(
                 .child(render_inline(content, mctx, id_counter))
                 .into_any_element()
         }
-        Block::Paragraph(content) => {
-            let mut p = div()
-                .w_full()
-                .min_w_0()
-                .text_size(px(mctx.font_size))
-                .line_height(relative(1.55))
-                .text_color(if in_blockquote { th.muted_fg } else { th.fg });
-            if in_blockquote {
-                p = p.italic();
-            }
-            p.child(render_inline(content, mctx, id_counter))
-                .into_any_element()
-        }
+        Block::Paragraph(content) => div()
+            .w_full()
+            .min_w_0()
+            .text_size(px(mctx.font_size))
+            .line_height(relative(1.62))
+            .text_color(if in_blockquote {
+                th.muted_fg
+            } else {
+                with_alpha(th.fg, 0.88)
+            })
+            .child(render_inline(content, mctx, id_counter))
+            .into_any_element(),
         Block::BlockQuote(inner) => div()
             .w_full()
             .min_w_0()
             .flex()
             .flex_col()
             .gap(px(5.0))
-            .pl(px(12.0))
-            .py(px(3.0))
-            .border_l(px(3.0))
-            .border_color(th.primary)
+            .pl(px(13.0))
+            .py(px(2.0))
+            .border_l(px(2.0))
+            .border_color(with_alpha(th.muted_fg, 0.32))
             .text_color(th.muted_fg)
-            .italic()
             .children(
                 inner
                     .iter()
@@ -1140,11 +1495,15 @@ fn render_block(
                                 .min_w(px(if start.is_some() { 20.0 } else { 14.0 }))
                                 .flex_shrink_0()
                                 .text_size(px(mctx.font_size))
-                                .line_height(relative(1.55))
-                                .text_color(marker_color)
+                                .line_height(relative(1.62))
+                                .text_color(if start.is_none() && item.task.is_none() {
+                                    with_alpha(th.muted_fg, 0.72)
+                                } else {
+                                    marker_color
+                                })
                                 .child(marker),
                         )
-                        .child(item_body),
+                        .child(item_body)
                 );
             }
             list_el.into_any_element()
@@ -1176,21 +1535,17 @@ fn render_table(
     let mut table = div()
         .w_full()
         .min_w_0()
+        .my(px(4.0))
         .flex()
-        .flex_col()
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(th.border)
-        .overflow_hidden();
+        .flex_col();
 
     if !headers.is_empty() {
         let mut head = div()
             .w_full()
             .flex()
             .flex_row()
-            .bg(th.card)
             .border_b_1()
-            .border_color(th.border);
+            .border_color(with_alpha(th.border, 0.90));
 
         for c_idx in 0..col_count {
             let mut cell = div()
@@ -1198,12 +1553,9 @@ fn render_table(
                 .min_w_0()
                 .px(px(10.0))
                 .py(px(7.0))
-                .text_size(px((mctx.font_size - 1.0).max(11.5)))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(th.fg);
-            if c_idx + 1 < col_count {
-                cell = cell.border_r_1().border_color(th.border);
-            }
+                .text_size(px((mctx.font_size - 1.5).max(11.5)))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.muted_fg);
             if let Some(buf) = headers.get(c_idx) {
                 cell = cell.child(render_inline(buf, mctx, id_counter));
             }
@@ -1213,17 +1565,11 @@ fn render_table(
     }
 
     for (r_idx, row) in rows.iter().enumerate() {
-        let mut row_el = div()
-            .w_full()
-            .flex()
-            .flex_row()
-            .bg(if r_idx % 2 == 1 {
-                with_alpha(th.muted, 0.25)
-            } else {
-                with_alpha(th.card, 0.22)
-            });
+        let mut row_el = div().w_full().flex().flex_row();
         if r_idx > 0 {
-            row_el = row_el.border_t_1().border_color(th.border);
+            row_el = row_el
+                .border_t_1()
+                .border_color(with_alpha(th.border, 0.45));
         }
 
         for c_idx in 0..col_count {
@@ -1231,12 +1577,10 @@ fn render_table(
                 .flex_1()
                 .min_w_0()
                 .px(px(10.0))
-                .py(px(6.5))
+                .py(px(7.0))
                 .text_size(px((mctx.font_size - 0.5).max(12.0)))
-                .text_color(th.fg_secondary);
-            if c_idx + 1 < col_count {
-                cell = cell.border_r_1().border_color(th.border);
-            }
+                .line_height(relative(1.52))
+                .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = row.get(c_idx) {
                 cell = cell.child(render_inline(buf, mctx, id_counter));
             }

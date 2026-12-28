@@ -10,7 +10,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock};
 
 use gpui::{
-    AnyElement, CursorStyle, Div, FontWeight, Hsla, ImageSource, ObjectFit, RenderImage,
+    AnyElement, CursorStyle, FontWeight, Hsla, ImageSource, ObjectFit, RenderImage,
     SharedString, SvgRenderer, div, hsla, img, prelude::*, px, relative,
 };
 use karas_core::i18n::{Lang, tr};
@@ -19,8 +19,8 @@ use parking_lot::Mutex;
 use crate::components::svg_icon;
 use crate::image_cache::CachedImage;
 use crate::macos_chrome::open_external_path;
+use crate::motion::{modal_backdrop_fade, modal_card_glide};
 use crate::theme::{KarasTheme, with_alpha};
-
 const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SVG_CACHE: usize = 256;
 
@@ -1596,7 +1596,7 @@ pub fn render_lightbox_modal(
     lang: Lang,
     on_close: Arc<dyn Fn() + 'static>,
     on_zoom: Arc<dyn Fn(f32) + 'static>,
-) -> gpui::Stateful<Div> {
+) -> AnyElement {
     let z = zoom.clamp(0.5, 3.0);
     let base_w = (item.width as f32).min(960.0).max(240.0);
     let base_h = (item.height as f32).min(620.0).max(160.0);
@@ -1613,7 +1613,7 @@ pub fn render_lightbox_modal(
     let on_z_reset = on_zoom.clone();
     let on_z_in = on_zoom;
 
-    div()
+    let backdrop = div()
         .id("lightbox-backdrop")
         .absolute()
         .inset_0()
@@ -1624,7 +1624,8 @@ pub fn render_lightbox_modal(
         .justify_center()
         .p(px(28.0))
         .on_click(move |_, _, _| on_bg_close())
-        .child(
+        .child(modal_card_glide(
+            "lightbox-card-glide",
             div()
                 .id("lightbox-card")
                 .max_w(relative(0.92))
@@ -1755,7 +1756,8 @@ pub fn render_lightbox_modal(
                                 .object_fit(ObjectFit::Contain),
                         ),
                 ),
-        )
+        ));
+    modal_backdrop_fade("lightbox-backdrop-fade", backdrop)
 }
 
 #[cfg(test)]

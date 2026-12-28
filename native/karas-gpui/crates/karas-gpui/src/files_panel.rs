@@ -5,16 +5,17 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, FontWeight, SharedString, div, prelude::*, px,
+    AnyElement, CursorStyle, Div, FontWeight, MouseButton, SharedString, div, prelude::*, px,
 };
 use karas_core::i18n::{Lang, tr};
 
 use crate::components::svg_icon;
 use crate::macos_chrome::open_external_path;
+use crate::motion::{SegmentedItem, rotating_chevron, segmented_pill_control};
 use crate::theme::{KarasTheme, with_alpha};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InspectorTab {
     #[default]
@@ -247,10 +248,12 @@ pub fn load_inspector_snapshot(
     snap
 }
 
-pub fn render_files_panel<FSelect, FToggleDir, FCopyPath, FTab, FRefresh, FClose>(
+#[allow(clippy::too_many_arguments)]
+pub fn render_files_panel<FSelect, FToggleDir, FCopyPath, FTab, FRefresh, FClose, FResize>(
     snap: &InspectorSnapshot,
     tab: InspectorTab,
     expanded_dirs: &HashSet<PathBuf>,
+    width_px: f32,
     lang: Lang,
     th: KarasTheme,
     on_select_path: FSelect,
@@ -259,6 +262,7 @@ pub fn render_files_panel<FSelect, FToggleDir, FCopyPath, FTab, FRefresh, FClose
     on_switch_tab: FTab,
     on_refresh: FRefresh,
     on_close: FClose,
+    on_start_resize: FResize,
 ) -> Div
 where
     FSelect: Fn(String) + Clone + 'static,
@@ -267,25 +271,17 @@ where
     FTab: Fn(InspectorTab) + Clone + 'static,
     FRefresh: Fn() + 'static,
     FClose: Fn() + 'static,
+    FResize: Fn() + 'static,
 {
     let panel_bg = th.card;
-    let on_tab_changes = on_switch_tab.clone();
-    let on_tab_files = on_switch_tab;
-
-    let tab_btn = |id: &'static str, label: &'static str, active: bool| {
-        div()
-            .id(id)
-            .px(px(10.0))
-            .py(px(4.0))
-            .rounded(px(7.0))
-            .cursor(CursorStyle::PointingHand)
-            .text_size(px(12.0))
-            .font_weight(if active { FontWeight::MEDIUM } else { FontWeight::NORMAL })
-            .bg(if active { th.selected } else { gpui::hsla(0.0, 0.0, 0.0, 0.0) })
-            .text_color(if active { th.fg } else { th.muted_fg })
-            .hover(move |s| s.bg(th.hover).text_color(th.fg))
-            .child(label)
-    };
+    let on_pick_tab = Arc::new(move |idx: usize| {
+        let next = if idx == 0 {
+            InspectorTab::Changes
+        } else {
+            InspectorTab::Files
+        };
+        on_switch_tab(next);
+    });
 
     let header = div()
         .h(px(44.0))
@@ -295,28 +291,26 @@ where
         .justify_between()
         .border_b_1()
         .border_color(with_alpha(th.divider, 0.55))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(3.0))
-                .child(
-                    tab_btn(
-                        "insp-tab-changes",
-                        tr(lang, "Changes", "变更"),
-                        tab == InspectorTab::Changes,
-                    )
-                    .on_click(move |_, _, _| on_tab_changes(InspectorTab::Changes)),
-                )
-                .child(
-                    tab_btn(
-                        "insp-tab-files",
-                        tr(lang, "Files", "文件"),
-                        tab == InspectorTab::Files,
-                    )
-                    .on_click(move |_, _, _| on_tab_files(InspectorTab::Files)),
-                ),
-        )
+        .child(segmented_pill_control(
+            "insp-tab-thumb",
+            vec![
+                SegmentedItem {
+                    id: "insp-tab-changes",
+                    icon: None,
+                    label: Some(SharedString::from(tr(lang, "Changes", "变更"))),
+                },
+                SegmentedItem {
+                    id: "insp-tab-files",
+                    icon: None,
+                    label: Some(SharedString::from(tr(lang, "Files", "文件"))),
+                },
+            ],
+            if tab == InspectorTab::Changes { 0 } else { 1 },
+            68.0,
+            26.0,
+            th,
+            on_pick_tab,
+        ))
         .child(
             div()
                 .flex()
@@ -332,6 +326,7 @@ where
                         .justify_center()
                         .cursor(CursorStyle::PointingHand)
                         .hover(move |s| s.bg(th.hover))
+                        .active(|s| s.opacity(0.68))
                         .on_click(move |_, _, _| on_refresh())
                         .child(svg_icon("icons/refresh-cw.svg", 14.0, th.muted_fg)),
                 )
@@ -345,11 +340,11 @@ where
                         .justify_center()
                         .cursor(CursorStyle::PointingHand)
                         .hover(move |s| s.bg(th.hover))
+                        .active(|s| s.opacity(0.68))
                         .on_click(move |_, _, _| on_close())
                         .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
                 ),
         );
-
     let mut list_items: Vec<AnyElement> = Vec::new();
     match tab {
         InspectorTab::Changes => {
@@ -489,12 +484,9 @@ where
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .child(svg_icon(
-                                        if is_expanded {
-                                            "icons/chevron-down.svg"
-                                        } else {
-                                            "icons/chevron-right.svg"
-                                        },
+                                    .child(rotating_chevron(
+                                        SharedString::from(format!("ws-dir-chev-{idx}")),
+                                        is_expanded,
                                         11.0,
                                         th.muted_fg,
                                     ))
@@ -585,8 +577,23 @@ where
         preview_rows.push(row.into_any_element());
     }
 
+    let resize_handle = div()
+        .id("insp-resize-handle")
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(-2.0))
+        .w(px(5.0))
+        .cursor(CursorStyle::ResizeLeftRight)
+        .hover(move |s| s.bg(with_alpha(th.primary, 0.35)))
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            cx.stop_propagation();
+            on_start_resize();
+        });
+
     div()
-        .w(px(320.0))
+        .relative()
+        .w(px(width_px))
         .flex_shrink_0()
         .h_full()
         .flex()
@@ -680,6 +687,7 @@ where
                 .bg(th.code_bg)
                 .children(preview_rows),
         )
+        .child(resize_handle)
 }
 
 #[cfg(test)]

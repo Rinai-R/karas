@@ -19,7 +19,7 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::workspace::{BOT_COLORS, BOT_PRESETS, KarasBot};
 
 use crate::components::{KarasTextInput, svg_icon};
-use crate::motion::{modal_backdrop_fade, slide_page_entrance, spring_width};
+use crate::motion::{modal_backdrop_fade, modal_card_glide, slide_page_entrance, spring_width};
 use crate::sidebar::render_bot_avatar;
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 
@@ -472,7 +472,10 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
                 .child(animated_page),
         );
 
-    let animated_card = spring_width("settings-card-w", target_w, Some(494.0), card);
+    let animated_card = modal_card_glide(
+        "settings-card-glide",
+        div().child(spring_width("settings-card-w", target_w, Some(494.0), card)),
+    );
 
     let backdrop = div()
         .id("settings-modal-backdrop")
@@ -1501,7 +1504,8 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
         .items_center()
         .justify_center()
         .on_click(move |_, _, _| on_close_bg())
-        .child(
+        .child(modal_card_glide(
+            "bot-modal-glide",
             div()
                 .id("bot-modal-card")
                 .w(px(480.0))
@@ -1678,8 +1682,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
                                 .child(tr(lang, "Save Bot", "保存")),
                         ),
                 ),
-        );
-
+        ));
     modal_backdrop_fade("bot-editor-backdrop-fade", backdrop)
 }
 
@@ -1766,7 +1769,8 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         .items_center()
         .justify_center()
         .on_click(move |_, _, _| on_close_bg())
-        .child(
+        .child(modal_card_glide(
+            "new-chat-glide",
             div()
                 .id("new-chat-card")
                 .w(px(460.0))
@@ -1860,7 +1864,6 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
                                 .child(tr(lang, "Launch in herdr-core", "启动会话")),
                         ),
                 ),
-        );
-
+        ));
     modal_backdrop_fade("new-chat-backdrop-fade", backdrop)
 }
