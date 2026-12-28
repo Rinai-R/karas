@@ -2,17 +2,21 @@
 
 [English](../../README.md) · [中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português](README.pt.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
-Karas est un environnement de développement pour macOS, Windows et Linux. Lancez Claude Code et Codex en parallèle dans des arbres de travail Git distincts et examinez les modifications à côté du terminal. Choisissez le thème Glacier Slate ou Night Frost.
+Karas est une application macOS native pour exécuter et gérer des agents de programmation. Elle est écrite en Rust avec [GPUI](https://www.gpui.rs) et affiche les terminaux avec [libghostty](https://ghostty.org). Les agents tournent dans `herdr-core`, fourni par [Herdr](https://herdr.dev) : ils continuent donc à travailler une fois la fenêtre fermée.
 
-Confiez les tâches planifiées à un bot et retrouvez les questions en attente et les décisions dans Topics. Associez votre téléphone pour répondre et examiner les modifications via une connexion chiffrée sur le réseau local ou entre réseaux avec Tailscale.
+Les sessions OMP, Pi, Claude Code et Codex peuvent se lire comme une conversation, s'utiliser dans leur terminal ou s'afficher des deux façons côte à côte. L'interface existe en anglais et en chinois simplifié.
 
-## Lancer depuis les sources
+## Compiler et lancer
 
-[Environnement de développement](../development.md) · Node.js 24 · [pnpm](../../package.json) · [Bun](../../config/.bun-version)
+Il n'y a pas encore de version prête à installer. Il vous faut un Mac avec les Xcode Command Line Tools et [rustup](https://rustup.rs), ainsi que `herdr-core` en cours d'exécution.
 
 ```bash
-pnpm install
-pnpm dev
+git clone https://github.com/Rinai-R/karas.git
+cd karas/native/karas-gpui
+./package-macos.sh
+open dist/Karas.app
 ```
 
-[Première session](../site/content/docs/first-session.mdx) · [Bots](../site/content/docs/bots/index.mdx) · [CLI](../site/content/docs/cli/overview.mdx) · [Compiler l’application mobile](../../mobile/README.md) · [Associer le téléphone](../site/content/docs/mobile.mdx) · [MIT](../../LICENSE)
+L'ancienne application Electron est abandonnée : seul le développement de la version Rust se poursuit. Celle-ci ne permet pas encore l'association d'un téléphone ni le contrôle à distance.
+
+[Développement et réglages (en anglais)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)

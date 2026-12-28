@@ -2,39 +2,30 @@
 
 [简体中文](docs/readme/README.zh-CN.md) · [日本語](docs/readme/README.ja.md) · [한국어](docs/readme/README.ko.md) · [Español](docs/readme/README.es.md) · [Français](docs/readme/README.fr.md) · [Português](docs/readme/README.pt.md) · [Türkçe](docs/readme/README.tr.md) · [Русский](docs/readme/README.ru.md) · [Українська](docs/readme/README.uk.md)
 
-Karas is a desktop workspace for coding agents on macOS, Windows and Linux. Give a bot a recurring job, bring other agents into a Topic, and review the resulting Git diffs beside the conversation. Karas uses a local profile. Each agent uses its own provider credentials and [data policy](docs/site/content/docs/telemetry.mdx).
+Karas is a native macOS app for running and managing coding agents. It is written in Rust with [GPUI](https://www.gpui.rs) and draws terminals with [libghostty](https://ghostty.org). Agents run in [Herdr](https://herdr.dev)'s `herdr-core`, so they keep working after you close the window.
 
-## Get Karas
+- **Chat or terminal.** Read an OMP, Pi, Claude Code or Codex session as a conversation, use its real terminal, or show both side by side. Other agents open in their terminal.
+- **Bots and chats.** Give a bot a name, a picture and an optional base prompt, and keep its sessions under it.
+- **Workspaces.** Group sessions in the sidebar. Agents can create and arrange workspaces too, with `Karas workspace`.
+- **Rich replies.** Conversations show LaTeX, Mermaid, SVG, images and OpenUI forms.
+- **Side panel.** Review a session's changes as inline diffs, browse its files or open a web page.
+- **One settings file.** Edit `~/.config/karas/settings.jsonc` and the app updates as you save. The interface is in English and Simplified Chinese.
 
-Download the package for your platform from [GitHub Releases](https://github.com/Rinai-R/karas/releases).
+## Build and run
 
-| Platform                | Self-signed package                                |
-| ----------------------- | -------------------------------------------------- |
-| Apple silicon Mac       | `karas-macos-arm64.dmg` or `karas-macos-arm64.zip` |
-| Android arm64 companion | `karas-android-arm64.apk`                          |
-
-Check the file's SHA-256 against `SHA256SUMS.txt` from the same release. On macOS, run `shasum -a 256 karas-macos-arm64.dmg` for the disk image, then copy Karas to Applications. The app is not Apple-notarized. If macOS blocks a build you trust, try opening it once, then use **System Settings → Privacy & Security → Open Anyway**.
-
-## Start a task
-
-1. Install and authenticate a [supported agent](docs/site/content/docs/agents/supported.mdx) on the machine where it will run. Choices include Claude Code, Codex, OMP, Pi and agents using the Agent Client Protocol (ACP), such as Kiro.
-2. Create a [bot](docs/site/content/docs/bots/index.mdx) for a role such as release reviewer. Under a local bot, choose **New topic** for a group chat. Use **Question** and **Decision** to keep track of what needs an answer.
-3. For code changes, add a project and give each parallel task a [Git worktree](docs/site/content/docs/first-session.mdx). Use the terminal or [NativeChat](docs/site/content/docs/agents/native-chat.mdx) to follow tool calls and review changes. Supported chats can show inline HTML charts and diagrams. Interactive OpenUI cards require a separate, optional integration.
-
-The light and dark terminal themes default to **Glacier Slate** and **Obsidian Frost**. For scripts, register the [Karas CLI](docs/site/content/docs/cli/overview.mdx) under **Settings → General** and run `karas status --json` while Karas is running.
-
-## Pair a phone
-
-[Install the Android APK](docs/site/content/docs/android-apk.mdx) or [build the iOS or Android client](mobile/README.md). In **Settings → Mobile** on the desktop, select a reachable address and scan the pairing QR code in the phone app. Keep the host running to reply to agents and review diffs. Keep the code private. A [paired phone](docs/site/content/docs/mobile.mdx#pairing) can access files and send terminal input.
-
-## Run from source
-
-Install Node.js 24, [pnpm](package.json), [Bun](config/.bun-version) and the [native build tools](docs/development.md#prerequisites). From the checkout root, install both sets of dependencies and start the desktop app.
+There is no packaged release yet. You need a Mac with the Xcode Command Line Tools, [rustup](https://rustup.rs) and a running `herdr-core` from [Herdr](https://herdr.dev).
 
 ```bash
-pnpm install
-pnpm -C mobile install --frozen-lockfile
-pnpm dev
+git clone https://github.com/Rinai-R/karas.git
+cd karas/native/karas-gpui
+./package-macos.sh
+open dist/Karas.app
 ```
 
-[Self-signed builds and CI secrets](docs/development.md#self-signed-releases) · [Documentation](docs/site/content/docs/index.mdx) · [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md) · [MIT license](LICENSE)
+See [`native/karas-gpui`](native/karas-gpui/README.md) for development, settings and the `workspace` command.
+
+## Electron app
+
+The earlier Electron app is deprecated, and development continues only on the Rust app. Its code, which began as a fork of [stablyai/orca](https://github.com/stablyai/orca), is still in this repository. The [mobile client](mobile/README.md) and the [documentation site](docs/site/content/docs/index.mdx) were written for it. The Rust app does not support phone pairing or remote control yet.
+
+[Security](.github/SECURITY.md) · [MIT license](LICENSE)

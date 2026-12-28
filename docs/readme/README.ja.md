@@ -2,17 +2,21 @@
 
 [English](../../README.md) · [中文](README.zh-CN.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
-Karas は macOS、Windows、Linux で使える開発環境です。Git のワークツリーごとに Claude Code や Codex を並行して実行し、ターミナルの横で差分を確認できます。テーマは Glacier Slate と Night Frost から選べます。
+Karas は、コーディングエージェントを実行・管理するための macOS ネイティブアプリです。Rust と [GPUI](https://www.gpui.rs) で書かれ、ターミナルの描画には [libghostty](https://ghostty.org) を使います。エージェントは [Herdr](https://herdr.dev) の `herdr-core` で動くため、ウィンドウを閉じても作業は続きます。
 
-定期的な作業は Bot に任せ、Topics で未回答の質問や決定事項を確認できます。スマートフォンをペアリングすると、LAN や Tailscale 経由の暗号化された接続で、外出先からも返信や差分の確認ができます。
+OMP、Pi、Claude Code、Codex のセッションは、会話として読むことも、ターミナルで操作することもできます。両方を並べて表示することもできます。画面の言語は英語と簡体字中国語です。
 
-## ソースから起動
+## ビルドと起動
 
-[開発環境](../development.md) · Node.js 24 · [pnpm](../../package.json) · [Bun](../../config/.bun-version)
+パッケージ版はまだありません。Xcode Command Line Tools と [rustup](https://rustup.rs) を入れた Mac と、起動中の `herdr-core` が必要です。
 
 ```bash
-pnpm install
-pnpm dev
+git clone https://github.com/Rinai-R/karas.git
+cd karas/native/karas-gpui
+./package-macos.sh
+open dist/Karas.app
 ```
 
-[最初のセッション](../site/content/docs/first-session.mdx) · [Bots](../site/content/docs/bots/index.mdx) · [CLI](../site/content/docs/cli/overview.mdx) · [モバイルアプリのビルド](../../mobile/README.md) · [ペアリング](../site/content/docs/mobile.mdx) · [MIT](../../LICENSE)
+以前の Electron 版は非推奨です。今後の開発は Rust 版のみで行います。Rust 版はスマートフォンとのペアリングとリモート操作にまだ対応していません。
+
+[開発と設定（英語）](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)

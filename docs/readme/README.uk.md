@@ -2,17 +2,21 @@
 
 [English](../../README.md) · [中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md)
 
-Karas працює на macOS, Windows і Linux. Запускайте Claude Code і Codex паралельно в окремих робочих деревах Git і переглядайте зміни поруч із терміналом. Для робочого столу доступні теми Glacier Slate та Night Frost.
+Karas — нативний застосунок для macOS, у якому можна запускати агентів для програмування й керувати ними. Його написано на Rust з використанням [GPUI](https://www.gpui.rs), а термінали він відображає за допомогою [libghostty](https://ghostty.org). Агенти працюють у `herdr-core` з [Herdr](https://herdr.dev), тож продовжують роботу й після закриття вікна.
 
-Доручайте боту завдання за розкладом і стежте за відкритими питаннями й рішеннями в Topics. Під’єднайте телефон, щоб відповідати агентам і переглядати зміни через зашифроване з’єднання в локальній мережі або між мережами через Tailscale.
+Сесії OMP, Pi, Claude Code і Codex можна читати як розмову, відкривати в терміналі або показувати обидва вигляди поруч. Інтерфейс доступний англійською та спрощеною китайською.
 
-## Запуск із вихідного коду
+## Збірка та запуск
 
-[Середовище розробки](../development.md) · Node.js 24 · [pnpm](../../package.json) · [Bun](../../config/.bun-version)
+Готових збірок поки немає. Потрібен Mac із Xcode Command Line Tools і [rustup](https://rustup.rs), а також запущений `herdr-core`.
 
 ```bash
-pnpm install
-pnpm dev
+git clone https://github.com/Rinai-R/karas.git
+cd karas/native/karas-gpui
+./package-macos.sh
+open dist/Karas.app
 ```
 
-[Перший сеанс](../site/content/docs/first-session.mdx) · [Bots](../site/content/docs/bots/index.mdx) · [CLI](../site/content/docs/cli/overview.mdx) · [Збірка мобільного застосунку](../../mobile/README.md) · [Під’єднання телефона](../site/content/docs/mobile.mdx) · [MIT](../../LICENSE)
+Попередній застосунок на Electron більше не підтримується, розвивається лише версія на Rust. Підключення телефона та віддалене керування в ній поки не підтримуються.
+
+[Розробка й налаштування (англійською)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
