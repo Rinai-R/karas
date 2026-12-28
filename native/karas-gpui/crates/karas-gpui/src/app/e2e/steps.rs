@@ -227,18 +227,30 @@ fn output_unfolds_evenly_and_an_open_file_stays_open() {
         t.run(700);
         for opens in [true, false, true] {
             let height = |t: &mut E2e| t.app(|app, _| f32::from(app.chat_scroll_handle.max_offset().y));
-            let mut heights = vec![height(t)];
-            t.click("tool-row-r1");
-            for _ in 0..60 {
-                t.run(1);
-                heights.push(height(t));
+            t.hover("tool-row-r1");
+            let (from, start) = (height(t), Instant::now());
+            let (mut at, mut last) = (from, start);
+            let mut moves = Vec::new();
+            t.press(MouseButton::Left, 1);
+            t.release(MouseButton::Left, 1);
+            while start.elapsed() < Duration::from_millis(1200) {
+                std::thread::sleep(Duration::from_millis(16).saturating_sub(last.elapsed()));
+                let took = last.elapsed();
+                last += took;
+                t.cx.advance_clock(took);
+                t.frame();
+                let now = height(t);
+                moves.push((took.as_secs_f32(), now - at));
+                at = now;
             }
-            let steps: Vec<f32> = heights.windows(2).map(|w| w[1] - w[0]).collect();
-            let whole = heights[60] - heights[0];
-            assert_eq!(whole > 60.0, opens, "{heights:?}");
-            // One way, and never most of it at once.
-            let even = |s: &f32| s * whole >= 0.0 && s.abs() < whole.abs() * 0.6;
-            assert!(steps.iter().all(even), "{heights:?}");
+            let whole = at - from;
+            assert_eq!(whole > 60.0, opens, "{moves:?}");
+            // One way, and no further than it gets in the time a frame took, which depends on the
+            // machine.
+            let even = |&(took, by): &(f32, f32)| {
+                by * whole >= 0.0 && by.abs() < whole.abs() * (0.05 + 8.0 * took)
+            };
+            assert!(moves.iter().all(even), "{whole} by {moves:?}");
         }
         t.core.does(json!([call("r2", "read", json!({ "path": "two.txt" }))]));
         t.core.done("r2", "what-two-says");
