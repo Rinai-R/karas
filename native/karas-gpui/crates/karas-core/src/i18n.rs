@@ -8,18 +8,19 @@ pub enum Lang {
     En,
 }
 
-/// Detects the active UI language from environment variables (`KARAS_LANG`,
-/// `LC_ALL`, `LANG`). Values starting with `"zh"` map to [`Lang::Zh`]; values
-/// starting with `"en"` or unset/other locales fall back to [`Lang::En`].
+/// The language of a `language` setting: `zh` or `en`, anything else the system's.
+pub fn resolve_lang(setting: &str) -> Lang {
+    parse_locale_hint(setting).unwrap_or_else(detect_lang)
+}
+
+/// The language the system is set to, or `KARAS_LANG` over it. An app opened from Finder has no
+/// `LANG`, so this asks the system itself. English for a language Karas doesn't have.
 pub fn detect_lang() -> Lang {
-    for key in ["KARAS_LANG", "LC_ALL", "LANG"] {
-        if let Ok(val) = std::env::var(key)
-            && let Some(lang) = parse_locale_hint(&val)
-        {
-            return lang;
-        }
-    }
-    Lang::En
+    std::env::var("KARAS_LANG")
+        .ok()
+        .and_then(|v| parse_locale_hint(&v))
+        .or_else(|| parse_locale_hint(&sys_locale::get_locale()?))
+        .unwrap_or_default()
 }
 
 fn parse_locale_hint(raw: &str) -> Option<Lang> {
@@ -62,5 +63,7 @@ mod tests {
         assert_eq!(parse_locale_hint("en_US.UTF-8"), Some(Lang::En));
         assert_eq!(parse_locale_hint("  "), None);
         assert_eq!(parse_locale_hint("C"), None);
+        // The setting's own default leaves it to the system.
+        assert_eq!(parse_locale_hint("system"), None);
     }
 }

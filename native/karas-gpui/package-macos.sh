@@ -5,7 +5,7 @@ cargo build --release --bin Karas
 app=dist/Karas.app
 rm -rf "$app" dist/Karas-macOS-*.zip
 mkdir -p "$app/Contents/"{MacOS,Resources}
-cp target/release/Karas "$app/Contents/MacOS/Karas"
+cp "${CARGO_TARGET_DIR:-target}/release/Karas" "$app/Contents/MacOS/Karas"
 cp assets/app-icon/Karas.icns "$app/Contents/Resources/Karas.icns"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -20,6 +20,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleIconFile</key><string>Karas</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Karas listens while you dictate a message.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Karas turns what you dictate into text.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

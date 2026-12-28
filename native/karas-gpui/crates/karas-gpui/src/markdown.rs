@@ -1,22 +1,20 @@
 //! Rich native GPUI Markdown renderer with OpenUI cards, syntect code blocks,
 //! GFM tables, inline local images, and clickable file delivery cards.
 
-use std::cell::RefCell;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
-use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
 use parking_lot::Mutex;
 
 use gpui::{
-    App, AnyElement, Bounds, CursorStyle, Element, ElementId, FontStyle, FontWeight,
-    GlobalElementId, HighlightStyle, Hitbox, HitboxBehavior, Hsla, ImageSource,
-    InspectorElementId, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ObjectFit, Pixels, Rgba, SharedString, StrikethroughStyle, StyledText, SvgRenderer,
-    TextLayout, UnderlineStyle, Window, div, fill, img, point, prelude::*, px, relative, size,
+    AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
+    SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle, div, img,
+    prelude::*, px, relative,
 };
+use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
     FileCardRef, extract_file_cards, parse_openui, resolve_image_path,
 };
@@ -26,16 +24,17 @@ use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
-use crate::components::{svg_icon, word_range_at};
+use crate::chat_selection::{SelectableText, selectable_block};
+use crate::components::svg_icon;
 use crate::image_cache::load_local_file_image;
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
 use crate::rich_media::{
-    LightboxItem, MathInlinePart, mermaid_to_svg, render_display_math_card,
-    render_unified_diff_block, render_vector_diagram_card, split_inline_math,
+    LightboxItem, latex_to_unicode, looks_like_currency, mermaid_to_svg,
+    render_display_math_card, render_unified_diff_block, render_vector_diagram_card,
 };
 use crate::theme::{KarasTheme, with_alpha};
-const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
+pub(crate) const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SYNTECT_BYTES: usize = 64 * 1024;
 const MAX_DOC_CACHE_ENTRIES: usize = 512;
 const MAX_SYNTECT_CACHE_ENTRIES: usize = 1024;
@@ -107,6 +106,7 @@ pub struct MarkdownRenderCtx<'a> {
     pub message_id: &'a str,
     pub cwd: &'a str,
     pub theme: KarasTheme,
+    pub lang: Lang,
     pub font_size: f32,
     pub svg_renderer: SvgRenderer,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
@@ -143,13 +143,18 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
             ParsedSegment::DisplayMath(latex) => {
                 let id_key = format!("{}-m-{}", mctx.message_id, id_counter);
                 id_counter += 1;
-                children.push(render_display_math_card(
+                let key = format!("md-sel-{id_key}");
+                let card = render_display_math_card(
                     latex,
                     mctx.theme,
+                    mctx.lang,
                     mctx.font_size,
+                    &mctx.svg_renderer,
                     id_key,
                     mctx.on_copy_code.clone(),
-                ));
+                );
+                let source = format!("$$\n{}\n$$", latex.trim());
+                children.push(selectable_block(key, source, mctx.theme, card));
             }
         }
     }
@@ -309,6 +314,7 @@ fn render_openui_segment(
                 message_id: mctx.message_id.to_string(),
                 block_line,
                 theme: mctx.theme,
+                lang: mctx.lang,
                 values,
                 submitted,
                 on_change: mctx.on_openui_change.clone(),
@@ -559,9 +565,99 @@ fn heading_level_u8(level: HeadingLevel) -> u8 {
     }
 }
 
+/// Marks where [`space_cjk_emphasis`] separated a `**` from its neighbour. Unicode
+/// whitespace, which is what CommonMark looks for, and not something people type.
+const EMPHASIS_GAP: char = '\u{205F}';
+
+fn is_cjk_text(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}')
+}
+
+/// CommonMark ignores `**` between a letter and punctuation (`个**“主题”**`) because it
+/// expects words to be separated by spaces, which Chinese and Japanese don't use. Adds
+/// the space it wants outside each such pair; [`EMPHASIS_GAP`] is dropped again on output.
+fn space_cjk_emphasis(input: &str) -> Cow<'_, str> {
+    if !input.contains("**") {
+        return Cow::Borrowed(input);
+    }
+    let is_punct = |c: char| !c.is_alphanumeric() && !c.is_whitespace();
+    let mut gaps: Vec<usize> = Vec::new();
+    let mut line_start = 0;
+    let mut fenced = false;
+    for line in input.split_inclusive('\n') {
+        if fence_prefix(line.trim_start()).is_some() {
+            fenced = !fenced;
+        } else if !fenced {
+            let mut open: Option<usize> = None;
+            let mut code_ticks = 0;
+            let mut i = 0;
+            while i < line.len() {
+                let rest = &line[i..];
+                if rest.starts_with('`') {
+                    let ticks = rest.len() - rest.trim_start_matches('`').len();
+                    match code_ticks {
+                        0 => code_ticks = ticks,
+                        n if n == ticks => code_ticks = 0,
+                        _ => {}
+                    }
+                    i += ticks;
+                } else if code_ticks == 0 && rest.starts_with('\\') {
+                    i += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
+                } else if code_ticks == 0 && rest.starts_with("**") {
+                    let stars = rest.len() - rest.trim_start_matches('*').len();
+                    if stars == 2 {
+                        match open.take() {
+                            None => open = Some(i),
+                            Some(start) => {
+                                let before = line[..start].chars().next_back();
+                                let first = line[start + 2..].chars().next();
+                                let last = line[..i].chars().next_back();
+                                let after = line[i + 2..].chars().next();
+                                if before.is_some_and(is_cjk_text) && first.is_some_and(is_punct) {
+                                    gaps.push(line_start + start);
+                                }
+                                if last.is_some_and(is_punct) && after.is_some_and(is_cjk_text) {
+                                    gaps.push(line_start + i + 2);
+                                }
+                            }
+                        }
+                    }
+                    i += stars;
+                } else {
+                    i += rest.chars().next().map_or(1, char::len_utf8);
+                }
+            }
+        }
+        line_start += line.len();
+    }
+    if gaps.is_empty() {
+        return Cow::Borrowed(input);
+    }
+    let mut out = String::with_capacity(input.len() + gaps.len() * EMPHASIS_GAP.len_utf8());
+    let mut from = 0;
+    for gap in gaps {
+        out.push_str(&input[from..gap]);
+        out.push(EMPHASIS_GAP);
+        from = gap;
+    }
+    out.push_str(&input[from..]);
+    Cow::Owned(out)
+}
+
+fn is_line_break_tag(html: &str) -> bool {
+    html.trim()
+        .strip_prefix('<')
+        .and_then(|t| t.strip_suffix('>'))
+        .is_some_and(|t| t.trim_end_matches('/').trim().eq_ignore_ascii_case("br"))
+}
+
 fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
-    let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    let parser = Parser::new_ext(input, opts);
+    let opts = Options::ENABLE_TABLES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_MATH;
+    let input = space_cjk_emphasis(input);
+    let parser = Parser::new_ext(&input, opts);
 
     let mut stack: Vec<Container> = vec![Container::Root(Vec::new())];
     let mut inline = InlineState::default();
@@ -747,24 +843,28 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, false);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    if text.contains('$') {
-                        for part in split_inline_math(&text) {
-                            match part {
-                                MathInlinePart::Text(t) => {
-                                    buf.push_styled(&t, hl, false, link.as_deref());
-                                }
-                                MathInlinePart::Math(m) => {
-                                    let mut math_hl = hl.unwrap_or_default();
-                                    math_hl.font_style = Some(FontStyle::Italic);
-                                    math_hl.color = Some(th.primary);
-                                    math_hl.background_color =
-                                        Some(with_alpha(th.primary, if th.dark { 0.11 } else { 0.08 }));
-                                    buf.push_styled(&format!(" {m} "), Some(math_hl), false, link.as_deref());
-                                }
-                            }
-                        }
+                    let text = text.replace(EMPHASIS_GAP, "");
+                    buf.push_styled(&text, hl, false, link.as_deref());
+                }
+            }
+            Event::InlineMath(src) | Event::DisplayMath(src) => {
+                if let Some((_, alt)) = &mut inline.image {
+                    alt.push_str(&src);
+                    continue;
+                }
+                if let Some(buf) = current_inline_mut(&mut stack) {
+                    let hl = inline.current_highlight(th, false);
+                    let link = inline.current_link().map(ToOwned::to_owned);
+                    if looks_like_currency(&src) {
+                        buf.push_styled(&format!("${src}$"), hl, false, link.as_deref());
                     } else {
-                        buf.push_styled(&text, hl, false, link.as_deref());
+                        let mut math_hl = hl.unwrap_or_default();
+                        math_hl.font_style = Some(FontStyle::Italic);
+                        math_hl.color = Some(th.primary);
+                        math_hl.background_color =
+                            Some(with_alpha(th.primary, if th.dark { 0.11 } else { 0.08 }));
+                        let text = format!(" {} ", latex_to_unicode(&src));
+                        buf.push_styled(&text, Some(math_hl), false, link.as_deref());
                     }
                 }
             }
@@ -806,7 +906,8 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
             }
             Event::InlineHtml(html) | Event::Html(html) => {
                 if let Some(buf) = current_inline_mut(&mut stack) {
-                    buf.push_styled(&html, None, false, None);
+                    let text = if is_line_break_tag(&html) { "\n" } else { &html };
+                    buf.push_styled(text, None, false, None);
                 }
             }
             _ => {}
@@ -823,368 +924,6 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
 // GPUI element rendering
 // ---------------------------------------------------------------------------
 
-thread_local! {
-    static ACTIVE_CHAT_SELECTION: RefCell<Option<(SharedString, String)>> = const { RefCell::new(None) };
-}
-
-/// Returns the currently drag-selected text inside any Chat message (for global `Cmd+C`).
-pub fn active_chat_selection_text() -> Option<String> {
-    ACTIVE_CHAT_SELECTION.with(|slot| slot.borrow().as_ref().map(|(_, t)| t.clone()))
-}
-
-/// Clears any active text selection across Chat messages.
-pub fn clear_chat_selection() {
-    ACTIVE_CHAT_SELECTION.with(|slot| {
-        *slot.borrow_mut() = None;
-    });
-}
-
-fn set_active_chat_selection(key: SharedString, text: String) {
-    ACTIVE_CHAT_SELECTION.with(|slot| {
-        if text.is_empty() {
-            if slot.borrow().as_ref().is_some_and(|(k, _)| k == &key) {
-                *slot.borrow_mut() = None;
-            }
-        } else {
-            *slot.borrow_mut() = Some((key, text));
-        }
-    });
-}
-
-fn is_active_chat_selection(key: &SharedString) -> bool {
-    ACTIVE_CHAT_SELECTION.with(|slot| slot.borrow().as_ref().is_some_and(|(k, _)| k == key))
-}
-
-fn clamp_utf8_boundary(s: &str, idx: usize) -> usize {
-    let mut i = idx.min(s.len());
-    while i > 0 && !s.is_char_boundary(i) {
-        i -= 1;
-    }
-    i
-}
-
-#[derive(Default)]
-struct SelectableTextState {
-    anchor: usize,
-    head: usize,
-    dragging: bool,
-}
-
-impl SelectableTextState {
-    fn range(&self, len: usize) -> Range<usize> {
-        let a = self.anchor.min(len);
-        let b = self.head.min(len);
-        a.min(b)..a.max(b)
-    }
-}
-
-/// Native GPUI selectable rich text element supporting mouse drag selection,
-/// double-click word selection (CJK + ASCII), triple-click paragraph selection,
-/// I-beam / pointer cursors, and clickable links.
-struct SelectableText {
-    id: ElementId,
-    key: SharedString,
-    raw_text: SharedString,
-    styled: StyledText,
-    selection_bg: Hsla,
-    links: Vec<(Range<usize>, String)>,
-    cwd: String,
-}
-
-fn paint_selection_quads(
-    layout: &TextLayout,
-    range: Range<usize>,
-    bounds: Bounds<Pixels>,
-    bg: Hsla,
-    window: &mut Window,
-) {
-    if range.is_empty() {
-        return;
-    }
-    let lh = layout.line_height();
-    let Some(start_pt) = layout.position_for_index(range.start) else {
-        return;
-    };
-    let end_pt = layout
-        .position_for_index(range.end)
-        .unwrap_or_else(|| point(bounds.right(), bounds.bottom() - lh));
-
-    let pad_y = px(1.0);
-    let quad_h = (lh - pad_y * 2.0).max(px(4.0));
-    if (start_pt.y - end_pt.y).abs() < lh * 0.5 {
-        let x0 = start_pt.x.max(bounds.left());
-        let x1 = end_pt.x.min(bounds.right());
-        if x1 > x0 {
-            window.paint_quad(fill(
-                Bounds::new(point(x0, start_pt.y + pad_y), size(x1 - x0, quad_h)),
-                bg,
-            ));
-        }
-    } else {
-        // First visual line: start_pt.x .. bounds.right()
-        let x0 = start_pt.x.max(bounds.left());
-        let r0 = bounds.right();
-        if r0 > x0 {
-            window.paint_quad(fill(
-                Bounds::new(point(x0, start_pt.y + pad_y), size(r0 - x0, quad_h)),
-                bg,
-            ));
-        }
-        // Intermediate full wrapped lines
-        let mut y = start_pt.y + lh;
-        let full_w = bounds.size.width;
-        while y + lh * 0.5 < end_pt.y {
-            window.paint_quad(fill(
-                Bounds::new(point(bounds.left(), y + pad_y), size(full_w, quad_h)),
-                bg,
-            ));
-            y += lh;
-        }
-        // Final visual line: bounds.left() .. end_pt.x
-        let x1 = end_pt.x.min(bounds.right());
-        if x1 > bounds.left() {
-            window.paint_quad(fill(
-                Bounds::new(
-                    point(bounds.left(), end_pt.y + pad_y),
-                    size(x1 - bounds.left(), quad_h),
-                ),
-                bg,
-            ));
-        }
-    }
-}
-
-impl Element for SelectableText {
-    type RequestLayoutState = ();
-    type PrepaintState = Hitbox;
-
-    fn id(&self) -> Option<ElementId> {
-        Some(self.id.clone())
-    }
-
-    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _id: Option<&GlobalElementId>,
-        _inspector_id: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        let (layout_id, _) = self.styled.request_layout(None, None, window, cx);
-        (layout_id, ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _id: Option<&GlobalElementId>,
-        _inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _request_layout: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        self.styled.prepaint(None, None, bounds, &mut (), window, cx);
-        window.insert_hitbox(bounds, HitboxBehavior::Normal)
-    }
-
-    fn paint(
-        &mut self,
-        global_id: Option<&GlobalElementId>,
-        _inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _request_layout: &mut Self::RequestLayoutState,
-        hitbox: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let Some(gid) = global_id else {
-            self.styled.paint(None, None, bounds, &mut (), &mut (), window, cx);
-            return;
-        };
-        let layout = self.styled.layout().clone();
-        let raw = self.raw_text.clone();
-        let key = self.key.clone();
-        let sel_bg = self.selection_bg;
-        let links = self.links.clone();
-        let cwd = self.cwd.clone();
-
-        // Fetch or allocate persistent Rc<RefCell<SelectableTextState>> during paint so
-        // mouse callbacks mutate state directly without ever calling `with_element_state`.
-        let active_here = is_active_chat_selection(&key);
-        let state_rc = window.with_element_state::<Rc<RefCell<SelectableTextState>>, _>(gid, |st, _| {
-            let rc = st.unwrap_or_else(|| Rc::new(RefCell::new(SelectableTextState::default())));
-            {
-                let mut state = rc.borrow_mut();
-                if !active_here && !state.dragging {
-                    state.anchor = 0;
-                    state.head = 0;
-                }
-            }
-            (Rc::clone(&rc), rc)
-        });
-        let sel_range = state_rc.borrow().range(raw.len());
-        if !sel_range.is_empty() && active_here {
-            paint_selection_quads(&layout, sel_range, bounds, sel_bg, window);
-        }
-
-        self.styled
-            .paint(None, None, bounds, &mut (), &mut (), window, cx);
-
-        // Set I-beam cursor (or pointing hand over clickable links).
-        if hitbox.is_hovered(window) {
-            let hover_pos = window.mouse_position();
-            let over_link = if !links.is_empty() {
-                layout
-                    .index_for_position(hover_pos)
-                    .ok()
-                    .is_some_and(|ix| links.iter().any(|(r, _)| r.contains(&ix)))
-            } else {
-                false
-            };
-            window.set_cursor_style(
-                if over_link {
-                    CursorStyle::PointingHand
-                } else {
-                    CursorStyle::IBeam
-                },
-                hitbox,
-            );
-        }
-
-        // Mouse down: start drag selection, double-click word, triple-click paragraph.
-        let hb_down = hitbox.clone();
-        let layout_down = layout.clone();
-        let raw_down = raw.clone();
-        let key_down = key.clone();
-        let st_down = Rc::clone(&state_rc);
-        window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
-            if phase != gpui::DispatchPhase::Bubble || ev.button != MouseButton::Left {
-                return;
-            }
-            if !hb_down.is_hovered(window) {
-                return;
-            }
-            let raw_idx = match layout_down.index_for_position(ev.position) {
-                Ok(i) | Err(i) => i,
-            };
-            let idx = clamp_utf8_boundary(&raw_down, raw_idx);
-            let next_sel = {
-                let mut state = st_down.borrow_mut();
-                if ev.click_count >= 3 {
-                    state.anchor = 0;
-                    state.head = raw_down.len();
-                    state.dragging = false;
-                } else if ev.click_count == 2 {
-                    let wr = word_range_at(&raw_down, idx);
-                    state.anchor = wr.start;
-                    state.head = wr.end;
-                    state.dragging = false;
-                } else {
-                    state.anchor = idx;
-                    state.head = idx;
-                    state.dragging = true;
-                }
-                state.range(raw_down.len())
-            };
-            let picked = raw_down
-                .get(next_sel)
-                .unwrap_or("")
-                .replace('\u{202F}', "");
-            set_active_chat_selection(key_down.clone(), picked);
-            cx.refresh_windows();
-        });
-
-        // Mouse move: extend active drag selection smoothly.
-        let layout_move = layout.clone();
-        let raw_move = raw.clone();
-        let key_move = key.clone();
-        let st_move = Rc::clone(&state_rc);
-        window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _window, cx| {
-            if phase != gpui::DispatchPhase::Bubble {
-                return;
-            }
-            let updated = {
-                let mut state = st_move.borrow_mut();
-                if !state.dragging {
-                    return;
-                }
-                if ev.pressed_button != Some(MouseButton::Left) {
-                    state.dragging = false;
-                    return;
-                }
-                let raw_idx = match layout_move.index_for_position(ev.position) {
-                    Ok(i) | Err(i) => i,
-                };
-                let idx = clamp_utf8_boundary(&raw_move, raw_idx);
-                if state.head != idx {
-                    state.head = idx;
-                    Some(state.range(raw_move.len()))
-                } else {
-                    None
-                }
-            };
-            if let Some(range) = updated {
-                let picked = raw_move
-                    .get(range)
-                    .unwrap_or("")
-                    .replace('\u{202F}', "");
-                set_active_chat_selection(key_move.clone(), picked);
-                cx.refresh_windows();
-            }
-        });
-
-        // Mouse up: finalize selection or follow clicked link if no drag occurred.
-        let hb_up = hitbox.clone();
-        let layout_up = layout;
-        let st_up = state_rc;
-        window.on_mouse_event(move |ev: &MouseUpEvent, phase, window, _cx| {
-            if phase != gpui::DispatchPhase::Bubble || ev.button != MouseButton::Left {
-                return;
-            }
-            let was_click_only = {
-                let mut state = st_up.borrow_mut();
-                let pure_click = state.dragging && state.anchor == state.head;
-                state.dragging = false;
-                pure_click
-            };
-            if was_click_only && !links.is_empty() && hb_up.is_hovered(window) {
-                if let Ok(ix) = layout_up.index_for_position(ev.position)
-                    && let Some((_, url)) = links.iter().find(|(r, _)| r.contains(&ix))
-                {
-                    if let Some(local) = resolve_image_path(url, &cwd) {
-                        open_external_path(&local.to_string_lossy());
-                    } else {
-                        open_external_path(url);
-                    }
-                }
-            }
-        });
-    }
-}
-
-/// Renders selectable plain text (used for user bubbles so user prompts are drag-selectable too).
-pub fn render_selectable_plain_text(
-    key: impl Into<SharedString>,
-    text: impl Into<SharedString>,
-    th: KarasTheme,
-) -> AnyElement {
-    let key_s: SharedString = key.into();
-    let text_s: SharedString = text.into();
-    SelectableText {
-        id: ElementId::Name(key_s.clone()),
-        key: key_s,
-        styled: StyledText::new(text_s.clone()),
-        raw_text: text_s,
-        selection_bg: with_alpha(th.primary, if th.dark { 0.32 } else { 0.24 }),
-        links: Vec::new(),
-        cwd: String::new(),
-    }
-    .into_any_element()
-}
-
 fn render_inline(
     buf: &InlineBuf,
     mctx: &MarkdownRenderCtx<'_>,
@@ -1195,26 +934,19 @@ fn render_inline(
     if !buf.text.is_empty() {
         let idx = *id_counter;
         *id_counter += 1;
-        let mut st = StyledText::new(buf.text.clone());
+        let text = SharedString::from(buf.text.clone());
+        let mut st = StyledText::new(text.clone());
         if !buf.highlights.is_empty() {
             st = st.with_highlights(buf.highlights.clone());
         }
         if !buf.font_overrides.is_empty() {
             st = st.with_font_family_overrides(buf.font_overrides.clone());
         }
-        let key = SharedString::from(format!("md-sel-{}-{}", mctx.message_id, idx));
-        let sel_bg = with_alpha(mctx.theme.primary, if mctx.theme.dark { 0.32 } else { 0.24 });
+        let key = format!("md-sel-{}-{}", mctx.message_id, idx);
         parts.push(
-            SelectableText {
-                id: ElementId::Name(key.clone()),
-                key,
-                raw_text: SharedString::from(buf.text.clone()),
-                styled: st,
-                selection_bg: sel_bg,
-                links: buf.links.clone(),
-                cwd: mctx.cwd.to_string(),
-            }
-            .into_any_element(),
+            SelectableText::new(key, text, st, mctx.theme)
+                .links(&buf.links, mctx.cwd)
+                .into_any_element(),
         );
     }
 
@@ -1592,7 +1324,7 @@ fn render_table(
     table.into_any_element()
 }
 
-fn highlight_code_syntect(
+pub(crate) fn highlight_code_syntect(
     code: &str,
     lang: &str,
     dark: bool,
@@ -1680,6 +1412,20 @@ fn highlight_code_syntect(
         }
     }
 
+    // The bundled themes colour a JSON key like any other string.
+    if matches!(lang.to_ascii_lowercase().as_str(), "json" | "jsonc") {
+        let key_color: Hsla = gpui::rgb(if dark { 0x8ab4f0 } else { 0x0b5fb5 }).into();
+        for (range, style) in &mut highlights {
+            let rest = &code[range.end..];
+            let rest = rest.strip_prefix('"').unwrap_or(rest);
+            if code[range.clone()].contains(char::is_alphanumeric)
+                && rest.trim_start().starts_with(':')
+            {
+                style.color = Some(key_color);
+            }
+        }
+    }
+
     highlights
 }
 
@@ -1695,6 +1441,10 @@ fn render_code_block(
     *id_counter += 1;
     let lang_low = lang.trim().to_ascii_lowercase();
     let id_key = format!("{}-{}", mctx.message_id, idx);
+    let selectable = |block: AnyElement| {
+        let source = raw_code.trim_end().to_string();
+        selectable_block(format!("md-sel-{id_key}"), source, th, block)
+    };
 
     if header_override.is_none() {
         if lang_low == "mermaid"
@@ -1704,13 +1454,14 @@ fn render_code_block(
                 raw_code,
                 &svg_src,
                 th,
+                mctx.lang,
                 &mctx.svg_renderer,
                 id_key.clone(),
                 mctx.on_copy_code.clone(),
                 mctx.on_open_lightbox.clone(),
             )
         {
-            return el;
+            return selectable(el);
         }
         if lang_low == "svg"
             && raw_code.contains("<svg")
@@ -1719,22 +1470,25 @@ fn render_code_block(
                 raw_code,
                 raw_code,
                 th,
+                mctx.lang,
                 &mctx.svg_renderer,
                 id_key.clone(),
                 mctx.on_copy_code.clone(),
                 mctx.on_open_lightbox.clone(),
             )
         {
-            return el;
+            return selectable(el);
         }
         if matches!(lang_low.as_str(), "diff" | "patch") {
-            return render_unified_diff_block(
+            let block = render_unified_diff_block(
                 raw_code,
                 th,
+                mctx.lang,
                 mctx.font_size,
-                id_key,
+                id_key.clone(),
                 mctx.on_copy_code.clone(),
             );
+            return selectable(block);
         }
     }
 
@@ -1795,15 +1549,15 @@ fn render_code_block(
                     on_copy(copy_payload.clone());
                 })
                 .child(svg_icon("icons/copy.svg", 11.5, th.muted_fg))
-                .child("Copy"),
+                .child(tr(mctx.lang, "Copy", "复制")),
         );
 
     let highlights = highlight_code_syntect_cached(&display_code, lang, th.dark);
-    let styled_code = if highlights.is_empty() {
-        StyledText::new(display_code)
-    } else {
-        StyledText::new(display_code).with_highlights((*highlights).clone())
-    };
+    let display_code = SharedString::from(display_code);
+    let mut styled_code = StyledText::new(display_code.clone());
+    if !highlights.is_empty() {
+        styled_code = styled_code.with_highlights((*highlights).clone());
+    }
 
     div()
         .w_full()
@@ -1825,7 +1579,12 @@ fn render_code_block(
                 .text_size(px((mctx.font_size - 1.5).max(11.5)))
                 .line_height(relative(1.48))
                 .text_color(th.fg)
-                .child(styled_code),
+                .child(SelectableText::new(
+                    format!("md-sel-{}-{}", mctx.message_id, idx),
+                    display_code,
+                    styled_code,
+                    th,
+                )),
         )
         .into_any_element()
 }
@@ -1913,7 +1672,7 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
     row.into_any_element()
 }
 
-fn highlight_code_syntect_cached(
+pub(crate) fn highlight_code_syntect_cached(
     code: &str,
     lang: &str,
     dark: bool,
@@ -1959,5 +1718,50 @@ mod tests {
         let doc2 = get_or_parse_doc(md, "/tmp", th);
         assert!(Arc::ptr_eq(&doc1, &doc2));
         assert_eq!(doc1.segments.len(), 1);
+    }
+
+    fn first_paragraph(md: &str) -> InlineBuf {
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        parse_markdown_blocks(md, th)
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Paragraph(buf) => Some(buf),
+                Block::Table { mut rows, .. } => Some(rows.remove(0).remove(0)),
+                _ => None,
+            })
+            .expect("a paragraph")
+    }
+
+    #[test]
+    fn bold_beside_cjk_text_and_punctuation_is_parsed() {
+        for md in [
+            "都在聊同一个**“潜在主题（数码硬件）”**。",
+            "压缩到 k 个**“潜在语义主题维度”**（比如只留 2 个）",
+            "这是**重点：**后面继续",
+        ] {
+            let buf = first_paragraph(md);
+            assert_eq!(buf.text, md.replace("**", ""), "{md}");
+            assert!(
+                buf.highlights
+                    .iter()
+                    .any(|(_, h)| h.font_weight == Some(FontWeight::BOLD)),
+                "{md}"
+            );
+        }
+        // Code is never rewritten.
+        assert!(first_paragraph("运行`a**“b”**c`即可").text.contains("a**“b”**c"));
+    }
+
+    #[test]
+    fn br_breaks_the_line_and_math_survives_markdown_punctuation() {
+        let cell = first_paragraph("| 类型 |\n| --- |\n| 静态词向量<br>（Word2Vec） |");
+        assert_eq!(cell.text, "静态词向量\n（Word2Vec）");
+
+        let math = first_paragraph("砍掉很小的 $\\sigma_{k+1}, \\dots$ 就是降维");
+        assert!(!math.text.contains(['$', '\\']), "{}", math.text);
+        assert!(math.text.contains('σ'), "{}", math.text);
+
+        let price = first_paragraph("价格 $99 与 $199 不误判");
+        assert_eq!(price.text, "价格 $99 与 $199 不误判");
     }
 }

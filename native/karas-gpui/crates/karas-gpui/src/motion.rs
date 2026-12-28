@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, AnyView, App, Context, CursorStyle, ElementId, FontWeight,
-    HighlightStyle, Hsla, IntoElement, Render, ScrollHandle, SharedString, SpringAnimation,
-    SpringConfig, Styled, StyledText, Transformation, Window, div, percentage, prelude::*,
-    pulsating_between, px, relative, svg,
+    HighlightStyle, Hsla, IntoElement, Render, RenderOnce, ScrollHandle, SharedString,
+    SpringAnimation, SpringConfig, Styled, StyledText, Transformation, Window, canvas, div,
+    percentage, prelude::*, pulsating_between, px, relative, svg,
 };
 
 use crate::theme::{KarasTheme, with_alpha};
@@ -38,7 +38,9 @@ pub fn spinning_svg(
         .flex_shrink_0()
         .with_animation(
             id,
-            Animation::new(Duration::from_millis(900)).repeat_synced(),
+            Animation::new(Duration::from_millis(900))
+                .repeat_synced()
+                .with_steps(12),
             |el, delta| {
                 el.with_transformation(Transformation::rotate(percentage(
                     delta.clamp(0.0, 1.0),
@@ -82,6 +84,7 @@ pub fn pulsing_dot(id: impl Into<ElementId>, color: Hsla, size_px: f32) -> AnyEl
             id,
             Animation::new(Duration::from_millis(1400))
                 .repeat_synced()
+                .with_max_fps(12.0)
                 .with_easing(pulsating_between(0.42, 1.0)),
             |el, alpha| el.opacity(alpha),
         )
@@ -109,6 +112,48 @@ pub fn rise_in(
         },
     )
     .into_any_element()
+}
+
+/// The hover background of the row it is the first child of, fading in and out.
+#[derive(IntoElement)]
+pub struct HoverFade {
+    id: ElementId,
+    color: Hsla,
+    radius: f32,
+}
+
+impl HoverFade {
+    pub fn new(id: impl Into<ElementId>, color: Hsla, radius: f32) -> Self {
+        Self { id: id.into(), color, radius }
+    }
+}
+
+impl RenderOnce for HoverFade {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let hovered = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
+        let target = if *hovered.read(cx) { 1.0 } else { 0.0 };
+        div()
+            .id(self.id)
+            .absolute()
+            .inset_0()
+            .on_hover(move |over, _, cx| {
+                hovered.update(cx, |h, cx| {
+                    *h = *over;
+                    cx.notify();
+                })
+            })
+            .child(
+                div()
+                    .size_full()
+                    .rounded(px(self.radius))
+                    .bg(self.color)
+                    .with_spring(
+                        "fade",
+                        SpringAnimation::new(TAB_SPRING).to(target).with_epsilon(0.005),
+                        |el, t| el.opacity(t.clamp(0.0, 1.0)),
+                    ),
+            )
+    }
 }
 
 /// Fades and lifts a popover smoothly in over 150ms using `ease_out_expo`.
@@ -185,6 +230,164 @@ pub fn spring_width(
         .into_any_element()
 }
 
+/// How long after folding something its content is still needed for the closing motion: until
+/// `HDS_SPRING` has brought a few thousand pixels to rest.
+pub const REVEAL_CLOSE: Duration = Duration::from_millis(650);
+
+/// How long an overlay told to go stays for `leaving` to fade it out.
+pub const LEAVE: Duration = Duration::from_millis(200);
+
+/// Wraps an overlay that is rendered for `LEAVE` more after it was closed, fading it out then.
+pub fn leaving(id: &'static str, gone: bool, overlay: AnyElement) -> AnyElement {
+    div()
+        .absolute()
+        .inset_0()
+        // Also keeps the mouse from a web page underneath.
+        .occlude()
+        .child(overlay)
+        .with_spring(
+            id,
+            SpringAnimation::new(SpringConfig::new(1200.0, 69.3, 1.0))
+                .to(if gone { 0.0 } else { 1.0 })
+                .from(1.0)
+                .with_epsilon(0.005),
+            |el, t| el.opacity(t.clamp(0.0, 1.0)),
+        )
+        .into_any_element()
+}
+
+struct RevealState {
+    /// Natural height of the content, once laid out.
+    height: Option<f32>,
+    /// It was seen folded, or was folded since: from now on it moves. What is open from the start
+    /// is simply there.
+    moves: bool,
+}
+
+/// Unfolds and folds `content` by its natural height on `HDS_SPRING`, pushing what is below along.
+/// Pass the content while it is open and for `REVEAL_CLOSE` after, and render it in both states so
+/// it knows where it comes from.
+#[derive(IntoElement)]
+pub struct Reveal {
+    id: ElementId,
+    open: bool,
+    content: Option<AnyElement>,
+}
+
+impl Reveal {
+    pub fn new(id: impl Into<ElementId>, open: bool, content: Option<AnyElement>) -> Self {
+        Self {
+            id: id.into(),
+            open,
+            content,
+        }
+    }
+}
+
+impl RenderOnce for Reveal {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let open = self.open;
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| RevealState {
+            height: None,
+            moves: !open,
+        });
+        if !open && !state.read(cx).moves {
+            state.update(cx, |s, _| s.moves = true);
+        }
+        let Some(content) = self.content else {
+            return div().into_any_element();
+        };
+        let (height, moves) = {
+            let s = state.read(cx);
+            (s.height, s.moves)
+        };
+        let measure = canvas(
+            move |bounds, _, cx| {
+                let h = f32::from(bounds.size.height);
+                state.update(cx, |s, cx| {
+                    if s.height.is_none_or(|old| (old - h).abs() > 0.5) {
+                        s.height = Some(h);
+                        if s.moves {
+                            cx.notify();
+                        }
+                    }
+                });
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        let body = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(div().relative().w_full().flex_shrink_0().child(content).child(measure));
+        if !moves {
+            return body.into_any_element();
+        }
+        let full = height.unwrap_or(0.0);
+        let target = if open { full } else { 0.0 };
+        body.with_spring(
+            self.id,
+            SpringAnimation::new(HDS_SPRING)
+                .to(target)
+                .from(if open { 0.0 } else { full })
+                .with_epsilon(0.5),
+            move |el, h| {
+                // At rest it takes its own height, so content that grows is never cut off.
+                if open && height.is_some() && (h - target).abs() < 0.5 {
+                    el
+                } else {
+                    el.h(px(h.max(0.0)))
+                        .opacity((h / full.max(1.0)).clamp(0.0, 1.0))
+                }
+            },
+        )
+        .into_any_element()
+    }
+}
+
+/// On/off switch whose knob glides and whose track fills on `TAB_SPRING`.
+pub fn toggle_switch(
+    id: &'static str,
+    on: bool,
+    th: KarasTheme,
+    on_toggle: Arc<dyn Fn() + 'static>,
+) -> AnyElement {
+    let target = if on { 1.0 } else { 0.0 };
+    let spring = || SpringAnimation::new(TAB_SPRING).to(target).with_epsilon(0.005);
+    div()
+        .id(id)
+        .relative()
+        .flex_shrink_0()
+        .w(px(34.0))
+        .h(px(20.0))
+        .rounded_full()
+        .bg(with_alpha(th.fg, if th.dark { 0.14 } else { 0.16 }))
+        .cursor(CursorStyle::PointingHand)
+        .on_click(move |_, _, _| on_toggle())
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_full()
+                .bg(th.primary)
+                .with_spring("fill", spring(), |el, t| el.opacity(t.clamp(0.0, 1.0))),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(2.0))
+                .size(px(16.0))
+                .rounded_full()
+                .bg(gpui::white())
+                .shadow_xs()
+                .with_spring("knob", spring(), |el, t| el.left(px(2.0 + 14.0 * t))),
+        )
+        .into_any_element()
+}
+
 /// Computes UTF-8-safe highlight ranges for Alma's sweeping luminous text shimmer (`hdcShimmer`).
 pub(crate) fn shimmer_band_highlights(
     text: &str,
@@ -249,7 +452,7 @@ pub fn shimmer_text(
             id,
             Animation::new(Duration::from_millis(1800))
                 .repeat_synced()
-                .with_max_fps(30.0),
+                .with_max_fps(16.0),
             move |el, phase| {
                 let hls = shimmer_band_highlights(&owned, phase, base_color, highlight_color);
                 el.child(StyledText::new(owned.clone()).with_highlights(hls))
@@ -261,6 +464,7 @@ pub fn shimmer_text(
 /// Native macOS/Alma floating tooltip with optional monospace shortcut keycap (`⌘B`, `⌘\`, …).
 pub struct KarasTooltip {
     label: SharedString,
+    detail: Option<SharedString>,
     shortcut: Option<SharedString>,
     theme: KarasTheme,
 }
@@ -281,11 +485,20 @@ impl Render for KarasTooltip {
             .gap(px(6.5))
             .child(
                 div()
-                    .text_size(px(11.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(th.fg)
-                    .whitespace_nowrap()
-                    .child(self.label.clone()),
+                    .max_w(px(420.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(th.fg)
+                            .child(self.label.clone()),
+                    )
+                    .children(self.detail.clone().map(|detail| {
+                        div().text_size(px(11.0)).text_color(th.muted_fg).child(detail)
+                    })),
             )
             .when_some(self.shortcut.clone(), |d, kb| {
                 d.child(
@@ -317,7 +530,25 @@ pub fn tooltip_view(
         let kb = kb.clone();
         cx.new(|_| KarasTooltip {
             label: lbl,
+            detail: None,
             shortcut: kb,
+            theme,
+        })
+        .into()
+    }
+}
+
+/// A tooltip with a second, quieter line under its label.
+pub fn detail_tooltip_view(
+    label: SharedString,
+    detail: Option<SharedString>,
+    theme: KarasTheme,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    move |_, cx| {
+        cx.new(|_| KarasTooltip {
+            label: label.clone(),
+            detail: detail.clone(),
+            shortcut: None,
             theme,
         })
         .into()
@@ -365,7 +596,7 @@ pub fn render_overlay_scrollbar(handle: &ScrollHandle, th: KarasTheme) -> Option
 
 /// Descriptor for one item inside a spring-sliding Alma segmented control (`hdcSegmentsOpts`).
 pub struct SegmentedItem {
-    pub id: &'static str,
+    pub id: SharedString,
     pub icon: Option<&'static str>,
     pub label: Option<SharedString>,
     pub tooltip: Option<(SharedString, Option<&'static str>)>,

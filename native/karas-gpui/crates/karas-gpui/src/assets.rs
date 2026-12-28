@@ -80,6 +80,8 @@ impl AssetSource for KarasAssets {
             "trash-2",
             "pin",
             "columns-2",
+            "mic",
+            "image",
         )
     }
 

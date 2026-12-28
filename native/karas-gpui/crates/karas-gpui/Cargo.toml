@@ -24,6 +24,10 @@ image.workspace = true
 karas-core = { path = "../karas-core" }
 parking_lot.workspace = true
 pulldown-cmark.workspace = true
+ratex-layout.workspace = true
+ratex-parser.workspace = true
+ratex-svg.workspace = true
+ratex-types.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -32,6 +36,10 @@ syntect.workspace = true
 uuid.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSGeometry"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "NSImage", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSMenu", "NSMenuItem", "NSWindow", "NSView", "NSVisualEffectView", "NSColor", "NSOpenPanel", "NSWorkspace"] }
+objc2-avf-audio = "0.3"
+objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSError", "NSLocale", "NSString", "NSGeometry"] }
+objc2-speech = "0.3"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "NSImage", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSMenu", "NSMenuItem", "NSWindow", "NSView", "NSVisualEffectView", "NSColor", "NSOpenPanel", "NSWorkspace", "NSEvent", "NSResponder", "objc2-core-graphics"] }
+objc2-core-graphics = { version = "0.3", features = ["CGEvent", "CGEventSource", "CGEventTypes"] }

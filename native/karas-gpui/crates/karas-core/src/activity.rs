@@ -14,6 +14,8 @@ pub struct UiPrefsState {
     pub pinned_panes: Vec<String>,
     pub muted_panes: HashSet<String>,
     pub group_by_workspace: bool,
+    /// The agent last started from the new session picker.
+    pub last_agent: String,
 }
 
 /// High-level notification emitted when a tracked pane transitions state.
@@ -118,6 +120,15 @@ impl ActivityTracker {
         self.save();
     }
 
+    pub fn last_agent(&self) -> &str {
+        &self.prefs.last_agent
+    }
+
+    pub fn set_last_agent(&mut self, agent: &str) {
+        self.prefs.last_agent = agent.to_string();
+        self.save();
+    }
+
     pub fn is_unread(&self, pane_id: &str) -> bool {
         self.unread.contains(pane_id)
     }
@@ -215,15 +226,11 @@ impl ActivityTracker {
 }
 
 fn snapshot_state(pane: &HerdrPane) -> PaneActivityState {
-    let blocked = is_blocked(pane);
+    let blocked = pane.needs_attention();
     PaneActivityState {
         status: pane.status.clone(),
         blocked,
     }
-}
-
-fn is_blocked(pane: &HerdrPane) -> bool {
-    !pane.blocked_kind.is_empty() || pane.status == "blocked" || pane.status == "waiting"
 }
 
 fn is_working(status: &str) -> bool {
@@ -238,6 +245,8 @@ fn blocked_kind_label(pane: &HerdrPane) -> String {
     let trimmed = pane.blocked_kind.trim();
     if !trimmed.is_empty() {
         trimmed.to_string()
+    } else if !pane.error.is_empty() {
+        "error".to_string()
     } else if pane.status == "waiting" {
         "waiting".to_string()
     } else {

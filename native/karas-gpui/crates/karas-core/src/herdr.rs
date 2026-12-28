@@ -5,8 +5,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -21,6 +21,10 @@ pub const FRAME_DATA: u8 = 0;
 pub const FRAME_CREDIT: u8 = 1;
 pub const FRAME_CLOSE: u8 = 2;
 pub const FRAME_RESIZE: u8 = 3;
+pub const FRAME_FOCUS: u8 = 4;
+/// Replies the terminal emulator makes by itself (cursor reports, device attributes). Sent as
+/// `FRAME_DATA` the core takes them for typing and hands this viewer the terminal's size.
+pub const FRAME_AUTOMATIC_INPUT: u8 = 6;
 pub const FRAME_HEADER_LEN: usize = 9;
 
 const MAX_RPC_LINE_BYTES: usize = 64 * 1024 * 1024;
@@ -113,12 +117,19 @@ pub fn discover_socket() -> Option<PathBuf> {
         .find(|p| std::fs::symlink_metadata(p).is_ok())
 }
 
+/// Terminal label naming the session a side chat was opened beside.
+const SIDE_OF_LABEL: &str = "karas.side_of";
+/// Terminal label naming the workspace a session was put in.
+const WORKSPACE_LABEL: &str = "karas.workspace";
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HerdrPane {
     pub id: String,
     pub address: String,
     pub workspace_id: String,
     pub workspace_label: String,
+    /// The workspace it was put in, empty if it is where its folder puts it.
+    pub workspace_tag: String,
     pub tab_id: String,
     pub cwd: String,
     pub agent: String,
@@ -132,11 +143,40 @@ pub struct HerdrPane {
     pub permission_mode: String,
     pub sleeping: bool,
     pub last_active_ms: i64,
+    /// When the terminal was started.
+    pub created_ms: i64,
+    /// How often its agent has finished working.
+    pub turns: u64,
     pub cols: u16,
     pub rows: u16,
+    /// Address of the terminal this is a side chat of, empty for an ordinary session.
+    pub side_of: String,
+    /// Why the last turn failed, empty if it didn't. Read from the transcript, not from the core.
+    pub error: String,
 }
 
 impl HerdrPane {
+    pub fn is_working(&self) -> bool {
+        matches!(self.status.as_str(), "working" | "running")
+    }
+
+    /// It runs a coding agent, as opposed to a plain shell or another program.
+    pub fn has_agent(&self) -> bool {
+        !self.display_agent().is_empty()
+    }
+
+    /// Its agent hasn't been told anything yet. It only writes a transcript once it has.
+    pub fn is_new_conversation(&self) -> bool {
+        self.turns == 0 && !self.is_working()
+    }
+
+    /// It goes no further without the user: it asks something, or its last turn failed.
+    pub fn needs_attention(&self) -> bool {
+        !self.blocked_kind.is_empty()
+            || matches!(self.status.as_str(), "blocked" | "waiting")
+            || !self.error.is_empty()
+    }
+
     /// Returns the effective agent identifier for display and command routing.
     ///
     /// OMP sets `session_agent` to `"pi"` in some contexts, so `agent == "omp"`
@@ -240,6 +280,20 @@ pub struct HerdrSnapshot {
     pub panes: Vec<HerdrPane>,
     pub workspaces: Vec<HerdrWorkspace>,
     pub installed_agents: Vec<String>,
+}
+
+/// A session to start.
+#[derive(Debug, Clone, Default)]
+pub struct AgentStart {
+    pub cwd: String,
+    /// Empty or `"shell"` for a plain terminal.
+    pub agent: String,
+    /// Added to the agent's own system prompt.
+    pub instructions: String,
+    /// The workspace to put it in, if not the one its folder belongs to.
+    pub workspace: String,
+    /// What the agent is asked right away.
+    pub task: String,
 }
 
 #[derive(Debug, Clone)]
@@ -407,25 +461,70 @@ impl HerdrClient {
         Ok(())
     }
 
-    /// Launches a coding agent (or default shell if `agent` is empty / `"shell"`) via `terminal.run`.
-    /// Returns the new terminal address (e.g. `"t42"`).
-    pub fn run_agent(
+    /// Starts a session and returns the address of its terminal (e.g. `"t42"`).
+    pub fn run_agent(&self, start: &AgentStart) -> Result<String> {
+        let mut argv = build_agent_argv(&start.agent, None, None, None);
+        argv.extend(instruction_args(&start.agent, &start.instructions)?);
+        let task = start.task.trim();
+        if !task.is_empty() {
+            if argv.is_empty() {
+                bail!("a plain terminal can't be given a task");
+            }
+            argv.push(task.to_string());
+        }
+        let mut labels = serde_json::Map::new();
+        if !start.workspace.is_empty() {
+            labels.insert(WORKSPACE_LABEL.to_string(), json!(start.workspace));
+        }
+        // A recovered terminal runs its argv again, which would ask the task twice.
+        let keep = task.is_empty();
+        self.run_terminal(json!({ "argv": argv, "keep": keep, "labels": labels }), &start.cwd)
+    }
+
+    /// Starts a side chat of the terminal at `parent`: an agent asked `prompt` right away.
+    /// Not kept, because a recovered terminal would run its argv and ask again.
+    pub fn run_side_chat(
         &self,
+        parent: &str,
         cwd: &str,
         agent: &str,
         model: Option<&str>,
         effort: Option<&str>,
-        perm_mode: Option<&str>,
+        prompt: &str,
     ) -> Result<String> {
-        let argv = build_agent_argv(agent, model, effort, perm_mode);
-        let mut params = serde_json::Map::new();
-        params.insert("argv".to_string(), json!(argv));
-        params.insert("keep".to_string(), json!(true));
-        if !cwd.trim().is_empty() {
-            params.insert("cwd".to_string(), json!(cwd));
-        }
+        let mut argv = build_agent_argv(agent, model, effort, None);
+        argv.push(prompt.to_string());
+        let mut labels = serde_json::Map::new();
+        labels.insert(SIDE_OF_LABEL.to_string(), json!(parent));
+        self.run_terminal(json!({ "argv": argv, "labels": labels }), cwd)
+    }
 
-        let res = self.call("terminal.run", Value::Object(params), Duration::from_secs(20))?;
+    /// Turns a side chat into an ordinary session.
+    pub fn detach_side_chat(&self, address: &str) -> Result<()> {
+        self.set_label(address, SIDE_OF_LABEL, "")
+    }
+
+    /// Puts a session in a workspace, or with an empty name back where its folder puts it.
+    pub fn set_workspace(&self, address: &str, name: &str) -> Result<()> {
+        self.set_label(address, WORKSPACE_LABEL, name)
+    }
+
+    fn set_label(&self, address: &str, key: &str, value: &str) -> Result<()> {
+        let mut labels = serde_json::Map::new();
+        labels.insert(key.to_string(), json!(value));
+        self.call(
+            "terminal.label",
+            json!({ "terminal": address, "labels": labels }),
+            Duration::from_secs(5),
+        )?;
+        Ok(())
+    }
+
+    fn run_terminal(&self, mut params: Value, cwd: &str) -> Result<String> {
+        if !cwd.trim().is_empty() {
+            params["cwd"] = json!(cwd);
+        }
+        let res = self.call("terminal.run", params, Duration::from_secs(20))?;
         res.get("address")
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
@@ -471,85 +570,98 @@ impl HerdrClient {
     }
 }
 
-/// Events produced by a live framed `AttachSession`.
-#[derive(Debug, Clone)]
+/// Events produced by a live framed `AttachSession`, in the order the core made them.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttachEvent {
     Data(Vec<u8>),
+    /// The program now draws for this many columns and rows; what follows is a full repaint.
+    Resize(u16, u16),
     Closed,
 }
 
-struct AttachWriterState {
+struct AttachWriter {
+    /// `None` once closed.
     stream: Option<UnixStream>,
     channel: Option<u32>,
-    pending_writes: Vec<Vec<u8>>,
-    pending_resize: Option<(u16, u16)>,
-    closed: bool,
+    automatic_input: bool,
+    /// Frames sent before the core assigned a channel.
+    pending: Vec<(u8, Vec<u8>)>,
 }
 
-impl AttachWriterState {
-    fn write_raw(&mut self, bytes: &[u8]) -> bool {
-        if self.closed {
-            return false;
+impl AttachWriter {
+    fn new(stream: UnixStream) -> Self {
+        Self {
+            stream: Some(stream),
+            channel: None,
+            automatic_input: false,
+            pending: Vec::new(),
         }
+    }
+
+    fn write_raw(&mut self, bytes: &[u8]) -> bool {
         let Some(stream) = &mut self.stream else {
             return false;
         };
         if stream.write_all(bytes).is_err() {
-            self.closed = true;
-            if let Some(s) = self.stream.take() {
-                let _ = s.shutdown(Shutdown::Both);
-            }
+            let _ = stream.shutdown(Shutdown::Both);
+            self.stream = None;
             return false;
         }
         true
     }
 
-    fn on_channel_ready(&mut self, ch: u32) {
-        if self.closed {
-            return;
-        }
-        self.channel = Some(ch);
-        if let Some((cols, rows)) = self.pending_resize.take() {
-            let frame = encode_resize_frame(ch, cols, rows);
-            if !self.write_raw(&frame) {
-                return;
+    fn send(&mut self, kind: u8, payload: &[u8]) -> bool {
+        let Some(channel) = self.channel else {
+            if self.stream.is_some() {
+                self.pending.push((kind, payload.to_vec()));
             }
-        }
-        let queued = std::mem::take(&mut self.pending_writes);
-        for chunk in queued {
-            if !chunk.is_empty() {
-                let frame = encode_frame(ch, FRAME_DATA, &chunk);
-                if !self.write_raw(&frame) {
-                    return;
-                }
+            return self.stream.is_some();
+        };
+        let kind = if kind == FRAME_AUTOMATIC_INPUT && !self.automatic_input {
+            FRAME_DATA
+        } else {
+            kind
+        };
+        self.write_raw(&encode_frame(channel, kind, payload))
+    }
+
+    fn on_channel_ready(&mut self, channel: u32, automatic_input: bool) {
+        self.channel = Some(channel);
+        self.automatic_input = automatic_input;
+        for (kind, payload) in std::mem::take(&mut self.pending) {
+            if !self.send(kind, &payload) {
+                return;
             }
         }
     }
 
     fn shutdown(&mut self) {
-        if self.closed {
-            return;
-        }
-        self.closed = true;
         if let Some(mut stream) = self.stream.take() {
-            if let Some(ch) = self.channel {
-                let _ = stream.write_all(&encode_frame(ch, FRAME_CLOSE, &[]));
+            if let Some(channel) = self.channel {
+                let _ = stream.write_all(&encode_frame(channel, FRAME_CLOSE, &[]));
             }
             let _ = stream.shutdown(Shutdown::Both);
         }
-        self.pending_writes.clear();
-        self.pending_resize = None;
+        self.pending.clear();
     }
 }
 
 /// Live framed terminal attach session against `herdr-core`.
+///
+/// Two connections. The input one types, focuses and resizes, which makes it a viewer whose size
+/// the program may follow. The display one only observes: the core tells observers, and nobody
+/// else, when another viewer changes the size, so what is drawn always has the right width.
 pub struct AttachSession {
     rx: Receiver<AttachEvent>,
-    writer: Arc<Mutex<AttachWriterState>>,
+    tx: mpsc::Sender<AttachEvent>,
+    input: Arc<Mutex<AttachWriter>>,
+    display: Arc<Mutex<AttachWriter>>,
+    /// The core announces size changes itself. Older ones don't, so `resize` has to.
+    core_announces_size: Arc<AtomicBool>,
 }
 
 impl AttachSession {
-    /// Opens a framed Unix socket connection to `herdr-core` and attaches to `address`.
+    /// Opens framed Unix socket connections to `herdr-core` and attaches to `address`.
     pub fn attach(
         socket: &Path,
         address: &str,
@@ -557,105 +669,129 @@ impl AttachSession {
         rows: u16,
         history: u32,
     ) -> Result<Self> {
-        let reader_stream = UnixStream::connect(socket)
-            .with_context(|| format!("failed to connect to herdr-core socket {}", socket.display()))?;
-        let writer_stream = reader_stream
-            .try_clone()
-            .context("failed to clone herdr-core socket for attach writer")?;
-        writer_stream
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .ok();
-
-        let writer = Arc::new(Mutex::new(AttachWriterState {
-            stream: Some(writer_stream),
-            channel: None,
-            pending_writes: Vec::new(),
-            pending_resize: None,
-            closed: false,
-        }));
-
+        let (input_reader, input) = open_attach_link(socket)?;
+        let (display_reader, display) = open_attach_link(socket)?;
         let (tx, rx) = mpsc::channel();
-        let writer_bg = Arc::clone(&writer);
-        let target_address = address.to_string();
+        let _ = tx.send(AttachEvent::Resize(cols, rows));
+        let core_announces_size = Arc::new(AtomicBool::new(false));
+        // The display attaches once the input has set the size, so its first paint is the final one.
+        let (ready_tx, ready_rx) = mpsc::channel::<()>();
 
-        std::thread::Builder::new()
-            .name(format!("herdr-attach-{target_address}"))
-            .spawn(move || {
-                run_attach_loop(
-                    reader_stream,
-                    writer_bg,
-                    tx,
-                    &target_address,
-                    cols,
-                    rows,
-                    history,
-                );
-            })
-            .context("failed to spawn herdr-core attach thread")?;
-
-        Ok(Self { rx, writer })
-    }
-
-    /// Accesses the underlying event receiver directly.
-    pub fn receiver(&self) -> &Receiver<AttachEvent> {
-        &self.rx
-    }
-
-    /// Non-blocking drain of all pending terminal output chunks and close state.
-    pub fn try_recv_all(&self) -> (Vec<Vec<u8>>, bool) {
-        let mut chunks = Vec::new();
-        let mut closed = false;
-        loop {
-            match self.rx.try_recv() {
-                Ok(AttachEvent::Data(bytes)) => chunks.push(bytes),
-                Ok(AttachEvent::Closed) => {
-                    closed = true;
-                    break;
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    closed = true;
-                    break;
-                }
-            }
+        {
+            let (input, display, tx) = (Arc::clone(&input), Arc::clone(&display), tx.clone());
+            let params = json!({
+                "terminal": address,
+                "cols": cols,
+                "rows": rows,
+                "history": 0,
+                "observe": false,
+            });
+            std::thread::Builder::new()
+                .name(format!("herdr-input-{address}"))
+                .spawn(move || {
+                    run_attach_link(input_reader, &input, &params, |event| {
+                        if let LinkEvent::Ready(_) = event {
+                            let _ = ready_tx.send(());
+                        }
+                        true
+                    });
+                    input.lock().shutdown();
+                    display.lock().shutdown();
+                    let _ = tx.send(AttachEvent::Closed);
+                })
+                .context("failed to spawn herdr-core input thread")?;
         }
-        (chunks, closed)
+        {
+            let (input, display, tx) = (Arc::clone(&input), Arc::clone(&display), tx.clone());
+            let announces = Arc::clone(&core_announces_size);
+            let params = json!({
+                "terminal": address,
+                "cols": cols,
+                "rows": rows,
+                "history": history,
+                "observe": true,
+                "resize_notifications": true,
+            });
+            std::thread::Builder::new()
+                .name(format!("herdr-display-{address}"))
+                .spawn(move || {
+                    if ready_rx.recv().is_ok() {
+                        run_attach_link(display_reader, &display, &params, |event| match event {
+                            LinkEvent::Ready(reply) => {
+                                announces.store(
+                                    reply["resize_notifications"] == true,
+                                    Ordering::Relaxed,
+                                );
+                                true
+                            }
+                            LinkEvent::Frame(FRAME_DATA, bytes) => {
+                                tx.send(AttachEvent::Data(bytes)).is_ok()
+                            }
+                            LinkEvent::Frame(FRAME_RESIZE, p) if p.len() >= 4 => tx
+                                .send(AttachEvent::Resize(
+                                    u16::from_le_bytes([p[0], p[1]]),
+                                    u16::from_le_bytes([p[2], p[3]]),
+                                ))
+                                .is_ok(),
+                            LinkEvent::Frame(..) => true,
+                        });
+                    }
+                    display.lock().shutdown();
+                    input.lock().shutdown();
+                    let _ = tx.send(AttachEvent::Closed);
+                })
+                .context("failed to spawn herdr-core display thread")?;
+        }
+
+        Ok(Self {
+            rx,
+            tx,
+            input,
+            display,
+            core_announces_size,
+        })
+    }
+
+    /// Everything received so far, without blocking.
+    pub fn try_events(&self) -> impl Iterator<Item = AttachEvent> + '_ {
+        self.rx.try_iter()
     }
 
     /// Writes raw keyboard/paste bytes to the attached terminal.
-    pub fn write_input(&self, data: Vec<u8>) {
-        if data.is_empty() {
-            return;
-        }
-        let mut state = self.writer.lock();
-        if state.closed {
-            return;
-        }
-        if let Some(ch) = state.channel {
-            let frame = encode_frame(ch, FRAME_DATA, &data);
-            state.write_raw(&frame);
-        } else {
-            state.pending_writes.push(data);
+    pub fn write_input(&self, data: &[u8]) {
+        if !data.is_empty() {
+            self.input.lock().send(FRAME_DATA, data);
         }
     }
 
-    /// Resizes the attached terminal (4-byte LE `[cols: u16, rows: u16]`).
+    /// Writes a reply the emulator made by itself, which must not count as the user typing.
+    pub fn write_automatic(&self, data: &[u8]) {
+        if !data.is_empty() {
+            self.input.lock().send(FRAME_AUTOMATIC_INPUT, data);
+        }
+    }
+
+    /// Tells the core whether the user is at this viewer; the program follows the size of the one
+    /// focused last.
+    pub fn focus(&self, focused: bool) {
+        self.input.lock().send(FRAME_FOCUS, &[u8::from(focused)]);
+    }
+
+    /// Asks for this size. The grid changes when `AttachEvent::Resize` says so.
     pub fn resize(&self, cols: u16, rows: u16) {
-        let mut state = self.writer.lock();
-        if state.closed {
-            return;
-        }
-        if let Some(ch) = state.channel {
-            let frame = encode_resize_frame(ch, cols, rows);
-            state.write_raw(&frame);
-        } else {
-            state.pending_resize = Some((cols, rows));
+        let mut payload = [0u8; 4];
+        payload[..2].copy_from_slice(&cols.to_le_bytes());
+        payload[2..].copy_from_slice(&rows.to_le_bytes());
+        self.input.lock().send(FRAME_RESIZE, &payload);
+        if !self.core_announces_size.load(Ordering::Relaxed) {
+            let _ = self.tx.send(AttachEvent::Resize(cols, rows));
         }
     }
 
-    /// Sends `FRAME_CLOSE` and tears down the socket cleanly.
+    /// Sends `FRAME_CLOSE` and tears down both sockets cleanly.
     pub fn close(&self) {
-        self.writer.lock().shutdown();
+        self.input.lock().shutdown();
+        self.display.lock().shutdown();
     }
 }
 
@@ -665,11 +801,14 @@ impl Drop for AttachSession {
     }
 }
 
-fn encode_resize_frame(channel: u32, cols: u16, rows: u16) -> Vec<u8> {
-    let mut payload = [0u8; 4];
-    payload[..2].copy_from_slice(&cols.to_le_bytes());
-    payload[2..].copy_from_slice(&rows.to_le_bytes());
-    encode_frame(channel, FRAME_RESIZE, &payload)
+fn open_attach_link(socket: &Path) -> Result<(UnixStream, Arc<Mutex<AttachWriter>>)> {
+    let reader = UnixStream::connect(socket)
+        .with_context(|| format!("failed to connect to herdr-core socket {}", socket.display()))?;
+    let writer = reader
+        .try_clone()
+        .context("failed to clone herdr-core socket for attach writer")?;
+    writer.set_write_timeout(Some(Duration::from_secs(5))).ok();
+    Ok((reader, Arc::new(Mutex::new(AttachWriter::new(writer)))))
 }
 
 fn encode_credit_frame(channel: u32, byte_count: usize) -> Vec<u8> {
@@ -677,182 +816,123 @@ fn encode_credit_frame(channel: u32, byte_count: usize) -> Vec<u8> {
     encode_frame(channel, FRAME_CREDIT, &credit.to_le_bytes())
 }
 
-fn run_attach_loop(
+enum LinkEvent {
+    /// Attached; the core's `AttachResult`.
+    Ready(Value),
+    Frame(u8, Vec<u8>),
+}
+
+/// Runs one attach connection until it ends or `on_event` returns false.
+fn run_attach_link(
     mut reader: UnixStream,
-    writer: Arc<Mutex<AttachWriterState>>,
-    tx: mpsc::Sender<AttachEvent>,
-    address: &str,
-    cols: u16,
-    rows: u16,
-    history: u32,
+    writer: &Mutex<AttachWriter>,
+    params: &Value,
+    mut on_event: impl FnMut(LinkEvent) -> bool,
 ) {
-    let hello = json!({
-        "jsonrpc": "2.0",
-        "id": 0,
-        "method": "hello",
-        "params": {
-            "framed": true,
-            "generation": 1,
-        }
-    });
-    let Ok(mut hello_line) = serde_json::to_vec(&hello) else {
-        let _ = tx.send(AttachEvent::Closed);
-        writer.lock().shutdown();
-        return;
-    };
-    hello_line.push(b'\n');
-    if !writer.lock().write_raw(&hello_line) {
-        let _ = tx.send(AttachEvent::Closed);
+    let hello = b"{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"hello\",\"params\":{\"framed\":true,\"generation\":1}}\n";
+    if !writer.lock().write_raw(hello) {
         return;
     }
 
-    let mut hello_buf = Vec::with_capacity(1024);
-    let mut frame_buf = Vec::with_capacity(64 * 1024);
+    let mut buf = Vec::with_capacity(64 * 1024);
     let mut chunk = [0u8; 32 * 1024];
-
-    // Phase 1: wait for newline-terminated hello response and verify framed=true.
-    loop {
+    let mut read_more = |buf: &mut Vec<u8>| loop {
         match reader.read(&mut chunk) {
-            Ok(0) => {
-                let _ = tx.send(AttachEvent::Closed);
-                writer.lock().shutdown();
-                return;
-            }
+            Ok(0) => return false,
             Ok(n) => {
-                hello_buf.extend_from_slice(&chunk[..n]);
-                if let Some(nl) = hello_buf.iter().position(|&b| b == b'\n') {
-                    let ok = serde_json::from_slice::<Value>(&hello_buf[..nl])
-                        .ok()
-                        .is_some_and(|v| {
-                            v.get("error").is_none_or(Value::is_null)
-                                && v.pointer("/result/framed")
-                                    .and_then(Value::as_bool)
-                                    .unwrap_or(false)
-                        });
-                    if !ok {
-                        let _ = tx.send(AttachEvent::Closed);
-                        writer.lock().shutdown();
-                        return;
-                    }
-                    if nl + 1 < hello_buf.len() {
-                        frame_buf.extend_from_slice(&hello_buf[nl + 1..]);
-                    }
-                    break;
-                }
-                if hello_buf.len() > MAX_RPC_LINE_BYTES {
-                    let _ = tx.send(AttachEvent::Closed);
-                    writer.lock().shutdown();
-                    return;
-                }
+                buf.extend_from_slice(&chunk[..n]);
+                return true;
             }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => {
-                let _ = tx.send(AttachEvent::Closed);
-                writer.lock().shutdown();
-                return;
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return false,
         }
-    }
+    };
 
-    // Phase 2: send terminal.attach over channel 0.
-    let attach_req = json!({
+    // The hello reply is one JSON line; frames follow it.
+    let line_end = loop {
+        if let Some(nl) = buf.iter().position(|&b| b == b'\n') {
+            break nl;
+        }
+        if buf.len() > MAX_RPC_LINE_BYTES || !read_more(&mut buf) {
+            return;
+        }
+    };
+    let framed = serde_json::from_slice::<Value>(&buf[..line_end])
+        .is_ok_and(|v| v["error"].is_null() && v["result"]["framed"] == true);
+    if !framed {
+        return;
+    }
+    buf.drain(..=line_end);
+
+    let attach = json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "terminal.attach",
-        "params": {
-            "terminal": address,
-            "cols": cols,
-            "rows": rows,
-            "history": history,
-            "observe": false,
-        }
+        "params": params,
     });
-    let Ok(attach_payload) = serde_json::to_vec(&attach_req) else {
-        let _ = tx.send(AttachEvent::Closed);
-        writer.lock().shutdown();
-        return;
-    };
-    let attach_frame = encode_frame(0, FRAME_DATA, &attach_payload);
-    if !writer.lock().write_raw(&attach_frame) {
-        let _ = tx.send(AttachEvent::Closed);
+    if !writer
+        .lock()
+        .write_raw(&encode_frame(0, FRAME_DATA, attach.to_string().as_bytes()))
+    {
         return;
     }
 
-    let mut assigned_channel: Option<u32> = None;
-
-    // Phase 3: stream frames, immediately returning Flow Control credit on every DATA frame.
+    let mut channel: Option<u32> = None;
     loop {
-        if !frame_buf.is_empty() {
-            let (frames, consumed) = decode_frames(&frame_buf);
-            if consumed > 0 {
-                frame_buf.drain(..consumed);
+        let (frames, consumed) = decode_frames(&buf);
+        buf.drain(..consumed);
+        for frame in frames {
+            let Some(ch) = channel else {
+                if frame.channel != 0 || frame.frame_type != FRAME_DATA {
+                    continue;
+                }
+                let Ok(mut reply) = serde_json::from_slice::<Value>(&frame.payload) else {
+                    continue;
+                };
+                if reply["id"] != 1 {
+                    continue;
+                }
+                let result = reply["result"].take();
+                let Some(ch) = result["channel"]
+                    .as_u64()
+                    .and_then(|c| u32::try_from(c).ok())
+                    .filter(|&c| c != 0)
+                else {
+                    return;
+                };
+                channel = Some(ch);
+                writer
+                    .lock()
+                    .on_channel_ready(ch, result["automatic_input"] == true);
+                if !on_event(LinkEvent::Ready(result)) {
+                    return;
+                }
+                continue;
+            };
+            if frame.channel != ch {
+                continue;
             }
-            for frame in frames {
-                if assigned_channel.is_none()
-                    && frame.channel == 0
-                    && frame.frame_type == FRAME_DATA
-                {
-                    if let Ok(reply) = serde_json::from_slice::<Value>(&frame.payload) {
-                        if reply.get("id").and_then(Value::as_u64) != Some(1) {
-                            continue;
-                        }
-                        if reply.get("error").is_some_and(|e| !e.is_null()) {
-                            let _ = tx.send(AttachEvent::Closed);
-                            writer.lock().shutdown();
-                            return;
-                        }
-                        let ch = reply
-                            .pointer("/result/channel")
-                            .and_then(Value::as_u64)
-                            .and_then(|c| u32::try_from(c).ok())
-                            .filter(|&c| c != 0);
-                        let Some(ch) = ch else {
-                            let _ = tx.send(AttachEvent::Closed);
-                            writer.lock().shutdown();
-                            return;
-                        };
-                        assigned_channel = Some(ch);
-                        writer.lock().on_channel_ready(ch);
-                    }
-                } else if let Some(ch) = assigned_channel {
-                    if frame.channel != ch {
-                        continue;
-                    }
-                    match frame.frame_type {
-                        FRAME_CLOSE => {
-                            let _ = tx.send(AttachEvent::Closed);
-                            writer.lock().shutdown();
-                            return;
-                        }
-                        FRAME_DATA => {
-                            if !frame.payload.is_empty() {
-                                let credit = encode_credit_frame(ch, frame.payload.len());
-                                if !writer.lock().write_raw(&credit) {
-                                    let _ = tx.send(AttachEvent::Closed);
-                                    return;
-                                }
-                                if tx.send(AttachEvent::Data(frame.payload)).is_err() {
-                                    writer.lock().shutdown();
-                                    return;
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
+            if frame.frame_type == FRAME_CLOSE {
+                return;
+            }
+            if frame.frame_type == FRAME_DATA {
+                if frame.payload.is_empty() {
+                    continue;
+                }
+                // Return flow-control credit at once; the receiver never blocks.
+                let credit = encode_credit_frame(ch, frame.payload.len());
+                if !writer.lock().write_raw(&credit) {
+                    return;
                 }
             }
+            if !on_event(LinkEvent::Frame(frame.frame_type, frame.payload)) {
+                return;
+            }
         }
-
-        match reader.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => frame_buf.extend_from_slice(&chunk[..n]),
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => break,
+        if !read_more(&mut buf) {
+            return;
         }
     }
-
-    let _ = tx.send(AttachEvent::Closed);
-    writer.lock().shutdown();
 }
 
 fn read_bounded_line<R: BufRead>(reader: &mut R, out: &mut Vec<u8>, max_bytes: usize) -> Result<usize> {
@@ -983,11 +1063,11 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
             m.contains_key("karas.sleeping") || m.contains_key("alma.sleeping")
         });
 
+    let created_ms = obj.get("created_ms").and_then(Value::as_i64).unwrap_or(0);
     let last_active_ms = obj
         .get("status_ms")
         .and_then(Value::as_i64)
-        .or_else(|| obj.get("created_ms").and_then(Value::as_i64))
-        .unwrap_or(0);
+        .unwrap_or(created_ms);
     let cols = obj
         .get("cols")
         .and_then(Value::as_u64)
@@ -1025,6 +1105,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         address,
         workspace_id,
         workspace_label,
+        workspace_tag: label_str(WORKSPACE_LABEL),
         tab_id,
         cwd,
         agent,
@@ -1038,8 +1119,12 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         permission_mode,
         sleeping,
         last_active_ms,
+        created_ms,
+        turns: obj.get("turn").and_then(Value::as_u64).unwrap_or(0),
         cols,
         rows,
+        side_of: label_str(SIDE_OF_LABEL),
+        error: String::new(),
     })
 }
 
@@ -1400,6 +1485,24 @@ fn build_agent_argv(
     argv
 }
 
+/// The flags that add `instructions`, and what Karas itself tells an agent, to its system prompt.
+fn instruction_args(agent: &str, instructions: &str) -> Result<Vec<String>> {
+    let text = instructions.trim();
+    let agent = agent.trim().to_ascii_lowercase();
+    if !matches!(agent.as_str(), "omp" | "pi" | "claude") {
+        if text.is_empty() {
+            return Ok(Vec::new());
+        }
+        bail!("{agent} can't be started with instructions");
+    }
+    let note = crate::workspace_cli::agent_note().unwrap_or_default();
+    let prompt = [text, &note].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
+    if prompt.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec!["--append-system-prompt".to_string(), prompt.join("\n\n")])
+}
+
 fn detect_installed_agents() -> Vec<String> {
     let search_dirs = augmented_path_dirs();
     let mut found = Vec::new();
@@ -1581,15 +1684,73 @@ mod tests {
     }
 
     #[test]
-    fn encode_resize_and_credit_frames_use_little_endian() {
-        let resize = encode_resize_frame(3, 120, 40);
-        assert_eq!(resize.len(), FRAME_HEADER_LEN + 4);
-        assert_eq!(&resize[0..4], &3u32.to_le_bytes());
-        assert_eq!(resize[4], FRAME_RESIZE);
-        assert_eq!(&resize[5..9], &4u32.to_le_bytes());
-        assert_eq!(&resize[9..11], &120u16.to_le_bytes());
-        assert_eq!(&resize[11..13], &40u16.to_le_bytes());
+    fn attach_session_keeps_replies_apart_from_typing_and_reports_foreign_sizes() {
+        use std::os::unix::net::UnixListener;
 
+        fn next_frame(s: &mut UnixStream) -> CoreFrame {
+            let mut buf = vec![0u8; FRAME_HEADER_LEN];
+            s.read_exact(&mut buf).unwrap();
+            let len = u32::from_le_bytes([buf[5], buf[6], buf[7], buf[8]]) as usize;
+            buf.resize(FRAME_HEADER_LEN + len, 0);
+            s.read_exact(&mut buf[FRAME_HEADER_LEN..]).unwrap();
+            decode_frames(&buf).0.remove(0)
+        }
+        /// Answers hello and terminal.attach; returns the connection and its attach params.
+        fn serve(listener: &UnixListener, channel: u32) -> (UnixStream, Value) {
+            let (mut s, _) = listener.accept().unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut b = [0u8; 1];
+            while b[0] != b'\n' {
+                s.read_exact(&mut b).unwrap();
+            }
+            s.write_all(b"{\"id\":0,\"result\":{\"framed\":true}}\n").unwrap();
+            let mut req: Value = serde_json::from_slice(&next_frame(&mut s).payload).unwrap();
+            let params = req["params"].take();
+            let reply = json!({"id": 1, "result": {
+                "channel": channel,
+                "automatic_input": true,
+                "resize_notifications": params["observe"],
+            }});
+            s.write_all(&encode_frame(0, FRAME_DATA, reply.to_string().as_bytes()))
+                .unwrap();
+            (s, params)
+        }
+
+        let path = std::env::temp_dir().join(format!("karas-{}.sock", uuid::Uuid::new_v4()));
+        let listener = UnixListener::bind(&path).unwrap();
+        let session = AttachSession::attach(&path, "t1", 100, 30, 50).unwrap();
+        session.write_automatic(b"\x1b[?1;2c");
+        session.write_input(b"x");
+
+        let (mut input, params) = serve(&listener, 3);
+        assert_eq!(params["observe"], false);
+        let reply = next_frame(&mut input);
+        assert_eq!((reply.channel, reply.frame_type), (3, FRAME_AUTOMATIC_INPUT));
+        let typed = next_frame(&mut input);
+        assert_eq!((typed.frame_type, &typed.payload[..]), (FRAME_DATA, &b"x"[..]));
+
+        let (mut display, params) = serve(&listener, 4);
+        assert_eq!(params["observe"], true);
+        display
+            .write_all(&encode_frame(4, FRAME_RESIZE, &[60, 0, 20, 0]))
+            .unwrap();
+        display.write_all(&encode_frame(4, FRAME_DATA, b"paint")).unwrap();
+        let events: Vec<_> = (0..3)
+            .map(|_| session.rx.recv_timeout(Duration::from_secs(5)).unwrap())
+            .collect();
+        assert_eq!(
+            events,
+            [
+                AttachEvent::Resize(100, 30),
+                AttachEvent::Resize(60, 20),
+                AttachEvent::Data(b"paint".to_vec()),
+            ]
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn encode_credit_frame_uses_little_endian() {
         let credit = encode_credit_frame(5, 4096);
         assert_eq!(&credit[0..4], &5u32.to_le_bytes());
         assert_eq!(credit[4], FRAME_CREDIT);

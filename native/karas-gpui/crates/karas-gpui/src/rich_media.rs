@@ -1,5 +1,5 @@
 //! Native GPUI Rich Media & Typography Suite:
-//! - LaTeX Math engine (inline `$...$` with currency guard + display `$$...$$` with stacked fractions)
+//! - LaTeX: display `$$...$$` typeset by RaTeX (KaTeX layout), inline `$...$` as Unicode
 //! - Native Mermaid diagram engine (`flowchart`/`graph` LR/TD, `sequenceDiagram`, `stateDiagram`) -> theme-aware SVG
 //! - Theme-aware SVG CSS-variable resolver (`var(--fg)`, `var(--accent)`, `currentColor`, ...) -> GPUI `SvgRenderer` Retina BGRA cache
 //! - Unified `diff` colored gutter block renderer (`+added` / `-removed` / `@@ hunk`)
@@ -15,6 +15,11 @@ use gpui::{
 };
 use karas_core::i18n::{Lang, tr};
 use parking_lot::Mutex;
+use ratex_layout::LayoutOptions;
+use ratex_svg::{SvgColorSyntax, SvgOptions};
+use ratex_types::color::Color as MathColor;
+use ratex_types::math_style::MathStyle;
+use regex::Regex;
 
 use crate::components::svg_icon;
 use crate::image_cache::CachedImage;
@@ -69,93 +74,41 @@ fn xml_escape(s: &str) -> String {
 // 1. LaTeX Math Engine (Inline $...$ + Display $$...$$)
 // =========================================================================
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MathInlinePart {
-    Text(String),
-    Math(String),
+/// Whether the text between two `$` is prose between two prices (`$99 or $199`).
+pub fn looks_like_currency(inner: &str) -> bool {
+    inner.starts_with(|c: char| c.is_ascii_digit())
+        && !inner.contains(['\\', '^', '_', '='])
+        && inner.contains(|c: char| c.is_whitespace() || c > '\x7f')
 }
 
-/// Splits inline `$...$` math spans while rejecting currency expressions like `$99` or `$199`.
-pub fn split_inline_math(input: &str) -> Vec<MathInlinePart> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::new();
-    let mut text_start = 0usize;
-    let mut i = 0usize;
+static RE_BEGIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\begin\{(?:array|tabular)\}\{[^}]*\}|\\begin\{[^}]*\}").expect("valid regex")
+});
+static RE_END: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\end\{[^}]*\}").expect("valid regex"));
+static RE_COMMAND: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\([A-Za-z]+)").expect("valid regex"));
+static RE_ESCAPED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\([%$&#_ ])").expect("valid regex"));
 
-    while i < bytes.len() {
-        if bytes[i] == b'\\' && i + 1 < bytes.len() && bytes[i + 1] == b'$' {
-            i += 2;
-            continue;
-        }
-        if bytes[i] == b'$' {
-            // Skip `$$` (display delimiter) and trailing space right after opening `$`.
-            if i + 1 < bytes.len() && bytes[i + 1] == b'$' {
-                i += 2;
-                continue;
-            }
-            if i + 1 >= bytes.len() || bytes[i + 1].is_ascii_whitespace() {
-                i += 1;
-                continue;
-            }
-            // Look ahead for a matching closing `$` on the same line.
-            let mut j = i + 1;
-            let mut found = None;
-            while j < bytes.len() {
-                if bytes[j] == b'\n' {
-                    break;
-                }
-                if bytes[j] == b'\\' && j + 1 < bytes.len() {
-                    j += 2;
-                    continue;
-                }
-                if bytes[j] == b'$' {
-                    if j > i + 1 && !bytes[j - 1].is_ascii_whitespace() {
-                        found = Some(j);
-                    }
-                    break;
-                }
-                j += 1;
-            }
+/// Stand-ins for literal `\{` `\}` while grouping braces are stripped.
+const LBRACE: &str = "\u{E000}";
+const RBRACE: &str = "\u{E001}";
 
-            if let Some(close) = found {
-                let inner = &input[i + 1..close];
-                // Currency guard: `$99 ... $199` has digits right after `$` and no LaTeX operators,
-                // or plain prose words between two prices.
-                let looks_like_currency = inner
-                    .chars()
-                    .next()
-                    .is_some_and(|c| c.is_ascii_digit())
-                    && !inner.contains('\\')
-                    && !inner.contains('^')
-                    && !inner.contains('_')
-                    && !inner.contains('=')
-                    && inner.chars().any(|c| c.is_whitespace() || c > '\x7f');
-                if !looks_like_currency && !inner.is_empty() {
-                    if i > text_start {
-                        out.push(MathInlinePart::Text(input[text_start..i].to_string()));
-                    }
-                    out.push(MathInlinePart::Math(latex_to_unicode(inner)));
-                    i = close + 1;
-                    text_start = i;
-                    continue;
-                }
-            }
-        }
-        i += 1;
-    }
-
-    if text_start < input.len() {
-        out.push(MathInlinePart::Text(input[text_start..].to_string()));
-    }
-    if out.is_empty() {
-        out.push(MathInlinePart::Text(input.to_string()));
-    }
-    out
-}
-
-/// Converts LaTeX math commands, scripts, and fractions into clean Unicode mathematical typography.
+/// Approximates inline LaTeX in Unicode, since it has to flow within a line of text.
 pub fn latex_to_unicode(src: &str) -> String {
-    let mut s = src.trim().to_string();
+    let mut s = src
+        .trim()
+        .replace("\\{", LBRACE)
+        .replace("\\}", RBRACE)
+        .replace("\\|", "‖")
+        .replace("\\dfrac", "\\frac")
+        .replace("\\tfrac", "\\frac");
+    if s.contains("\\begin") {
+        s = RE_BEGIN.replace_all(&s, "[ ").into_owned();
+        s = RE_END.replace_all(&s, " ]").into_owned();
+        s = s.replace("\\\\", " ; ").replace('&', " ");
+    }
     // Strip display sizing commands cleanly.
     for cmd in [
         "\\displaystyle",
@@ -166,13 +119,14 @@ pub fn latex_to_unicode(src: &str) -> String {
         "\\Big",
         "\\bigg",
         "\\Bigg",
-        "\\,",
-        "\\;",
-        "\\!",
-        "\\quad",
-        "\\qquad",
     ] {
-        s = s.replace(cmd, if cmd.contains("quad") { "  " } else { "" });
+        s = replace_latex_token(&s, cmd, "");
+    }
+    for cmd in ["\\quad", "\\qquad"] {
+        s = replace_latex_token(&s, cmd, "  ");
+    }
+    for cmd in ["\\,", "\\;", "\\!", "\\:"] {
+        s = s.replace(cmd, " ");
     }
 
     // Expand \frac{a}{b} -> (a)/(b) or a/b recursively.
@@ -215,19 +169,54 @@ pub fn latex_to_unicode(src: &str) -> String {
         }
     }
 
+    // Accents become combining marks: \hat{y} -> ŷ. A long base keeps no accent.
+    for (cmd, mark) in [
+        ("\\widehat", '\u{302}'),
+        ("\\widetilde", '\u{303}'),
+        ("\\overline", '\u{304}'),
+        ("\\hat", '\u{302}'),
+        ("\\tilde", '\u{303}'),
+        ("\\bar", '\u{304}'),
+        ("\\vec", '\u{20D7}'),
+        ("\\dot", '\u{307}'),
+    ] {
+        let mut from = 0;
+        while let Some(pos) = s[from..].find(cmd).map(|p| from + p) {
+            let after = pos + cmd.len();
+            from = after;
+            if s[after..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+                continue; // A longer command, such as \dots.
+            }
+            let Some((arg, next)) = read_braced_arg(&s, after) else {
+                break;
+            };
+            let mut inner = latex_to_unicode(&arg);
+            if inner.chars().count() == 1 {
+                inner.push(mark);
+            }
+            s.replace_range(pos..next, &inner);
+            from = pos + inner.len();
+        }
+    }
+
     // Unwrap formatting wrappers: \text{...}, \mathrm{...}, \mathbf{...}, \mathcal{...}, \operatorname{...}.
     for wrap in [
         "\\operatorname",
+        "\\boldsymbol",
         "\\mathcal",
         "\\mathbb",
         "\\mathbf",
         "\\mathrm",
         "\\mathit",
+        "\\mathsf",
         "\\textbf",
+        "\\textrm",
+        "\\textit",
         "\\text",
+        "\\bm{",
     ] {
         while let Some(pos) = s.find(wrap) {
-            let after = pos + wrap.len();
+            let after = pos + wrap.trim_end_matches('{').len();
             if let Some((arg, next)) = read_braced_arg(&s, after) {
                 let inner = latex_to_unicode(&arg);
                 s.replace_range(pos..next, &inner);
@@ -315,6 +304,34 @@ pub fn latex_to_unicode(src: &str) -> String {
         ("\\Xi", "Ξ"),
         ("\\pi", "π"),
         ("\\Pi", "Π"),
+        ("\\mid", "|"),
+        ("\\ll", "≪"),
+        ("\\gg", "≫"),
+        ("\\sim", "∼"),
+        ("\\circ", "∘"),
+        ("\\odot", "⊙"),
+        ("\\oplus", "⊕"),
+        ("\\otimes", "⊗"),
+        ("\\epsilon", "ε"),
+        ("\\ell", "ℓ"),
+        ("\\top", "ᵀ"),
+        ("\\perp", "⊥"),
+        ("\\emptyset", "∅"),
+        ("\\cong", "≅"),
+        ("\\simeq", "≃"),
+        ("\\langle", "⟨"),
+        ("\\rangle", "⟩"),
+        ("\\lceil", "⌈"),
+        ("\\rceil", "⌉"),
+        ("\\lfloor", "⌊"),
+        ("\\rfloor", "⌋"),
+        ("\\implies", "⟹"),
+        ("\\iff", "⟺"),
+        ("\\vdots", "⋮"),
+        ("\\ddots", "⋱"),
+        ("\\prime", "′"),
+        ("\\star", "⋆"),
+        ("\\ast", "∗"),
     ];
     for (cmd, uni) in symbols {
         s = replace_latex_token(&s, cmd, uni);
@@ -323,8 +340,12 @@ pub fn latex_to_unicode(src: &str) -> String {
     // Apply superscripts (`^{...}` / `^c`) and subscripts (`_{...}` / `_c`).
     s = apply_scripts(&s);
 
+    // `\log`, `\max`, `\softmax`, ...: the name is the symbol.
+    s = RE_COMMAND.replace_all(&s, "$1").into_owned();
+    s = RE_ESCAPED.replace_all(&s, "$1").into_owned();
+
     // Strip any leftover raw braces around single tokens.
-    s = s.replace(['{', '}'], "");
+    s = s.replace(['{', '}'], "").replace(LBRACE, "{").replace(RBRACE, "}");
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -405,6 +426,8 @@ fn to_superscript_char(c: char) -> Option<char> {
         'x' => 'ˣ',
         'y' => 'ʸ',
         'k' => 'ᵏ',
+        // Already raised, or nothing to raise.
+        'ᵀ' | '′' | '∗' | '*' | '⋆' | '∘' | ' ' => c,
         _ => return None,
     })
 }
@@ -443,6 +466,7 @@ fn to_subscript_char(c: char) -> Option<char> {
         'u' => 'ᵤ',
         'v' => 'ᵥ',
         'x' => 'ₓ',
+        ' ' => ' ',
         _ => return None,
     })
 }
@@ -465,13 +489,14 @@ fn apply_scripts(s: &str) -> String {
                 if let Some(mapped) = converted {
                     out.push_str(&mapped);
                 } else {
-                    // Preserve legibility for complex exponents like `iπ`: superscript what maps, keep rest clean.
-                    for ac in arg.chars() {
-                        if let Some(m) = mapper(ac) {
-                            out.push(m);
-                        } else {
-                            out.push(ac);
-                        }
+                    // Converting only some of it would change what the formula says.
+                    out.push(ch);
+                    if needs_parens(&arg) || (ch == '^' && arg.chars().nth(1).is_some()) {
+                        out.push('(');
+                        out.push_str(&arg);
+                        out.push(')');
+                    } else {
+                        out.push_str(&arg);
                     }
                 }
                 while idx < chars.len() && chars[idx].0 < after_byte {
@@ -487,146 +512,61 @@ fn apply_scripts(s: &str) -> String {
     out
 }
 
-/// Tokenizes a display `$$...$$` LaTeX formula into runs + real stacked vertical fractions.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DisplayMathAtom {
-    Text(String),
-    Fraction { num: String, den: String },
+/// Lays out LaTeX as KaTeX would and returns it as SVG outlines, `None` if it doesn't
+/// parse (a formula still streaming in, or a mistake in it).
+fn math_svg(latex: &str, font_px: f32, color: Hsla) -> Option<String> {
+    let rgb = color.to_rgb();
+    let options = LayoutOptions::default()
+        .with_style(MathStyle::Display)
+        .with_color(MathColor::rgb(rgb.r, rgb.g, rgb.b));
+    let ast = ratex_parser::parse(latex).ok()?;
+    let laid_out = ratex_layout::layout(&ast, &options);
+    ratex_layout::validate_layout(&laid_out).ok()?;
+    Some(ratex_svg::render_to_svg_with_color_syntax(
+        &ratex_layout::to_display_list(&laid_out),
+        &SvgOptions {
+            // The SVG is sized in points (4/3 px), and is rasterized at twice its size.
+            font_size: f64::from(font_px) * 0.75 / 2.0,
+            padding: 2.0,
+            stroke_width: 1.0,
+            embed_glyphs: true,
+            font_dir: String::new(),
+        },
+        SvgColorSyntax::Rgb,
+    ))
 }
 
-pub fn parse_display_math_atoms(src: &str) -> Vec<DisplayMathAtom> {
-    let mut atoms = Vec::new();
-    let mut cursor = 0usize;
-    while let Some(rel) = src[cursor..].find("\\frac") {
-        let pos = cursor + rel;
-        if pos > cursor {
-            let prefix = latex_to_unicode(&src[cursor..pos]);
-            if !prefix.is_empty() {
-                atoms.push(DisplayMathAtom::Text(prefix));
-            }
-        }
-        if let Some((num, next1)) = read_braced_arg(src, pos + 5)
-            && let Some((den, next2)) = read_braced_arg(src, next1)
-        {
-            atoms.push(DisplayMathAtom::Fraction {
-                num: latex_to_unicode(&num),
-                den: latex_to_unicode(&den),
-            });
-            cursor = next2;
-        } else {
-            break;
-        }
-    }
-    if cursor < src.len() {
-        let tail = latex_to_unicode(&src[cursor..]);
-        if !tail.is_empty() {
-            atoms.push(DisplayMathAtom::Text(tail));
-        }
-    }
-    if atoms.is_empty() {
-        atoms.push(DisplayMathAtom::Text(latex_to_unicode(src)));
-    }
-    atoms
-}
-
-/// Renders a `$$...$$` display math block as a sleek native GPUI card with stacked fraction bars.
+/// Renders a `$$...$$` block as a typeset formula, or as its source while it doesn't parse.
 pub fn render_display_math_card(
     raw_latex: &str,
     th: KarasTheme,
+    lang: Lang,
     font_size: f32,
+    renderer: &SvgRenderer,
     id_key: String,
     on_copy: Arc<dyn Fn(String) + 'static>,
 ) -> AnyElement {
-    let atoms = parse_display_math_atoms(raw_latex);
-    let math_size = (font_size + 2.5).clamp(15.0, 22.0);
-    let frac_size = (font_size + 0.5).clamp(13.0, 18.0);
-    let copy_payload = raw_latex.trim().to_string();
+    let math_size = (font_size + 3.5).clamp(15.0, 24.0);
+    let latex = raw_latex.trim();
+    let copy_payload = latex.to_string();
 
-    let mut formula_els: Vec<AnyElement> = Vec::with_capacity(atoms.len() + 2);
-    for (idx, atom) in atoms.iter().enumerate() {
-        let prev_is_frac = idx > 0 && matches!(atoms[idx - 1], DisplayMathAtom::Fraction { .. });
-        let next_is_frac =
-            idx + 1 < atoms.len() && matches!(atoms[idx + 1], DisplayMathAtom::Fraction { .. });
-        match atom {
-            DisplayMathAtom::Text(t) => {
-                let mut slice = t.as_str();
-                let leading_close = if prev_is_frac && slice.starts_with(')') {
-                    slice = &slice[1..];
-                    true
-                } else {
-                    false
-                };
-                let trailing_open = if next_is_frac && slice.ends_with('(') {
-                    slice = &slice[..slice.len() - 1];
-                    true
-                } else {
-                    false
-                };
-                if leading_close {
-                    formula_els.push(
-                        div()
-                            .text_size(px(math_size * 1.75))
-                            .font_weight(FontWeight::LIGHT)
-                            .line_height(relative(1.0))
-                            .text_color(with_alpha(th.fg, 0.85))
-                            .child(")")
-                            .into_any_element(),
-                    );
-                }
-                if !slice.is_empty() {
-                    formula_els.push(
-                        div()
-                            .text_size(px(math_size))
-                            .italic()
-                            .text_color(th.fg)
-                            .child(slice.to_string())
-                            .into_any_element(),
-                    );
-                }
-                if trailing_open {
-                    formula_els.push(
-                        div()
-                            .text_size(px(math_size * 1.75))
-                            .font_weight(FontWeight::LIGHT)
-                            .line_height(relative(1.0))
-                            .text_color(with_alpha(th.fg, 0.85))
-                            .child("(")
-                            .into_any_element(),
-                    );
-                }
-            }
-            DisplayMathAtom::Fraction { num, den } => {
-                formula_els.push(
-                    div()
-                        .mx(px(3.0))
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            div()
-                                .px(px(6.0))
-                                .pb(px(2.0))
-                                .text_size(px(frac_size))
-                                .italic()
-                                .text_color(th.fg)
-                                .child(num.clone()),
-                        )
-                        .child(div().w_full().h(px(1.2)).bg(with_alpha(th.fg, 0.72)))
-                        .child(
-                            div()
-                                .px(px(6.0))
-                                .pt(px(2.0))
-                                .text_size(px(frac_size))
-                                .italic()
-                                .text_color(th.fg)
-                                .child(den.clone()),
-                        )
-                        .into_any_element(),
-                );
-            }
-        }
-    }
+    let typeset = rasterize_cached(&format!("math:{math_size}:{latex}"), th, renderer, || {
+        math_svg(latex, math_size, th.fg)
+    });
+    let formula = match typeset {
+        Some(cached) => img(ImageSource::Render(cached.render))
+            .w(px(cached.width as f32))
+            .h(px(cached.height as f32))
+            .flex_shrink_0()
+            .mx_auto()
+            .into_any_element(),
+        None => div()
+            .font_family(MONO_FONT)
+            .text_size(px(font_size - 1.0))
+            .text_color(th.muted_fg)
+            .child(copy_payload.clone())
+            .into_any_element(),
+    };
 
     div()
         .w_full()
@@ -670,20 +610,19 @@ pub fn render_display_math_card(
                         .hover(move |s| s.bg(th.hover).text_color(th.fg))
                         .on_click(move |_, _, _| on_copy(copy_payload.clone()))
                         .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
-                        .child("Copy"),
+                        .child(tr(lang, "Copy", "复制")),
                 ),
         )
         .child(
             div()
+                .id(SharedString::from(format!("math-body-{id_key}")))
                 .w_full()
                 .px(px(18.0))
-                .py(px(16.0))
+                .py(px(14.0))
+                .overflow_x_scroll()
+                .restrict_scroll_to_axis()
                 .flex()
-                .flex_wrap()
-                .items_center()
-                .justify_center()
-                .gap(px(4.0))
-                .children(formula_els),
+                .child(formula),
         )
         .into_any_element()
 }
@@ -725,14 +664,24 @@ pub fn rasterize_svg_cached(
     th: KarasTheme,
     renderer: &SvgRenderer,
 ) -> Option<CachedImage> {
-    let key = (fast_hash(raw_svg), th.id, th.dark);
+    rasterize_cached(raw_svg, th, renderer, || {
+        Some(resolve_svg_theme_vars(raw_svg, th))
+    })
+}
+
+/// Rasterizes what `svg` returns, once per `source` and theme.
+fn rasterize_cached(
+    source: &str,
+    th: KarasTheme,
+    renderer: &SvgRenderer,
+    svg: impl FnOnce() -> Option<String>,
+) -> Option<CachedImage> {
+    let key = (fast_hash(source), th.id, th.dark);
     if let Some(hit) = SVG_CACHE.lock().get(&key).cloned() {
         return hit;
     }
-    let themed = resolve_svg_theme_vars(raw_svg, th);
-    let decoded = renderer
-        .render_single_frame(themed.as_bytes(), 2.0)
-        .ok()
+    let decoded = svg()
+        .and_then(|svg| renderer.render_single_frame(svg.as_bytes(), 2.0).ok())
         .and_then(|render| {
             let sz = render.size(0);
             let w = (sz.width.0.max(1) as u32) / 2;
@@ -1325,6 +1274,7 @@ pub fn render_vector_diagram_card(
     raw_source: &str,
     svg_source: &str,
     th: KarasTheme,
+    lang: Lang,
     svg_renderer: &SvgRenderer,
     id_key: String,
     on_copy: Arc<dyn Fn(String) + 'static>,
@@ -1340,7 +1290,7 @@ pub fn render_vector_diagram_card(
     let dh = (cached.height as f32 * scale).max(64.0);
 
     let lb_item = LightboxItem {
-        title: format!("{kind_label} diagram"),
+        title: format!("{kind_label} {}", tr(lang, "diagram", "图")),
         render: cached.render.clone(),
         width: cached.width,
         height: cached.height,
@@ -1403,7 +1353,7 @@ pub fn render_vector_diagram_card(
                                         let item = lb_item.clone();
                                         move |_, _, _| cb(item.clone())
                                     })
-                                    .child("Expand"),
+                                    .child(tr(lang, "Expand", "放大")),
                             )
                             .child(
                                 div()
@@ -1420,7 +1370,7 @@ pub fn render_vector_diagram_card(
                                     .hover(move |s| s.bg(th.hover).text_color(th.fg))
                                     .on_click(move |_, _, _| on_copy(copy_payload.clone()))
                                     .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
-                                    .child("Copy"),
+                                    .child(tr(lang, "Copy", "复制")),
                             ),
                     ),
             )
@@ -1452,6 +1402,7 @@ pub fn render_vector_diagram_card(
 pub fn render_unified_diff_block(
     raw_code: &str,
     th: KarasTheme,
+    lang: Lang,
     font_size: f32,
     id_key: String,
     on_copy: Arc<dyn Fn(String) + 'static>,
@@ -1578,7 +1529,7 @@ pub fn render_unified_diff_block(
                         .hover(move |s| s.bg(th.hover).text_color(th.fg))
                         .on_click(move |_, _, _| on_copy(copy_payload.clone()))
                         .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
-                        .child("Copy"),
+                        .child(tr(lang, "Copy", "复制")),
                 ),
         )
         .child(div().w_full().py(px(6.0)).flex().flex_col().children(rows))
@@ -1767,37 +1718,27 @@ mod tests {
     use karas_core::config::KarasConfig;
 
     #[test]
-    fn inline_math_parses_latex_and_ignores_currency() {
-        let parts = split_inline_math("欧拉 $e^{i\\pi} + 1 = 0$，价格 $99 与 $199 不误判。");
-        assert!(
-            parts
-                .iter()
-                .any(|p| matches!(p, MathInlinePart::Math(m) if m.contains('π') && m.contains('⁰') == false)),
-            "expected parsed euler identity in {:?}",
-            parts
-        );
-        let full_text: String = parts
-            .iter()
-            .filter_map(|p| match p {
-                MathInlinePart::Text(t) => Some(t.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert!(full_text.contains("$99 与 $199"), "currency must stay literal: {full_text}");
+    fn display_math_lays_out_matrices_and_rejects_broken_source() {
+        let matrix = r"U_k = \begin{bmatrix} 0.63 & 0.02 \\ 0.01 & 0.99 \end{bmatrix} \begin{array}{l} \leftarrow \text{电脑} \\ \leftarrow \text{苹果} \end{array}";
+        let svg = math_svg(matrix, 16.0, gpui::white()).expect("matrix svg");
+        assert!(svg.starts_with("<svg ") && svg.contains("<path"));
+        assert!(math_svg(r"\begin{bmatrix} 1 & 2", 16.0, gpui::white()).is_none());
     }
 
     #[test]
-    fn display_math_extracts_stacked_fraction() {
-        let atoms = parse_display_math_atoms(
-            r"\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V",
+    fn inline_math_leaves_no_latex_syntax() {
+        assert_eq!(latex_to_unicode(r"\sigma_{k+1}, \dots"), "σₖ₊₁, …");
+        assert_eq!(latex_to_unicode(r"A \leftarrow \left( B \right)"), "A ← ( B )");
+        assert_eq!(latex_to_unicode(r"\hat{y} = \log(\bm{x})"), "y\u{302} = log(x)");
+        assert_eq!(latex_to_unicode(r"e^{i\pi} + 1 = 0"), "e^(iπ) + 1 = 0");
+        assert_eq!(latex_to_unicode(r"V_k^\top x^{n - 1}"), "Vₖᵀ xⁿ ⁻ ¹");
+        assert_eq!(latex_to_unicode(r"d_{model}"), "d_model");
+        assert_eq!(
+            latex_to_unicode(r"\begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}"),
+            "[ 1 0 ; 0 1 ]"
         );
-        assert!(
-            atoms
-                .iter()
-                .any(|a| matches!(a, DisplayMathAtom::Fraction { num, den } if num.contains("QKᵀ") && den.contains("√"))),
-            "expected stacked fraction in {:?}",
-            atoms
-        );
+        assert!(looks_like_currency("99 与 "));
+        assert!(!looks_like_currency("4 \\times 2"));
     }
 
     #[test]

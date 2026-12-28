@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-
+use std::time::{Duration, Instant};
 use gpui::RenderImage;
 use image::Frame;
 use karas_core::workspace::decode_data_url;
@@ -22,11 +22,16 @@ pub struct CachedImage {
 }
 
 static CACHE: OnceLock<Mutex<HashMap<String, Option<CachedImage>>>> = OnceLock::new();
+static PATH_TTL_CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, Option<CachedImage>)>>> =
+    OnceLock::new();
 
 fn cache() -> &'static Mutex<HashMap<String, Option<CachedImage>>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn path_ttl_cache() -> &'static Mutex<HashMap<PathBuf, (Instant, Option<CachedImage>)>> {
+    PATH_TTL_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 /// Decodes raw PNG/JPEG/WebP/GIF bytes into GPUI's BGRA `RenderImage` (swapping R and B).
 pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<CachedImage> {
     let img = image::load_from_memory(bytes).ok()?;
@@ -68,9 +73,29 @@ pub fn load_data_url_image(data_url: &str) -> Option<CachedImage> {
     decoded
 }
 
-/// Returns a cached `CachedImage` for a local file path (keyed by path + mtime).
+/// Returns a cached `CachedImage` for a local file path (5s path TTL + mtime cache so render
+/// frames never invoke `std::fs::metadata` per frame).
 pub fn load_local_file_image(path: &Path) -> Option<CachedImage> {
-    let meta = std::fs::metadata(path).ok()?;
+    let now = Instant::now();
+    {
+        let guard = path_ttl_cache().lock();
+        if let Some((at, hit)) = guard.get(path)
+            && now.duration_since(*at) < Duration::from_secs(5)
+        {
+            return hit.clone();
+        }
+    }
+    let meta = match std::fs::metadata(path) {
+        Ok(m) => m,
+        Err(_) => {
+            let mut guard = path_ttl_cache().lock();
+            if guard.len() > 256 {
+                guard.clear();
+            }
+            guard.insert(path.to_path_buf(), (now, None));
+            return None;
+        }
+    };
     let mtime = meta
         .modified()
         .ok()
@@ -78,21 +103,31 @@ pub fn load_local_file_image(path: &Path) -> Option<CachedImage> {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let key = format!("file:{}:{}:{}", path.display(), meta.len(), mtime);
-    {
-        let guard = cache().lock();
-        if let Some(hit) = guard.get(&key) {
-            return hit.clone();
+    let result = {
+        let cached_hit = {
+            let guard = cache().lock();
+            guard.get(&key).cloned()
+        };
+        if let Some(hit) = cached_hit {
+            hit
+        } else {
+            let decoded = std::fs::read(path)
+                .ok()
+                .and_then(|b| decode_bytes_to_render_image(&b));
+            let mut guard = cache().lock();
+            if guard.len() > 256 {
+                guard.clear();
+            }
+            guard.insert(key, decoded.clone());
+            decoded
         }
+    };
+    let mut pguard = path_ttl_cache().lock();
+    if pguard.len() > 256 {
+        pguard.clear();
     }
-    let decoded = std::fs::read(path)
-        .ok()
-        .and_then(|b| decode_bytes_to_render_image(&b));
-    let mut guard = cache().lock();
-    if guard.len() > 256 {
-        guard.clear();
-    }
-    guard.insert(key, decoded.clone());
-    decoded
+    pguard.insert(path.to_path_buf(), (now, result.clone()));
+    result
 }
 
 const BLOB_DIRS: &[&str] = &[".omp/agent/blobs", ".pi/agent/blobs"];

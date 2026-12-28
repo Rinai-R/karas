@@ -1,9 +1,13 @@
 mod app;
 mod assets;
+mod browser;
+mod chat_selection;
 mod chat_view;
 mod components;
 mod composer_extras;
+mod dictation;
 mod files_panel;
+mod glide;
 mod image_cache;
 mod macos_chrome;
 mod markdown;
@@ -11,6 +15,7 @@ mod motion;
 mod openui_view;
 mod rich_media;
 mod settings_modal;
+mod side_chat;
 mod sidebar;
 mod terminal_view;
 mod theme;
@@ -25,7 +30,8 @@ use gpui_platform::application;
 use crate::app::{KarasApp, LaunchOptions};
 use crate::assets::{KarasAssets, bundled_fonts};
 use crate::components::register_input_keybindings;
-use crate::macos_chrome::install_dock_and_tray_icons;
+use crate::macos_chrome::{install_dock_and_tray_icons, is_toolbar_copy};
+
 fn parse_launch_options() -> LaunchOptions {
     let mut opts = LaunchOptions::default();
     let mut args = std::env::args().skip(1);
@@ -91,6 +97,17 @@ fn parse_launch_options() -> LaunchOptions {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(("workspace", rest)) = args.split_first().map(|(a, rest)| (a.as_str(), rest)) {
+        match karas_core::workspace_cli::run(rest) {
+            Ok(text) => println!("{text}"),
+            Err(err) => {
+                eprintln!("{err:#}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let opts = parse_launch_options();
     application()
         .with_assets(KarasAssets)
@@ -101,6 +118,13 @@ fn main() {
             }
             register_input_keybindings(cx);
             install_dock_and_tray_icons();
+            cx.intercept_keystrokes(|event, _, cx| {
+                let ks = &event.keystroke;
+                if ks.key == "c" && ks.modifiers.platform && is_toolbar_copy() {
+                    cx.stop_propagation();
+                }
+            })
+            .detach();
 
             let (init_cfg, _, _) = karas_core::config::load_config_checked(karas_core::i18n::detect_lang());
             let init_gap = (init_cfg.map(|c| c.pane_gap).unwrap_or(0) as f32).min(16.0);

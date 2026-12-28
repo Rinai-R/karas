@@ -11,6 +11,7 @@
 use std::cell::Cell as StdCell;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -24,8 +25,8 @@ use ghostty_vt::mouse::{
     EncoderSize as VtMouseEncoderSize, Event as VtMouseEvent, Position as VtMousePos,
 };
 use ghostty_vt::render::{
-    CellIterator, CursorVisualStyle, ImageIterator, ImageLayer, ImagePlacement, RenderState,
-    RowIterator,
+    CellIterator, CursorVisualStyle, ImageIterator, ImageLayer, ImagePlacement,
+    KittyPlacementKind, RenderState, RowIterator,
 };
 use ghostty_vt::screen::{CellWide, Screen};
 use ghostty_vt::style::{Palette, RgbColor, StyleColor, Underline};
@@ -41,7 +42,8 @@ use gpui::{
 };
 use image::{Frame, RgbaImage};
 use karas_core::config::KarasConfig;
-use karas_core::herdr::{AttachSession, HerdrClient};
+use karas_core::herdr::{AttachEvent, AttachSession, HerdrClient};
+use karas_core::i18n::{Lang, resolve_lang, tr};
 use smallvec::SmallVec;
 
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
@@ -51,6 +53,11 @@ use crate::theme::{KarasTheme, with_alpha};
 const MIN_CONTRAST_RATIO: f32 = 3.5;
 const PAD_X: f32 = 10.0;
 const PAD_Y: f32 = 8.0;
+/// Resizes settle this long before the program hears of them. Every step of a dragged or animated
+/// pane edge would otherwise make it repaint, and leave another copy of its screen in scrollback.
+const RESIZE_SETTLE: Duration = Duration::from_millis(90);
+/// Longest a half-drawn synchronized update (mode 2026) keeps the previous frame on screen.
+const SYNC_HOLD_MAX: Duration = Duration::from_millis(150);
 
 thread_local! {
     static PNG_DECODER_INSTALLED: StdCell<bool> = const { StdCell::new(false) };
@@ -254,6 +261,17 @@ struct ResolvedKittyImage {
     img_h: u32,
 }
 
+/// What the last finished screen looked like, ready to paint.
+#[derive(Default)]
+struct GridFrame {
+    rows: Vec<Vec<CachedCell>>,
+    cursor: Option<ghostty_vt::render::Cursor>,
+    below_bg: Vec<ResolvedKittyImage>,
+    below_text: Vec<ResolvedKittyImage>,
+    above_text: Vec<ResolvedKittyImage>,
+    bg: Option<RgbColor>,
+}
+
 pub struct GhosttyTerminalView {
     herdr: Option<HerdrClient>,
     pane_id: Option<String>,
@@ -273,8 +291,26 @@ pub struct GhosttyTerminalView {
     line_height: f32,
     font_weight: f32,
     font_family: SharedString,
+    /// The grid the program draws for, as the core last announced it.
     cols: u16,
     rows: u16,
+    /// The size last asked of the core.
+    asked: (u16, u16),
+    /// The announced grid is the one asked for, not another client's.
+    grid_is_ours: bool,
+    /// The grid this pane has room for, `None` until laid out.
+    fit: Option<(u16, u16)>,
+    /// `fit` changed and the program hasn't been told yet.
+    fit_changed_at: Option<Instant>,
+    /// Attach as soon as `fit` is known, so the program is resized once and not twice.
+    attach_when_fit: bool,
+    /// Last told to the core.
+    was_focused: bool,
+    /// A synchronized update is being drawn since then.
+    held_since: Option<Instant>,
+    /// Output arrived that isn't on screen yet because of `held_since`.
+    held_output: bool,
+    frame: Rc<GridFrame>,
     cell_w: f32,
     cell_h: f32,
     last_bounds: Option<Bounds<Pixels>>,
@@ -293,6 +329,7 @@ pub struct GhosttyTerminalView {
     find_open: bool,
     find_idx: usize,
     find_input: Entity<KarasTextInput>,
+    lang: Lang,
     _pump_task: gpui::Task<()>,
 }
 
@@ -332,6 +369,9 @@ impl GhosttyTerminalView {
                     .timer(Duration::from_millis(16))
                     .await;
                 let keep_going = this.update(cx, |view, cx| {
+                    if view.fit_changed_at.is_some_and(|t| t.elapsed() >= RESIZE_SETTLE) {
+                        view.apply_fit();
+                    }
                     if view.drain_stream() {
                         cx.notify();
                     }
@@ -342,9 +382,10 @@ impl GhosttyTerminalView {
             }
         });
 
+        let lang = resolve_lang(&cfg.language);
         let default_font_size = (cfg.terminal.font_size as f32).clamp(10.0, 26.0);
         let find_input = cx.new(|cx| {
-            let mut inp = KarasTextInput::new(cx, "Find in terminal…", false, true);
+            let mut inp = KarasTextInput::new(cx, find_placeholder(lang), false, true);
             inp.font_size = 12.0;
             inp.apply_theme(&theme);
             inp
@@ -382,6 +423,15 @@ impl GhosttyTerminalView {
             font_family: resolve_terminal_font(&cfg.terminal.font),
             cols,
             rows,
+            asked: (cols, rows),
+            grid_is_ours: true,
+            fit: None,
+            fit_changed_at: None,
+            attach_when_fit: false,
+            was_focused: false,
+            held_since: None,
+            held_output: false,
+            frame: Rc::default(),
             cell_w: 8.2,
             cell_h: 18.0,
             last_bounds: None,
@@ -400,6 +450,7 @@ impl GhosttyTerminalView {
             find_open: false,
             find_idx: 0,
             find_input,
+            lang,
             _pump_task: pump_task,
         }
     }
@@ -453,7 +504,12 @@ impl GhosttyTerminalView {
         self.font_size = self.default_font_size;
         self.line_height = (cfg.terminal.line_height as f32).clamp(1.0, 2.0);
         self.font_weight = (cfg.terminal.font_weight as f32).clamp(200.0, 700.0);
-        self.find_input.update(cx, |i, _| i.apply_theme(&theme));
+        self.lang = resolve_lang(&cfg.language);
+        let placeholder = find_placeholder(self.lang);
+        self.find_input.update(cx, |i, _| {
+            i.apply_theme(&theme);
+            i.placeholder = placeholder.into();
+        });
         self.font_family = resolve_terminal_font(&cfg.terminal.font);
         Self::apply_terminal_palette(&mut self.terminal, theme);
         cx.notify();
@@ -463,13 +519,15 @@ impl GhosttyTerminalView {
         self.herdr = herdr;
     }
 
+    /// Shows `pane_id`'s terminal; `None` lets go of it, which gives the size back to whichever
+    /// other client has it open.
     pub fn attach_pane(&mut self, pane_id: Option<&str>, cx: &mut Context<Self>) {
-        if self.pane_id.as_deref() == pane_id && self.stream.is_some() && !self.session_exited {
+        let pane_id = pane_id.filter(|s| !s.is_empty());
+        let same = self.pane_id.as_deref() == pane_id;
+        if same && (pane_id.is_none() || self.attach_when_fit || self.stream.is_some()) {
             return;
         }
-        if let Some(old) = self.stream.take() {
-            old.close();
-        }
+        self.stream = None;
         self.pane_id = pane_id.map(str::to_string);
         self.selection = None;
         self.selecting = false;
@@ -482,49 +540,52 @@ impl GhosttyTerminalView {
         self.terminal.reset();
         self.connected = false;
         self.status_line = None;
-
-        let Some(id) = pane_id.filter(|s| !s.is_empty()) else {
-            cx.notify();
-            return;
-        };
-
-        ensure_png_decoder();
-        let Some(client) = &self.herdr else {
-            self.connected = false;
-            self.status_line = Some("herdr-core socket offline".to_string());
-            let msg = "\r\n\x1b[38;2;245;158;11m[herdr-core]\x1b[0m Socket offline. Run `hc server start` to attach.\r\n";
-            self.terminal.vt_write(msg.as_bytes());
-            cx.notify();
-            return;
-        };
-        match AttachSession::attach(client.socket(), id, self.cols, self.rows, 4096) {
-            Ok(stream) => {
-                self.stream = Some(stream);
-                self.connected = true;
-                self.session_exited = false;
-                self.status_line = None;
-                let _ = self.drain_stream();
-            }
-            Err(err) => {
-                self.connected = false;
-                self.session_exited = true;
-                self.status_line = Some(format!("herdr attach failed: {err}"));
-                let msg = format!(
-                    "\r\n\x1b[38;2;248;113;113m[herdr-core]\x1b[0m Failed to attach to {}: {}\r\n",
-                    id, err
-                );
-                self.terminal.vt_write(msg.as_bytes());
-            }
+        self.was_focused = false;
+        self.held_since = None;
+        self.held_output = false;
+        self.attach_when_fit = pane_id.is_some();
+        if pane_id.is_none() {
+            // The pane may have another size when it is shown again.
+            self.fit = None;
+            self.fit_changed_at = None;
+        } else if self.fit.is_some() {
+            self.open_stream();
         }
         cx.notify();
     }
 
-    pub fn reconnect(&mut self, cx: &mut Context<Self>) {
-        let target = self.pane_id.clone();
-        self.session_exited = false;
-        if let Some(old) = self.stream.take() {
-            old.close();
+    fn open_stream(&mut self) {
+        self.attach_when_fit = false;
+        let (Some(id), Some((cols, rows))) = (self.pane_id.clone(), self.fit) else {
+            return;
+        };
+        self.fit_changed_at = None;
+        ensure_png_decoder();
+        let Some(client) = &self.herdr else {
+            self.status_line = Some(tr(self.lang, "herdr-core is offline", "herdr-core 未连接").to_string());
+            let msg = "\r\n\x1b[38;2;245;158;11m[herdr-core]\x1b[0m Socket offline. Run `hc server start` to attach.\r\n";
+            self.terminal.vt_write(msg.as_bytes());
+            return;
+        };
+        match AttachSession::attach(client.socket(), &id, cols, rows, 4096) {
+            Ok(stream) => {
+                self.asked = (cols, rows);
+                self.stream = Some(stream);
+                self.connected = true;
+            }
+            Err(err) => {
+                self.session_exited = true;
+                self.status_line = Some(format!("herdr attach failed: {err}"));
+                let msg = format!(
+                    "\r\n\x1b[38;2;248;113;113m[herdr-core]\x1b[0m Failed to attach to {id}: {err}\r\n"
+                );
+                self.terminal.vt_write(msg.as_bytes());
+            }
         }
+    }
+
+    pub fn reconnect(&mut self, cx: &mut Context<Self>) {
+        let target = self.pane_id.take();
         self.attach_pane(target.as_deref(), cx);
     }
 
@@ -544,29 +605,30 @@ impl GhosttyTerminalView {
         }
     }
 
+    /// Feeds what arrived to the emulator. True when the screen should be painted again.
     fn drain_stream(&mut self) -> bool {
         let mut got_any = false;
-        let mut chunks = Vec::new();
         let mut closed = false;
-        if let Some(stream) = &self.stream {
-            let (received, is_closed) = stream.try_recv_all();
-            if !received.is_empty() {
-                chunks = received;
-                got_any = true;
-            }
-            closed = is_closed;
-        }
-        if closed && self.connected {
-            self.connected = false;
-            self.session_exited = true;
-            self.status_line = Some("Terminal session ended".to_string());
-            self.stream = None;
+        let events: Vec<AttachEvent> = self
+            .stream
+            .as_ref()
+            .map(|s| s.try_events().collect())
+            .unwrap_or_default();
+        if !events.is_empty() {
             got_any = true;
-        }
-        if !chunks.is_empty() {
             ensure_png_decoder();
-            for chunk in chunks {
-                self.terminal.vt_write(&chunk);
+            for event in events {
+                match event {
+                    AttachEvent::Data(bytes) => self.terminal.vt_write(&bytes),
+                    AttachEvent::Resize(cols, rows) => {
+                        self.grid_is_ours = (cols, rows) == self.asked;
+                        self.resize_grid(cols, rows);
+                    }
+                    AttachEvent::Closed => {
+                        closed = true;
+                        break;
+                    }
+                }
             }
             let mut replies = Vec::new();
             for ev in self.terminal.events() {
@@ -576,44 +638,105 @@ impl GhosttyTerminalView {
             }
             if let Some(stream) = &self.stream {
                 for r in replies {
-                    stream.write_input(r);
+                    stream.write_automatic(&r);
                 }
             }
             self.refresh_scrollbar_state();
+            self.held_since = if self.terminal.mode(Mode::SYNC_OUTPUT).unwrap_or(false) {
+                self.held_since.or_else(|| Some(Instant::now()))
+            } else {
+                None
+            };
+        }
+        if closed && self.connected {
+            self.connected = false;
+            self.session_exited = true;
+            self.status_line = Some(tr(self.lang, "Terminal session ended", "终端会话已结束").to_string());
+            self.stream = None;
+            self.held_since = None;
         }
         let now_ms = self.started_at.elapsed().as_millis() as u64;
         if let Ok(Some(_)) = self.terminal.tick_kitty_animations(now_ms) {
             got_any = true;
         }
-        got_any
+        got_any |= self.held_output;
+        self.held_output = got_any && self.is_held();
+        got_any && !self.held_output
     }
 
-    fn sync_grid_size(&mut self, cols: u16, rows: u16, cell_w: f32, cell_h: f32) {
-        let cols = cols.max(20);
-        let rows = rows.max(6);
-        self.cell_w = cell_w.max(4.0);
-        self.cell_h = cell_h.max(8.0);
-        if cols != self.cols || rows != self.rows {
-            self.cols = cols;
-            self.rows = rows;
-            let _ = self.terminal.resize(
-                cols,
-                rows,
-                self.cell_w.round() as u32,
-                self.cell_h.round() as u32,
-            );
-            if let Some(stream) = &self.stream {
-                stream.resize(cols, rows);
-            }
+    /// The program is halfway through a synchronized update: keep showing the previous frame.
+    fn is_held(&self) -> bool {
+        self.held_since.is_some_and(|t| t.elapsed() < SYNC_HOLD_MAX)
+    }
+
+    fn resize_grid(&mut self, cols: u16, rows: u16) {
+        if cols == 0 || rows == 0 || (cols, rows) == (self.cols, self.rows) {
+            return;
+        }
+        self.cols = cols;
+        self.rows = rows;
+        let _ = self.terminal.resize(
+            cols,
+            rows,
+            self.cell_w.round() as u32,
+            self.cell_h.round() as u32,
+        );
+    }
+
+    /// Takes note of how many cells the laid-out pane has room for.
+    fn set_fit(&mut self, cols: u16, rows: u16) {
+        if self.fit == Some((cols, rows)) {
+            return;
+        }
+        let first = self.fit.replace((cols, rows)).is_none();
+        if self.attach_when_fit {
+            self.open_stream();
+        } else if first || self.stream.is_none() {
+            self.apply_fit();
+        } else {
+            self.fit_changed_at = Some(Instant::now());
+        }
+    }
+
+    fn apply_fit(&mut self) {
+        self.fit_changed_at = None;
+        let Some((cols, rows)) = self.fit else {
+            return;
+        };
+        if let Some(stream) = &self.stream {
+            self.asked = (cols, rows);
+            stream.resize(cols, rows);
+        } else {
+            self.resize_grid(cols, rows);
             self.refresh_scrollbar_state();
         }
     }
 
-    fn send_bytes(&self, bytes: &[u8]) {
-        if !bytes.is_empty()
-            && let Some(stream) = &self.stream
+    /// How much smaller than usual to draw so that a grid sized for another client's bigger
+    /// window shows whole instead of cut off at the right.
+    fn foreign_scale(&self, inner_w: f32, inner_h: f32, cell_w: f32, cell_h: f32) -> f32 {
+        if self.grid_is_ours || self.stream.is_none() {
+            return 1.0;
+        }
+        (inner_w / (f32::from(self.cols) * cell_w))
+            .min(inner_h / (f32::from(self.rows) * cell_h))
+            .clamp(0.4, 1.0)
+    }
+
+    /// Tells the core when the user comes to this terminal or leaves it, so the program follows
+    /// the size of the client in use.
+    fn sync_focus(&mut self, focused: bool) {
+        if let Some(stream) = &self.stream
+            && focused != self.was_focused
         {
-            stream.write_input(bytes.to_vec());
+            stream.focus(focused);
+            self.was_focused = focused;
+        }
+    }
+
+    fn send_bytes(&self, bytes: &[u8]) {
+        if let Some(stream) = &self.stream {
+            stream.write_input(bytes);
         }
     }
 
@@ -1256,13 +1379,11 @@ struct GhosttyCanvasElement {
 }
 
 struct GhosttyPrepaint {
-    bg_quad: PaintQuad,
+    bg_quad: Option<PaintQuad>,
     cell_bg_quads: Vec<PaintQuad>,
     decoration_quads: Vec<PaintQuad>,
     text_lines: Vec<(Point<Pixels>, ShapedLine)>,
-    images_below_bg: Vec<ResolvedKittyImage>,
-    images_below_text: Vec<ResolvedKittyImage>,
-    images_above_text: Vec<ResolvedKittyImage>,
+    frame: Rc<GridFrame>,
     cursor_quad: Option<PaintQuad>,
     ime_overlay: Option<(PaintQuad, Point<Pixels>, ShapedLine)>,
     scrollbar_thumb: Option<PaintQuad>,
@@ -1304,7 +1425,7 @@ impl gpui::Element for GhosttyCanvasElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let (font_size, line_h_mult, font_weight, font_family, theme, ime_preedit) = {
+        let (base_size, line_h_mult, font_weight, font_family, theme, ime_preedit) = {
             let v = self.view.read(cx);
             (
                 v.font_size,
@@ -1320,7 +1441,7 @@ impl gpui::Element for GhosttyCanvasElement {
         base_style.font_family = font_family.clone();
         base_style.font_weight = FontWeight(font_weight);
         let mut base_font = base_style.font();
-        let measure_char = |ch: &'static str, font: &gpui::Font, window: &mut Window| -> f32 {
+        let measure_char = |ch: &'static str, font: &gpui::Font, font_size: f32, window: &mut Window| -> f32 {
             let run = TextRun {
                 len: ch.len(),
                 font: font.clone(),
@@ -1336,30 +1457,36 @@ impl gpui::Element for GhosttyCanvasElement {
                     .width,
             )
         };
-        let mut m_w = measure_char("M", &base_font, window);
-        let i_w = measure_char("i", &base_font, window);
+        let mut m_w = measure_char("M", &base_font, base_size, window);
+        let i_w = measure_char("i", &base_font, base_size, window);
         // Never allow missing custom font names to silently fall back to proportional SF Pro.
         if (m_w - i_w).abs() > 0.5 && font_family.as_ref() != BUNDLED_MONO_FONT {
             base_style.font_family = BUNDLED_MONO_FONT.into();
             base_font = base_style.font();
-            m_w = measure_char("M", &base_font, window);
+            m_w = measure_char("M", &base_font, base_size, window);
         }
-        let cell_w = m_w.max(font_size * 0.56);
-        let cell_h = (font_size * line_h_mult).round().max(12.0);
+        let mut font_size = base_size;
+        let mut cell_w = m_w.max(font_size * 0.56);
+        let mut cell_h = (font_size * line_h_mult).round().max(12.0);
         let inner_w = (f32::from(bounds.size.width) - PAD_X * 2.0).max(160.0);
         let inner_h = (f32::from(bounds.size.height) - PAD_Y * 2.0).max(80.0);
         let fit_cols = ((inner_w / cell_w).floor() as u16).clamp(20, 400);
         let fit_rows = ((inner_h / cell_h).floor() as u16).clamp(6, 200);
+        let scale = self.view.update(cx, |view, _| {
+            view.set_fit(fit_cols, fit_rows);
+            let _ = view.drain_stream();
+            view.foreign_scale(inner_w, inner_h, cell_w, cell_h)
+        });
+        if scale < 1.0 {
+            font_size *= scale;
+            cell_w *= scale;
+            cell_h *= scale;
+        }
 
         let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y));
 
         let (
-            rows_data,
-            cursor_info,
-            images_below_bg,
-            images_below_text,
-            images_above_text,
-            term_bg,
+            frame,
             scrollbar_state,
             scrolled_up_lines,
             term_rows,
@@ -1367,8 +1494,8 @@ impl gpui::Element for GhosttyCanvasElement {
             find_active_idx,
         ) = self.view.update(cx, |view, cx| {
             view.last_bounds = Some(Bounds::new(origin, size(px(inner_w), px(inner_h))));
-            view.sync_grid_size(fit_cols, fit_rows, cell_w, cell_h);
-            let _ = view.drain_stream();
+            view.cell_w = cell_w;
+            view.cell_h = cell_h;
 
             let mut grid_rows: Vec<Vec<CachedCell>> = Vec::new();
             let mut plain_grid: Vec<Vec<String>> = Vec::new();
@@ -1380,8 +1507,9 @@ impl gpui::Element for GhosttyCanvasElement {
             let mut default_fg_rgb = hsla_to_rgb(theme.fg);
             let mut palette_snapshot: Option<[RgbColor; 256]> = None;
             let norm_sel = view.normalized_selection();
+            let held = view.is_held();
 
-            if let Ok(snapshot) = view.render_state.update(&view.terminal) {
+            if !held && let Ok(snapshot) = view.render_state.update(&view.terminal) {
                 if let Ok(colors) = snapshot.colors() {
                     default_fg_rgb = colors.foreground;
                     default_bg_rgb = colors.background;
@@ -1446,8 +1574,11 @@ impl gpui::Element for GhosttyCanvasElement {
                                     .unwrap_or(CellWide::Narrow);
                                 let mut text = String::new();
                                 let _ = cell.graphemes_utf8(&mut text);
+                                let is_kitty_placeholder = is_kitty_placeholder_grapheme(&text);
+                                if is_kitty_placeholder {
+                                    text.clear();
+                                }
                                 plain.push(text.clone());
-
                                 let style = cell.style().unwrap_or_default();
                                 let mut fg_rgb = cell
                                     .fg_color()
@@ -1507,12 +1638,24 @@ impl gpui::Element for GhosttyCanvasElement {
                                     text,
                                     wide,
                                     fg,
-                                    bg,
+                                    bg: if is_kitty_placeholder && !selection_contains(norm_sel, col_idx, row_idx) {
+                                        None
+                                    } else {
+                                        bg
+                                    },
                                     bold: style.bold,
                                     italic: style.italic,
-                                    underline: style.underline,
-                                    underline_color,
-                                    strikethrough: style.strikethrough,
+                                    underline: if is_kitty_placeholder {
+                                        Underline::None
+                                    } else {
+                                        style.underline
+                                    },
+                                    underline_color: if is_kitty_placeholder {
+                                        None
+                                    } else {
+                                        underline_color
+                                    },
+                                    strikethrough: !is_kitty_placeholder && style.strikethrough,
                                 });
                                 col_idx += 1;
                             }
@@ -1523,7 +1666,17 @@ impl gpui::Element for GhosttyCanvasElement {
                     }
                 }
             }
-            view.last_grid_text = plain_grid;
+            if !held {
+                view.last_grid_text = plain_grid;
+                view.frame = Rc::new(GridFrame {
+                    rows: grid_rows,
+                    cursor: cursor_out,
+                    below_bg,
+                    below_text,
+                    above_text,
+                    bg: Some(default_bg_rgb),
+                });
+            }
             let find_matches = if view.find_open {
                 let q = view.find_input.read(cx).text().to_string();
                 find_terminal_grid_matches(&view.last_grid_text, &q)
@@ -1536,12 +1689,7 @@ impl gpui::Element for GhosttyCanvasElement {
                 view.find_idx % find_matches.len()
             };
             (
-                grid_rows,
-                cursor_out,
-                below_bg,
-                below_text,
-                above_text,
-                rgb_to_hsla(default_bg_rgb),
+                view.frame.clone(),
                 view.scrollbar_state,
                 view.scrolled_up_lines,
                 view.rows,
@@ -1554,7 +1702,7 @@ impl gpui::Element for GhosttyCanvasElement {
         let mut decoration_quads = Vec::new();
         let mut text_lines = Vec::new();
 
-        for (r_idx, row) in rows_data.iter().enumerate() {
+        for (r_idx, row) in frame.rows.iter().enumerate() {
             let row_y = origin.y + px(r_idx as f32 * cell_h);
 
             // 1. Coalesce adjacent background spans.
@@ -1717,7 +1865,7 @@ impl gpui::Element for GhosttyCanvasElement {
 
         // Hardware cursor quad + IME composition overlay at cursor position.
         let mut ime_overlay = None;
-        let cursor_quad = cursor_info.and_then(|cur| {
+        let cursor_quad = frame.cursor.and_then(|cur| {
             let vp = cur.viewport?;
             let cx_px = origin.x + px(vp.x as f32 * cell_w);
             let cy_px = origin.y + px(vp.y as f32 * cell_h);
@@ -1777,7 +1925,12 @@ impl gpui::Element for GhosttyCanvasElement {
             Some(quad)
         });
 
-        let bg_quad = fill(bounds, term_bg);
+        // The pane behind already has the theme's background, see-through when the window is. Only
+        // a color the program set itself is painted.
+        let bg_quad = frame
+            .bg
+            .filter(|bg| *bg != hsla_to_rgb(theme.canvas_bg))
+            .map(|bg| fill(bounds, rgb_to_hsla(bg)));
 
         let track_top = f32::from(bounds.top()) + PAD_Y;
         let track_height = (f32::from(bounds.size.height) - PAD_Y * 2.0).max(0.0);
@@ -1809,9 +1962,7 @@ impl gpui::Element for GhosttyCanvasElement {
             cell_bg_quads,
             decoration_quads,
             text_lines,
-            images_below_bg,
-            images_below_text,
-            images_above_text,
+            frame,
             cursor_quad,
             ime_overlay,
             scrollbar_thumb,
@@ -1836,10 +1987,12 @@ impl gpui::Element for GhosttyCanvasElement {
 
         let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y));
 
-        window.paint_quad(prepaint.bg_quad.clone());
+        if let Some(bg) = &prepaint.bg_quad {
+            window.paint_quad(bg.clone());
+        }
 
         paint_kitty_images(
-            &prepaint.images_below_bg,
+            &prepaint.frame.below_bg,
             origin,
             bounds,
             prepaint.cell_w,
@@ -1852,7 +2005,7 @@ impl gpui::Element for GhosttyCanvasElement {
         }
 
         paint_kitty_images(
-            &prepaint.images_below_text,
+            &prepaint.frame.below_text,
             origin,
             bounds,
             prepaint.cell_w,
@@ -1870,7 +2023,7 @@ impl gpui::Element for GhosttyCanvasElement {
         }
 
         paint_kitty_images(
-            &prepaint.images_above_text,
+            &prepaint.frame.above_text,
             origin,
             bounds,
             prepaint.cell_w,
@@ -1953,14 +2106,19 @@ fn paint_kitty_images(
 ) {
     for item in images {
         let p = &item.placement;
-        let dest_x = f32::from(origin.x) + p.viewport_col as f32 * cell_w + p.cell_offset_x as f32;
-        let dest_y = f32::from(origin.y) + p.viewport_row as f32 * cell_h + p.cell_offset_y as f32;
-        let dest_w = if p.pixel_width > 0 {
+        let is_virtual = p.kind == KittyPlacementKind::Virtual;
+        let dest_x = f32::from(origin.x)
+            + p.viewport_col as f32 * cell_w
+            + if is_virtual { 0.0 } else { p.cell_offset_x as f32 };
+        let dest_y = f32::from(origin.y)
+            + p.viewport_row as f32 * cell_h
+            + if is_virtual { 0.0 } else { p.cell_offset_y as f32 };
+        let dest_w = if !is_virtual && p.pixel_width > 0 {
             p.pixel_width as f32
         } else {
             p.grid_cols.max(1) as f32 * cell_w
         };
-        let dest_h = if p.pixel_height > 0 {
+        let dest_h = if !is_virtual && p.pixel_height > 0 {
             p.pixel_height as f32
         } else {
             p.grid_rows.max(1) as f32 * cell_h
@@ -2002,16 +2160,17 @@ fn paint_kitty_images(
 }
 
 impl Render for GhosttyTerminalView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_focus(window.is_window_active() && self.focus_handle.is_focused(window));
         let view = cx.entity().clone();
-        let th = self.theme;
+        let (th, lang) = (self.theme, self.lang);
         let scrolled_up = self.scrolled_up_lines.max(0);
         let show_scroll_pill = scrolled_up > 0;
         let show_exit_pill = self.session_exited;
         let exit_msg = self
             .status_line
             .clone()
-            .unwrap_or_else(|| "Session ended".to_string());
+            .unwrap_or_else(|| tr(lang, "Session ended", "会话已结束").to_string());
 
         div()
             .id("ghostty-terminal-root")
@@ -2032,10 +2191,10 @@ impl Render for GhosttyTerminalView {
             .on_scroll(cx.listener(Self::on_scroll_wheel))
             .child(GhosttyCanvasElement { view })
             .when(show_scroll_pill, |d| {
-                let label = if scrolled_up == 1 {
-                    "↑ 1 line".to_string()
-                } else {
-                    format!("↑ {scrolled_up} lines")
+                let label = match lang {
+                    Lang::Zh => format!("↑ {scrolled_up} 行"),
+                    Lang::En if scrolled_up == 1 => "↑ 1 line".to_string(),
+                    Lang::En => format!("↑ {scrolled_up} lines"),
                 };
                 d.child(
                     div()
@@ -2111,7 +2270,7 @@ impl Render for GhosttyTerminalView {
                             .cursor(CursorStyle::PointingHand)
                             .hover(move |s| s.bg(th.hover))
                             .active(|s| s.opacity(0.68))
-                            .tooltip(tooltip_view("Previous match", None, th))
+                            .tooltip(tooltip_view(tr(lang, "Previous match", "上一个"), None, th))
                             .on_click(cx.listener(|this, _, _, cx| this.find_prev(cx)))
                             .child(svg_icon("icons/chevron-left.svg", 12.0, th.muted_fg)),
                     )
@@ -2126,7 +2285,7 @@ impl Render for GhosttyTerminalView {
                             .cursor(CursorStyle::PointingHand)
                             .hover(move |s| s.bg(th.hover))
                             .active(|s| s.opacity(0.68))
-                            .tooltip(tooltip_view("Next match", Some("↵"), th))
+                            .tooltip(tooltip_view(tr(lang, "Next match", "下一个"), Some("↵"), th))
                             .on_click(cx.listener(|this, _, _, cx| this.find_next(cx)))
                             .child(svg_icon("icons/chevron-right.svg", 12.0, th.muted_fg)),
                     )
@@ -2141,7 +2300,7 @@ impl Render for GhosttyTerminalView {
                             .cursor(CursorStyle::PointingHand)
                             .hover(move |s| s.bg(th.hover))
                             .active(|s| s.opacity(0.68))
-                            .tooltip(tooltip_view("Close", Some("Esc"), th))
+                            .tooltip(tooltip_view(tr(lang, "Close", "关闭"), Some("Esc"), th))
                             .on_click(cx.listener(|this, _, window, cx| this.close_find(window, cx)))
                             .child(svg_icon("icons/x.svg", 12.0, th.muted_fg)),
                     );
@@ -2188,11 +2347,15 @@ impl Render for GhosttyTerminalView {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(th.primary_fg)
                                 .on_click(cx.listener(|this, _, _, cx| this.reconnect(cx)))
-                                .child("Reconnect"),
+                                .child(tr(lang, "Reconnect", "重新连接")),
                         ),
                 )
             })
     }
+}
+
+fn find_placeholder(lang: Lang) -> &'static str {
+    tr(lang, "Find in terminal…", "在终端中查找…")
 }
 
 fn selection_contains(
@@ -2215,6 +2378,12 @@ fn selection_contains(
     } else {
         true
     }
+}
+
+/// Returns true when a cell grapheme is a Kitty Graphics Protocol Unicode placeholder (`U+10EEEE`),
+/// whose fg/underline colors encode image/placement IDs and must never be painted as text.
+pub(crate) fn is_kitty_placeholder_grapheme(text: &str) -> bool {
+    text.chars().next() == Some('\u{10EEEE}')
 }
 
 /// Case-insensitive substring search across the terminal viewport grid.
@@ -2448,7 +2617,7 @@ pub(crate) fn compute_scrollbar_thumb(
 
 const BUNDLED_MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 
-fn resolve_terminal_font(raw: &str) -> SharedString {
+pub fn resolve_terminal_font(raw: &str) -> SharedString {
     let first = raw
         .split(',')
         .next()
@@ -2770,5 +2939,14 @@ mod tests {
         let m = find_terminal_grid_matches(&grid, "karas");
         assert_eq!(m, vec![(0, 6, 11), (1, 0, 5), (1, 7, 12)]);
         assert!(find_terminal_grid_matches(&grid, "   ").is_empty());
+    }
+
+    #[test]
+    fn kitty_placeholder_grapheme_is_detected_and_normal_text_preserved() {
+        assert!(is_kitty_placeholder_grapheme("\u{10EEEE}"));
+        assert!(is_kitty_placeholder_grapheme("\u{10EEEE}\u{0305}\u{030D}"));
+        assert!(!is_kitty_placeholder_grapheme("A"));
+        assert!(!is_kitty_placeholder_grapheme("中文"));
+        assert!(!is_kitty_placeholder_grapheme(""));
     }
 }

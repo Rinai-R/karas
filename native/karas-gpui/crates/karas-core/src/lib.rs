@@ -7,6 +7,7 @@ pub mod openui;
 pub mod prompt;
 pub mod transcript;
 pub mod workspace;
+pub mod workspace_cli;
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }

@@ -1,4 +1,4 @@
-use gpui::{Hsla, WindowAppearance, WindowBackgroundAppearance, hsla, rgb};
+use gpui::{Hsla, SharedString, WindowAppearance, WindowBackgroundAppearance, hsla, rgb};
 use karas_core::config::KarasConfig;
 
 /// Complete design-token palette matching Karas's 7 authentic themes.
@@ -45,6 +45,17 @@ fn hex(v: u32) -> Hsla {
 pub fn with_alpha(mut c: Hsla, a: f32) -> Hsla {
     c.a = a.clamp(0.0, 1.0);
     c
+}
+
+/// The family to ask the platform for, given a font setting. "System" is the setting's name for
+/// the platform font; asked for as a family it resolves to a fallback that has no bold.
+pub fn font_family(setting: &str) -> SharedString {
+    let name = setting.trim();
+    if name.is_empty() || name.eq_ignore_ascii_case("system") {
+        SharedString::new_static(".SystemUIFont")
+    } else {
+        name.to_string().into()
+    }
 }
 
 pub fn hex_to_hsla(raw: &str) -> Hsla {
@@ -348,12 +359,14 @@ impl KarasTheme {
         }
     }
 
+    /// How much of the blurred desktop a pane covers. The setting is what the sidebar covers in the
+    /// frosted window; panes with text to read cover more.
     pub fn sidebar_fill(&self, cfg: &KarasConfig) -> Hsla {
         let op = cfg.window.opacity.clamp(0.35, 1.0) as f32;
         match cfg.window.material.as_str() {
-            "sidebar" => with_alpha(self.sidebar_bg, (op * 0.72).min(0.92)),
-            "frosted" => with_alpha(self.sidebar_bg, (op * 0.68).min(0.92)),
-            "glass" | "glass-clear" => with_alpha(self.sidebar_bg, (op * 0.56).min(0.86)),
+            "sidebar" | "frosted" => with_alpha(self.sidebar_bg, op),
+            "glass" => with_alpha(self.sidebar_bg, op * 0.88),
+            "glass-clear" => with_alpha(self.sidebar_bg, op * 0.74),
             _ => self.sidebar_bg,
         }
     }
@@ -361,10 +374,9 @@ impl KarasTheme {
     pub fn main_fill(&self, cfg: &KarasConfig) -> Hsla {
         let op = cfg.window.opacity.clamp(0.35, 1.0) as f32;
         match cfg.window.material.as_str() {
-            "sidebar" => self.canvas_bg,
-            "frosted" => with_alpha(self.canvas_bg, op),
-            "glass" => with_alpha(self.canvas_bg, (op * 0.88).min(0.94)),
-            "glass-clear" => with_alpha(self.canvas_bg, (op * 0.76).min(0.88)),
+            "frosted" => with_alpha(self.canvas_bg, 1.0 - (1.0 - op) * 0.45),
+            "glass" => with_alpha(self.canvas_bg, 1.0 - (1.0 - op) * 0.75),
+            "glass-clear" => with_alpha(self.canvas_bg, op * 0.9),
             _ => self.canvas_bg,
         }
     }

@@ -1,36 +1,78 @@
 //! Native GPUI Karas Sidebar — Alma-inspired serenity with Karas `Bots` + `Chats` modules:
 //! - Frameless top bar (macOS traffic-light clearance + 3 uniform 28x28 ghost icon buttons)
-//! - Clean host row + interactive Alma `More` popover (New session, Mark all read, Unread only, Group by status/workspace, Reconnect, Settings)
-//! - Module 1: `Bots` (flat 32px rows, crisp circular avatars, nested workers, hover-only edit)
+//! - Module 1: `Bots` (34px rows, crisp circular avatars, nested workers, hover-only edit, drop target for sessions)
 //! - Module 2: `Chats` (wrapping workspace filter chips + `Pinned` / `Needs you` / `Working` / `Settled` flat rows, unread bold+dot, muted bell, draft pencil, hover Pin/Mute/Close actions)
 //! - Smooth drag-to-resize right edge handle + minimal borderless footer
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, FontWeight, Hsla, ImageSource, MouseButton, SharedString,
-    div, hsla, img, prelude::*, px,
+    AnimationExt, AnyElement, Bounds, Context, CursorStyle, Div, ElementId, Entity, FontWeight,
+    Hsla, ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
+    canvas, div, hsla, img, prelude::*, px,
 };
 use karas_core::config::KarasConfig;
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
 use karas_core::workspace::{BotPartition, KarasBot};
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
+use crate::glide::{GlideList, ListOrigin};
 use crate::image_cache::load_data_url_image;
 use crate::motion::{
-    popover_entrance, render_overlay_scrollbar, rise_in, rotating_chevron, spinning_svg,
-    tooltip_view,
+    HoverFade, TAB_SPRING, detail_tooltip_view, popover_entrance, render_overlay_scrollbar,
+    rise_in, rotating_chevron, spinning_svg, tooltip_view,
 };
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
+
+const BOT_ROW_H: f32 = 34.0;
+const PANE_ROW_H: f32 = 32.0;
+
+/// A session dragged by its row, and what follows the pointer meanwhile.
+#[derive(Clone)]
+struct DraggedSession {
+    pane_id: String,
+    agent: String,
+    title: SharedString,
+    owned: bool,
+    theme: KarasTheme,
+}
+
+impl Render for DraggedSession {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let th = self.theme;
+        div()
+            .max_w(px(220.0))
+            .h(px(PANE_ROW_H))
+            .px(px(10.0))
+            .rounded(px(8.0))
+            .bg(th.popover)
+            .border_1()
+            .border_color(with_alpha(th.primary, 0.55))
+            .shadow_lg()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(render_agent_mark(&self.agent, true, 14.5, th))
+            .child(
+                div()
+                    .min_w_0()
+                    .text_size(px(13.0))
+                    .text_color(th.fg)
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .child(self.title.clone()),
+            )
+    }
+}
+
 pub struct SidebarCallbacks {
     pub on_collapse: Arc<dyn Fn() + 'static>,
     pub on_toggle_search: Arc<dyn Fn() + 'static>,
-    pub on_toggle_more_menu: Arc<dyn Fn() + 'static>,
-    pub on_toggle_unread_only: Arc<dyn Fn() + 'static>,
-    pub on_toggle_group_by_workspace: Arc<dyn Fn() + 'static>,
-    pub on_mark_all_read: Arc<dyn Fn() + 'static>,
     pub on_select_workspace: Arc<dyn Fn(Option<String>) + 'static>,
     pub on_toggle_bots_section: Arc<dyn Fn() + 'static>,
     pub on_toggle_bot_expand: Arc<dyn Fn(String) + 'static>,
@@ -45,9 +87,12 @@ pub struct SidebarCallbacks {
     pub on_copy_pane_cwd: Arc<dyn Fn(String) + 'static>,
     pub on_open_pane_context: Arc<dyn Fn(String, f32, f32) + 'static>,
     pub on_close_pane: Arc<dyn Fn(String) + 'static>,
+    /// Files a session under a bot, or with `None` back among the chats.
+    pub on_move_pane: Arc<dyn Fn(String, Option<String>) + 'static>,
+    /// Puts a session in a workspace, or with `None` back where its folder puts it.
+    pub on_put_in_workspace: Arc<dyn Fn(String, Option<String>) + 'static>,
     pub on_new_chat: Arc<dyn Fn(String) + 'static>,
     pub on_open_settings: Arc<dyn Fn() + 'static>,
-    pub on_reconnect_herdr: Arc<dyn Fn() + 'static>,
     pub on_start_resize: Arc<dyn Fn() + 'static>,
 }
 
@@ -60,12 +105,11 @@ pub struct SidebarViewData<'a> {
     pub partition: &'a BotPartition,
     pub active_pane_id: Option<&'a str>,
     pub active_bot_id: Option<&'a str>,
+    pub viewport_h: f32,
     pub selected_workspace: Option<&'a str>,
     pub search_open: bool,
     pub search_query: &'a str,
     pub search_input: Entity<KarasTextInput>,
-    pub more_menu_open: bool,
-    pub unread_only: bool,
     pub group_by_workspace: bool,
     pub cmd_held: bool,
     pub context_menu: Option<(&'a str, f32, f32)>,
@@ -76,15 +120,19 @@ pub struct SidebarViewData<'a> {
     pub bots_collapsed: bool,
     pub expanded_bots: &'a HashSet<String>,
     pub scroll_handle: gpui::ScrollHandle,
+    /// Where the active row was last laid out within the list, `None` when it isn't shown.
+    pub active_row: Rc<Cell<Option<(Pixels, Pixels)>>>,
+    /// The same for the selected workspace, within the strip of workspaces.
+    pub active_chip: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub cb: SidebarCallbacks,
 }
 
 pub fn pane_needs_attention(pane: &HerdrPane) -> bool {
-    !pane.blocked_kind.is_empty() || pane.status == "blocked" || pane.status == "waiting"
+    pane.needs_attention()
 }
 
 pub fn pane_is_working(pane: &HerdrPane) -> bool {
-    !pane_needs_attention(pane) && (pane.status == "working" || pane.status == "running")
+    !pane_needs_attention(pane) && pane.is_working()
 }
 
 /// Deterministic priority ordering matching sidebar visual order (`Cmd+1..9`):
@@ -226,11 +274,7 @@ pub fn render_bot_avatar(bot: &KarasBot, size_px: f32, th: KarasTheme) -> AnyEle
     } else {
         th.primary
     };
-    let img_source = [&bot.avatar, &bot.image]
-        .into_iter()
-        .find(|s| s.starts_with("data:image/"))
-        .map(String::as_str);
-    if let Some(data_url) = img_source
+    if let Some(data_url) = bot.photo()
         && let Some(cached) = load_data_url_image(data_url)
     {
         return div()
@@ -246,24 +290,6 @@ pub fn render_bot_avatar(bot: &KarasBot, size_px: f32, th: KarasTheme) -> AnyEle
             )
             .into_any_element();
     }
-    let is_short_glyph = |s: &str| {
-        !s.is_empty()
-            && !s.starts_with("data:")
-            && !s.starts_with("http")
-            && !s.contains('/')
-            && s.chars().count() <= 4
-    };
-    let glyph = if is_short_glyph(&bot.image) {
-        bot.image.clone()
-    } else if is_short_glyph(&bot.mascot) {
-        bot.mascot.clone()
-    } else {
-        bot.name
-            .chars()
-            .next()
-            .map(|c| c.to_uppercase().to_string())
-            .unwrap_or_else(|| "B".to_string())
-    };
     div()
         .size(px(size_px))
         .rounded_full()
@@ -276,7 +302,7 @@ pub fn render_bot_avatar(bot: &KarasBot, size_px: f32, th: KarasTheme) -> AnyEle
         .text_size(px((size_px * 0.52).max(10.0)))
         .font_weight(FontWeight::MEDIUM)
         .text_color(th.fg)
-        .child(glyph)
+        .child(bot.glyph())
         .into_any_element()
 }
 
@@ -290,9 +316,9 @@ pub fn render_agent_mark(agent: &str, active: bool, size_px: f32, th: KarasTheme
 }
 
 fn popover_menu_row(
-    id: &'static str,
+    id: impl Into<ElementId>,
     icon: &'static str,
-    label: &'static str,
+    label: impl Into<SharedString>,
     checked: bool,
     th: KarasTheme,
 ) -> gpui::Stateful<Div> {
@@ -318,7 +344,7 @@ fn popover_menu_row(
                         .text_size(px(12.0))
                         .text_color(th.fg)
                         .whitespace_nowrap()
-                        .child(label),
+                        .child(label.into()),
                 ),
         )
         .when(checked, |d| d.child(svg_icon("icons/check.svg", 12.0, th.primary)))
@@ -346,15 +372,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let on_collapse = data.cb.on_collapse.clone();
     let on_new_top = data.cb.on_new_chat.clone();
     let on_new_chats = data.cb.on_new_chat.clone();
-    let on_new_menu = data.cb.on_new_chat.clone();
-    let on_reconnect = data.cb.on_reconnect_herdr.clone();
-    let on_reconnect_menu = data.cb.on_reconnect_herdr.clone();
     let on_settings = data.cb.on_open_settings.clone();
-    let on_settings_menu = data.cb.on_open_settings.clone();
-    let on_more = data.cb.on_toggle_more_menu.clone();
-    let on_unread_only = data.cb.on_toggle_unread_only.clone();
-    let on_group_toggle = data.cb.on_toggle_group_by_workspace.clone();
-    let on_mark_all = data.cb.on_mark_all_read.clone();
     let on_start_resize = data.cb.on_start_resize.clone();
 
     let default_cwd = data
@@ -363,12 +381,35 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             data.snapshot
                 .workspaces
                 .iter()
-                .find(|w| w.label == ws_sel || w.folder == ws_sel)
+                .find(|w| w.label == ws_sel)
                 .map(|w| w.folder.clone())
         })
-        .or_else(|| data.snapshot.workspaces.first().map(|w| w.folder.clone()))
+        .filter(|folder| !folder.is_empty())
         .or_else(|| data.snapshot.panes.first().map(|p| p.cwd.clone()))
         .unwrap_or_default();
+
+    // The first active row in the list reports where it was laid out, for the pill
+    // behind it. A pane can be listed twice; the others paint their own background.
+    let content_origin = ListOrigin::default();
+    let anchored = Cell::new(false);
+    let row_anchor = |active: bool| -> Option<AnyElement> {
+        if !active || anchored.replace(true) {
+            return None;
+        }
+        let (origin, cell) = (content_origin.clone(), data.active_row.clone());
+        let probe = canvas(
+            move |bounds, window, _| {
+                let at = bounds.origin - origin.get();
+                if cell.replace(Some((at.x, at.y))) != Some((at.x, at.y)) {
+                    window.request_animation_frame();
+                }
+            },
+            |_, _, _, _| {},
+        );
+        Some(probe.absolute().top_0().left_0().size_full().into_any_element())
+    };
+    let pane_anchor =
+        |pane: &HerdrPane| row_anchor(data.active_pane_id == Some(pane.id.as_str()));
 
     // ---- 1. FRAMELESS TOP CHROME (traffic lights on left, 3 uniform ghost icons on right) ----
     let header = div()
@@ -420,110 +461,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         }),
                 ),
         );
-
-    // Alma `More` Popover anchored cleanly upward above the footer's `…` button.
-    let more_popover = data.more_menu_open.then(|| {
-        let cwd_menu = default_cwd.clone();
-        let has_unread = !data.unread_panes.is_empty();
-        let card = div()
-            .id("sb-more-popover")
-            .w(px(194.0))
-            .p(px(5.0))
-            .rounded(px(10.0))
-            .bg(th.popover)
-            .border_1()
-            .border_color(with_alpha(th.border, 0.85))
-            .shadow_lg()
-            .flex()
-            .flex_col()
-            .gap(px(1.0))
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(
-                popover_menu_row(
-                    "sb-pop-new",
-                    "icons/plus.svg",
-                    tr(lang, "New session…", "新建会话…"),
-                    false,
-                    th,
-                )
-                .on_click(move |_, _, _| on_new_menu(cwd_menu.clone())),
-            )
-            .when(has_unread, |d| {
-                d.child(
-                    popover_menu_row(
-                        "sb-pop-mark-read",
-                        "icons/check-circle.svg",
-                        tr(lang, "Mark all read", "全部标为已读"),
-                        false,
-                        th,
-                    )
-                    .on_click(move |_, _, _| on_mark_all()),
-                )
-            })
-            .child(
-                div()
-                    .h(px(1.0))
-                    .my(px(3.0))
-                    .mx(px(4.0))
-                    .bg(with_alpha(th.divider, 0.65)),
-            )
-            .child(
-                popover_menu_row(
-                    "sb-pop-unread",
-                    "icons/sparkles.svg",
-                    tr(lang, "Unread only", "仅看未读"),
-                    data.unread_only,
-                    th,
-                )
-                .on_click(move |_, _, _| on_unread_only()),
-            )
-            .child(
-                popover_menu_row(
-                    "sb-pop-group",
-                    "icons/folder.svg",
-                    if data.group_by_workspace {
-                        tr(lang, "Group by status", "按状态分组")
-                    } else {
-                        tr(lang, "Group by workspace", "按工作区分组")
-                    },
-                    data.group_by_workspace,
-                    th,
-                )
-                .on_click(move |_, _, _| on_group_toggle()),
-            )
-            .child(
-                div()
-                    .h(px(1.0))
-                    .my(px(3.0))
-                    .mx(px(4.0))
-                    .bg(with_alpha(th.divider, 0.65)),
-            )
-            .child(
-                popover_menu_row(
-                    "sb-pop-reconnect",
-                    "icons/refresh-cw.svg",
-                    tr(lang, "Reconnect", "重新连接"),
-                    false,
-                    th,
-                )
-                .on_click(move |_, _, _| on_reconnect_menu()),
-            )
-            .child(
-                popover_menu_row(
-                    "sb-pop-settings",
-                    "icons/settings.svg",
-                    tr(lang, "Settings…", "设置…"),
-                    false,
-                    th,
-                )
-                .on_click(move |_, _, _| on_settings_menu()),
-            );
-        div()
-            .absolute()
-            .bottom(px(44.0))
-            .left(px(10.0))
-            .child(popover_entrance("sb-more-pop-anim", card))
-    });
 
     // Optional live search filter bar (recessed borderless pill).
     let search_bar = data.search_open.then(|| {
@@ -583,7 +520,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         }
     }
 
-    let mut scroll_children: Vec<AnyElement> = Vec::new();
+    let mut scroll_children = GlideList::default();
 
     // =========================================================================
     // MODULE 1: BOTS (Alma-grade flat rows, circular avatars, hover-only edit)
@@ -598,6 +535,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .collect();
 
     scroll_children.push(
+        "bots-head",
         div()
             .pl(px(16.0))
             .pr(px(10.25))
@@ -649,9 +587,11 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .into_any_element(),
     );
 
+    let mut pill_h = PANE_ROW_H;
     if !data.bots_collapsed {
         if visible_bots.is_empty() {
             scroll_children.push(
+                "bots-empty",
                 div()
                     .id("sb-bot-empty-new")
                     .mx(px(8.0))
@@ -683,13 +623,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 let grp_worker = grp_name.clone();
                 let grp_edit = grp_name.clone();
                 let is_active = data.active_bot_id == Some(bot.id.as_str());
-                let home_working = data
-                    .partition
-                    .home_pane_by_bot
-                    .get(&bot.id)
-                    .and_then(|pid| pane_map.get(pid.as_str()))
-                    .map(|p| pane_is_working(p))
-                    .unwrap_or(false);
                 let workers = data
                     .partition
                     .worker_panes_by_bot
@@ -697,29 +630,82 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .map(|v| v.as_slice())
                     .unwrap_or(&[]);
                 let expanded = data.expanded_bots.contains(&bot.id);
+                // What a folded bot's workers are up to shows on the bot itself.
+                let shown_workers: &[String] = if expanded { &[] } else { workers };
+                let own: Vec<&HerdrPane> = data
+                    .partition
+                    .home_pane_by_bot
+                    .get(&bot.id)
+                    .into_iter()
+                    .chain(shown_workers)
+                    .filter_map(|id| pane_map.get(id.as_str()).copied())
+                    .collect();
+                let status: Option<(&'static str, AnyElement)> =
+                    if let Some(p) = own.iter().find(|p| pane_needs_attention(p)) {
+                        Some(if p.error.is_empty() {
+                            (tr(lang, "Needs you", "待处理"), status_dot(terracotta_dot(th), 6.0).into_any_element())
+                        } else {
+                            (tr(lang, "Error", "出错"), status_dot(th.danger, 6.0).into_any_element())
+                        })
+                    } else if own.iter().any(|p| pane_is_working(p)) {
+                        let spinner = spinning_svg(
+                            SharedString::from(format!("sb-bot-spin-{}", bot.id)),
+                            "icons/loader.svg",
+                            11.5,
+                            with_alpha(th.muted_fg, 0.72),
+                        );
+                        Some((tr(lang, "Working", "运行中"), spinner))
+                    } else if own.iter().any(|p| {
+                        data.unread_panes.contains(&p.id) && data.active_pane_id != Some(p.id.as_str())
+                    }) {
+                        Some((tr(lang, "Finished", "已完成"), status_dot(th.primary, 6.0).into_any_element()))
+                    } else {
+                        None
+                    };
                 let on_sel_bot = data.cb.on_select_bot.clone();
                 let on_edit_bot = data.cb.on_edit_bot.clone();
                 let on_exp_bot = data.cb.on_toggle_bot_expand.clone();
                 let on_new_worker = data.cb.on_new_bot_worker.clone();
+                let on_drop_session = data.cb.on_move_pane.clone();
+                let bot_id_drop = bot.id.clone();
 
+                let anchor = row_anchor(is_active);
+                if anchor.is_some() {
+                    pill_h = BOT_ROW_H;
+                }
                 scroll_children.push(
+                    format!("bot-{}", bot.id),
                     div()
                         .id(SharedString::from(format!("sb-bot-{}", bot.id)))
                         .group(grp_name)
                         .mx(px(8.0))
-                        .h(px(32.0))
+                        .h(px(BOT_ROW_H))
                         .px(px(8.0))
                         .rounded(px(8.0))
                         .flex()
                         .items_center()
                         .gap(px(8.0))
                         .cursor(CursorStyle::PointingHand)
-                        .bg(if is_active {
+                        .relative()
+                        .bg(if is_active && anchor.is_none() {
                             th.selected
                         } else {
                             hsla(0.0, 0.0, 0.0, 0.0)
                         })
-                        .hover(move |s| s.bg(th.hover))
+                        .when(!is_active, |d| {
+                            d.child(HoverFade::new(
+                                SharedString::from(format!("sb-bot-hover-{}", bot.id)),
+                                th.hover,
+                                8.0,
+                            ))
+                        })
+                        .drag_over::<DraggedSession>(move |s, _, _, _| {
+                            s.bg(with_alpha(th.primary, 0.20))
+                        })
+                        .on_drop(move |d: &DraggedSession, _, _| {
+                            on_drop_session(d.pane_id.clone(), Some(bot_id_drop.clone()))
+                        })
+                        .children(anchor)
                         .active(|s| s.opacity(0.74))
                         .on_click(move |_, _, _| on_sel_bot(bot_id.clone()))
                         .child(
@@ -729,13 +715,13 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .child(render_bot_avatar(bot, 18.0, th)),
+                                .child(render_bot_avatar(bot, 20.0, th)),
                         )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(px(13.0))
+                                .text_size(px(13.5))
                                 .font_weight(if is_active {
                                     FontWeight::MEDIUM
                                 } else {
@@ -751,13 +737,18 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 .whitespace_nowrap()
                                 .child(bot.name.clone()),
                         )
-                        .when(home_working, |d| {
-                            d.child(spinning_svg(
-                                SharedString::from(format!("sb-bot-spin-{}", bot.id)),
-                                "icons/loader.svg",
-                                11.5,
-                                with_alpha(th.muted_fg, 0.72),
-                            ))
+                        .when_some(status, |d, (label, mark)| {
+                            d.child(
+                                div()
+                                    .id(SharedString::from(format!("sb-bot-status-{}", bot.id)))
+                                    .size(px(12.0))
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .tooltip(tooltip_view(label, None, th))
+                                    .child(mark),
+                            )
                         })
                         .child(
                             div()
@@ -844,7 +835,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                             } else {
                                 PaneRowKind::Settled
                             };
-                            scroll_children.push(render_pane_row(
+                            scroll_children.push(wp.id.clone(), render_pane_row(
                                 wp,
                                 kind,
                                 PaneRowFlags {
@@ -856,7 +847,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                     unread: !is_w_active && data.unread_panes.contains(&wp.id),
                                     has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
                                     jump_num: None,
+                                    owned: true,
                                 },
+                                pane_anchor(wp),
                                 now_ms,
                                 lang,
                                 th,
@@ -876,8 +869,14 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     // =========================================================================
     // MODULE 2: CHATS (Workspace filter chips + Pinned / Needs you / Working / Settled)
     // =========================================================================
+    let on_drop_chats = data.cb.on_move_pane.clone();
     scroll_children.push(
+        "chats-head",
         div()
+            .id("sb-chats-head")
+            .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| d.owned))
+            .drag_over::<DraggedSession>(move |s, _, _, _| s.bg(with_alpha(th.primary, 0.14)))
+            .on_drop(move |d: &DraggedSession, _, _| on_drop_chats(d.pane_id.clone(), None))
             .pl(px(16.0))
             .pr(px(10.25))
             .pt(px(14.0))
@@ -887,28 +886,10 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .justify_between()
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(with_alpha(th.muted_fg, 0.80))
-                            .child(tr(lang, "Chats", "会话")),
-                    )
-                    .when(data.unread_only, |d| {
-                        d.child(
-                            div()
-                                .px(px(5.0))
-                                .py(px(1.0))
-                                .rounded(px(4.0))
-                                .bg(th.selected)
-                                .text_size(px(10.0))
-                                .text_color(th.fg)
-                                .child(tr(lang, "Unread", "未读")),
-                        )
-                    }),
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(with_alpha(th.muted_fg, 0.80))
+                    .child(tr(lang, "Chats", "会话")),
             )
             .child(
                 div()
@@ -936,92 +917,124 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .into_any_element(),
     );
 
-    // Compact Alma workspace filter strip directly under Chats (only when multiple workspaces exist).
+    // Alma's strip of workspaces under Chats (only when there is more than one).
     if ws_order.len() > 1 {
-        let all_selected = data.selected_workspace.is_none();
-        let on_sel_all = data.cb.on_select_workspace.clone();
-        let mut chip_row = div()
-            .px(px(10.0))
-            .pt(px(2.0))
-            .pb(px(4.0))
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(3.0))
-            .child(
-                div()
-                    .id("sb-ws-chip-all")
-                    .px(px(9.0))
-                    .py(px(3.5))
-                    .rounded(px(7.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .bg(if all_selected {
-                        th.selected
-                    } else {
-                        hsla(0.0, 0.0, 0.0, 0.0)
-                    })
-                    .hover(move |s| s.bg(th.hover))
-                    .on_click(move |_, _, _| on_sel_all(None))
-                    .text_size(px(12.0))
-                    .font_weight(if all_selected {
-                        FontWeight::MEDIUM
-                    } else {
-                        FontWeight::NORMAL
-                    })
-                    .text_color(if all_selected { th.fg } else { th.muted_fg })
-                    .child(tr(lang, "All", "全部")),
-            );
-
-        for ws_label in &ws_order {
-            let is_sel = data.selected_workspace == Some(ws_label.as_str());
-            let has_attn = ws_has_attention.contains(ws_label);
-            let target = ws_label.clone();
-            let on_sel = data.cb.on_select_workspace.clone();
-            chip_row = chip_row.child(
-                div()
-                    .id(SharedString::from(format!("sb-ws-chip-{ws_label}")))
-                    .px(px(8.0))
-                    .py(px(3.5))
-                    .rounded(px(7.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(5.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .bg(if is_sel {
-                        th.selected
-                    } else {
-                        hsla(0.0, 0.0, 0.0, 0.0)
-                    })
-                    .hover(move |s| s.bg(th.hover))
-                    .on_click(move |_, _, _| on_sel(Some(target.clone())))
-                    .when(has_attn, |d| d.child(status_dot(terracotta_dot(th), 5.0)))
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .font_weight(if is_sel {
-                                FontWeight::MEDIUM
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .text_color(if is_sel { th.fg } else { th.muted_fg })
-                            .child(ws_label.clone()),
-                    ),
-            );
-        }
-        scroll_children.push(chip_row.into_any_element());
+        let strip_origin = ListOrigin::default();
+        let chip = |label: &str, target: Option<&String>, attention: bool| {
+            let selected = data.selected_workspace == target.map(String::as_str);
+            let (on_select, on_put) =
+                (data.cb.on_select_workspace.clone(), data.cb.on_put_in_workspace.clone());
+            let (select, put) = (target.cloned(), target.cloned());
+            let key = target.map_or("", String::as_str);
+            let place = selected.then(|| {
+                let (origin, cell) = (strip_origin.clone(), data.active_chip.clone());
+                canvas(
+                    move |bounds, window, _| {
+                        let at = Bounds::new(bounds.origin - origin.get(), bounds.size);
+                        if cell.replace(Some(at)) != Some(at) {
+                            window.request_animation_frame();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+            });
+            div()
+                .id(SharedString::from(format!("sb-ws-chip-{key}")))
+                .relative()
+                .px(px(8.5))
+                .py(px(3.5))
+                .rounded(px(7.0))
+                .flex()
+                .items_center()
+                .gap(px(5.0))
+                .cursor(CursorStyle::PointingHand)
+                .when(!selected, |d| {
+                    d.child(HoverFade::new(
+                        SharedString::from(format!("sb-ws-hover-{key}")),
+                        th.hover,
+                        7.0,
+                    ))
+                })
+                .children(place)
+                .active(|s| s.opacity(0.74))
+                .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| !d.owned))
+                .drag_over::<DraggedSession>(move |s, _, _, _| {
+                    s.bg(with_alpha(th.primary, 0.20))
+                })
+                .on_drop(move |d: &DraggedSession, _, _| on_put(d.pane_id.clone(), put.clone()))
+                .on_click(move |_, _, _| on_select(select.clone()))
+                .when(attention, |d| d.child(status_dot(terracotta_dot(th), 5.0)))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(if selected { th.fg } else { th.muted_fg })
+                        .child(label.to_string()),
+                )
+        };
+        let chips: Vec<_> = std::iter::once(chip(tr(lang, "All", "全部"), None, false))
+            .chain(ws_order.iter().map(|ws| chip(ws, Some(ws), ws_has_attention.contains(ws))))
+            .collect();
+        // One pill behind them all glides to the selected one.
+        let pill = data.active_chip.get().map(|at| {
+            let spring =
+                |to: Pixels| SpringAnimation::new(TAB_SPRING).to(f32::from(to)).with_epsilon(0.25);
+            div()
+                .absolute()
+                .left_0()
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .child(
+                            div()
+                                .h(at.size.height)
+                                .rounded(px(7.0))
+                                .bg(th.selected)
+                                .with_spring("width", spring(at.size.width), |el, w| {
+                                    el.w(px(w.max(0.0)))
+                                }),
+                        )
+                        .with_spring("left", spring(at.origin.x), |el, x| el.left(px(x))),
+                )
+                .with_spring("sb-ws-pill", spring(at.origin.y), |el, y| el.top(px(y)))
+        });
+        let strip_probe = canvas(
+            move |bounds, _, _| strip_origin.set(bounds.origin),
+            |_, _, _, _| {},
+        );
+        scroll_children.push(
+            "workspaces",
+            div()
+                .relative()
+                .px(px(10.0))
+                .pt(px(2.0))
+                .pb(px(4.0))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(3.0))
+                .child(strip_probe.absolute().top_0().left_0().size_full())
+                .children(pill)
+                .children(chips)
+                .into_any_element(),
+        );
+    } else {
+        data.active_chip.set(None);
     }
+    let ws_rank = |pane: &HerdrPane| {
+        let label = workspace_label_for_pane(pane);
+        ws_order.iter().position(|ws| *ws == label).unwrap_or(ws_order.len())
+    };
 
-    // Shared filter predicate for panes (workspace filter + unread filter + live search query).
+    // Shared filter predicate for panes (workspace filter + live search query).
     let pane_matches = |pane: &HerdrPane| -> bool {
         if let Some(ws_sel) = data.selected_workspace
             && workspace_label_for_pane(pane) != ws_sel
-        {
-            return false;
-        }
-        if data.unread_only
-            && data.active_pane_id != Some(pane.id.as_str())
-            && !pane_needs_attention(pane)
-            && !data.unread_panes.contains(&pane.id)
         {
             return false;
         }
@@ -1061,6 +1074,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             unread: !is_active && data.unread_panes.contains(&pane.id),
             has_draft: !is_active && data.draft_panes.contains(&pane.id),
             jump_num: jump_map.get(pane.id.as_str()).copied(),
+            owned: data.partition.owned_panes.contains(&pane.id),
         }
     };
 
@@ -1079,7 +1093,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let pinned_ids: HashSet<&str> = pinned_list.iter().map(|p| p.id.as_str()).collect();
 
     if !pinned_list.is_empty() {
-        scroll_children.push(status_sublabel(tr(lang, "Pinned", "已置顶"), 6.0, th));
+        scroll_children
+            .push("label-pinned", status_sublabel(tr(lang, "Pinned", "已置顶"), 6.0, th));
         for pane in &pinned_list {
             let kind = if pane_needs_attention(pane) {
                 PaneRowKind::NeedsYou
@@ -1088,10 +1103,11 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             } else {
                 PaneRowKind::Settled
             };
-            scroll_children.push(render_pane_row(
+            scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
                 kind,
                 make_flags(pane),
+                pane_anchor(pane),
                 now_ms,
                 lang,
                 th,
@@ -1115,12 +1131,14 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let needs_ids: HashSet<&str> = needs_you.iter().map(|p| p.id.as_str()).collect();
 
     if !needs_you.is_empty() {
-        scroll_children.push(status_sublabel(tr(lang, "Needs you", "待处理"), 6.0, th));
+        scroll_children
+            .push("label-needs-you", status_sublabel(tr(lang, "Needs you", "待处理"), 6.0, th));
         for pane in &needs_you {
-            scroll_children.push(render_pane_row(
+            scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
                 PaneRowKind::NeedsYou,
                 make_flags(pane),
+                pane_anchor(pane),
                 now_ms,
                 lang,
                 th,
@@ -1135,7 +1153,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
     let mut rendered_rest = 0usize;
     if data.group_by_workspace {
-        let mut by_ws: BTreeMap<String, Vec<&HerdrPane>> = BTreeMap::new();
+        let mut by_ws: BTreeMap<usize, Vec<&HerdrPane>> = BTreeMap::new();
         for pane in &data.snapshot.panes {
             if data.partition.owned_panes.contains(&pane.id)
                 || pinned_ids.contains(pane.id.as_str())
@@ -1145,24 +1163,24 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 continue;
             }
             rendered_rest += 1;
-            by_ws
-                .entry(workspace_label_for_pane(pane))
-                .or_default()
-                .push(pane);
+            by_ws.entry(ws_rank(pane)).or_default().push(pane);
         }
-        for (ws_label, mut panes) in by_ws {
+        for (rank, mut panes) in by_ws {
             panes.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
-            scroll_children.push(status_sublabel(ws_label, 10.0, th));
+            let ws_label = workspace_label_for_pane(panes[0]);
+            scroll_children
+                .push(format!("label-ws-{rank}"), status_sublabel(ws_label, 10.0, th));
             for pane in panes {
                 let kind = if pane_is_working(pane) {
                     PaneRowKind::Working
                 } else {
                     PaneRowKind::Settled
                 };
-                scroll_children.push(render_pane_row(
+                scroll_children.push(pane.id.clone(), render_pane_row(
                     pane,
                     kind,
                     make_flags(pane),
+                    pane_anchor(pane),
                     now_ms,
                     lang,
                     th,
@@ -1189,7 +1207,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .collect();
         working.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
 
-        let mut settled_by_ws: BTreeMap<String, Vec<&HerdrPane>> = BTreeMap::new();
+        let mut settled_by_ws: BTreeMap<usize, Vec<&HerdrPane>> = BTreeMap::new();
         let mut settled_count = 0usize;
         for pane in &data.snapshot.panes {
             if data.partition.owned_panes.contains(&pane.id)
@@ -1201,20 +1219,19 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 continue;
             }
             settled_count += 1;
-            settled_by_ws
-                .entry(workspace_label_for_pane(pane))
-                .or_default()
-                .push(pane);
+            settled_by_ws.entry(ws_rank(pane)).or_default().push(pane);
         }
         rendered_rest = working.len() + settled_count;
 
         if !working.is_empty() {
-            scroll_children.push(status_sublabel(tr(lang, "Working", "运行中"), 10.0, th));
+            scroll_children
+                .push("label-working", status_sublabel(tr(lang, "Working", "运行中"), 10.0, th));
             for pane in &working {
-                scroll_children.push(render_pane_row(
+                scroll_children.push(pane.id.clone(), render_pane_row(
                     pane,
                     PaneRowKind::Working,
                     make_flags(pane),
+                    pane_anchor(pane),
                     now_ms,
                     lang,
                     th,
@@ -1228,12 +1245,15 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         }
 
         if settled_count > 0 {
-            scroll_children.push(status_sublabel(tr(lang, "Settled", "已完成"), 10.0, th));
+            scroll_children
+                .push("label-settled", status_sublabel(tr(lang, "Settled", "已完成"), 10.0, th));
             let show_ws_sublabels = data.selected_workspace.is_none() && ws_order.len() > 1;
-            for (ws_label, mut panes) in settled_by_ws {
+            for mut panes in settled_by_ws.into_values() {
                 panes.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
                 if show_ws_sublabels {
+                    let ws_label = workspace_label_for_pane(panes[0]);
                     scroll_children.push(
+                        format!("label-ws-{ws_label}"),
                         div()
                             .px(px(14.0))
                             .pt(px(5.0))
@@ -1245,10 +1265,11 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     );
                 }
                 for pane in panes {
-                    scroll_children.push(render_pane_row(
+                    scroll_children.push(pane.id.clone(), render_pane_row(
                         pane,
                         PaneRowKind::Settled,
                         make_flags(pane),
+                        pane_anchor(pane),
                         now_ms,
                         lang,
                         th,
@@ -1265,14 +1286,13 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
     if pinned_list.is_empty() && needs_you.is_empty() && rendered_rest == 0 {
         scroll_children.push(
+            "empty",
             div()
                 .px(px(14.0))
                 .py(px(14.0))
                 .text_size(px(12.0))
                 .text_color(with_alpha(th.muted_fg, 0.68))
-                .child(if data.unread_only {
-                    tr(lang, "All caught up", "已全部阅读")
-                } else if data.snapshot.online {
+                .child(if data.snapshot.online {
                     tr(lang, "No conversations yet", "暂无会话")
                 } else {
                     tr(lang, "herdr isn't running", "herdr 未运行")
@@ -1281,70 +1301,61 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         );
     }
 
-    // ---- MINIMAL BORDERLESS FOOTER (Settings + More popover + quiet online count) ----
+    // The pill sits where the active row was last laid out and springs to where it moved.
+    if !anchored.get() {
+        data.active_row.set(None);
+    }
+    let active_pill = data.active_row.get().map(|(left, top)| {
+        div()
+            .absolute()
+            .left(left)
+            .right(px(8.0))
+            .h(px(pill_h))
+            .rounded(px(8.0))
+            .bg(th.selected)
+            .with_spring(
+                "sb-active-pill",
+                SpringAnimation::new(TAB_SPRING)
+                    .to(f32::from(top))
+                    .with_epsilon(0.25),
+                |el, y| el.top(px(y)),
+            )
+    });
+    let scroll_children: Vec<_> = scroll_children.into_rows(&content_origin).collect();
+    let content_origin_probe = canvas(
+        move |bounds, _, _| content_origin.set(bounds.origin),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
+
+    // ---- MINIMAL BORDERLESS FOOTER ----
     let footer = div()
         .h(px(40.0))
         .pl(px(9.25))
-        .pr(px(10.0))
+        .pr(px(14.0))
         .flex()
         .items_center()
         .justify_between()
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(2.0))
-                .child(
-                    sidebar_icon_btn("sb-settings-btn", "icons/settings.svg", false, th)
-                        .tooltip(tooltip_view(tr(lang, "Settings", "设置"), Some("⌘,"), th))
-                        .on_click(move |_, _, _| on_settings()),
-                )
-                .child(
-                    sidebar_icon_btn("sb-more-btn", "icons/more-horizontal.svg", data.more_menu_open, th)
-                        .tooltip(tooltip_view(tr(lang, "More actions", "更多选项"), None, th))
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            on_more();
-                        }),
-                ),
+            sidebar_icon_btn("sb-settings-btn", "icons/settings.svg", false, th)
+                .tooltip(tooltip_view(tr(lang, "Settings", "设置"), Some("⌘,"), th))
+                .on_click(move |_, _, _| on_settings()),
         )
-        .child(
-            div()
-                .id("sb-herdr-status")
-                .px(px(6.0))
-                .py(px(3.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(5.0))
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(th.hover))
-                .active(|s| s.opacity(0.70))
-                .tooltip(tooltip_view(
-                    if data.snapshot.online {
-                        tr(lang, "herdr-core connected · Click to refresh", "herdr-core 已连接 · 点击刷新")
-                    } else {
-                        tr(lang, "herdr-core offline · Click to reconnect", "herdr-core 未连接 · 点击重连")
-                    },
-                    None,
-                    th,
-                ))
-                .on_click(move |_, _, _| on_reconnect())
-                .child(status_dot(
-                    if data.snapshot.online {
-                        with_alpha(th.success, 0.75)
-                    } else {
-                        terracotta_dot(th)
-                    },
-                    5.5,
-                ))
-                .child(
-                    div()
-                        .text_size(px(11.0))
-                        .text_color(with_alpha(th.muted_fg, 0.62))
-                        .child(format!("{}", data.snapshot.panes.len())),
-                ),
-        );
+        .when(!data.snapshot.online, |d| {
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.0))
+                    .text_size(px(11.0))
+                    .text_color(with_alpha(th.muted_fg, 0.8))
+                    .child(status_dot(terracotta_dot(th), 5.5))
+                    .child(tr(lang, "herdr offline", "herdr 未连接")),
+            )
+        });
 
     // Subtle 5px interactive drag-to-resize edge strip along sidebar's right border.
     let resize_handle = div()
@@ -1375,11 +1386,43 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let on_reveal = data.cb.on_reveal_pane_folder.clone();
         let on_copy = data.cb.on_copy_pane_cwd.clone();
         let on_close = data.cb.on_close_pane.clone();
+        let owned = data.partition.owned_panes.contains(&pane.id);
+        let owner = data
+            .partition
+            .worker_panes_by_bot
+            .iter()
+            .find(|(_, panes)| panes.contains(&pane.id))
+            .map(|(bot_id, _)| bot_id.as_str());
+        let bot_rows: Vec<_> = data
+            .bots
+            .iter()
+            .map(|bot| {
+                let on_move = data.cb.on_move_pane.clone();
+                let (pid, bot_id) = (pane.id.clone(), bot.id.clone());
+                popover_menu_row(
+                    SharedString::from(format!("sb-ctx-bot-{}", bot.id)),
+                    "icons/bot.svg",
+                    bot.name.clone(),
+                    owner == Some(bot.id.as_str()),
+                    th,
+                )
+                .flex_shrink_0()
+                .on_click(move |_, _, _| on_move(pid.clone(), Some(bot_id.clone())))
+            })
+            .collect();
+        let on_move_out = data.cb.on_move_pane.clone();
+        let pid_out = pane.id.clone();
 
         let left = (cx_pos - 12.0).clamp(8.0, (width - 196.0).max(8.0));
-        let top = (cy_pos - 8.0).clamp(48.0, 560.0);
+        let menu_h = 112.0
+            + if pane.cwd.is_empty() { 0.0 } else { 66.0 }
+            + if bot_rows.is_empty() { 0.0 } else { 34.0 + 28.0 * bot_rows.len().min(5) as f32 }
+            + if owned { 29.0 } else { 0.0 };
+        let top = (cy_pos - 8.0).min(data.viewport_h - menu_h - 8.0).max(48.0);
         let card = div()
             .id("sb-ctx-popover")
+            .occlude()
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .w(px(190.0))
             .p(px(5.0))
             .rounded(px(10.0))
@@ -1448,6 +1491,45 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .on_click(move |_, _, _| on_copy(cwd_copy.clone())),
                 )
             })
+            .when(!bot_rows.is_empty(), |d| {
+                d.child(
+                    div()
+                        .h(px(1.0))
+                        .my(px(3.0))
+                        .mx(px(4.0))
+                        .bg(with_alpha(th.divider, 0.65)),
+                )
+                .child(
+                    div()
+                        .px(px(8.0))
+                        .pt(px(3.0))
+                        .pb(px(3.0))
+                        .text_size(px(11.0))
+                        .text_color(with_alpha(th.muted_fg, 0.75))
+                        .child(tr(lang, "Move to bot", "移到机器人")),
+                )
+                .child(
+                    div()
+                        .id("sb-ctx-bots")
+                        .max_h(px(140.0))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .children(bot_rows),
+                )
+            })
+            .when(owned, |d| {
+                d.child(
+                    popover_menu_row(
+                        "sb-ctx-out",
+                        "icons/message-square.svg",
+                        tr(lang, "Move to Chats", "移回会话"),
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_move_out(pid_out.clone(), None)),
+                )
+            })
             .child(
                 div()
                     .h(px(1.0))
@@ -1509,14 +1591,20 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         .track_scroll(&data.scroll_handle)
                         .flex_1()
                         .min_h_0()
-                        .pb(px(12.0))
                         .overflow_y_scroll()
-                        .children(scroll_children),
+                        .child(
+                            div()
+                                .relative()
+                                .w_full()
+                                .pb(px(12.0))
+                                .child(content_origin_probe)
+                                .children(active_pill)
+                                .children(scroll_children),
+                        ),
                 )
                 .children(render_overlay_scrollbar(&data.scroll_handle, th)),
         )
         .child(footer)
-        .children(more_popover)
         .children(context_popover)
         .child(resize_handle)
 }
@@ -1538,6 +1626,8 @@ struct PaneRowFlags {
     unread: bool,
     has_draft: bool,
     jump_num: Option<usize>,
+    /// It is one of a bot's.
+    owned: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1545,6 +1635,7 @@ fn render_pane_row(
     pane: &HerdrPane,
     kind: PaneRowKind,
     flags: PaneRowFlags,
+    anchor: Option<AnyElement>,
     now_ms: i64,
     lang: Lang,
     th: KarasTheme,
@@ -1567,6 +1658,17 @@ fn render_pane_row(
     let addr_suffix =
         (flags.show_address_tag && !pane.address.is_empty()).then(|| pane.address.clone());
     let is_dim = kind == PaneRowKind::Working && !flags.active;
+    // The row cuts its title off and has no room for where the session runs.
+    let row_detail = (!pane.cwd.is_empty()).then(|| {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let cwd = match pane.cwd.strip_prefix(&home) {
+            Some(rest) if !home.is_empty() => format!("~{rest}"),
+            _ => pane.cwd.clone(),
+        };
+        let error: String = pane.error.chars().take(240).collect();
+        let gap = if error.is_empty() { "" } else { "\n" };
+        SharedString::from(format!("{error}{gap}{agent} · {cwd}"))
+    });
 
     let title_color = if flags.active || flags.unread {
         th.fg
@@ -1595,7 +1697,9 @@ fn render_pane_row(
     } else {
         match kind {
         PaneRowKind::NeedsYou => {
-            let label = if pane.blocked_kind.eq_ignore_ascii_case("approval")
+            let label = if !pane.error.is_empty() {
+                tr(lang, "Error", "出错")
+            } else if pane.blocked_kind.eq_ignore_ascii_case("approval")
                 || pane.blocked_kind.eq_ignore_ascii_case("question")
             {
                 tr(lang, "Needs input", "待回复")
@@ -1607,7 +1711,10 @@ fn render_pane_row(
                 .items_center()
                 .gap(px(5.0))
                 .flex_shrink_0()
-                .child(status_dot(terracotta_dot(th), 6.0))
+                .child(status_dot(
+                    if pane.error.is_empty() { terracotta_dot(th) } else { th.danger },
+                    6.0,
+                ))
                 .child(
                     div()
                         .text_size(px(11.5))
@@ -1645,6 +1752,13 @@ fn render_pane_row(
         }
         }
     };
+    let dragged = DraggedSession {
+        pane_id: pane.id.clone(),
+        agent: agent.to_string(),
+        title: title.clone().into(),
+        owned: flags.owned,
+        theme: th,
+    };
     let color_mark = flags.active || kind == PaneRowKind::NeedsYou;
 
     div()
@@ -1661,19 +1775,27 @@ fn render_pane_row(
         .relative()
         .mx(px(8.0))
         .ml(px(if flags.indented { 22.0 } else { 8.0 }))
-        .h(px(32.0))
+        .h(px(PANE_ROW_H))
         .px(px(8.0))
         .rounded(px(8.0))
         .flex()
         .items_center()
         .gap(px(8.0))
         .cursor(CursorStyle::PointingHand)
-        .bg(if flags.active {
+        .bg(if flags.active && anchor.is_none() {
             th.selected
         } else {
             hsla(0.0, 0.0, 0.0, 0.0)
         })
-        .hover(move |s| s.bg(th.hover).text_color(th.fg))
+        .when(!flags.active, |d| {
+            d.child(HoverFade::new(
+                SharedString::from(format!("sb-row-hover-{}", pane.id)),
+                th.hover,
+                8.0,
+            ))
+        })
+        .on_drag(dragged, |d, _, _, cx| cx.new(|_| d.clone()))
+        .children(anchor)
         .active(|s| s.opacity(0.74))
         .on_mouse_down(MouseButton::Right, move |ev, _, cx| {
             cx.stop_propagation();
@@ -1684,6 +1806,7 @@ fn render_pane_row(
             );
         })
         .on_click(move |_, _, _| on_select(pid.clone()))
+        .tooltip(detail_tooltip_view(title.clone().into(), row_detail, th))
         .child(
             div()
                 .w(px(20.0))
@@ -1706,10 +1829,9 @@ fn render_pane_row(
                         .min_w_0()
                         .flex_shrink(1.0)
                         .text_size(px(13.0))
+                        // Only unread is bold, so bold means news. The open one has its highlight.
                         .font_weight(if flags.unread {
                             FontWeight::SEMIBOLD
-                        } else if flags.active {
-                            FontWeight::MEDIUM
                         } else {
                             FontWeight::NORMAL
                         })
@@ -1746,14 +1868,22 @@ fn render_pane_row(
         )
         .child(
             div()
+                .id(SharedString::from(format!("sb-pane-trailing-{}", pane.id)))
                 .flex_shrink_0()
                 .group_hover(grp_trailing, |s| s.opacity(0.0))
                 .child(trailing),
         )
         .child(
+            // Without an id it has no hover state, so hovering the row wouldn't redraw it.
             div()
+                .id(SharedString::from(format!("sb-pane-actions-{}", pane.id)))
                 .absolute()
-                .right(px(5.0))
+                .right(px(4.0))
+                .p(px(1.5))
+                .rounded(px(7.0))
+                .bg(th.popover)
+                .border_1()
+                .border_color(with_alpha(th.border, 0.85))
                 .flex()
                 .items_center()
                 .gap(px(1.0))
@@ -1768,6 +1898,15 @@ fn render_pane_row(
                         .items_center()
                         .justify_center()
                         .hover(move |s| s.bg(th.hover))
+                        .tooltip(tooltip_view(
+                            if flags.pinned {
+                                tr(lang, "Unpin", "取消置顶")
+                            } else {
+                                tr(lang, "Pin to top", "置顶会话")
+                            },
+                            None,
+                            th,
+                        ))
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
                             on_toggle_pin(pid_pin.clone());
@@ -1787,6 +1926,15 @@ fn render_pane_row(
                         .items_center()
                         .justify_center()
                         .hover(move |s| s.bg(th.hover))
+                        .tooltip(tooltip_view(
+                            if flags.muted {
+                                tr(lang, "Unmute notifications", "取消静音")
+                            } else {
+                                tr(lang, "Mute notifications", "静音通知")
+                            },
+                            None,
+                            th,
+                        ))
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
                             on_toggle_mute(pid_mute.clone());
@@ -1809,7 +1957,8 @@ fn render_pane_row(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .hover(move |s| s.bg(th.hover))
+                        .hover(move |s| s.bg(with_alpha(th.danger, 0.16)))
+                        .tooltip(tooltip_view(tr(lang, "Close session", "关闭会话"), None, th))
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
                             on_close(pid_close.clone());
@@ -1860,5 +2009,8 @@ mod tests {
         assert!(pane_needs_attention(&mk_pane("c", "x", "blocked", "", 1)));
         assert!(!pane_needs_attention(&mk_pane("d", "x", "working", "", 1)));
         assert!(!pane_needs_attention(&mk_pane("e", "x", "idle", "", 1)));
+        let mut failed = mk_pane("f", "x", "done", "", 1);
+        failed.error = "connection lost".into();
+        assert!(pane_needs_attention(&failed) && !pane_is_working(&failed));
     }
 }

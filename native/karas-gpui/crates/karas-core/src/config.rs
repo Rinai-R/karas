@@ -8,18 +8,22 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::i18n::{Lang, tr};
+use crate::transcript::ToolKind;
 
 const ALLOWED_TOP_KEYS: &[&str] = &[
+    "language",
     "appearance",
     "theme",
     "window",
     "ui",
+    "chat",
     "sidebar",
     "terminal",
     "paneGap",
     "voice",
 ];
 
+const VALID_LANGUAGES: &[&str] = &["system", "zh", "en"];
 const VALID_APPEARANCES: &[&str] = &["system", "light", "dark"];
 const VALID_MATERIALS: &[&str] = &["none", "sidebar", "frosted", "glass", "glass-clear"];
 const VALID_PANE_GAPS: &[u32] = &[0, 4, 8, 12];
@@ -119,6 +123,48 @@ impl Default for UiConfig {
     }
 }
 
+/// How conversations are shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatConfig {
+    /// Empty: the same as `ui.font`.
+    pub font: String,
+    pub font_size: u32,
+    pub expand: ExpandConfig,
+}
+
+impl Default for ChatConfig {
+    fn default() -> Self {
+        Self {
+            font: String::new(),
+            font_size: 13,
+            expand: ExpandConfig::default(),
+        }
+    }
+}
+
+/// What a conversation shows unfolded until the reader folds it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpandConfig {
+    pub thinking: bool,
+    pub read: bool,
+    pub edit: bool,
+    pub bash: bool,
+    pub other: bool,
+}
+
+impl ExpandConfig {
+    pub fn tool(&self, kind: ToolKind) -> bool {
+        match kind {
+            ToolKind::Read => self.read,
+            ToolKind::Edit => self.edit,
+            ToolKind::Bash => self.bash,
+            ToolKind::Other => self.other,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SidebarConfig {
@@ -172,10 +218,13 @@ impl Default for VoiceConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KarasConfig {
+    /// `system`, `zh` or `en`.
+    pub language: String,
     pub appearance: String,
     pub theme: String,
     pub window: WindowConfig,
     pub ui: UiConfig,
+    pub chat: ChatConfig,
     pub sidebar: SidebarConfig,
     pub terminal: TerminalConfig,
     pub pane_gap: u32,
@@ -185,10 +234,12 @@ pub struct KarasConfig {
 impl Default for KarasConfig {
     fn default() -> Self {
         Self {
+            language: "system".to_string(),
             appearance: "dark".to_string(),
             theme: "herdr".to_string(),
             window: WindowConfig::default(),
             ui: UiConfig::default(),
+            chat: ChatConfig::default(),
             sidebar: SidebarConfig::default(),
             terminal: TerminalConfig::default(),
             pane_gap: 8,
@@ -370,6 +421,15 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
         .to_string());
     }
 
+    if !VALID_LANGUAGES.contains(&cfg.language.as_str()) {
+        return Err(tr(
+            lang,
+            "language expects system / zh / en",
+            "language 应为 system / zh / en",
+        )
+        .to_string());
+    }
+
     if !THEME_PRESETS.iter().any(|p| p.id == cfg.theme) {
         return Err(format!(
             "{}{}",
@@ -401,6 +461,15 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
             lang,
             "ui.fontSize expects 10–22",
             "ui.fontSize 应为 10–22",
+        )
+        .to_string());
+    }
+
+    if !(10..=24).contains(&cfg.chat.font_size) {
+        return Err(tr(
+            lang,
+            "chat.fontSize expects 10–24",
+            "chat.fontSize 应为 10–24",
         )
         .to_string());
     }
@@ -696,6 +765,13 @@ mod tests {
         assert!(!cfg.voice.enabled);
         assert_eq!(cfg.voice.language, "zh-CN");
         assert_eq!(cfg.voice.mode, "hold");
+        assert_eq!(cfg.chat, ChatConfig::default());
+
+        let expand = r#"{ "chat": { "fontSize": 15, "expand": { "edit": true } } }"#;
+        let chat = inspect_config(expand, Lang::En).unwrap().chat;
+        assert_eq!(chat.font_size, 15);
+        assert!(chat.expand.tool(ToolKind::Edit) && !chat.expand.tool(ToolKind::Bash));
+        assert!(inspect_config(r#"{"chat": {"fontSize": 25}}"#, Lang::En).is_err());
     }
 
     #[test]

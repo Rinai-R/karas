@@ -1,14 +1,18 @@
 use anyhow::{Context, Result};
+use parking_lot::Mutex;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
-#[derive(Debug, Clone)]
+use crate::herdr::HerdrPane;
+
+#[derive(Debug, Clone, Default)]
 pub struct ToolCall {
     pub id: String,
     pub name: String,
@@ -19,15 +23,55 @@ pub struct ToolCall {
     pub done: bool,
     pub diff_added: usize,
     pub diff_removed: usize,
+    /// When it began and ended, in Unix milliseconds, as far as the transcript says.
+    pub started_ms: Option<i64>,
+    pub ended_ms: Option<i64>,
+}
+
+/// What a tool call does, as far as folding it is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolKind {
+    /// Reads or searches without changing anything.
+    Read,
+    Edit,
+    Bash,
+    Other,
+}
+
+impl ToolCall {
+    pub fn kind(&self) -> ToolKind {
+        match self.name.to_ascii_lowercase().as_str() {
+            "read" | "grep" | "glob" | "find" | "ls" | "search" | "webfetch" | "websearch"
+            | "web_search" | "view" | "view_image" => ToolKind::Read,
+            "edit" | "multiedit" | "write" | "notebookedit" | "apply_patch" | "ast_edit" => {
+                ToolKind::Edit
+            }
+            "bash" | "shell" | "exec" | "exec_command" | "write_stdin" | "eval" => ToolKind::Bash,
+            _ => ToolKind::Other,
+        }
+    }
+
+    /// How long it took, or has been going on at `now_ms`.
+    pub fn elapsed_ms(&self, now_ms: i64) -> Option<i64> {
+        let end = if self.done { self.ended_ms? } else { now_ms };
+        Some((end - self.started_ms?).max(0))
+    }
 }
 
 #[derive(Debug, Clone)]
 pub enum ChatItemKind {
-    User { text: String, images: Vec<String> },
+    User {
+        text: String,
+        images: Vec<String>,
+        /// The terminal that sent it, if a person didn't type it.
+        sender: Option<String>,
+    },
     Assistant { text: String },
     Thinking { text: String },
     Tool(ToolCall),
     Notice { text: String },
+    /// A request or turn failed because of this.
+    Error { text: String },
 }
 
 #[derive(Debug, Clone)]
@@ -102,9 +146,14 @@ static RE_CODEX_PATCH_FILE: LazyLock<Regex> = LazyLock::new(|| {
 
 static RE_SYSTEM_ENVELOPES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?is)<system-notice\b[^>]*>.*?</system-notice>|<system-reminder\b[^>]*>.*?</system-reminder>|<hc(?:\s[^>]*)?>.*?</hc>|<goal_context\b[^>]*>.*?</goal_context>|<todo_context\b[^>]*>.*?</todo_context>|<!--.*?-->",
+        r"(?is)<system-notice\b[^>]*>.*?</system-notice>|<system-reminder\b[^>]*>.*?</system-reminder>|<hc(?:\s[^>]*)?>.*?</hc>|<goal_context\b[^>]*>.*?</goal_context>|<todo_context\b[^>]*>.*?</todo_context>|<side_chat_context\b[^>]*>.*?</side_chat_context>|<!--.*?-->",
     )
     .expect("valid regex")
+});
+
+/// What another terminal sent with `hc send`. An `<hc>` without a sender is a status note.
+static RE_TERMINAL_MESSAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<hc\s+from="([^"]*)"[^>]*>(.*?)</hc>"#).expect("valid regex")
 });
 
 static RE_EXCESS_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
@@ -122,6 +171,15 @@ pub fn strip_system_envelopes(raw: &str) -> String {
     };
     let collapsed = RE_EXCESS_BLANKS.replace_all(stripped.as_ref(), "\n\n");
     collapsed.trim().to_string()
+}
+
+/// The text of a user turn, and the terminal it came from if a person didn't type it.
+fn user_message(raw: &str) -> (String, Option<String>) {
+    let Some(sender) = RE_TERMINAL_MESSAGE.captures(raw).map(|c| c[1].to_string()) else {
+        return (strip_system_envelopes(raw), None);
+    };
+    let unwrapped = RE_TERMINAL_MESSAGE.replace_all(raw, "$2");
+    (strip_system_envelopes(&unwrapped), Some(sender))
 }
 
 /// Walks upward from `dir` looking for `.git/HEAD` (including worktree/submodule
@@ -176,34 +234,22 @@ pub fn git_branch_of(dir: &Path) -> String {
     String::new()
 }
 
-/// Locates the best matching transcript `.jsonl` file for a pane across OMP, Pi,
-/// Claude Code, and Codex session directories.
-pub fn find_transcript_for_pane(
-    agent: &str,
-    session_agent: &str,
-    session_id: &str,
-    cwd: &str,
-    title_hint: &str,
-) -> Option<PathBuf> {
+/// Locates the transcript `.jsonl` file of a pane across OMP, Pi, Claude Code, and Codex session
+/// directories. A session whose agent doesn't report an id is recognised by its title, or else
+/// taken to be the last one written in its folder since the terminal was started.
+pub fn find_transcript_for_pane(pane: &HerdrPane) -> Option<PathBuf> {
     let home = dirs::home_dir()?;
     let tmp = std::env::temp_dir();
-    find_transcript_in_home(&home, &tmp, agent, session_agent, session_id, cwd, title_hint)
+    find_transcript_in_home(&home, &tmp, pane)
 }
 
-fn find_transcript_in_home(
-    home: &Path,
-    tmp: &Path,
-    agent: &str,
-    session_agent: &str,
-    session_id: &str,
-    cwd: &str,
-    title_hint: &str,
-) -> Option<PathBuf> {
-    let a = agent.trim().to_ascii_lowercase();
-    let sa = session_agent.trim().to_ascii_lowercase();
-    let sid = session_id.trim();
-    let cwd = cwd.trim();
-    let hint = normalize_title_hint(title_hint);
+fn find_transcript_in_home(home: &Path, tmp: &Path, pane: &HerdrPane) -> Option<PathBuf> {
+    let a = pane.agent.trim().to_ascii_lowercase();
+    let sa = pane.session_agent.trim().to_ascii_lowercase();
+    let sid = pane.session_id.trim();
+    let cwd = pane.cwd.trim();
+    let since = pane.created_ms;
+    let hint = normalize_title_hint(&pane.conversation_title());
 
     let mut order: Vec<&'static str> = Vec::new();
     let mut push_agent = |tag: &'static str| {
@@ -228,15 +274,19 @@ fn find_transcript_in_home(
         }
     }
     if order.is_empty() {
+        // A plain shell: what lies in its folder is some other session's.
+        if sid.is_empty() {
+            return None;
+        }
         order.extend(["omp", "pi", "claude", "codex"]);
     }
 
     for kind in order {
         let found = match kind {
-            "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint),
-            "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint),
-            "claude" => find_claude(home, sid, cwd, &hint),
-            "codex" => find_codex(home, sid, cwd),
+            "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint, since),
+            "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint, since),
+            "claude" => find_claude(home, sid, cwd, &hint, since),
+            "codex" => find_codex(home, sid, cwd, since),
             _ => None,
         };
         if found.is_some() {
@@ -426,6 +476,13 @@ fn file_matches_cwd(path: &Path, target_cwd: &str) -> bool {
     false
 }
 
+fn written_since(path: &Path, since_ms: i64) -> bool {
+    let since = SystemTime::UNIX_EPOCH + Duration::from_millis(since_ms.max(0) as u64);
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .is_ok_and(|at| at >= since)
+}
+
 fn find_omp_or_pi(
     home: &Path,
     tmp: &Path,
@@ -433,7 +490,15 @@ fn find_omp_or_pi(
     session_id: &str,
     cwd: &str,
     title_hint: &str,
+    since: i64,
 ) -> Option<PathBuf> {
+    // Sessions the earlier Karas started keep theirs in a folder of their own.
+    if is_omp && !session_id.is_empty() {
+        let own = home.join(".config/karas/transcripts/omp").join(session_id);
+        if let Some(newest) = list_jsonl_sorted_newest(&own).into_iter().next() {
+            return Some(newest);
+        }
+    }
     let base = if is_omp {
         home.join(".omp").join("agent").join("sessions")
     } else {
@@ -489,21 +554,26 @@ fn find_omp_or_pi(
     // No session_id: pick from cwd-matched directories, preferring title_hint match.
     for dir in &candidate_dirs {
         let files = list_jsonl_sorted_newest(dir);
-        if files.is_empty() {
-            continue;
-        }
         if !title_hint.is_empty()
             && let Some(hit) = files.iter().find(|f| file_matches_title_hint(f, title_hint))
         {
             return Some(hit.clone());
         }
-        return files.into_iter().next();
+        if let Some(newest) = files.into_iter().next().filter(|f| written_since(f, since)) {
+            return Some(newest);
+        }
     }
 
     None
 }
 
-fn find_claude(home: &Path, session_id: &str, cwd: &str, title_hint: &str) -> Option<PathBuf> {
+fn find_claude(
+    home: &Path,
+    session_id: &str,
+    cwd: &str,
+    title_hint: &str,
+    since: i64,
+) -> Option<PathBuf> {
     let mut config_dirs: Vec<PathBuf> = Vec::new();
     if let Ok(env_dir) = std::env::var("CLAUDE_CONFIG_DIR")
         && !env_dir.trim().is_empty()
@@ -565,15 +635,14 @@ fn find_claude(home: &Path, session_id: &str, cwd: &str, title_hint: &str) -> Op
         } else {
             for dir in &cwd_dirs {
                 let files = list_jsonl_sorted_newest(dir);
-                if files.is_empty() {
-                    continue;
-                }
                 if !title_hint.is_empty()
                     && let Some(hit) = files.iter().find(|f| file_matches_title_hint(f, title_hint))
                 {
                     return Some(hit.clone());
                 }
-                return files.into_iter().next();
+                if let Some(newest) = files.into_iter().next().filter(|f| written_since(f, since)) {
+                    return Some(newest);
+                }
             }
         }
     }
@@ -601,7 +670,7 @@ fn collect_codex_jsonl(dir: &Path, depth: usize, out: &mut Vec<(SystemTime, Path
     }
 }
 
-fn find_codex(home: &Path, session_id: &str, cwd: &str) -> Option<PathBuf> {
+fn find_codex(home: &Path, session_id: &str, cwd: &str, since: i64) -> Option<PathBuf> {
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Ok(codex_home) = std::env::var("CODEX_HOME")
         && !codex_home.trim().is_empty()
@@ -627,80 +696,254 @@ fn find_codex(home: &Path, session_id: &str, cwd: &str) -> Option<PathBuf> {
                     return Some(p.clone());
                 }
             }
-        } else if !cwd.is_empty() {
-            for (_, p) in &files {
-                if file_matches_cwd(p, cwd) {
-                    return Some(p.clone());
-                }
-            }
-        } else if let Some((_, p)) = files.into_iter().next() {
-            return Some(p);
+        } else if !cwd.is_empty()
+            && let Some((_, p)) = files
+                .iter()
+                .take_while(|(_, p)| written_since(p, since))
+                .find(|(_, p)| file_matches_cwd(p, cwd))
+        {
+            return Some(p.clone());
         }
     }
     None
 }
 
-/// Parses an OMP/Pi, Claude Code, or Codex JSONL transcript file into a
-/// normalized `TranscriptSnapshot`.
-pub fn parse_transcript_file(
-    path: &Path,
-    agent: &str,
-    limit: usize,
-) -> Result<TranscriptSnapshot> {
-    let raw = fs::read_to_string(path)
-        .with_context(|| format!("failed to read transcript {}", path.display()))?;
-    let file_len = raw.len() as u64;
+/// Everything a record parser carries from one batch of lines to the next.
+#[derive(Default)]
+struct ParseState {
+    items: Vec<ChatItem>,
+    todos: Vec<TodoItem>,
+    settings: AgentSettings,
+    session_id: String,
+    /// Tool call id -> index in `items`, so a later result finds its call.
+    tool_idx: HashMap<String, usize>,
+    records_seen: usize,
+    meta_cwd: String,
+    meta_branch: String,
+}
 
-    let mut parsed_lines: Vec<Value> = Vec::new();
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
+const PARSE_BATCH: usize = 64;
+
+/// Follows one append-only OMP/Pi, Claude Code, or Codex JSONL transcript. Each
+/// [`TranscriptReader::advance`] parses only the bytes appended since the last one:
+/// long sessions reach hundreds of MB, far too much to re-read on every poll.
+struct TranscriptReader {
+    path: PathBuf,
+    agent: String,
+    inode: u64,
+    offset: u64,
+    format: Option<TranscriptFormat>,
+    state: ParseState,
+}
+
+impl TranscriptReader {
+    fn new(path: &Path, agent: &str) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            agent: agent.to_string(),
+            inode: 0,
+            offset: 0,
+            format: None,
+            state: ParseState::default(),
         }
-        if let Ok(v) = serde_json::from_str::<Value>(trimmed)
-            && v.is_object()
+    }
+
+    /// Parses newly appended lines and returns the file length they were read at.
+    fn advance(&mut self) -> Result<u64> {
+        let mut file = File::open(&self.path)
+            .with_context(|| format!("failed to read transcript {}", self.path.display()))?;
+        let meta = file.metadata()?;
+        let len = meta.len();
+        // Replaced or truncated file: what was parsed no longer describes it.
+        if meta.ino() != self.inode || len < self.offset {
+            *self = Self::new(&self.path, &self.agent);
+            self.inode = meta.ino();
+        }
+        file.seek(SeekFrom::Start(self.offset))?;
+
+        let mut reader = BufReader::with_capacity(1 << 18, file.take(len - self.offset));
+        let mut line = Vec::new();
+        let mut batch = Vec::with_capacity(PARSE_BATCH);
+        loop {
+            line.clear();
+            let read = reader.read_until(b'\n', &mut line)?;
+            if read == 0 {
+                break;
+            }
+            match serde_json::from_slice::<Value>(&line) {
+                Ok(v) if v.is_object() => batch.push(v),
+                Ok(_) => {}
+                // A line still being written: leave it for the next pass.
+                Err(_) if line.last() != Some(&b'\n') => break,
+                Err(_) => {}
+            }
+            self.offset += read as u64;
+            if batch.len() == PARSE_BATCH {
+                self.apply(&batch);
+                batch.clear();
+            }
+        }
+        self.apply(&batch);
+        Ok(len)
+    }
+
+    fn apply(&mut self, records: &[Value]) {
+        if records.is_empty() {
+            return;
+        }
+        let format = *self.format.get_or_insert_with(|| {
+            self.state.session_id = extract_session_id(records, &self.path);
+            detect_format(records, &self.agent)
+        });
+        match format {
+            TranscriptFormat::Pi => parse_pi_records(records, &mut self.state),
+            TranscriptFormat::Claude => parse_claude_records(records, &mut self.state),
+            TranscriptFormat::Codex => parse_codex_records(records, &mut self.state),
+        }
+        self.state.records_seen += records.len();
+    }
+
+    /// The last `limit` items (0 = all) with the session's current settings.
+    fn snapshot(&self, limit: usize, file_len: u64) -> TranscriptSnapshot {
+        let st = &self.state;
+        let mut settings = st.settings.clone();
+        if settings.git_branch.is_empty() && !settings.cwd.is_empty() {
+            settings.git_branch = git_branch_of(Path::new(&settings.cwd));
+        }
+        let total_items = st.items.len();
+        let skip = if limit > 0 {
+            total_items.saturating_sub(limit)
+        } else {
+            0
+        };
+        TranscriptSnapshot {
+            session_id: st.session_id.clone(),
+            file_path: Some(self.path.clone()),
+            items: st.items[skip..].to_vec(),
+            todos: st.todos.clone(),
+            settings,
+            total_items,
+            file_len,
+        }
+    }
+}
+
+/// Which transcript a pane shows, as returned by [`TranscriptStore::load`].
+pub enum TranscriptLoad {
+    Missing,
+    Unchanged,
+    Loaded(TranscriptSnapshot),
+}
+
+const MAX_OPEN_READERS: usize = 8;
+
+/// Keeps recently shown transcripts parsed, so switching back to one or polling it
+/// costs only its new lines. Blocks on file I/O: call it off the main thread.
+#[derive(Default)]
+pub struct TranscriptStore {
+    /// Least recently used first.
+    readers: Mutex<Vec<TranscriptReader>>,
+    /// How each session's last turn went wrong, empty if it didn't, and since when it is settled.
+    errors: Mutex<HashMap<String, (i64, String)>>,
+}
+
+impl TranscriptStore {
+    /// Loads `pane`'s transcript unless it is still at `known` (path and length).
+    pub fn load(
+        &self,
+        pane: &HerdrPane,
+        limit: usize,
+        known: Option<&(PathBuf, u64)>,
+    ) -> TranscriptLoad {
+        let Some(path) = find_transcript_for_pane(pane) else {
+            return TranscriptLoad::Missing;
+        };
+        if let Some((known_path, known_len)) = known
+            && *known_path == path
+            && fs::metadata(&path).is_ok_and(|m| m.len() == *known_len)
         {
-            parsed_lines.push(v);
+            return TranscriptLoad::Unchanged;
+        }
+
+        // Taken out while parsing, so a slow first read never blocks another pane's.
+        let taken = {
+            let mut readers = self.readers.lock();
+            let at = readers.iter().position(|r| r.path == path);
+            at.map(|i| readers.remove(i))
+        };
+        let mut reader =
+            taken.unwrap_or_else(|| TranscriptReader::new(&path, pane.display_agent()));
+        let Ok(len) = reader.advance() else {
+            return TranscriptLoad::Missing;
+        };
+        let snapshot = reader.snapshot(limit, len);
+
+        let mut readers = self.readers.lock();
+        readers.retain(|r| r.path != path);
+        if readers.len() >= MAX_OPEN_READERS {
+            readers.remove(0);
+        }
+        readers.push(reader);
+        TranscriptLoad::Loaded(snapshot)
+    }
+
+    /// Notes on every settled pane whether its last turn ended in an error. The core reports such
+    /// a session as done like any other.
+    pub fn mark_failed_panes(&self, panes: &mut [HerdrPane]) {
+        for pane in panes {
+            if !pane.session_id.is_empty() && !pane.needs_attention() && !pane.is_working() {
+                pane.error = self.last_error(pane);
+            }
         }
     }
 
-    let format = detect_format(&parsed_lines, agent);
-    let mut session_id = extract_session_id(&parsed_lines, path);
-    let mut items: Vec<ChatItem> = Vec::new();
-    let mut todos: Vec<TodoItem> = Vec::new();
-    let mut settings = AgentSettings::default();
+    fn last_error(&self, pane: &HerdrPane) -> String {
+        let since = pane.last_active_ms;
+        if let Some((at, error)) = self.errors.lock().get(&pane.session_id)
+            && *at == since
+        {
+            return error.clone();
+        }
+        let error = find_transcript_for_pane(pane)
+            .and_then(|path| last_turn_error(&path))
+            .unwrap_or_default();
+        // Just settled, the agent may still be writing its last lines: look again until it is not.
+        if chrono::Utc::now().timestamp_millis() - since > 5000 {
+            self.errors
+                .lock()
+                .insert(pane.session_id.clone(), (since, error.clone()));
+        }
+        error
+    }
+}
 
-    match format {
-        TranscriptFormat::Pi => {
-            parse_pi_records(&parsed_lines, &mut items, &mut todos, &mut settings, &mut session_id);
-        }
-        TranscriptFormat::Claude => {
-            parse_claude_records(&parsed_lines, &mut items, &mut todos, &mut settings, &mut session_id);
-        }
-        TranscriptFormat::Codex => {
-            parse_codex_records(&parsed_lines, &mut items, &mut todos, &mut settings, &mut session_id);
+/// The error a transcript's last message is, if it is one.
+fn last_turn_error(path: &Path) -> Option<String> {
+    const TAIL: u64 = 512 * 1024;
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
+    let mut tail = Vec::new();
+    file.take(TAIL).read_to_end(&mut tail).ok()?;
+    for line in tail.rsplit(|&b| b == b'\n') {
+        let Ok(record) = serde_json::from_slice::<Value>(line) else {
+            continue;
+        };
+        let message = &record["message"];
+        match record["type"].as_str() {
+            Some("message") => {
+                return (message["stopReason"] == "error").then(|| {
+                    non_empty_str(message.get("errorMessage")).unwrap_or_else(|| "Error".into())
+                });
+            }
+            Some("user" | "assistant") if record["isSidechain"] != true => {
+                return (record["isApiErrorMessage"] == true)
+                    .then(|| extract_claude_result_text(message.get("content")));
+            }
+            _ => {}
         }
     }
-
-    if settings.git_branch.is_empty() && !settings.cwd.is_empty() {
-        settings.git_branch = git_branch_of(Path::new(&settings.cwd));
-    }
-
-    let total_items = items.len();
-    if limit > 0 && items.len() > limit {
-        let drop_count = items.len() - limit;
-        items.drain(0..drop_count);
-    }
-
-    Ok(TranscriptSnapshot {
-        session_id,
-        file_path: Some(path.to_path_buf()),
-        items,
-        todos,
-        settings,
-        total_items,
-        file_len,
-    })
+    None
 }
 
 fn detect_format(records: &[Value], agent: &str) -> TranscriptFormat {
@@ -768,16 +1011,19 @@ fn extract_session_id(records: &[Value], path: &Path) -> String {
 // OMP / Pi parser
 // ---------------------------------------------------------------------------
 
-fn parse_pi_records(
-    records: &[Value],
-    items: &mut Vec<ChatItem>,
-    todos: &mut Vec<TodoItem>,
-    settings: &mut AgentSettings,
-    session_id: &mut String,
-) {
-    let mut tool_idx: HashMap<String, usize> = HashMap::new();
+fn parse_pi_records(records: &[Value], state: &mut ParseState) {
+    let ParseState {
+        items,
+        todos,
+        settings,
+        session_id,
+        tool_idx,
+        records_seen,
+        ..
+    } = state;
 
-    for (line_idx, e) in records.iter().enumerate() {
+    for (offset, e) in records.iter().enumerate() {
+        let line_idx = *records_seen + offset;
         let typ = e.get("type").and_then(Value::as_str).unwrap_or("");
         let id = non_empty_str(e.get("id")).unwrap_or_else(|| format!("line-{line_idx}"));
         let time = non_empty_str(e.get("timestamp")).unwrap_or_default();
@@ -803,6 +1049,17 @@ fn parse_pi_records(
                     apply_pi_effort(settings, &lvl);
                 }
             }
+            // omp notes when a call really begins: its message is only written once complete.
+            "custom" if e.get("customType").and_then(Value::as_str) == Some("tool_execution_start") => {
+                let data = e.get("data");
+                if let Some(call_id) = non_empty_str(data.and_then(|d| d.get("toolCallId")))
+                    && let Some(at) = record_ms(data.and_then(|d| d.get("startedAt")))
+                    && let Some(&idx) = tool_idx.get(&call_id)
+                    && let Some(ChatItemKind::Tool(tc)) = items.get_mut(idx).map(|it| &mut it.kind)
+                {
+                    tc.started_ms = Some(at);
+                }
+            }
             "compaction" => {
                 settings.context_tokens = 0;
                 items.push(ChatItem {
@@ -816,7 +1073,7 @@ fn parse_pi_records(
             "custom_message" => {
                 if e.get("display").and_then(Value::as_bool) == Some(true) {
                     let (text, images) = extract_pi_text_and_images(e.get("content"));
-                    let cleaned = strip_system_envelopes(&text);
+                    let (cleaned, sender) = user_message(&text);
                     if !cleaned.is_empty() || !images.is_empty() {
                         items.push(ChatItem {
                             id,
@@ -824,6 +1081,7 @@ fn parse_pi_records(
                             kind: ChatItemKind::User {
                                 text: cleaned,
                                 images,
+                                sender,
                             },
                         });
                     }
@@ -837,7 +1095,7 @@ fn parse_pi_records(
                 match role {
                     "user" => {
                         let (text, images) = extract_pi_text_and_images(m.get("content"));
-                        let cleaned = strip_system_envelopes(&text);
+                        let (cleaned, sender) = user_message(&text);
                         if !cleaned.is_empty() || !images.is_empty() {
                             items.push(ChatItem {
                                 id,
@@ -845,6 +1103,7 @@ fn parse_pi_records(
                                 kind: ChatItemKind::User {
                                     text: cleaned,
                                     images,
+                                    sender,
                                 },
                             });
                         }
@@ -934,8 +1193,10 @@ fn parse_pi_records(
                                     let (name, input) = normalize_pi_tool(raw_name, raw_args);
                                     let call_id =
                                         non_empty_str(b.get("id")).unwrap_or_else(|| bid.clone());
-                                    if let Some(next_todos) =
-                                        extract_todos_from_tool_input(&name, &input, false)
+                                    // omp's `todo` changes a list its result then has whole.
+                                    if raw_name != "todo"
+                                        && let Some(next_todos) =
+                                            extract_todos_from_tool_input(&name, &input, false)
                                     {
                                         *todos = next_todos;
                                     }
@@ -958,6 +1219,8 @@ fn parse_pi_records(
                                             done: false,
                                             diff_added,
                                             diff_removed,
+                                            started_ms: record_ms(e.get("timestamp")),
+                                            ended_ms: None,
                                         }),
                                     });
                                 }
@@ -970,7 +1233,7 @@ fn parse_pi_records(
                                 items.push(ChatItem {
                                     id: format!("{base_id}:error"),
                                     time,
-                                    kind: ChatItemKind::Notice {
+                                    kind: ChatItemKind::Error {
                                         text: truncate_chars(&err_msg, MAX_NOTICE_CHARS),
                                     },
                                 });
@@ -991,10 +1254,12 @@ fn parse_pi_records(
                         let details = m.get("details");
                         let is_error = m.get("isError").and_then(Value::as_bool).unwrap_or(false);
 
-                        if !is_error
-                            && let Some(d) = details
-                            && let Some(next_todos) = extract_todos_from_pi_details(d)
-                        {
+                        // The whole list after the call. Its input may only add to the list.
+                        let next_todos = details
+                            .filter(|_| !is_error)
+                            .and_then(extract_todos_from_pi_details);
+                        let todos_in_details = next_todos.is_some();
+                        if let Some(next_todos) = next_todos {
                             *todos = next_todos;
                         }
 
@@ -1003,6 +1268,7 @@ fn parse_pi_records(
                                 items.get_mut(idx).map(|it| &mut it.kind)
                         {
                             if !is_error
+                                && !todos_in_details
                                 && let Some(next_todos) =
                                     extract_todos_from_tool_input(&tc.name, &tc.input, true)
                             {
@@ -1017,6 +1283,7 @@ fn parse_pi_records(
                                     summarize_tool(&tc.name, &tc.input, tc.diff_added, tc.diff_removed);
                             }
                             tc.done = true;
+                            tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
                             if !cleaned.trim().is_empty() {
                                 tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
@@ -1058,8 +1325,7 @@ fn parse_pi_records(
                                 },
                                 is_error: exit_nonzero || cancelled,
                                 done: true,
-                                diff_added: 0,
-                                diff_removed: 0,
+                                ..Default::default()
                             }),
                         });
                     }
@@ -1315,16 +1581,19 @@ fn normalize_pi_tool(name: &str, args: Value) -> (String, Value) {
 // Claude Code parser
 // ---------------------------------------------------------------------------
 
-fn parse_claude_records(
-    records: &[Value],
-    items: &mut Vec<ChatItem>,
-    todos: &mut Vec<TodoItem>,
-    settings: &mut AgentSettings,
-    session_id: &mut String,
-) {
-    let mut tool_idx: HashMap<String, usize> = HashMap::new();
+fn parse_claude_records(records: &[Value], state: &mut ParseState) {
+    let ParseState {
+        items,
+        todos,
+        settings,
+        session_id,
+        tool_idx,
+        records_seen,
+        ..
+    } = state;
 
-    for (line_idx, e) in records.iter().enumerate() {
+    for (offset, e) in records.iter().enumerate() {
+        let line_idx = *records_seen + offset;
         let is_sidechain = e.get("isSidechain").and_then(Value::as_bool).unwrap_or(false);
         let is_meta = e.get("isMeta").and_then(Value::as_bool).unwrap_or(false);
         let typ = e.get("type").and_then(Value::as_str).unwrap_or("");
@@ -1443,8 +1712,14 @@ fn parse_claude_records(
                             items.push(ChatItem {
                                 id: bid,
                                 time: time.clone(),
-                                kind: ChatItemKind::Assistant {
-                                    text: trimmed.to_string(),
+                                kind: if e.get("isApiErrorMessage") == Some(&Value::Bool(true)) {
+                                    ChatItemKind::Error {
+                                        text: trimmed.to_string(),
+                                    }
+                                } else {
+                                    ChatItemKind::Assistant {
+                                        text: trimmed.to_string(),
+                                    }
                                 },
                             });
                         }
@@ -1495,6 +1770,8 @@ fn parse_claude_records(
                             done: false,
                             diff_added,
                             diff_removed,
+                            started_ms: record_ms(e.get("timestamp")),
+                            ended_ms: None,
                         }),
                     });
                 }
@@ -1514,6 +1791,7 @@ fn parse_claude_records(
                         }
                         let cleaned = strip_ansi(&result_text);
                         tc.done = true;
+                        tc.ended_ms = record_ms(e.get("timestamp"));
                         tc.is_error = is_error;
                         if !cleaned.trim().is_empty() {
                             tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
@@ -1536,7 +1814,7 @@ fn parse_claude_records(
 
         if !user_texts.is_empty() || !user_images.is_empty() {
             let joined = user_texts.join("\n");
-            let cleaned = strip_system_envelopes(&joined);
+            let (cleaned, sender) = user_message(&joined);
             if !cleaned.is_empty() || !user_images.is_empty() {
                 items.push(ChatItem {
                     id: uuid,
@@ -1544,6 +1822,7 @@ fn parse_claude_records(
                     kind: ChatItemKind::User {
                         text: cleaned,
                         images: user_images,
+                        sender,
                     },
                 });
             }
@@ -1573,18 +1852,20 @@ fn extract_claude_result_text(raw: Option<&Value>) -> String {
 // Codex parser
 // ---------------------------------------------------------------------------
 
-fn parse_codex_records(
-    records: &[Value],
-    items: &mut Vec<ChatItem>,
-    todos: &mut Vec<TodoItem>,
-    settings: &mut AgentSettings,
-    session_id: &mut String,
-) {
-    let mut tool_idx: HashMap<String, usize> = HashMap::new();
-    let mut meta_cwd = String::new();
-    let mut meta_branch = String::new();
+fn parse_codex_records(records: &[Value], state: &mut ParseState) {
+    let ParseState {
+        items,
+        todos,
+        settings,
+        session_id,
+        tool_idx,
+        records_seen,
+        meta_cwd,
+        meta_branch,
+    } = state;
 
-    for (line_idx, e) in records.iter().enumerate() {
+    for (offset, e) in records.iter().enumerate() {
+        let line_idx = *records_seen + offset;
         let typ = e.get("type").and_then(Value::as_str).unwrap_or("");
         let time = non_empty_str(e.get("timestamp")).unwrap_or_default();
         let Some(pl) = e.get("payload").filter(|v| v.is_object()) else {
@@ -1610,13 +1891,13 @@ fn parse_codex_records(
                     *session_id = id;
                 }
                 if let Some(cwd) = non_empty_str(pl.get("cwd")) {
-                    meta_cwd = cwd.clone();
+                    *meta_cwd = cwd.clone();
                     if settings.cwd.is_empty() {
                         settings.cwd = cwd;
                     }
                 }
                 if let Some(br) = non_empty_str(pl.pointer("/git/branch")) {
-                    meta_branch = br;
+                    *meta_branch = br;
                 }
             }
             "turn_context" => {
@@ -1699,7 +1980,7 @@ fn parse_codex_records(
                         let text = extract_codex_text(&blocks);
                         let trimmed = text.trim();
                         if role == "user" {
-                            let cleaned = strip_system_envelopes(trimmed);
+                            let (cleaned, sender) = user_message(trimmed);
                             if cleaned.starts_with("# AGENTS.md instructions")
                                 || cleaned.starts_with("<environment_context>")
                             {
@@ -1713,6 +1994,7 @@ fn parse_codex_records(
                                     kind: ChatItemKind::User {
                                         text: cleaned,
                                         images,
+                                        sender,
                                     },
                                 });
                             }
@@ -1776,6 +2058,8 @@ fn parse_codex_records(
                                 done,
                                 diff_added,
                                 diff_removed,
+                                started_ms: record_ms(e.get("timestamp")),
+                                ended_ms: None,
                             }),
                         });
                     }
@@ -1794,6 +2078,7 @@ fn parse_codex_records(
                             }
                             let cleaned = strip_ansi(&text);
                             tc.done = true;
+                            tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = failed;
                             if !cleaned.trim().is_empty() {
                                 tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
@@ -1809,9 +2094,9 @@ fn parse_codex_records(
 
     if settings.git_branch.is_empty()
         && !meta_branch.is_empty()
-        && (settings.cwd.is_empty() || settings.cwd == meta_cwd)
+        && (settings.cwd.is_empty() || settings.cwd == *meta_cwd)
     {
-        settings.git_branch = meta_branch;
+        settings.git_branch = meta_branch.clone();
     }
 }
 
@@ -2255,7 +2540,8 @@ fn summarize_todos(arr: Option<&Vec<Value>>) -> String {
 
 fn normalize_todo_status(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "completed" | "done" => "completed".to_string(),
+        // Dropped tasks are no longer open either.
+        "completed" | "done" | "abandoned" | "cancelled" => "completed".to_string(),
         "in_progress" | "in-progress" => "in_progress".to_string(),
         _ => "pending".to_string(),
     }
@@ -2330,6 +2616,12 @@ fn non_empty_str(v: Option<&Value>) -> Option<String> {
     } else {
         Some(s.to_string())
     }
+}
+
+/// A record's RFC 3339 timestamp in Unix milliseconds.
+fn record_ms(v: Option<&Value>) -> Option<i64> {
+    let at = chrono::DateTime::parse_from_rfc3339(v?.as_str()?).ok()?;
+    Some(at.timestamp_millis())
 }
 
 fn json_usize(v: Option<&Value>) -> usize {
@@ -2444,6 +2736,110 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("karas-core-test-{label}-{}", Uuid::new_v4()));
         fs::create_dir_all(&dir).expect("create temp dir");
         dir
+    }
+
+    fn parse_transcript_file(
+        path: &Path,
+        agent: &str,
+        limit: usize,
+    ) -> Result<TranscriptSnapshot> {
+        let mut reader = TranscriptReader::new(path, agent);
+        let len = reader.advance()?;
+        Ok(reader.snapshot(limit, len))
+    }
+
+    #[test]
+    fn failed_last_turn_marks_its_pane_until_the_user_goes_on() {
+        let dir = temp_dir("failed");
+        let file = dir.join("s_x.jsonl");
+        let failed = r#"{"type":"message","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":"connection lost"}}"#;
+        let exit = r#"{"type":"custom","customType":"session_exit"}"#;
+        let user = r#"{"type":"message","message":{"role":"user","content":"go on"}}"#;
+        let claude = r#"{"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"API Error: 529"}]}}"#;
+        let error_of = |lines: &[&str]| {
+            fs::write(&file, lines.join("\n")).unwrap();
+            last_turn_error(&file)
+        };
+        assert_eq!(error_of(&[failed, exit, ""]).as_deref(), Some("connection lost"));
+        assert_eq!(error_of(&[failed, user]), None);
+        assert_eq!(error_of(&[claude]).as_deref(), Some("API Error: 529"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tool_time_runs_from_where_omp_started_it_to_its_result() {
+        let dir = temp_dir("timing");
+        let file = dir.join("s_x.jsonl");
+        let call = r#"{"type":"message","id":"a","timestamp":"2026-12-28T01:00:00.000Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"c","name":"bash","arguments":{"command":"ls"}}]}}"#;
+        let start = r#"{"type":"custom","customType":"tool_execution_start","data":{"toolCallId":"c","startedAt":"2026-12-28T01:00:02.000Z"}}"#;
+        let result = r#"{"type":"message","id":"r","timestamp":"2026-12-28T01:00:05.500Z","message":{"role":"toolResult","toolCallId":"c","content":[]}}"#;
+        let now = record_ms(Some(&Value::from("2026-12-28T01:00:10.000Z"))).unwrap();
+        let elapsed = |lines: &[&str]| {
+            fs::write(&file, lines.join("\n") + "\n").unwrap();
+            let snap = parse_transcript_file(&file, "omp", 0).unwrap();
+            match &snap.items[0].kind {
+                ChatItemKind::Tool(tc) => tc.elapsed_ms(now),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(elapsed(&[call]), Some(10_000));
+        assert_eq!(elapsed(&[call, start]), Some(8_000));
+        assert_eq!(elapsed(&[call, start, result]), Some(3_500));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adding_to_an_omp_todo_list_keeps_the_rest_of_it() {
+        let dir = temp_dir("todo");
+        let file = dir.join("s_x.jsonl");
+        let call = r#"{"type":"message","id":"a","message":{"role":"assistant","content":[{"type":"toolCall","id":"c","name":"todo","arguments":{"op":"append","items":["new"]}}]}}"#;
+        let result = r#"{"type":"message","id":"r","message":{"role":"toolResult","toolCallId":"c","content":[],"details":{"phases":[{"name":"P","tasks":[{"content":"old","status":"completed"},{"content":"new","status":"pending"}]}]}}}"#;
+        fs::write(&file, format!("{call}\n{result}\n")).unwrap();
+        let snap = parse_transcript_file(&file, "omp", 0).unwrap();
+        let todos: Vec<_> = snap
+            .todos
+            .iter()
+            .map(|t| (t.content.as_str(), t.status.as_str()))
+            .collect();
+        assert_eq!(todos, [("old", "completed"), ("new", "pending")]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reader_pairs_results_across_appends_and_survives_partial_lines() {
+        use std::io::Write;
+
+        let dir = temp_dir("incremental");
+        let file = dir.join("s_sess-inc.jsonl");
+        let call = r#"{"type":"message","id":"a1","message":{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"ls"}}]}}"#;
+        let result = r#"{"type":"message","id":"r1","message":{"role":"toolResult","toolCallId":"c1","content":[{"type":"text","text":"Cargo.toml"}]}}"#;
+        let (head, tail) = result.split_at(40);
+        fs::write(&file, format!("{call}\n{head}")).unwrap();
+
+        let mut reader = TranscriptReader::new(&file, "omp");
+        let len = reader.advance().unwrap();
+        let first = reader.snapshot(0, len);
+        assert_eq!(first.total_items, 1);
+        assert!(matches!(&first.items[0].kind, ChatItemKind::Tool(tc) if !tc.done));
+
+        let mut f = fs::OpenOptions::new().append(true).open(&file).unwrap();
+        writeln!(f, "{tail}").unwrap();
+        let len = reader.advance().unwrap();
+        let second = reader.snapshot(0, len);
+        assert_eq!(second.total_items, 1);
+        assert!(matches!(
+            &second.items[0].kind,
+            ChatItemKind::Tool(tc) if tc.done && tc.result.as_deref() == Some("Cargo.toml")
+        ));
+
+        // Rewritten shorter (e.g. session reset): starts over instead of mixing both.
+        fs::write(&file, r#"{"type":"message","id":"u1","message":{"role":"user","content":"hi"}}"#).unwrap();
+        let len = reader.advance().unwrap();
+        let third = reader.snapshot(0, len);
+        assert_eq!(third.total_items, 1);
+        assert!(matches!(&third.items[0].kind, ChatItemKind::User { text, .. } if text == "hi"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2648,27 +3044,27 @@ mod tests {
         )
         .unwrap();
 
-        let found_by_id = find_transcript_in_home(
-            &fake_home,
-            &fake_tmp,
-            "omp",
-            "pi",
-            "abc123",
-            &project.to_string_lossy(),
-            "",
-        );
-        assert_eq!(found_by_id.as_deref(), Some(omp_file.as_path()));
+        let pane = |agent: &str, session_id: &str, title: &str| HerdrPane {
+            agent: agent.into(),
+            session_id: session_id.into(),
+            title: title.into(),
+            cwd: project.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let find = |pane: &HerdrPane| find_transcript_in_home(&fake_home, &fake_tmp, pane);
+        assert_eq!(find(&pane("omp", "abc123", "")).as_ref(), Some(&omp_file));
+        assert_eq!(find(&pane("omp", "", "π: Build GPUI")).as_ref(), Some(&omp_file));
 
-        let found_by_cwd = find_transcript_in_home(
-            &fake_home,
-            &fake_tmp,
-            "omp",
-            "",
-            "",
-            &project.to_string_lossy(),
-            "π: Build GPUI",
-        );
-        assert_eq!(found_by_cwd.as_deref(), Some(omp_file.as_path()));
+        // Without an id or its title, only what was written since the terminal started can be its.
+        let untitled = pane("omp", "", "other");
+        assert_eq!(find(&untitled).as_ref(), Some(&omp_file));
+        let later = HerdrPane {
+            created_ms: chrono::Utc::now().timestamp_millis() + 60_000,
+            ..untitled
+        };
+        assert_eq!(find(&later), None);
+        // A plain shell has no conversation.
+        assert_eq!(find(&pane("", "", "Build GPUI")), None);
 
         // Claude layout: ~/.claude/projects/<encoded>/<id>.jsonl
         let claude_enc = claude_project_dir_name(&project.to_string_lossy());
@@ -2677,16 +3073,7 @@ mod tests {
         let claude_file = claude_dir.join("cl-999.jsonl");
         fs::write(&claude_file, r#"{"type":"user","sessionId":"cl-999"}"#).unwrap();
 
-        let found_claude = find_transcript_in_home(
-            &fake_home,
-            &fake_tmp,
-            "claude",
-            "",
-            "cl-999",
-            &project.to_string_lossy(),
-            "",
-        );
-        assert_eq!(found_claude.as_deref(), Some(claude_file.as_path()));
+        assert_eq!(find(&pane("claude", "cl-999", "")).as_ref(), Some(&claude_file));
 
         let _ = fs::remove_dir_all(&fake_home);
         let _ = fs::remove_dir_all(&fake_tmp);
@@ -2716,6 +3103,18 @@ mod tests {
     }
 
     #[test]
+    fn user_message_keeps_what_another_terminal_sent() {
+        assert_eq!(
+            user_message("<hc from=\"t10 karas-ui\">Please\nreview</hc>"),
+            ("Please\nreview".to_string(), Some("t10 karas-ui".to_string()))
+        );
+        assert_eq!(
+            user_message("<hc>t10 exited (exit 1)</hc>\ncontinue"),
+            ("continue".to_string(), None)
+        );
+    }
+
+    #[test]
     fn parse_transcript_skips_pure_system_notice_turns_and_cleans_mixed_turns() {
         let dir = temp_dir("envelopes");
         let file = dir.join("sess-envelopes.jsonl");
@@ -2738,7 +3137,7 @@ mod tests {
             .items
             .iter()
             .filter_map(|it| match &it.kind {
-                ChatItemKind::User { text, images } => Some((text.as_str(), images.len())),
+                ChatItemKind::User { text, images, .. } => Some((text.as_str(), images.len())),
                 _ => None,
             })
             .collect();

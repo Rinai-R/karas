@@ -4,18 +4,20 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight, ImageSource, MouseButton,
-    ObjectFit, ScrollDelta, SharedString, div, hsla, img, prelude::*, px, relative,
+    Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
+    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, div, hsla, img, prelude::*,
+    px, relative,
 };
-use karas_core::config::KarasConfig;
+use karas_core::config::{ExpandConfig, KarasConfig};
 use karas_core::herdr::HerdrPane;
 use karas_core::i18n::{Lang, tr};
 use karas_core::models::{AgentLaunch, compact_tokens};
 use karas_core::openui::parse_openui_echo;
 use karas_core::prompt::PendingPrompt;
-use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, TranscriptSnapshot};
+use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind, TranscriptSnapshot};
 use karas_core::workspace::KarasBot;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
@@ -23,13 +25,16 @@ use crate::composer_extras::{
     render_prompt_queue_strip, render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
-use crate::markdown::{MarkdownRenderCtx, render_markdown_message, render_selectable_plain_text};
+use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
+use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{
-    SegmentedItem, popover_entrance, pulsing_dot, render_overlay_scrollbar, rise_in,
-    rotating_chevron, segmented_pill_control, shimmer_text, spinning_svg, tooltip_view,
+    REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
+    render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, shimmer_text,
+    spinning_svg, tooltip_view,
 };
 use crate::rich_media::LightboxItem;
-use crate::sidebar::{render_agent_mark, render_bot_avatar};
+use crate::side_chat::{SelectionAction, render_selection_bar};
+use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 
 /// Unified column geometry shared identically by feed, working capsule, approval card,
 /// todo strip, composer card, and composer footer (Alma `hdcColumn` zero-drift axis).
@@ -42,15 +47,57 @@ fn format_elapsed_mmss(secs: u64) -> String {
     format!("{m}:{s:02}")
 }
 
+/// How long something took, to the tenth of a second while that matters.
+fn format_duration(ms: i64) -> String {
+    let secs = ms / 1000;
+    match secs {
+        0..60 => format!("{}.{}s", secs, ms % 1000 / 100),
+        60..3600 => format!("{}m {:02}s", secs / 60, secs % 60),
+        _ => format!("{}h {:02}m", secs / 3600, secs % 3600 / 60),
+    }
+}
+
+/// The time a call took or, in a `live` session, has been running. Always for commands, for other
+/// calls once it is noticeable.
+fn tool_elapsed(tc: &ToolCall, live: bool, now_ms: i64) -> Option<String> {
+    if !tc.done && !live {
+        return None;
+    }
+    let ms = tc.elapsed_ms(now_ms)?;
+    (tc.kind() == ToolKind::Bash || ms >= 1000).then(|| format_duration(ms))
+}
+
+fn elapsed_label(text: String, th: KarasTheme) -> Div {
+    div()
+        .flex_shrink_0()
+        .text_size(px(10.5))
+        .font_family("JetBrainsMono Nerd Font Mono")
+        .text_color(with_alpha(th.muted_fg, 0.72))
+        .child(text)
+}
+
+/// The transcript reader's own notices, in the interface language.
+pub(crate) fn notice_label(text: &str, lang: Lang) -> &str {
+    match text {
+        "Context compacted" => tr(lang, "Context compacted", "上下文已压缩"),
+        "Interrupted" => tr(lang, "Interrupted", "已中断"),
+        _ => text,
+    }
+}
+
+/// Longer than any row is wide; the row itself cuts it off with an ellipsis.
+const SUMMARY_MAX_CHARS: usize = 200;
+
 /// Extracts a calm, human-scannable tool summary so collapsed activity pills never dump
 /// raw multi-line shell scripts (`PID=$(pgrep ...) WID=$(swift -e ...)`).
 fn clean_tool_summary(tc: &ToolCall) -> String {
     let name = tc.name.trim();
-    // Prefer explicit intent (`i`), file path, or concise first non-boilerplate line.
-    if let Some(intent) = tc.input.get("i").and_then(|v| v.as_str()).map(str::trim)
-        && !intent.is_empty()
+    // What the agent said the call is for beats anything read off the call itself.
+    if let Some(intent) = ["i", "description"]
+        .iter()
+        .find_map(|k| tc.input.get(k)?.as_str().map(str::trim).filter(|s| !s.is_empty()))
     {
-        return intent.chars().take(72).collect();
+        return intent.chars().take(SUMMARY_MAX_CHARS).collect();
     }
     if let Some(path) = tc
         .input
@@ -111,13 +158,7 @@ fn clean_tool_summary(tc: &ToolCall) -> String {
             break;
         }
     }
-    if s.chars().count() > 64 {
-        let mut out: String = s.chars().take(63).collect();
-        out.push('…');
-        out
-    } else {
-        s.to_string()
-    }
+    s.chars().take(SUMMARY_MAX_CHARS).collect()
 }
 
 fn latest_live_activity(items: &[ChatItem], lang: Lang) -> String {
@@ -138,7 +179,7 @@ fn latest_live_activity(items: &[ChatItem], lang: Lang) -> String {
     }
     tr(lang, "Working…", "执行中…").to_string()
 }
-use crate::theme::{KarasTheme, with_alpha};
+use crate::theme::{KarasTheme, font_family, with_alpha};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ActiveSurface {
@@ -377,55 +418,55 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                 };
                 on_surf(next);
             });
+            let modes = segmented_pill_control(
+                "hdr-mode-thumb",
+                vec![
+                    SegmentedItem {
+                        id: "hdr-mode-chat".into(),
+                        icon: Some("icons/message-square.svg"),
+                        label: None,
+                        tooltip: Some((SharedString::from(tr(lang, "Chat view", "对话视图")), None)),
+                    },
+                    SegmentedItem {
+                        id: "hdr-mode-split".into(),
+                        icon: Some("icons/columns-2.svg"),
+                        label: None,
+                        tooltip: Some((
+                            SharedString::from(tr(lang, "Split Chat & Terminal", "分屏对照")),
+                            Some("⌘\\"),
+                        )),
+                    },
+                    SegmentedItem {
+                        id: "hdr-mode-term".into(),
+                        icon: Some("icons/terminal.svg"),
+                        label: None,
+                        tooltip: Some((
+                            SharedString::from(tr(lang, "Ghostty Terminal", "原生终端")),
+                            Some("⌘⇧T"),
+                        )),
+                    },
+                ],
+                active_seg,
+                30.0,
+                28.0,
+                th,
+                on_pick_seg,
+            );
             div()
                 .flex()
                 .items_center()
                 .gap(px(4.0))
                 .flex_shrink_0()
-                .child(segmented_pill_control(
-                    "hdr-mode-thumb",
-                    vec![
-                        SegmentedItem {
-                            id: "hdr-mode-chat",
-                            icon: Some("icons/message-square.svg"),
-                            label: None,
-                            tooltip: Some((
-                                SharedString::from(tr(lang, "Chat view", "对话视图")),
-                                None,
-                            )),
-                        },
-                        SegmentedItem {
-                            id: "hdr-mode-split",
-                            icon: Some("icons/columns-2.svg"),
-                            label: None,
-                            tooltip: Some((
-                                SharedString::from(tr(lang, "Split Chat & Terminal", "分屏对照")),
-                                Some("⌘\\"),
-                            )),
-                        },
-                        SegmentedItem {
-                            id: "hdr-mode-term",
-                            icon: Some("icons/terminal.svg"),
-                            label: None,
-                            tooltip: Some((
-                                SharedString::from(tr(lang, "Ghostty Terminal", "原生终端")),
-                                Some("⌘⇧T"),
-                            )),
-                        },
-                    ],
-                    active_seg,
-                    30.0,
-                    28.0,
-                    th,
-                    on_pick_seg,
-                ))
-                .child(
-                    div()
-                        .w(px(1.0))
-                        .h(px(14.0))
-                        .mx(px(4.0))
-                        .bg(with_alpha(th.divider, 0.7)),
-                )
+                // Without an agent there is only the terminal.
+                .when(p.pane.is_some_and(HerdrPane::has_agent), |d| {
+                    d.child(modes).child(
+                        div()
+                            .w(px(1.0))
+                            .h(px(14.0))
+                            .mx(px(4.0))
+                            .bg(with_alpha(th.divider, 0.7)),
+                    )
+                })
                 .child(
                     header_icon_btn(
                         "hdr-insp-toggle",
@@ -435,7 +476,7 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         th,
                     )
                     .tooltip(tooltip_view(
-                        tr(lang, "Files & Changes", "文件与 Git 变更"),
+                        tr(lang, "Changes, files and browser", "改动、文件与浏览器"),
                         Some("⌘⇧I"),
                         th,
                     ))
@@ -448,11 +489,52 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
 // Chat Feed + Collapsible Activity Groups + Composer + Model/Effort Popovers
 // =========================================================================
 
+fn dictate_button(
+    on: bool,
+    hold: bool,
+    on_dictate: Arc<dyn Fn(bool) + 'static>,
+    th: KarasTheme,
+    lang: Lang,
+) -> AnyElement {
+    let label = match (on, hold) {
+        (true, true) => tr(lang, "Release to finish", "松开结束"),
+        (true, false) => tr(lang, "Stop dictating", "停止听写"),
+        (false, true) => tr(lang, "Hold to talk", "按住说话"),
+        (false, false) => tr(lang, "Dictate", "语音听写"),
+    };
+    let button = div()
+        .id("cmp-dictate-btn")
+        .size(px(26.0))
+        .flex_shrink_0()
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor(CursorStyle::PointingHand)
+        .bg(if on { with_alpha(th.danger, 0.16) } else { hsla(0.0, 0.0, 0.0, 0.0) })
+        .when(!on, |d| d.hover(move |s| s.bg(th.hover)))
+        .tooltip(tooltip_view(label, None, th))
+        .child(svg_icon("icons/mic.svg", 13.5, if on { th.danger } else { th.muted_fg }));
+    if hold {
+        let (start, stop, stop_out) = (on_dictate.clone(), on_dictate.clone(), on_dictate);
+        button
+            .on_mouse_down(MouseButton::Left, move |_, _, _| start(true))
+            .on_mouse_up(MouseButton::Left, move |_, _, _| stop(false))
+            .on_mouse_up_out(MouseButton::Left, move |_, _, _| stop_out(false))
+            .into_any_element()
+    } else {
+        button.on_click(move |_, _, _| on_dictate(!on)).into_any_element()
+    }
+}
+
 pub struct ChatBodyCallbacks {
-    pub on_toggle_group: Arc<dyn Fn(String) + 'static>,
+    /// Folds or unfolds a block: its key, and whether it is to be open.
+    pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
     pub on_send: Arc<dyn Fn() + 'static>,
     pub on_interrupt: Arc<dyn Fn() + 'static>,
     pub on_attach_file: Arc<dyn Fn() + 'static>,
+    /// Starts dictating into the composer, or with `false` stops.
+    pub on_dictate: Arc<dyn Fn(bool) + 'static>,
     pub on_remove_attachment: Arc<dyn Fn(usize) + 'static>,
     pub on_toggle_model_menu: Arc<dyn Fn() + 'static>,
     pub on_select_model: Arc<dyn Fn(String) + 'static>,
@@ -479,8 +561,10 @@ pub struct ChatBodyCallbacks {
     pub on_find_close: Arc<dyn Fn() + 'static>,
     pub on_copy_message: Arc<dyn Fn(String, String) + 'static>,
     pub on_quote_message: Arc<dyn Fn(String) + 'static>,
+    pub on_quote_selection: Arc<dyn Fn() + 'static>,
+    pub on_side_chat_selection: Arc<dyn Fn() + 'static>,
+    pub on_copy_selection: Arc<dyn Fn() + 'static>,
     pub on_resend_message: Arc<dyn Fn(String) + 'static>,
-    pub on_toggle_tool: Arc<dyn Fn(String) + 'static>,
     pub on_wheel_up: Arc<dyn Fn() + 'static>,
     pub on_drop_paths: Arc<dyn Fn(Vec<PathBuf>) + 'static>,
     pub on_send_queued_now: Arc<dyn Fn(usize) + 'static>,
@@ -495,19 +579,29 @@ pub struct ChatBodyProps<'a> {
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
     pub transcript: &'a TranscriptSnapshot,
+    /// A message that was sent but isn't in the transcript yet.
+    pub sent: Option<&'a str>,
+    /// Its first read is still running, so an empty transcript isn't final.
+    pub transcript_loading: bool,
+    /// Changes when another conversation is shown, to fade it in.
+    pub shown_seq: u64,
     pub launch: &'a AgentLaunch,
     pub chat_scroll_handle: gpui::ScrollHandle,
+    pub model_list_scroll: gpui::ScrollHandle,
+    pub cached_git_branch: Option<&'a str>,
     pub chat_pinned_bottom: bool,
     pub visible_limit: usize,
     pub pending_prompt: Option<&'a PendingPrompt>,
-    pub expanded_groups: &'a HashSet<String>,
-    pub expanded_tools: &'a HashSet<String>,
+    pub open_state: &'a OpenState,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub composer_input: Entity<KarasTextInput>,
     pub composer_has_text: bool,
     pub composer_focused: bool,
+    pub dictating: bool,
     pub working_elapsed_secs: Option<u64>,
+    /// It stopped working just now; what says so is still on its way out.
+    pub working_leaving: bool,
     pub model_search_input: Entity<KarasTextInput>,
     pub model_search_query: &'a str,
     pub model_menu_open: bool,
@@ -526,6 +620,19 @@ pub struct ChatBodyProps<'a> {
     pub file_mention_idx: usize,
     pub cb: ChatBodyCallbacks,
 }
+
+/// What the reader folded or unfolded by hand, and when, by block key. Anything not in here
+/// follows the settings.
+pub type OpenState = HashMap<String, (bool, Instant)>;
+
+/// Whether a block is open, and whether it needs its content: also while it is still closing.
+pub(crate) fn resolve_open(state: &OpenState, key: &str, default_open: bool) -> (bool, bool) {
+    match state.get(key) {
+        Some(&(open, at)) => (open, open || at.elapsed() < REVEAL_CLOSE),
+        None => (default_open, default_open),
+    }
+}
+
 enum FeedBlock<'a> {
     Single(&'a ChatItem),
     ActivityGroup {
@@ -546,7 +653,8 @@ fn block_matches_query(block: &FeedBlock<'_>, needle_lower: &str) -> bool {
         FeedBlock::Single(item) => match &item.kind {
             ChatItemKind::User { text, .. }
             | ChatItemKind::Assistant { text }
-            | ChatItemKind::Notice { text } => text.to_lowercase().contains(needle_lower),
+            | ChatItemKind::Notice { text }
+            | ChatItemKind::Error { text } => text.to_lowercase().contains(needle_lower),
             _ => false,
         },
         FeedBlock::ActivityGroup { items, .. } => items.iter().any(|it| match &it.kind {
@@ -633,10 +741,33 @@ pub fn chat_find_match_scroll_index(
     Some(offset + matched_block_idx)
 }
 
+fn markdown_ctx<'a>(
+    p: &'a ChatBodyProps<'_>,
+    cwd: &'a str,
+    message_id: &'a str,
+    theme: KarasTheme,
+    font_size: f32,
+) -> MarkdownRenderCtx<'a> {
+    MarkdownRenderCtx {
+        message_id,
+        cwd,
+        theme,
+        lang: p.lang,
+        font_size,
+        svg_renderer: p.svg_renderer.clone(),
+        openui_form_state: p.openui_form_state,
+        submitted_openui: p.submitted_openui,
+        on_openui_change: p.cb.on_openui_change.clone(),
+        on_openui_submit: p.cb.on_openui_submit.clone(),
+        on_copy_code: p.cb.on_copy_code.clone(),
+        on_open_lightbox: p.cb.on_open_lightbox.clone(),
+    }
+}
+
 pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
-    let ui_font = (p.cfg.ui.font_size as f32).clamp(11.0, 20.0);
+    let chat_font = (p.cfg.chat.font_size as f32).clamp(10.0, 24.0);
     let cwd = p
         .pane
         .map(|pn| pn.cwd.as_str())
@@ -839,56 +970,71 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         );
     }
 
-    if blocks.is_empty() {
+    // Reasoning is secondary to the reply it led to.
+    let quiet = KarasTheme {
+        fg: th.muted_fg,
+        ..th
+    };
+
+    if blocks.is_empty() && (p.transcript_loading || p.sent.is_some() || is_working) {
+        // Nothing yet: the transcript fades in as soon as it is read.
+    } else if blocks.is_empty() {
+        let fresh = pane.is_new_conversation();
+        let title = match p.bot {
+            Some(bot) => bot.name.clone(),
+            None if fresh => tr(lang, "New session", "新会话").to_string(),
+            None => pane.conversation_title(),
+        };
+        let detail = if fresh {
+            tr(lang, "Send a message to start.", "发条消息就能开始。")
+        } else {
+            tr(
+                lang,
+                "This conversation can only be shown in its terminal.",
+                "这个会话的内容只能在终端里看。",
+            )
+        };
         let on_term = p.cb.on_open_terminal.clone();
         feed_els.push(
             div()
-                .my(px(48.0))
-                .p(px(20.0))
-                .rounded(px(12.0))
-                .bg(with_alpha(th.card, 0.72))
-                .border_1()
-                .border_color(th.divider)
+                .w_full()
+                .pt(px(140.0))
                 .flex()
                 .flex_col()
                 .items_center()
                 .gap(px(8.0))
-                .child(render_agent_mark(pane.display_agent(), true, 24.0, th))
+                .child(match p.bot {
+                    Some(bot) => render_bot_avatar(bot, 48.0, th),
+                    None => render_agent_mark(pane.display_agent(), true, 32.0, th),
+                })
                 .child(
                     div()
-                        .text_size(px(13.5))
-                        .font_weight(FontWeight::MEDIUM)
+                        .mt(px(6.0))
+                        .text_size(px(16.0))
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(th.fg)
-                        .child(pane.conversation_title()),
+                        .child(title),
                 )
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(th.muted_fg)
-                        .text_center()
-                        .child(tr(
-                            lang,
-                            "No JSONL transcript messages yet. Send a message below or inspect the live Ghostty terminal.",
-                            "暂无 JSONL 对话记录。可在下方发送消息，或切换至原生 Ghostty 终端查看实时输出。",
-                        )),
-                )
-                .child(
-                    div()
-                        .id("empty-open-term-btn")
-                        .mt(px(4.0))
-                        .px(px(12.0))
-                        .py(px(5.0))
-                        .rounded(px(7.0))
-                        .bg(th.muted)
-                        .border_1()
-                        .border_color(th.border)
-                        .cursor(CursorStyle::PointingHand)
-                        .text_size(px(12.0))
-                        .text_color(th.fg)
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(move |_, _, _| on_term())
-                        .child(tr(lang, "Open Ghostty Terminal", "切换到 Ghostty 终端")),
-                )
+                .child(div().text_size(px(13.0)).text_color(th.muted_fg).child(detail))
+                .when(!fresh, |d| {
+                    d.child(
+                        div()
+                            .id("empty-open-term-btn")
+                            .mt(px(6.0))
+                            .px(px(12.0))
+                            .py(px(5.0))
+                            .rounded(px(7.0))
+                            .bg(th.muted)
+                            .border_1()
+                            .border_color(th.border)
+                            .cursor(CursorStyle::PointingHand)
+                            .text_size(px(12.0))
+                            .text_color(th.fg)
+                            .hover(move |s| s.bg(th.hover))
+                            .on_click(move |_, _, _| on_term())
+                            .child(tr(lang, "Open terminal", "打开终端")),
+                    )
+                })
                 .into_any_element(),
         );
     } else {
@@ -902,29 +1048,33 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             };
             match block {
                 FeedBlock::ActivityGroup { key, items } => {
-                    let expanded = p.expanded_groups.contains(&key);
                     feed_els.push(render_activity_group(
                         &key,
                         &items,
-                        expanded,
-                        p.expanded_tools,
+                        p.open_state,
+                        &p.cfg.chat.expand,
+                        pane_is_working(pane) || !pane.blocked_kind.is_empty(),
                         find_state,
+                        &|id, text| {
+                            let mctx = markdown_ctx(&p, cwd, id, quiet, (chat_font - 1.0).max(10.0));
+                            render_markdown_message(text, &mctx)
+                        },
                         th,
                         lang,
-                        p.cb.on_toggle_group.clone(),
-                        p.cb.on_toggle_tool.clone(),
+                        p.cb.on_set_open.clone(),
                     ));
                 }
                 FeedBlock::Single(item) => match &item.kind {
-                    ChatItemKind::User { text, images } => {
+                    ChatItemKind::User { text, images, sender } => {
                         let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         feed_els.push(render_user_message(
                             &item.id,
                             &item.time,
                             text,
                             images,
+                            sender.as_deref(),
                             cwd,
-                            ui_font,
+                            chat_font,
                             is_copied,
                             find_state,
                             th,
@@ -936,19 +1086,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         ));
                     }
                     ChatItemKind::Assistant { text } => {
-                        let mctx = MarkdownRenderCtx {
-                            message_id: &item.id,
-                            cwd,
-                            theme: th,
-                            font_size: ui_font,
-                            svg_renderer: p.svg_renderer.clone(),
-                            openui_form_state: p.openui_form_state,
-                            submitted_openui: p.submitted_openui,
-                            on_openui_change: p.cb.on_openui_change.clone(),
-                            on_openui_submit: p.cb.on_openui_submit.clone(),
-                            on_copy_code: p.cb.on_copy_code.clone(),
-                            on_open_lightbox: p.cb.on_open_lightbox.clone(),
-                        };
+                        let mctx = markdown_ctx(&p, cwd, &item.id, th, chat_font);
                         let grp = SharedString::from(format!("asst-msg-grp-{}", item.id));
                         let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         feed_els.push(
@@ -986,9 +1124,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 .into_any_element(),
                         );
                     }
-                    ChatItemKind::Notice { text } => {
+                    ChatItemKind::Notice { text } | ChatItemKind::Error { text } => {
+                        let is_err = matches!(item.kind, ChatItemKind::Error { .. });
                         let is_short_divider =
-                            text.chars().count() <= 48 && !text.contains('\n');
+                            !is_err && text.chars().count() <= 48 && !text.contains('\n');
                         if is_short_divider {
                             let line_col = if find_state == FindMatchState::Active {
                                 with_alpha(th.primary, 0.72)
@@ -1013,16 +1152,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 with_alpha(th.muted_fg, 0.78)
                                             })
                                             .whitespace_nowrap()
-                                            .child(text.clone()),
+                                            .child(notice_label(text, lang).to_string()),
                                     )
                                     .child(div().flex_1().h(px(1.0)).bg(line_col))
                                     .into_any_element(),
                             );
                         } else {
-                            let is_err = text.contains("502")
-                                || text.contains("error")
-                                || text.contains("Error")
-                                || text.contains("failed");
                             let border_c = if find_state == FindMatchState::Active {
                                 with_alpha(th.primary, 0.78)
                             } else if is_err {
@@ -1061,6 +1196,26 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             }
         }
     }
+    if let Some(text) = p.sent {
+        let bubble = render_user_message(
+            "sent",
+            "",
+            text,
+            &[],
+            None,
+            cwd,
+            chat_font,
+            false,
+            FindMatchState::None,
+            th,
+            lang,
+            p.cb.on_open_lightbox.clone(),
+            p.cb.on_copy_message.clone(),
+            p.cb.on_quote_message.clone(),
+            p.cb.on_resend_message.clone(),
+        );
+        feed_els.push(div().w_full().opacity(0.72).child(bubble).into_any_element());
+    }
 
     // Pinned Todo Progress Strip above composer (if present).
     let todo_strip = (!p.transcript.todos.is_empty()).then(|| {
@@ -1071,19 +1226,16 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .filter(|t| t.status == "completed" || t.status == "done")
             .count();
         let total = p.transcript.todos.len();
-        let active_item = p
-            .transcript
-            .todos
+        let todos = &p.transcript.todos;
+        let next = todos
             .iter()
             .find(|t| t.status == "in_progress")
-            .map(|t| {
-                if !t.active_form.is_empty() {
-                    t.active_form.as_str()
-                } else {
-                    t.content.as_str()
-                }
-            })
-            .unwrap_or_else(|| tr(lang, "All tasks tracked", "任务列表已更新"));
+            .or_else(|| todos.iter().find(|t| t.status == "pending"));
+        let active_item = match next {
+            Some(t) if !t.active_form.is_empty() => t.active_form.as_str(),
+            Some(t) => t.content.as_str(),
+            None => tr(lang, "All tasks done", "任务已全部完成"),
+        };
         div()
             .w_full()
             .max_w(px(CHAT_COL_MAX_W))
@@ -1105,7 +1257,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     .items_center()
                     .gap(px(7.0))
                     .min_w_0()
-                    .child(svg_icon("icons/check.svg", 13.0, th.success))
+                    .child(if done == total {
+                        svg_icon("icons/check.svg", 13.0, th.success).into_any_element()
+                    } else if is_working {
+                        spinning_svg("todo-strip-spin", "icons/loader.svg", 12.0, th.muted_fg)
+                    } else {
+                        status_dot(with_alpha(th.muted_fg, 0.7), 6.0).into_any_element()
+                    })
                     .child(
                         div()
                             .text_size(px(12.0))
@@ -1151,8 +1309,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let model_popover = p.model_menu_open.then(|| {
         let mq = p.model_search_query.trim().to_lowercase();
-        let mut rows: Vec<AnyElement> = Vec::new();
-        for (idx, m) in p
+        let mut matched: Vec<&karas_core::models::AgentModelOption> = p
             .launch
             .models
             .iter()
@@ -1162,11 +1319,62 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     || m.label.to_lowercase().contains(&mq)
                     || m.group.to_lowercase().contains(&mq)
             })
-            .take(40)
-            .enumerate()
-        {
-            let selected = m.id == active_model_id
-                || active_model_id.ends_with(&format!("/{}", m.id));
+            .collect();
+
+        // Sort cleanly by derived provider/sub-provider group (putting active model first when
+        // unfiltered, and direct providers / specific gateways before `magpie / auto`).
+        matched.sort_by(|a, b| {
+            let a_sel = is_model_selected(a, active_model_id);
+            let b_sel = is_model_selected(b, active_model_id);
+            let a_grp = model_picker_group_key(a);
+            let b_grp = model_picker_group_key(b);
+            let a_rank = model_group_sort_rank(&a_grp);
+            let b_rank = model_group_sort_rank(&b_grp);
+            (
+                !(mq.is_empty() && a_sel),
+                a_rank,
+                a_grp,
+                a.id.as_str(),
+            )
+                .cmp(&(
+                    !(mq.is_empty() && b_sel),
+                    b_rank,
+                    b_grp,
+                    b.id.as_str(),
+                ))
+        });
+
+        let total_matched = matched.len();
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let mut last_section = String::new();
+        for (idx, m) in matched.into_iter().take(200).enumerate() {
+            let selected = is_model_selected(m, active_model_id);
+            let section = if mq.is_empty() && selected && idx == 0 {
+                tr(lang, "Current", "当前使用").to_string()
+            } else {
+                model_picker_group_key(m)
+            };
+            if !section.is_empty() && section != last_section {
+                let top_pad = if rows.is_empty() { 2.0 } else { 8.0 };
+                last_section = section.clone();
+                rows.push(
+                    div()
+                        .px(px(10.0))
+                        .pt(px(top_pad))
+                        .pb(px(3.0))
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(with_alpha(th.muted_fg, 0.78))
+                        .child(if section == "Other" {
+                            tr(lang, "Other", "其他").to_string()
+                        } else {
+                            section
+                        })
+                        .into_any_element(),
+                );
+            }
+
+            let (clean_title, is_auto_route) = format_model_picker_title(m);
             let mid = m.id.clone();
             let cb = p.cb.on_select_model.clone();
             let ctx_badge = (m.context_window > 0).then(|| compact_tokens(m.context_window));
@@ -1174,7 +1382,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 div()
                     .id(SharedString::from(format!("mdl-opt-{idx}")))
                     .px(px(10.0))
-                    .py(px(6.5))
+                    .py(px(6.0))
                     .rounded(px(7.0))
                     .flex()
                     .items_center()
@@ -1187,41 +1395,72 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         hsla(0.0, 0.0, 0.0, 0.0)
                     })
                     .hover(move |s| s.bg(th.hover))
-                    .on_click(move |_, _, _| cb(mid.clone()))
+                    .active(|s| s.opacity(0.72))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        cb(mid.clone());
+                    })
                     .child(
                         div()
                             .flex()
                             .flex_col()
+                            .gap(px(1.5))
                             .min_w_0()
                             .flex_1()
                             .child(
                                 div()
-                                    .text_size(px(12.0))
-                                    .font_weight(if selected {
-                                        FontWeight::SEMIBOLD
-                                    } else {
-                                        FontWeight::MEDIUM
-                                    })
-                                    .text_color(th.fg)
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.0))
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .flex_shrink(1.0)
+                                            .text_size(px(12.0))
+                                            .font_weight(if selected {
+                                                FontWeight::SEMIBOLD
+                                            } else {
+                                                FontWeight::MEDIUM
+                                            })
+                                            .text_color(th.fg)
+                                            .overflow_hidden()
+                                            .text_ellipsis()
+                                            .whitespace_nowrap()
+                                            .child(clean_title),
+                                    )
+                                    .when(is_auto_route, |d| {
+                                        d.child(
+                                            div()
+                                                .flex_shrink_0()
+                                                .px(px(4.5))
+                                                .py(px(0.5))
+                                                .rounded(px(4.0))
+                                                .bg(with_alpha(th.primary, 0.14))
+                                                .text_size(px(9.5))
+                                                .font_family("JetBrainsMono Nerd Font Mono")
+                                                .text_color(th.primary)
+                                                .child("auto"),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                    .text_color(with_alpha(th.muted_fg, 0.78))
                                     .overflow_hidden()
                                     .text_ellipsis()
                                     .whitespace_nowrap()
-                                    .child(m.display_name().to_string()),
-                            )
-                            .when(!m.group.is_empty(), |d| {
-                                d.child(
-                                    div()
-                                        .text_size(px(10.0))
-                                        .text_color(th.muted_fg)
-                                        .child(m.group.clone()),
-                                )
-                            }),
+                                    .child(m.id.clone()),
+                            ),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(6.0))
+                            .flex_shrink_0()
                             .when_some(ctx_badge, |d, badge| {
                                 d.child(
                                     div()
@@ -1246,7 +1485,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             rows.push(
                 div()
                     .px(px(10.0))
-                    .py(px(12.0))
+                    .py(px(14.0))
                     .text_size(px(12.0))
                     .text_color(th.muted_fg)
                     .child(tr(lang, "No matching models", "无匹配模型"))
@@ -1263,48 +1502,87 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             "cmp-model-pop-anim",
             div()
                 .id("composer-model-popover")
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 .absolute()
                 .bottom(px(pop_bottom))
                 .left(px(0.0))
-                .w(px(340.0))
-                .max_h(px(310.0))
+                .w(px(380.0))
+                .h(px(360.0))
                 .rounded(px(12.0))
                 .bg(th.popover)
-            .border_1()
-            .border_color(th.border)
-            .shadow_lg()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .child(
-                div()
-                    .p(px(8.0))
-                    .border_b_1()
-                    .border_color(th.divider)
-                    .child(
-                        div()
-                            .px(px(8.0))
-                            .py(px(5.0))
-                            .rounded(px(7.0))
-                            .bg(th.muted)
-                            .border_1()
-                            .border_color(th.border)
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(svg_icon("icons/search.svg", 12.0, th.muted_fg))
-                            .child(div().flex_1().min_w_0().child(p.model_search_input.clone())),
-                    ),
-            )
-            .child(
-                div()
-                    .id("mdl-list-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .p(px(6.0))
-                    .overflow_y_scroll()
-                    .children(rows),
-            ),
+                .border_1()
+                .border_color(th.border)
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .p(px(8.0))
+                        .border_b_1()
+                        .border_color(th.divider)
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .px(px(8.0))
+                                .py(px(5.0))
+                                .rounded(px(7.0))
+                                .bg(th.muted)
+                                .border_1()
+                                .border_color(th.border)
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(svg_icon("icons/search.svg", 12.0, th.muted_fg))
+                                .child(div().flex_1().min_w_0().child(p.model_search_input.clone())),
+                        )
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .px(px(5.5))
+                                .py(px(2.0))
+                                .rounded(px(5.0))
+                                .bg(with_alpha(th.fg, if th.dark { 0.06 } else { 0.05 }))
+                                .text_size(px(10.0))
+                                .font_family("JetBrainsMono Nerd Font Mono")
+                                .text_color(th.muted_fg)
+                                .child(format!("{total_matched}")),
+                        ),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .id("mdl-list-scroll")
+                                .track_scroll(&p.model_list_scroll)
+                                .on_scroll(|_, _, cx| cx.stop_propagation())
+                                .flex_1()
+                                .min_h_0()
+                                .p(px(6.0))
+                                .pr(px(12.0))
+                                .overflow_y_scroll()
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(1.0))
+                                        .children(rows),
+                                ),
+                        )
+                        .children(render_overlay_scrollbar(&p.model_list_scroll, th)),
+                ),
         )
     });
 
@@ -1341,7 +1619,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         hsla(0.0, 0.0, 0.0, 0.0)
                     })
                     .hover(move |s| s.bg(th.hover))
-                    .on_click(move |_, _, _| cb(l_clone.clone()))
+                    .active(|s| s.opacity(0.72))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        cb(l_clone.clone());
+                    })
                     .child(
                         div()
                             .text_size(px(12.0))
@@ -1363,6 +1645,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             "cmp-effort-pop-anim",
             div()
                 .id("composer-effort-popover")
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 .absolute()
                 .bottom(px(pop_bottom))
                 .left(px(156.0))
@@ -1440,7 +1725,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
 
     // Alma glass Working Capsule (`hdcWorkingBar`) floating cleanly above the composer.
-    let working_capsule = (is_working && p.pending_prompt.is_none()).then(|| {
+    let working_capsule = ((is_working || p.working_leaving) && p.pending_prompt.is_none()).then(|| {
         let stop_cb = on_interrupt.clone();
         let live_label = latest_live_activity(&p.transcript.items, lang);
         let elapsed_str = p.working_elapsed_secs.map(format_elapsed_mmss);
@@ -1522,8 +1807,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .child(tr(lang, "Stop", "停止")),
                     ),
             );
-        rise_in("chat-working-capsule-rise", 8.0, 220, capsule)
+        capsule.into_any_element()
     });
+    let working_capsule = Reveal::new(
+        SharedString::from(format!("chat-working-{}", pane.id)),
+        is_working && p.pending_prompt.is_none(),
+        working_capsule,
+    );
 
     let can_send = p.composer_has_text || !p.attachments.is_empty();
     let on_compact = p.cb.on_compact_context.clone();
@@ -1542,10 +1832,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let branch_disp = if !p.transcript.settings.git_branch.is_empty() {
         Some(p.transcript.settings.git_branch.clone())
     } else {
-        p.pane
-            .filter(|pn| !pn.cwd.is_empty())
-            .map(|pn| karas_core::transcript::git_branch_of(std::path::Path::new(&pn.cwd)))
+        p.cached_git_branch
             .filter(|b| !b.is_empty())
+            .map(ToOwned::to_owned)
     };
     let ctx_tokens = p.transcript.settings.context_tokens;
     let model_id = if !p.transcript.settings.model.is_empty() {
@@ -1592,7 +1881,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .relative()
                 .flex()
                 .flex_col()
-                .children(working_capsule)
+                .child(working_capsule)
                 .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
                     d.child(
@@ -1671,6 +1960,15 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                     th.muted_fg,
                                                 )),
                                         )
+                                        .when(p.cfg.voice.enabled, |d| {
+                                            d.child(dictate_button(
+                                                p.dictating,
+                                                p.cfg.voice.mode == "hold",
+                                                p.cb.on_dictate.clone(),
+                                                th,
+                                                lang,
+                                            ))
+                                        })
                                         .child(
                                             div()
                                                 .id("cmp-model-btn")
@@ -1697,7 +1995,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                         .flex_shrink(1.0)
                                                         .max_w(px(210.0))
                                                         .text_size(px(12.0))
-                                                        .line_height(relative(1.0))
+                                                        .line_height(relative(1.4))
                                                         .font_weight(FontWeight::MEDIUM)
                                                         .text_color(with_alpha(th.fg, 0.86))
                                                         .overflow_hidden()
@@ -1906,6 +2204,32 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         })
         .collect();
 
+    let on_edge_scroll = p.cb.on_feed_scroll.clone();
+    let selection_bar = render_selection_bar(
+        Surface::Main,
+        &p.chat_scroll_handle,
+        vec![
+            SelectionAction {
+                id: "sel-quote",
+                icon: "icons/message-square.svg",
+                label: tr(lang, "Quote", "引用"),
+                run: p.cb.on_quote_selection.clone(),
+            },
+            SelectionAction {
+                id: "sel-side-chat",
+                icon: "icons/columns-2.svg",
+                label: tr(lang, "Side chat", "侧聊"),
+                run: p.cb.on_side_chat_selection.clone(),
+            },
+            SelectionAction {
+                id: "sel-copy",
+                icon: "icons/copy.svg",
+                label: tr(lang, "Copy", "复制"),
+                run: p.cb.on_copy_selection.clone(),
+            },
+        ],
+        th,
+    );
     div()
         .flex_1()
         .min_w_0()
@@ -1933,6 +2257,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .relative()
                 .flex()
                 .flex_col()
+                .child(selection_surface(
+                    Surface::Main,
+                    p.chat_scroll_handle.clone(),
+                    move || on_edge_scroll(),
+                ))
                 .child(
                     div()
                         .id("chat-feed-scroll")
@@ -1953,7 +2282,16 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .overflow_y_scroll()
                         .flex()
                         .flex_col()
-                        .children(centered_rows),
+                        .when(!p.cfg.chat.font.trim().is_empty(), |d| {
+                            d.font_family(font_family(&p.cfg.chat.font))
+                        })
+                        .children(centered_rows)
+                        .children(selection_bar)
+                        .with_animation(
+                            SharedString::from(format!("chat-shown-{}", p.shown_seq)),
+                            Animation::new(Duration::from_millis(180)).with_easing(ease_out_expo),
+                            |el, t| el.opacity(t),
+                        ),
                 )
                 .children(render_overlay_scrollbar(&p.chat_scroll_handle, th))
                 .when(p.find_open, |d| {
@@ -1968,6 +2306,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     };
                     let find_bar = div()
                         .id("chat-find-bar")
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_scroll(|_, _, cx| cx.stop_propagation())
                         .w(px(336.0))
                         .px(px(10.0))
                         .py(px(6.0))
@@ -2091,18 +2432,84 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .child(composer)
 }
 
-/// Removes redundant `[Image #1, 1568x1109]` placeholder tags from user text once images render visually.
+/// Whether `m` is the model a session reports, with or without its provider prefix.
+pub(crate) fn is_model_selected(
+    m: &karas_core::models::AgentModelOption,
+    active_model_id: &str,
+) -> bool {
+    let is_suffix = |long: &str, short: &str| {
+        long.strip_suffix(short).is_some_and(|head| head.is_empty() || head.ends_with('/'))
+    };
+    !active_model_id.is_empty()
+        && (is_suffix(active_model_id, &m.id) || is_suffix(&m.id, active_model_id))
+}
+
+/// Derives a clean section header from the model's real selector (`id`) and `group`
+/// (e.g. `magpie/glm-gateway/gemini-4-neon` -> `"magpie / glm-gateway"`,
+/// `magpie/auto/glm-5.3-flash` -> `"magpie / auto"`, `glm-gateway/claude-opus-5-5` -> `"glm-gateway"`).
+pub(crate) fn model_picker_group_key(m: &karas_core::models::AgentModelOption) -> String {
+    let parts: Vec<&str> = m.id.split('/').filter(|s| !s.is_empty()).collect();
+    if parts.len() >= 3 {
+        format!("{} / {}", parts[0], parts[1])
+    } else if parts.len() == 2 {
+        parts[0].to_string()
+    } else if !m.group.is_empty() {
+        m.group.clone()
+    } else {
+        "Other".to_string()
+    }
+}
+
+fn model_group_sort_rank(group_key: &str) -> u8 {
+    if group_key.ends_with("/ auto") || group_key == "auto" {
+        2
+    } else if group_key.starts_with("magpie / ") {
+        1
+    } else {
+        0
+    }
+}
+
+/// Strips Magpie's synthetic `" · routing group"` / `" · GLM Gateway"` suffix from the primary
+/// model title because the section header and exact monospace selector already show the provider/route.
+pub(crate) fn format_model_picker_title(m: &karas_core::models::AgentModelOption) -> (String, bool) {
+    let is_auto = m.id.contains("/auto/")
+        || m.label.to_ascii_lowercase().contains("routing group");
+    let raw = m.display_name().trim();
+    let title = if let Some((head, tail)) = raw.split_once(" · ") {
+        let tl = tail.trim().to_ascii_lowercase();
+        if tl == "routing group" || tl == "glm gateway" || tl == "chatgpt" || tl == "zcode" {
+            head.trim().to_string()
+        } else {
+            raw.to_string()
+        }
+    } else {
+        raw.to_string()
+    };
+    (title, is_auto)
+}
+
+/// Removes redundant `[Image #1, 1568x1109]` placeholder tags (both standalone and inline prefixes)
+/// from user text once the real image thumbnail renders visually.
 fn clean_image_placeholder_lines(text: &str, has_rendered_images: bool) -> String {
     if !has_rendered_images {
         return text.to_string();
     }
     let mut out = Vec::new();
     for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("[Image #") && trimmed.ends_with(']') && trimmed.len() <= 40 {
-            continue;
+        let mut rest = line.trim();
+        while rest.starts_with("[Image #") {
+            if let Some(end_idx) = rest.find(']')
+                && end_idx <= 42
+            {
+                rest = rest[end_idx + 1..].trim_start();
+            } else {
+                break;
+            }
         }
-        out.push(line);
+        if !rest.is_empty() {
+            out.push(rest);
+        }
     }
     out.join("\n").trim().to_string()
 }
@@ -2144,6 +2551,8 @@ fn render_msg_hover_bar(
     let quote_text = raw_text.to_string();
     let resend_text = raw_text.to_string();
     div()
+        // group_hover needs an id to redraw when the pointer enters the message.
+        .id(SharedString::from(format!("msg-bar-{msg_id}")))
         .absolute()
         .top(px(-14.0))
         .right(px(6.0))
@@ -2259,6 +2668,7 @@ fn render_user_message(
     time: &str,
     text: &str,
     images: &[String],
+    sender: Option<&str>,
     cwd: &str,
     ui_font: f32,
     is_copied: bool,
@@ -2456,6 +2866,14 @@ fn render_user_message(
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
+                .when_some(sender, |d, sender| {
+                    d.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(th.muted_fg)
+                            .child(format!("{} {sender}", tr(lang, "From", "来自"))),
+                    )
+                })
                 .when(!img_els.is_empty(), |d| {
                     d.child(div().flex().flex_wrap().gap(px(8.0)).children(img_els))
                 })
@@ -2465,7 +2883,7 @@ fn render_user_message(
                             .text_size(px(ui_font))
                             .line_height(px(ui_font * 1.52))
                             .text_color(th.fg)
-                            .child(render_selectable_plain_text(
+                            .child(selectable_plain_text(
                                 SharedString::from(format!("usr-sel-{msg_id}")),
                                 clean_text,
                                 th,
@@ -2492,14 +2910,24 @@ fn render_user_message(
 fn render_activity_group(
     key: &str,
     items: &[&ChatItem],
-    expanded: bool,
-    expanded_tools: &HashSet<String>,
+    open_state: &OpenState,
+    expand: &ExpandConfig,
+    live: bool,
     find_state: FindMatchState,
+    render_thinking: &dyn Fn(&str, &str) -> AnyElement,
     th: KarasTheme,
     lang: Lang,
-    on_toggle: Arc<dyn Fn(String) + 'static>,
-    on_toggle_tool: Arc<dyn Fn(String) + 'static>,
+    on_set_open: Arc<dyn Fn(String, bool) + 'static>,
 ) -> AnyElement {
+    // Something that is to be shown unfolded can't hide in a folded group.
+    let default_open = items.iter().any(|it| match &it.kind {
+        ChatItemKind::Thinking { .. } => expand.thinking,
+        ChatItemKind::Tool(tc) => expand.tool(tc.kind()),
+        _ => false,
+    });
+    let (expanded, mounted) = resolve_open(open_state, key, default_open);
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let mut elapsed = None;
     let mut tool_count = 0usize;
     let mut think_count = 0usize;
     let mut total_add = 0usize;
@@ -2514,9 +2942,10 @@ fn render_activity_group(
                 tool_count += 1;
                 total_add += tc.diff_added;
                 total_rem += tc.diff_removed;
-                if !tc.done {
-                    running = true;
-                }
+                running |= !tc.done && live;
+                elapsed = tool_elapsed(tc, live, now_ms)
+                    .filter(|_| !tc.done || items.len() == 1)
+                    .or(elapsed);
                 last_summary = clean_tool_summary(tc);
             }
             _ => {}
@@ -2529,7 +2958,12 @@ fn render_activity_group(
             if lang == Lang::Zh {
                 format!("{tool_count} 次工具 · {think_count} 段思考")
             } else {
-                format!("{tool_count} tools · {think_count} thoughts")
+                let s = |n: usize| if n == 1 { "" } else { "s" };
+                format!(
+                    "{tool_count} tool{} · {think_count} thought{}",
+                    s(tool_count),
+                    s(think_count)
+                )
             },
             last_summary
         )
@@ -2553,7 +2987,7 @@ fn render_activity_group(
         FindMatchState::Matched => with_alpha(th.primary, 0.42),
         FindMatchState::None => with_alpha(th.divider, 0.75),
     };
-    let mut card = div()
+    let card = div()
         .w_full()
         .rounded(px(10.0))
         .bg(if find_state == FindMatchState::Active {
@@ -2567,8 +3001,8 @@ fn render_activity_group(
         .child(
             div()
                 .id(SharedString::from(format!("act-hdr-{key}")))
+                .h(px(34.0))
                 .px(px(12.0))
-                .py(px(7.5))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -2576,7 +3010,10 @@ fn render_activity_group(
                 .cursor(CursorStyle::PointingHand)
                 .hover(move |s| s.bg(th.hover))
                 .active(|s| s.opacity(0.76))
-                .on_click(move |_, _, _| on_toggle(key_click.clone()))
+                .on_click({
+                    let on_set_open = on_set_open.clone();
+                    move |_, _, _| on_set_open(key_click.clone(), !expanded)
+                })
                 .child(
                     div()
                         .flex()
@@ -2603,6 +3040,8 @@ fn render_activity_group(
                         })
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .text_size(px(12.0))
                                 .text_color(with_alpha(th.muted_fg, 0.88))
                                 .overflow_hidden()
@@ -2611,6 +3050,7 @@ fn render_activity_group(
                                 .child(summary_text),
                         ),
                 )
+                .when_some(elapsed, |d, t| d.child(elapsed_label(t, th)))
                 .when(total_add > 0 || total_rem > 0, |d| {
                     d.child(
                         div()
@@ -2630,55 +3070,144 @@ fn render_activity_group(
                 }),
         );
 
-    if expanded {
+    let body = mounted.then(|| {
         let mut rows: Vec<AnyElement> = Vec::new();
         for it in items {
             match &it.kind {
-                ChatItemKind::Thinking { text } => {
-                    let excerpt: String = text.chars().take(600).collect();
+                ChatItemKind::Thinking { text } if tool_count == 0 && think_count == 1 => {
+                    // The group's own header already says this is reasoning.
                     rows.push(
                         div()
                             .px(px(12.0))
                             .py(px(7.0))
                             .border_t_1()
                             .border_color(th.divider)
-                            .text_size(px(12.0))
-                            .line_height(relative(1.5))
-                            .text_color(th.muted_fg)
-                            .child(excerpt)
+                            .child(render_thinking(&it.id, text))
                             .into_any_element(),
                     );
                 }
+                ChatItemKind::Thinking { text } => {
+                    let tkey = format!("{key}:{}", it.id);
+                    let (open, mounted) =
+                        resolve_open(open_state, &tkey, expand.thinking || tool_count == 0);
+                    rows.push(render_thinking_row(
+                        tkey,
+                        text,
+                        open,
+                        mounted.then(|| render_thinking(&it.id, text)),
+                        th,
+                        lang,
+                        on_set_open.clone(),
+                    ));
+                }
                 ChatItemKind::Tool(tc) => {
                     let tkey = format!("{key}:{}", tc.id);
-                    let auto_open = tool_count == 1 || tc.is_error;
-                    let is_open = if auto_open {
-                        !expanded_tools.contains(&tkey)
-                    } else {
-                        expanded_tools.contains(&tkey)
-                    };
+                    let default_open = tool_count == 1 || tc.is_error || expand.tool(tc.kind());
+                    let (open, mounted) = resolve_open(open_state, &tkey, default_open);
                     rows.push(render_tool_row(
                         &tkey,
                         tc,
-                        is_open,
+                        open,
+                        mounted,
+                        tool_elapsed(tc, live, now_ms),
                         th,
                         lang,
-                        on_toggle_tool.clone(),
+                        on_set_open.clone(),
                     ));
                 }
                 _ => {}
             }
         }
-        card = card.child(rise_in(
-            SharedString::from(format!("act-body-{key}")),
-            4.0,
-            180,
-            div().flex().flex_col().children(rows),
-        ));
-    }
-
-    card.into_any_element()
+        div().flex().flex_col().children(rows).into_any_element()
+    });
+    card.child(Reveal::new(
+        SharedString::from(format!("act-body-{key}")),
+        expanded,
+        body,
+    ))
+    .into_any_element()
 }
+
+/// One reasoning passage among tool calls: its first line, unfolding to the whole.
+fn render_thinking_row(
+    tkey: String,
+    text: &str,
+    open: bool,
+    body: Option<AnyElement>,
+    th: KarasTheme,
+    lang: Lang,
+    on_set_open: Arc<dyn Fn(String, bool) + 'static>,
+) -> AnyElement {
+    let title = text
+        .lines()
+        .map(|l| l.trim().trim_matches(|c| c == '*' || c == '#').trim())
+        .find(|l| !l.is_empty())
+        .unwrap_or_default()
+        .chars()
+        .take(SUMMARY_MAX_CHARS)
+        .collect::<String>();
+    div()
+        .border_t_1()
+        .border_color(th.divider)
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .id(SharedString::from(format!("think-row-{tkey}")))
+                .h(px(TOOL_ROW_H))
+                .px(px(12.0))
+                .flex()
+                .items_center()
+                .gap(px(6.5))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover))
+                .active(|s| s.opacity(0.74))
+                .on_click({
+                    let tkey = tkey.clone();
+                    move |_, _, _| on_set_open(tkey.clone(), !open)
+                })
+                .child(rotating_chevron(
+                    SharedString::from(format!("think-chev-{tkey}")),
+                    open,
+                    10.5,
+                    with_alpha(th.muted_fg, 0.72),
+                ))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(11.5))
+                        .text_color(th.muted_fg)
+                        .child(tr(lang, "Reasoning", "思考")),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(11.5))
+                        .text_color(with_alpha(th.muted_fg, 0.72))
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(title),
+                ),
+        )
+        .child(Reveal::new(
+            SharedString::from(format!("think-body-{tkey}")),
+            open,
+            body.map(|b| {
+                div()
+                    .pl(px(29.0))
+                    .pr(px(12.0))
+                    .pb(px(9.0))
+                    .child(b)
+                    .into_any_element()
+            }),
+        ))
+        .into_any_element()
+}
+
+/// Every row inside an activity group is this tall, so their chevrons and text line up.
+const TOOL_ROW_H: f32 = 30.0;
 
 const MAX_TOOL_DIFF_LINES: usize = 24;
 
@@ -3002,9 +3531,11 @@ fn render_tool_row(
     tkey: &str,
     tc: &ToolCall,
     expanded: bool,
+    mounted: bool,
+    elapsed: Option<String>,
     th: KarasTheme,
     lang: Lang,
-    on_toggle_tool: Arc<dyn Fn(String) + 'static>,
+    on_set_open: Arc<dyn Fn(String, bool) + 'static>,
 ) -> AnyElement {
     let badge_col = if tc.is_error {
         th.danger
@@ -3026,10 +3557,15 @@ fn render_tool_row(
         .then(|| tc.result.as_deref().filter(|r| !r.trim().is_empty()))
         .flatten();
     let has_detail = has_diff || show_plain_result.is_some();
-    let clean_sum = clean_tool_summary(tc);
+    let summary = clean_tool_summary(tc);
+    // The badge beside it already says the tool's name.
+    let clean_sum = summary
+        .strip_prefix(tc.name.as_str())
+        .and_then(|rest| rest.strip_prefix(" · "))
+        .map_or(summary.clone(), str::to_string);
     let tkey_click = tkey.to_string();
 
-    let mut row = div()
+    let row = div()
         .border_t_1()
         .border_color(th.divider)
         .flex()
@@ -3037,8 +3573,8 @@ fn render_tool_row(
         .child(
             div()
                 .id(SharedString::from(format!("tool-row-{tkey}")))
+                .h(px(TOOL_ROW_H))
                 .px(px(12.0))
-                .py(px(6.5))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -3047,7 +3583,7 @@ fn render_tool_row(
                     d.cursor(CursorStyle::PointingHand)
                         .hover(move |s| s.bg(th.hover))
                         .active(|s| s.opacity(0.74))
-                        .on_click(move |_, _, _| on_toggle_tool(tkey_click.clone()))
+                        .on_click(move |_, _, _| on_set_open(tkey_click.clone(), !expanded))
                 })
                 .child(
                     div()
@@ -3056,16 +3592,22 @@ fn render_tool_row(
                         .gap(px(6.5))
                         .min_w_0()
                         .flex_1()
-                        .when(has_detail, |d| {
-                            d.child(rotating_chevron(
+                        .child(if has_detail {
+                            rotating_chevron(
                                 SharedString::from(format!("tool-chev-{tkey}")),
                                 expanded,
                                 10.5,
                                 with_alpha(th.muted_fg, 0.72),
-                            ))
+                            )
+                        } else {
+                            // Keeps the columns of rows with nothing to unfold in line.
+                            div().size(px(10.5)).flex_shrink_0().into_any_element()
                         })
                         .child(
                             div()
+                                .w(px(12.0))
+                                .flex_shrink_0()
+                                .text_center()
                                 .text_size(px(11.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(badge_col)
@@ -3084,6 +3626,8 @@ fn render_tool_row(
                         )
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .text_size(px(11.5))
                                 .text_color(th.muted_fg)
                                 .overflow_hidden()
@@ -3092,6 +3636,7 @@ fn render_tool_row(
                                 .child(clean_sum),
                         ),
                 )
+                .when_some(elapsed, |d, t| d.child(elapsed_label(t, th)))
                 .when(tc.diff_added > 0 || tc.diff_removed > 0, |d| {
                     d.child(
                         div()
@@ -3110,10 +3655,11 @@ fn render_tool_row(
                 }),
         );
 
-    if has_detail && expanded {
+    let body = (has_detail && mounted).then(|| {
         let mut body = div()
-            .px(px(12.0))
-            .pb(px(8.0))
+            .pl(px(29.0))
+            .pr(px(12.0))
+            .pb(px(9.0))
             .flex()
             .flex_col()
             .gap(px(5.0));
@@ -3139,15 +3685,14 @@ fn render_tool_row(
                     .child(snippet),
             );
         }
-        row = row.child(rise_in(
-            SharedString::from(format!("tool-body-{tkey}")),
-            3.0,
-            150,
-            body,
-        ));
-    }
-
-    row.into_any_element()
+        body.into_any_element()
+    });
+    row.child(Reveal::new(
+        SharedString::from(format!("tool-body-{tkey}")),
+        expanded,
+        body,
+    ))
+    .into_any_element()
 }
 
 fn render_pending_prompt_card(
@@ -3471,6 +4016,7 @@ mod tests {
             done: true,
             diff_added: 2,
             diff_removed: 1,
+            ..Default::default()
         };
         let (lines, overflow, from_result) = extract_tool_diff(&edit_tc);
         assert_eq!(overflow, 0);
@@ -3504,6 +4050,7 @@ mod tests {
             done: true,
             diff_added: 1,
             diff_removed: 1,
+            ..Default::default()
         };
         let (lines2, _, _) = extract_tool_diff(&alt_keys_tc);
         assert!(matches!(
@@ -3521,6 +4068,7 @@ mod tests {
             done: true,
             diff_added: 1,
             diff_removed: 1,
+            ..Default::default()
         };
         let (lines3, _, from_res3) = extract_tool_diff(&result_diff_tc);
         assert!(from_res3);
@@ -3540,8 +4088,7 @@ mod tests {
             result: None,
             is_error: false,
             done: true,
-            diff_added: 0,
-            diff_removed: 0,
+            ..Default::default()
         };
         assert_eq!(clean_tool_summary(&with_intent), "Building release bundle");
 
@@ -3553,10 +4100,51 @@ mod tests {
             result: None,
             is_error: false,
             done: true,
-            diff_added: 0,
-            diff_removed: 0,
+            ..Default::default()
         };
         assert_eq!(clean_tool_summary(&raw_script), "bash command");
         assert_eq!(format_elapsed_mmss(75), "1:15");
+        let took = [400, 12_345, 125_000, 3_900_000].map(format_duration);
+        assert_eq!(took, ["0.4s", "12.3s", "2m 05s", "1h 05m"]);
+    }
+
+    #[test]
+    fn model_picker_derives_subprovider_group_and_strips_routing_group_suffix() {
+        let m_auto = karas_core::models::AgentModelOption {
+            id: "magpie/auto/glm-5.3-flash".into(),
+            label: "GLM-5.3-Flash · routing group".into(),
+            group: "magpie".into(),
+            description: String::new(),
+            efforts: vec![],
+            has_efforts: false,
+            default_effort: String::new(),
+            context_window: 1_000_000,
+        };
+        assert_eq!(model_picker_group_key(&m_auto), "magpie / auto");
+        assert_eq!(
+            format_model_picker_title(&m_auto),
+            ("GLM-5.3-Flash".to_string(), true)
+        );
+
+        let m_gw = karas_core::models::AgentModelOption {
+            id: "magpie/glm-gateway/gemini-4-neon".into(),
+            label: "Gemini 4 Neon · GLM Gateway".into(),
+            group: "magpie".into(),
+            description: String::new(),
+            efforts: vec![],
+            has_efforts: false,
+            default_effort: String::new(),
+            context_window: 1_048_576,
+        };
+        assert_eq!(model_picker_group_key(&m_gw), "magpie / glm-gateway");
+        assert_eq!(
+            format_model_picker_title(&m_gw),
+            ("Gemini 4 Neon".to_string(), false)
+        );
+
+        assert_eq!(
+            clean_image_placeholder_lines("[Image #1, 1568x1295] 这个模型选项", true),
+            "这个模型选项"
+        );
     }
 }
