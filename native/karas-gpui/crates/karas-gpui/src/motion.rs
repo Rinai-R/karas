@@ -231,9 +231,10 @@ pub fn spring_width(
         .into_any_element()
 }
 
-/// Moves `el` along with the sidebar: `place` gets 1 while that is open, 0 once it is folded away,
-/// and what is between on the way. All that moves with it has to use this to stay in step.
-pub fn with_sidebar<E: IntoElement + 'static>(
+/// Moves `el` along with a side of the window that folds: `place` gets 1 while that is open, 0 once
+/// it is folded away, and what is between on the way. All that moves with one side has to use this
+/// to stay in step.
+pub fn with_fold<E: IntoElement + 'static>(
     id: &'static str,
     open: bool,
     el: E,

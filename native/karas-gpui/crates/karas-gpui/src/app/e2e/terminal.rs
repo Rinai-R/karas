@@ -65,6 +65,31 @@ fn typing_goes_to_the_program_and_the_size_follows_the_window() {
 }
 
 #[test]
+fn cmd_backspace_deletes_the_line_and_a_copied_file_goes_in_as_its_path() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.click("ghostty-terminal-root");
+        t.keys("cmd-backspace");
+        t.until("the key", |t| t.core.typed("t1") == "\x15");
+        // As Finder copies files: with their names as text.
+        let files = ["/clips/my clip.mp4", "/clips/it's.mov"].map(PathBuf::from);
+        let copied = gpui::ClipboardItem {
+            entries: vec![
+                gpui::ClipboardEntry::ExternalPaths(gpui::ExternalPaths(files.into_iter().collect())),
+                gpui::ClipboardEntry::String(gpui::ClipboardString::new("my clip.mp4\nit's.mov".into())),
+            ],
+        };
+        t.window(|_, cx| cx.write_to_clipboard(copied));
+        t.keys("cmd-v");
+        t.until("the paths", |t| {
+            t.core.typed("t1") == "\x15'/clips/my clip.mp4' '/clips/it'\\''s.mov'"
+        });
+        t.run(300);
+        t.shot("terminal");
+    });
+}
+
+#[test]
 fn a_redraw_never_shows_half_a_frame() {
     e2e(with_screen, |t| {
         show_terminal(t);

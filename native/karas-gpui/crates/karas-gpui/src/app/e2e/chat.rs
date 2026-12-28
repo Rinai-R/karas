@@ -381,7 +381,15 @@ fn the_panel_shows_what_changed_and_the_files() {
     };
     e2e(repo, |t| {
         t.until_text("Ready.");
+        let toggle = t.bounds("hdr-insp-toggle");
         t.click("hdr-insp-toggle");
+        t.run(700);
+        t.shot("beside");
+        // The panel is a card of its own, and the button that folds it stays under the mouse.
+        let gap = t.bounds("insp-resize-handle").left() - t.bounds("chat-feed-scroll").right();
+        assert!(gap >= px(8.0), "{gap:?}");
+        assert_eq!(t.bounds("hdr-insp-toggle"), toggle);
+        assert!(t.bounds("hdr-mode-term").right() < t.bounds("insp-tab-changes").left());
         t.click("insp-tab-changes");
         let change = only(t, "chg-");
         assert!(change.ends_with("plan.txt"), "{change}");
@@ -394,5 +402,9 @@ fn the_panel_shows_what_changed_and_the_files() {
         assert!(difference(&folded, &t.picture_of(under)) > 500, "nothing unfolds");
         t.click("insp-tab-files");
         t.until("the file", |t| t.all("ws-").iter().any(|id| id.ends_with("plan.txt") && t.sees(id)));
+        t.click("hdr-insp-toggle");
+        t.until("the panel to go", |t| !t.sees("insp-tab-files"));
+        t.run(700);
+        assert!(t.bounds("hdr-mode-term").right() < toggle.left());
     });
 }

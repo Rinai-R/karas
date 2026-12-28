@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
-    AnimationExt, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
+    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
     ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
 };
 use karas_core::activity::{ActivityTracker, NotificationEvent};
@@ -54,7 +54,7 @@ use crate::chat_selection::{clear_selection, selected_text};
 use crate::browser::BrowserPane;
 use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps, OpenState, PendingAttachment,
-    chat_find_match_scroll_index, render_chat_body, render_chat_header, resolve_open,
+    chat_find_match_scroll_index, header_icon_btn, render_chat_body, render_chat_header, resolve_open,
 };
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{
@@ -72,7 +72,7 @@ use crate::macos_chrome::{
     open_external_path, post_desktop_notification, set_dock_badge,
 };
 use crate::side_chat::{SIDE_CHAT_W, quote_block};
-use crate::motion::{HDS_SPRING, LEAVE, REVEAL_CLOSE, leaving, tooltip_view, with_sidebar};
+use crate::motion::{LEAVE, REVEAL_CLOSE, leaving, tooltip_view, with_fold};
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
     BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps, PaletteAction,
@@ -2786,7 +2786,7 @@ flowchart LR
         } else {
             0.0
         };
-        let room = f32::from(window.viewport_size().width) - gap * 2.0 - sidebar - 380.0;
+        let room = f32::from(window.viewport_size().width) - gap * 3.0 - sidebar - 380.0;
         self.inspector_width.clamp(300.0, room.clamp(300.0, 1100.0))
     }
 
@@ -4759,7 +4759,6 @@ impl Render for KarasApp {
             bot: active_bot.as_ref(),
             surface: self.shown_surface(),
             inspector_open: self.inspector_open,
-            dirty_count: self.inspector_snap.change_count(),
             can_go_back: !self.nav_back.is_empty(),
             can_go_forward: !self.nav_fwd.is_empty(),
             theme: th,
@@ -4772,13 +4771,6 @@ impl Render for KarasApp {
                     defer_win(&acx, wh, &e, move |a, win, cx| a.switch_surface(surf, win, cx));
                 })
             },
-            on_toggle_inspector: cb_app(|a, cx| {
-                a.inspector_open = !a.inspector_open;
-                if a.inspector_open {
-                    a.refresh_inspector(cx);
-                }
-                cx.notify();
-            }),
         });
         type OnChange = Arc<dyn Fn(String, String, serde_json::Value)>;
         type OnSubmit = Arc<
@@ -5357,7 +5349,6 @@ impl Render for KarasApp {
 
         // ---- Changes, files and browser (HDS_SPRING smooth slide + drag resize) ----
         let insp_w = self.inspector_w(window);
-        let insp_target: f32 = if self.inspector_open { 1.0 } else { 0.0 };
         self.sync_browser(window, cx);
         let inspector_inner = {
             let acts = |f: fn(&mut KarasApp, &mut Context<KarasApp>)| cb_app(f);
@@ -5429,10 +5420,6 @@ impl Render for KarasApp {
                         })
                     },
                     on_refresh: acts(|a, cx| a.refresh_inspector(cx)),
-                    on_close: acts(|a, cx| {
-                        a.inspector_open = false;
-                        cx.notify();
-                    }),
                     on_start_resize: acts(|a, cx| {
                         a.resizing_inspector = true;
                         cx.notify();
@@ -5440,27 +5427,9 @@ impl Render for KarasApp {
                 },
             })
         };
-        let inspector_el = Some(
-            div()
-                .h_full()
-                .flex_shrink_0()
-                .overflow_hidden()
-                .child(inspector_inner)
-                .with_spring(
-                    "insp-collapse-spring",
-                    gpui::SpringAnimation::new(HDS_SPRING)
-                        .to(insp_target)
-                        .from(insp_target)
-                        .with_epsilon(0.002),
-                    move |el, t| {
-                        let clamped = t.clamp(0.0, 1.0);
-                        el.w(gpui::px(insp_w * clamped))
-                            .opacity(clamped.sqrt())
-                    },
-                ),
-        );
         let side_dock = self.render_side_dock(wh, cx);
         let topic_page = self.render_topics(wh, cx);
+        let panel_shown = topic_page.is_none();
 
         // ---- Active Modal Overlay ----
         let modal = self
@@ -5984,7 +5953,7 @@ impl Render for KarasApp {
                         };
                     let right_offset = gap
                         + if this.inspector_open {
-                            this.inspector_w(window)
+                            this.inspector_w(window) + gap
                         } else {
                             0.0
                         }
@@ -6032,24 +6001,20 @@ impl Render for KarasApp {
         // and the toggle.
         let sidebar_open = self.sidebar_open;
         let beside_toggle = move |header: gpui::Div, inset: f32| {
-            with_sidebar("hdr-inset", sidebar_open, header, move |el, t| {
+            with_fold("hdr-inset", sidebar_open, header, move |el, t| {
                 let folded = SIDEBAR_TOGGLE_X + 36.0;
                 el.pl(gpui::px(folded + (inset - folded) * t))
             })
         };
-        let main_pane = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(canvas_bg)
-            .when(pane_gap > 0.0, |d| {
+        let card = move |d: gpui::Div| {
+            d.bg(canvas_bg).when(pane_gap > 0.0, |d| {
                 d.rounded(gpui::px(10.0))
                     .border_1()
                     .border_color(th.border)
                     .overflow_hidden()
             })
+        };
+        let main_pane = card(div().flex_1().min_w_0().h_full().flex().flex_col())
             .map(|d| match topic_page {
                 Some((topic_header, page)) => d
                     .child(beside_toggle(topic_header, 18.0))
@@ -6062,8 +6027,7 @@ impl Render for KarasApp {
                         .flex()
                         .flex_row()
                         .child(main_surface)
-                        .child(side_dock)
-                        .children(inspector_el),
+                        .child(side_dock),
                 ),
             });
 
@@ -6077,7 +6041,7 @@ impl Render for KarasApp {
             .child(sidebar_el.when(pane_gap > 0.0, |d| {
                 d.border_1().border_color(gpui::transparent_black())
             }));
-        let sidebar = with_sidebar("sb-collapse-spring", self.sidebar_open, sidebar, move |el, t| {
+        let sidebar = with_fold("sb-collapse-spring", self.sidebar_open, sidebar, move |el, t| {
             el.w(gpui::px(sb_w * t)).mr(gpui::px(pane_gap * t)).opacity(t.sqrt())
         });
         // It stays where it is while everything else moves.
@@ -6097,10 +6061,50 @@ impl Render for KarasApp {
                     .tooltip(tooltip_view(tip, Some("⌘B"), th))
                     .on_click(move |_, _, _| toggle()),
             );
+        // A card of its own beside the conversation, with its button in the same corner whether it
+        // is there or not.
+        let panel = panel_shown.then(|| {
+            // Without a gap between the cards a line has to do.
+            let inner = inspector_inner
+                .when(pane_gap == 0.0, |d| d.border_l_1().border_color(th.divider));
+            let panel = div().h_full().flex_shrink_0().overflow_hidden().child(card(inner));
+            with_fold("insp-collapse-spring", self.inspector_open, panel, move |el, t| {
+                el.w(gpui::px(insp_w * t)).ml(gpui::px(pane_gap * t)).opacity(t.sqrt())
+            })
+        });
+        let panel_toggle = panel_shown.then(|| {
+            let toggle = cb_app(|a, cx| {
+                a.inspector_open = !a.inspector_open;
+                if a.inspector_open {
+                    a.refresh_inspector(cx);
+                }
+                cx.notify();
+            });
+            let changed = self.inspector_snap.change_count() > 0;
+            let tip = tr(lang, "Changes, files and browser", "改动、文件与浏览器");
+            div()
+                .absolute()
+                .right(gpui::px(pane_gap + frame + 14.0))
+                .top(gpui::px(pane_gap + frame + 8.0))
+                .occlude()
+                .child(
+                    header_icon_btn(
+                        "hdr-insp-toggle",
+                        "icons/panel-right.svg",
+                        self.inspector_open,
+                        changed,
+                        th,
+                    )
+                    .tooltip(tooltip_view(tip, Some("⌘⇧I"), th))
+                    .on_click(move |_, _, _| toggle()),
+                )
+        });
 
         root.child(sidebar)
         .child(main_pane)
+        .children(panel)
         .child(sidebar_toggle)
+        .children(panel_toggle)
         .children(ext_err_banner)
         .children(modal_el.map(|el| leaving("modal-leaving", self.modal_leaving.is_some(), el)))
         .children(lightbox_el)

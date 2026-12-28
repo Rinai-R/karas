@@ -33,7 +33,7 @@ use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{
     REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, shimmer_text,
-    spinning_svg, tooltip_view,
+    spinning_svg, tooltip_view, with_fold,
 };
 use crate::rich_media::LightboxItem;
 use crate::side_chat::{SelectionAction, render_selection_bar};
@@ -203,7 +203,6 @@ pub struct ChatHeaderProps<'a> {
     pub bot: Option<&'a KarasBot>,
     pub surface: ActiveSurface,
     pub inspector_open: bool,
-    pub dirty_count: usize,
     pub can_go_back: bool,
     pub can_go_forward: bool,
     pub theme: KarasTheme,
@@ -211,11 +210,10 @@ pub struct ChatHeaderProps<'a> {
     pub on_nav_back: Arc<dyn Fn() + 'static>,
     pub on_nav_forward: Arc<dyn Fn() + 'static>,
     pub on_switch_surface: Arc<dyn Fn(ActiveSurface) + 'static>,
-    pub on_toggle_inspector: Arc<dyn Fn() + 'static>,
 }
 
 /// Unified 28x28 borderless ghost icon button shared across header chrome (matching sidebar buttons).
-fn header_icon_btn(
+pub fn header_icon_btn(
     id: &'static str,
     icon: &'static str,
     active: bool,
@@ -289,7 +287,6 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
     let on_back = p.on_nav_back.clone();
     let on_fwd = p.on_nav_forward.clone();
     let on_surf = p.on_switch_surface.clone();
-    let on_insp = p.on_toggle_inspector.clone();
     let title = if let Some(bot) = p.bot {
         bot.name.clone()
     } else if let Some(pane) = p.pane {
@@ -314,8 +311,12 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
             .unwrap_or_default()
     };
 
+    // Lower above a terminal, whose first row needs no distance from it. What is in it stays level
+    // with the window's buttons.
+    let cut = if p.surface == ActiveSurface::Chat { 0.0 } else { 6.0 };
     div()
-        .h(px(44.0))
+        .h(px(44.0 - cut))
+        .pt(px(cut))
         .pr(px(14.0))
         .flex()
         .items_center()
@@ -435,36 +436,35 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                 th,
                 on_pick_seg,
             );
+            // The panel's button lies over this until the panel is there to have it.
+            let has_agent = p.pane.is_some_and(HerdrPane::has_agent);
+            let room = if has_agent { 41.0 } else { 28.0 };
+            let beside_button = div()
+                .h(px(28.0))
+                .flex_shrink_0()
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                .when(has_agent, |d| {
+                    d.child(
+                        div()
+                            .w(px(1.0))
+                            .h(px(14.0))
+                            .mx(px(4.0))
+                            .flex_shrink_0()
+                            .bg(with_alpha(th.divider, 0.7)),
+                    )
+                });
             div()
                 .flex()
                 .items_center()
                 .gap(px(4.0))
                 .flex_shrink_0()
                 // Without an agent there is only the terminal.
-                .when(p.pane.is_some_and(HerdrPane::has_agent), |d| {
-                    d.child(modes).child(
-                        div()
-                            .w(px(1.0))
-                            .h(px(14.0))
-                            .mx(px(4.0))
-                            .bg(with_alpha(th.divider, 0.7)),
-                    )
-                })
-                .child(
-                    header_icon_btn(
-                        "hdr-insp-toggle",
-                        "icons/panel-right.svg",
-                        p.inspector_open,
-                        p.dirty_count > 0,
-                        th,
-                    )
-                    .tooltip(tooltip_view(
-                        tr(lang, "Changes, files and browser", "改动、文件与浏览器"),
-                        Some("⌘⇧I"),
-                        th,
-                    ))
-                    .on_click(move |_, _, _| on_insp()),
-                )
+                .when(has_agent, |d| d.child(modes))
+                .child(with_fold("hdr-insp-room", p.inspector_open, beside_button, move |el, t| {
+                    el.w(px(room * (1.0 - t)))
+                }))
         })
 }
 
