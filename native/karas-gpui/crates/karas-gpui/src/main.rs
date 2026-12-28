@@ -3,6 +3,7 @@ mod assets;
 mod browser;
 mod chat_selection;
 mod chat_view;
+mod column;
 mod components;
 mod composer_extras;
 mod dialog;

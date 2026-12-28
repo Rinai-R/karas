@@ -129,6 +129,9 @@ impl Default for UiConfig {
     }
 }
 
+/// How wide the column of a conversation can be.
+pub const CHAT_WIDTHS: std::ops::RangeInclusive<u32> = 480..=2400;
+
 /// How conversations are shown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -136,6 +139,8 @@ pub struct ChatConfig {
     /// Empty: the same as `ui.font`.
     pub font: String,
     pub font_size: u32,
+    /// The most its column takes; less where there is no room for it.
+    pub width: u32,
     pub expand: ExpandConfig,
 }
 
@@ -144,6 +149,7 @@ impl Default for ChatConfig {
         Self {
             font: String::new(),
             font_size: 13,
+            width: 780,
             expand: ExpandConfig::default(),
         }
     }
@@ -526,6 +532,15 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
         .to_string());
     }
 
+    if !CHAT_WIDTHS.contains(&cfg.chat.width) {
+        return Err(tr(
+            lang,
+            "chat.width expects 480–2400",
+            "chat.width 应为 480–2400",
+        )
+        .to_string());
+    }
+
     if !(160..=480).contains(&cfg.sidebar.width) {
         return Err(tr(
             lang,
@@ -839,6 +854,7 @@ mod tests {
         assert_eq!(chat.font_size, 15);
         assert!(!chat.expand.tool(ToolKind::Edit) && chat.expand.tool(ToolKind::Bash));
         assert!(inspect_config(r#"{"chat": {"fontSize": 25}}"#, Lang::En).is_err());
+        assert!(inspect_config(r#"{"chat": {"width": 479}}"#, Lang::En).is_err());
     }
 
     #[test]

@@ -103,14 +103,6 @@ fn use_settings(t: &mut E2e, settings: &str) {
     std::fs::write(t.home.join("config/settings.jsonc"), settings).unwrap();
 }
 
-/// How far the end of the conversation is below what shows.
-fn below(t: &mut E2e) -> f32 {
-    t.app(|app, _| {
-        let scroll = &app.chat_scroll_handle;
-        f32::from(scroll.max_offset().y + scroll.offset().y)
-    })
-}
-
 #[test]
 fn changes_and_commands_show_and_the_rest_is_folded() {
     e2e(a_repair, |t| {
@@ -281,7 +273,7 @@ fn a_command_shows_its_clock_and_then_its_output_without_leaving_the_end() {
         t.until_text("printed 7");
         t.run(900);
         t.shot("done");
-        assert!(below(t).abs() < 1.0, "the end is {} away", below(t));
+        assert!(t.below().abs() < 1.0, "the end is {} away", t.below());
 
         // Whoever reads further up isn't moved by what comes.
         let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
@@ -289,10 +281,10 @@ fn a_command_shows_its_clock_and_then_its_output_without_leaving_the_end() {
         t.wheel(400.0);
         t.run(300);
         let read = t.app(|app, _| app.chat_scroll_handle.offset());
-        let was_below = below(t);
+        let was_below = t.below();
         t.core.does(json!([call("c2", "bash", json!({ "command": "ls" }))]));
         t.core.done("c2", &output);
-        t.until("the next command", |t| below(t) > was_below + 100.0);
+        t.until("the next command", |t| t.below() > was_below + 100.0);
         t.run(900);
         assert_eq!(t.app(|app, _| app.chat_scroll_handle.offset()), read);
     });

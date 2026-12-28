@@ -17,8 +17,9 @@ use gpui::{
 };
 use karas_core::activity::{ActivityTracker, NotificationEvent};
 use karas_core::config::{
-    KarasConfig, VersionRow, inspect_config, load_config_checked, load_state, load_version_history,
-    record_version, save_config_struct, save_config_text, save_state, settings_path,
+    ChatConfig, KarasConfig, VersionRow, inspect_config, load_config_checked, load_state,
+    load_version_history, record_version, save_config_struct, save_config_text, save_state,
+    settings_path,
 };
 use karas_core::core_setup;
 use karas_core::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
@@ -57,6 +58,7 @@ use crate::chat_view::{
     chat_find_match_scroll_index, header_icon_btn, render_chat_body, render_chat_header, resolve_open,
     todos_key,
 };
+use crate::column::ColumnDrag;
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{
     ComposerDraft, ComposerMemory, QueuedPrompt, extract_at_mention_query, matching_slash_commands,
@@ -178,6 +180,9 @@ pub struct KarasApp {
     resizing_sidebar: bool,
     resizing_split: bool,
     resizing_inspector: bool,
+    column_drag: Option<ColumnDrag>,
+    /// How wide the conversation's column was when it was last drawn.
+    chat_column: Rc<Cell<f32>>,
     split_ratio: f32,
     inspector_width: f32,
     working_since: HashMap<String, Instant>,
@@ -635,6 +640,8 @@ impl KarasApp {
             resizing_sidebar: false,
             resizing_split: false,
             resizing_inspector: false,
+            column_drag: None,
+            chat_column: Rc::default(),
             split_ratio: 0.54,
             inspector_width: 400.0,
             working_since: HashMap::new(),
@@ -3842,6 +3849,42 @@ flowchart LR
         cx.notify();
     }
 
+    /// Starts to change the width of the conversation, or with a double click puts it back.
+    fn press_column_edge(
+        &mut self,
+        side: f32,
+        x: f32,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if clicks == 2 {
+            self.column_drag = None;
+            self.mutate_config(window, cx, |c| c.chat.width = ChatConfig::default().width);
+            return;
+        }
+        let room = self.chat_scroll_handle.bounds().size.width;
+        self.column_drag = Some(ColumnDrag::new(side, x, room, self.cfg.chat.width));
+        cx.notify();
+    }
+
+    /// The mouse was let go: what was resized stays as it is now.
+    fn stop_resizing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.resizing_sidebar) {
+            let w = self.cfg.sidebar.width;
+            self.mutate_config(window, cx, |c| c.sidebar.width = w);
+        }
+        if let Some(drag) = self.column_drag.take() {
+            let w = self.cfg.chat.width;
+            if w != drag.was {
+                self.mutate_config(window, cx, |c| c.chat.width = w);
+            }
+            cx.notify();
+        }
+        self.resizing_inspector = false;
+        self.resizing_split = false;
+    }
+
     fn set_block_open(&mut self, key: String, open: bool, cx: &mut Context<Self>) {
         self.open_state.insert(key, (open, Instant::now()));
         if open {
@@ -5181,6 +5224,14 @@ impl Render for KarasApp {
                             });
                         })
                     },
+                    on_press_edge: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |side, x, clicks| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.press_column_edge(side, x, clicks, win, cx);
+                            });
+                        })
+                    },
                     on_wheel_up: {
                         let follow = self.chat_follow_until.clone();
                         let unpin = cb_app(|a, cx| {
@@ -5313,6 +5364,8 @@ impl Render for KarasApp {
                     model_list_scroll: self.model_list_scroll.clone(),
                     cached_git_branch: cached_branch_ref,
                     chat_pinned_bottom: self.chat_pinned_bottom,
+                    column: self.chat_column.clone(),
+                    column_dragged: self.column_drag.is_some(),
                     visible_limit: self.chat_visible_limit,
                     pending_prompt: self.pending_prompt.as_ref(),
                     open_state: &self.open_state,
@@ -5989,6 +6042,16 @@ impl Render for KarasApp {
                         this.inspector_width = this.inspector_w(window);
                         cx.notify();
                     }
+                } else if let Some(drag) = &this.column_drag {
+                    if ev.pressed_button != Some(MouseButton::Left) {
+                        this.stop_resizing(window, cx);
+                        return;
+                    }
+                    let new_w = drag.width_at(f32::from(ev.position.x));
+                    if this.cfg.chat.width != new_w {
+                        this.cfg.chat.width = new_w;
+                        cx.notify();
+                    }
                 } else if this.resizing_split {
                     if ev.pressed_button != Some(MouseButton::Left) {
                         this.resizing_split = false;
@@ -6019,27 +6082,11 @@ impl Render for KarasApp {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, window, cx| {
-                    if this.resizing_sidebar {
-                        this.resizing_sidebar = false;
-                        let w = this.cfg.sidebar.width;
-                        this.mutate_config(window, cx, |c| c.sidebar.width = w);
-                    }
-                    this.resizing_inspector = false;
-                    this.resizing_split = false;
-                }),
+                cx.listener(|this, _: &MouseUpEvent, window, cx| this.stop_resizing(window, cx)),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, window, cx| {
-                    if this.resizing_sidebar {
-                        this.resizing_sidebar = false;
-                        let w = this.cfg.sidebar.width;
-                        this.mutate_config(window, cx, |c| c.sidebar.width = w);
-                    }
-                    this.resizing_inspector = false;
-                    this.resizing_split = false;
-                }),
+                cx.listener(|this, _: &MouseUpEvent, window, cx| this.stop_resizing(window, cx)),
             );
         let ui_font = self.cfg.ui.font.trim();
         if !ui_font.is_empty() {

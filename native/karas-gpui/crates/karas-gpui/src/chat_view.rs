@@ -1,15 +1,17 @@
 //! The chat's header, its feed of messages and steps, the list of tasks, and the composer with its
 //! model and effort pickers.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
     Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
-    ImageSource, MouseButton, ObjectFit, ScrollDelta, ScrollHandle, SharedString, canvas, div, hsla,
+    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, div, hsla,
     img, prelude::*, px, relative,
 };
 use karas_core::config::KarasConfig;
@@ -21,6 +23,7 @@ use karas_core::prompt::PendingPrompt;
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 use karas_core::workspace::KarasBot;
 use crate::app::core_host::CoreNotice;
+use crate::column::{COLUMN_PAD, Place, column_edges, keep_place};
 use crate::mark::Key;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
@@ -39,11 +42,6 @@ use crate::rich_media::LightboxItem;
 use crate::side_chat::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 use crate::steps::{Steps, clean_tool_summary};
-
-/// Unified column geometry shared identically by feed, working capsule, approval card,
-/// todo strip, composer card, and composer footer (Alma `hdcColumn` zero-drift axis).
-const CHAT_COL_MAX_W: f32 = 780.0;
-const CHAT_COL_PAD_X: f32 = 24.0;
 
 fn format_elapsed_mmss(secs: u64) -> String {
     let m = secs / 60;
@@ -450,6 +448,8 @@ pub struct ChatBodyCallbacks {
     pub on_send_queued_now: Arc<dyn Fn(usize) + 'static>,
     pub on_remove_queued: Arc<dyn Fn(usize) + 'static>,
     pub on_pick_file_mention: Arc<dyn Fn(String) + 'static>,
+    /// An edge of the column was pressed: which side, where, and how often it was clicked.
+    pub on_press_edge: Arc<dyn Fn(f32, f32, usize) + 'static>,
 }
 pub struct ChatBodyProps<'a> {
     pub cfg: &'a KarasConfig,
@@ -472,6 +472,10 @@ pub struct ChatBodyProps<'a> {
     pub model_list_scroll: gpui::ScrollHandle,
     pub cached_git_branch: Option<&'a str>,
     pub chat_pinned_bottom: bool,
+    /// How wide the column was when it was last drawn.
+    pub column: Rc<Cell<f32>>,
+    /// It is being made wider or narrower.
+    pub column_dragged: bool,
     pub visible_limit: usize,
     pub pending_prompt: Option<&'a PendingPrompt>,
     pub open_state: &'a OpenState,
@@ -688,26 +692,11 @@ fn under_header(cfg: &KarasConfig, th: KarasTheme) -> Div {
     ))
 }
 
-/// Keeps a conversation that is at its end there when what is below it grows or shrinks. Must fill
-/// the same space and come before the feed, which then moves within the same frame.
-fn follow_resize(scroll: ScrollHandle, at_end: bool) -> impl IntoElement {
-    canvas(
-        move |bounds, _, _| {
-            // Every step counts: the last ones of an animation are tiny.
-            if at_end && bounds.size.height != scroll.bounds().size.height {
-                scroll.scroll_to_bottom();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full()
-}
-
 pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
     let chat_font = (p.cfg.chat.font_size as f32).clamp(10.0, 24.0);
+    let column_w = px(p.cfg.chat.width as f32);
     let cwd = p
         .pane
         .map(|pn| pn.cwd.as_str())
@@ -1673,7 +1662,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             "chat-prompt-card-rise",
             8.0,
             200,
-            div().w_full().max_w(px(CHAT_COL_MAX_W)).mx_auto().child(
+            div().w_full().max_w(column_w).mx_auto().child(
                 render_pending_prompt_card(
                     prompt,
                     th,
@@ -1798,7 +1787,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let composer = div()
         .w_full()
-        .px(px(CHAT_COL_PAD_X))
+        .px(px(COLUMN_PAD))
         .pb(px(12.0))
         .pt(px(2.0))
         .flex()
@@ -1808,7 +1797,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .child(
             div()
                 .w_full()
-                .max_w(px(CHAT_COL_MAX_W))
+                .max_w(column_w)
                 .relative()
                 .flex()
                 .flex_col()
@@ -2119,27 +2108,22 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let actually_scrolled_up = max_scroll_y > 40.0 && cur_scroll_y > -max_scroll_y + 64.0;
     let show_jump_pill = !p.chat_pinned_bottom && actually_scrolled_up && has_blocks;
 
-    // Wrap each feed element as a direct child of `chat-feed-scroll` so `scroll_to_item(idx)`
-    // scrolls accurately to every Cmd+F search match while keeping the 780px centered column.
+    // Every one is a child of the feed itself, so `scroll_to_item` finds what was searched for.
     let total_feed_els = feed_els.len();
     gaps.resize(total_feed_els, FEED_GAP);
+    let place = Place::of(&p.chat_scroll_handle);
     let centered_rows: Vec<AnyElement> = feed_els
         .into_iter()
         .enumerate()
         .map(|(i, el)| {
-            div()
+            let row = div()
                 .w_full()
-                .px(px(CHAT_COL_PAD_X))
+                .px(px(COLUMN_PAD))
                 .when(i == 0, |d| d.pt(px(16.0)))
                 .pb(px(if i + 1 == total_feed_els { 36.0 } else { gaps[i] }))
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(px(CHAT_COL_MAX_W))
-                        .mx_auto()
-                        .child(el),
-                )
-                .into_any_element()
+                .child(div().w_full().max_w(column_w).mx_auto().child(el))
+                .into_any_element();
+            if i == place.row { place.mark(row) } else { row }
         })
         .collect();
 
@@ -2190,6 +2174,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         })
         .child(
             div()
+                .key("chat-feed-scroll")
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
@@ -2201,10 +2186,17 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     p.chat_scroll_handle.clone(),
                     move || on_edge_scroll(),
                 ))
-                .child(follow_resize(p.chat_scroll_handle.clone(), p.chat_pinned_bottom))
+                .child(keep_place(
+                    p.chat_scroll_handle.clone(),
+                    p.chat_pinned_bottom,
+                    place,
+                    p.cfg.chat.width,
+                    p.column.clone(),
+                ))
                 .child(
                     div()
-                        .key("chat-feed-scroll")
+                        // Not `key`, whose mark would count as the first item.
+                        .id("chat-feed")
                         .track_scroll(&p.chat_scroll_handle)
                         .on_scroll(move |ev, _, _| {
                             let dy = match ev.delta {
@@ -2233,6 +2225,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             |el, t| el.opacity(t),
                         ),
                 )
+                .child(column_edges(p.cfg.chat.width, p.column_dragged, th, p.cb.on_press_edge.clone()))
                 .when(f32::from(p.chat_scroll_handle.offset().y) < -2.0, |d| {
                     d.child(under_header(p.cfg, th))
                 })
@@ -2983,7 +2976,6 @@ fn render_pending_prompt_card(
 
     div()
         .w_full()
-        .max_w(px(820.0))
         .mb(px(10.0))
         .p(px(14.0))
         .rounded(px(13.0))
