@@ -1,10 +1,11 @@
 //! Shared in-memory decoded BGRA `Arc<RenderImage>` cache for:
 //! - Bot avatar `data:image/...;base64,...` URLs
 //! - Local filesystem images referenced in Markdown chat messages (`![alt](path)`)
+//! - Content-addressed `blob:sha256:<hex>` agent blobs (`~/.omp/agent/blobs`, `~/.pi/agent/blobs`)
 //! - Embedded PNG assets (e.g. Karas feather icon)
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use gpui::RenderImage;
@@ -92,4 +93,165 @@ pub fn load_local_file_image(path: &Path) -> Option<CachedImage> {
     }
     guard.insert(key, decoded.clone());
     decoded
+}
+
+const BLOB_DIRS: &[&str] = &[".omp/agent/blobs", ".pi/agent/blobs"];
+const BLOB_EXTENSIONS: &[&str] = &["", ".png", ".webp", ".jpg", ".jpeg", ".gif"];
+
+fn parse_blob_sha256(blob_ref: &str) -> Option<String> {
+    let hash = blob_ref.strip_prefix("blob:sha256:")?;
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(hash.to_ascii_lowercase())
+}
+
+fn resolve_blob_hash_in(hash: &str, home: &Path) -> Option<PathBuf> {
+    for rel_dir in BLOB_DIRS {
+        let dir = home.join(rel_dir);
+        for ext in BLOB_EXTENSIONS {
+            let candidate = dir.join(format!("{hash}{ext}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Resolves a `blob:sha256:<64-hex>` reference to the first existing file under
+/// `~/.omp/agent/blobs/` or `~/.pi/agent/blobs/` (checking bare hash, then
+/// `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`).
+pub fn resolve_blob_path(blob_ref: &str) -> Option<PathBuf> {
+    let hash = parse_blob_sha256(blob_ref)?;
+    let home = dirs::home_dir()?;
+    resolve_blob_hash_in(&hash, &home)
+}
+
+/// Loads a cached image from any supported reference:
+/// - `data:image/...;base64,...` data URL
+/// - `blob:sha256:<64-hex>` agent blob reference
+/// - `~/...` home-relative path, absolute path, or path relative to `cwd`
+pub fn load_any_image_ref(img_ref: &str, cwd: &str) -> Option<CachedImage> {
+    let trimmed = img_ref.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with("data:image/") {
+        return load_data_url_image(trimmed);
+    }
+    if trimmed.starts_with("blob:sha256:") {
+        return resolve_blob_path(trimmed).and_then(|p| load_local_file_image(&p));
+    }
+    let path = if let Some(rest) = trimmed.strip_prefix("~/") {
+        dirs::home_dir()?.join(rest)
+    } else {
+        let p = Path::new(trimmed);
+        if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            Path::new(cwd).join(p)
+        }
+    };
+    load_local_file_image(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use base64::Engine as _;
+    use image::{ImageFormat, Rgba, RgbaImage};
+
+    use super::*;
+
+    fn encode_test_image(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
+        let img = RgbaImage::from_pixel(width, height, Rgba([220, 80, 40, 255]));
+        let mut bytes = Vec::new();
+        img.write_to(&mut Cursor::new(&mut bytes), format)
+            .expect("encode test image");
+        bytes
+    }
+
+    #[test]
+    fn decode_bytes_to_render_image_decodes_png_and_webp() {
+        let png_bytes = encode_test_image(12, 8, ImageFormat::Png);
+        let png = decode_bytes_to_render_image(&png_bytes).expect("decode PNG");
+        assert_eq!(png.width, 12);
+        assert_eq!(png.height, 8);
+
+        let webp_bytes = encode_test_image(16, 10, ImageFormat::WebP);
+        let webp = decode_bytes_to_render_image(&webp_bytes).expect("decode WebP");
+        assert_eq!(webp.width, 16);
+        assert_eq!(webp.height, 10);
+
+        assert!(decode_bytes_to_render_image(b"not an image").is_none());
+    }
+
+    #[test]
+    fn resolve_blob_path_rejects_malformed_hashes() {
+        assert_eq!(resolve_blob_path("blob:sha256:../../etc/passwd"), None);
+        assert_eq!(resolve_blob_path("blob:sha256:deadbeef"), None);
+        assert_eq!(resolve_blob_path("blob:sha256:"), None);
+        assert_eq!(resolve_blob_path("not-a-blob"), None);
+
+        let non_hex_64 = format!("blob:sha256:{}", "g".repeat(64));
+        assert_eq!(resolve_blob_path(&non_hex_64), None);
+
+        let too_long_65 = format!("blob:sha256:{}", "a".repeat(65));
+        assert_eq!(resolve_blob_path(&too_long_65), None);
+
+        let traversal_64 = format!("blob:sha256:../{}", "a".repeat(61));
+        assert_eq!(resolve_blob_path(&traversal_64), None);
+    }
+
+    #[test]
+    fn resolve_blob_hash_in_respects_search_order() {
+        let root = std::env::temp_dir().join(format!("karas-blob-test-{}", uuid::Uuid::new_v4()));
+        let omp_dir = root.join(".omp/agent/blobs");
+        let pi_dir = root.join(".pi/agent/blobs");
+        std::fs::create_dir_all(&omp_dir).expect("create omp blobs dir");
+        std::fs::create_dir_all(&pi_dir).expect("create pi blobs dir");
+
+        let hash = "a".repeat(64);
+        let pi_png = pi_dir.join(format!("{hash}.png"));
+        std::fs::write(&pi_png, b"pi-png").expect("write pi png");
+        assert_eq!(resolve_blob_hash_in(&hash, &root), Some(pi_png.clone()));
+
+        let omp_webp = omp_dir.join(format!("{hash}.webp"));
+        std::fs::write(&omp_webp, b"omp-webp").expect("write omp webp");
+        assert_eq!(resolve_blob_hash_in(&hash, &root), Some(omp_webp.clone()));
+
+        let omp_bare = omp_dir.join(&hash);
+        std::fs::write(&omp_bare, b"omp-bare").expect("write omp bare");
+        assert_eq!(resolve_blob_hash_in(&hash, &root), Some(omp_bare));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_any_image_ref_handles_data_url_and_paths() {
+        let png_bytes = encode_test_image(6, 4, ImageFormat::Png);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+        let data_url = format!("  data:image/png;base64,{b64}  ");
+        let from_data = load_any_image_ref(&data_url, "").expect("load data URL");
+        assert_eq!((from_data.width, from_data.height), (6, 4));
+
+        let dir = std::env::temp_dir().join(format!("karas-img-ref-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let file = dir.join("sample.png");
+        std::fs::write(&file, &png_bytes).expect("write temp png");
+
+        let from_abs =
+            load_any_image_ref(&file.to_string_lossy(), "").expect("load absolute path");
+        assert_eq!((from_abs.width, from_abs.height), (6, 4));
+
+        let from_rel =
+            load_any_image_ref("sample.png", &dir.to_string_lossy()).expect("load relative path");
+        assert_eq!((from_rel.width, from_rel.height), (6, 4));
+
+        assert!(load_any_image_ref("   ", "").is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

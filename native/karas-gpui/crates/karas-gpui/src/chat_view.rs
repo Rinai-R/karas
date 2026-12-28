@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, FontWeight, SharedString, div, hsla, prelude::*, px,
-    relative,
+    AnyElement, CursorStyle, Div, Entity, FontWeight, ImageSource, ObjectFit, SharedString, div,
+    hsla, img, prelude::*, px, relative,
 };
 use karas_core::config::KarasConfig;
 use karas_core::herdr::HerdrPane;
@@ -18,7 +18,9 @@ use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, TranscriptSnapsho
 use karas_core::workspace::KarasBot;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{SlashCommandDef, render_attachment_strip, render_slash_popover};
+use crate::image_cache::load_any_image_ref;
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
+use crate::motion::{popover_entrance, pulsing_dot};
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{render_agent_mark, render_bot_avatar};
 use crate::theme::{KarasTheme, with_alpha};
@@ -624,7 +626,16 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 }
                 FeedBlock::Single(item) => match &item.kind {
                     ChatItemKind::User { text, images } => {
-                        feed_els.push(render_user_message(text, images, ui_font, th, lang));
+                        feed_els.push(render_user_message(
+                            &item.id,
+                            text,
+                            images,
+                            cwd,
+                            ui_font,
+                            th,
+                            lang,
+                            p.cb.on_open_lightbox.clone(),
+                        ));
                     }
                     ChatItemKind::Assistant { text } => {
                         let mctx = MarkdownRenderCtx {
@@ -683,7 +694,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(status_dot(th.success, 7.5))
+                .child(pulsing_dot("chat-working-pulse", th.success, 7.5))
                 .child(
                     div()
                         .text_size(px(12.0))
@@ -1002,12 +1013,15 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         p.cb.on_remove_attachment.clone(),
     );
     let slash_popover = (!p.slash_matches.is_empty()).then(|| {
-        render_slash_popover(
-            p.slash_matches,
-            p.slash_selected_idx,
-            th,
-            lang,
-            p.cb.on_pick_slash_cmd.clone(),
+        popover_entrance(
+            "chat-slash-pop-anim",
+            div().child(render_slash_popover(
+                p.slash_matches,
+                p.slash_selected_idx,
+                th,
+                lang,
+                p.cb.on_pick_slash_cmd.clone(),
+            )),
         )
     });
     let on_attach = p.cb.on_attach_file.clone();
@@ -1314,7 +1328,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let on_feed_scroll = p.cb.on_feed_scroll.clone();
     let on_jump = p.cb.on_jump_to_latest.clone();
-    let show_jump_pill = !p.chat_pinned_bottom && has_blocks;
+    let max_scroll_y = f32::from(p.chat_scroll_handle.max_offset().y);
+    let cur_scroll_y = f32::from(p.chat_scroll_handle.offset().y);
+    let actually_scrolled_up = max_scroll_y > 40.0 && cur_scroll_y > -max_scroll_y + 64.0;
+    let show_jump_pill = !p.chat_pinned_bottom && actually_scrolled_up && has_blocks;
     div()
         .flex_1()
         .min_w_0()
@@ -1340,7 +1357,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .min_h_0()
                         .overflow_y_scroll()
                         .px(px(20.0))
-                        .py(px(16.0))
+                        .pt(px(16.0))
+                        .pb(px(52.0))
                         .child(
                             div()
                                 .w_full()
@@ -1353,41 +1371,63 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         ),
                 )
                 .when(show_jump_pill, |d| {
+                    let pill = div()
+                        .id("chat-jump-latest-btn")
+                        .px(px(12.0))
+                        .py(px(6.0))
+                        .rounded(px(99.0))
+                        .bg(th.popover)
+                        .border_1()
+                        .border_color(with_alpha(th.primary, 0.45))
+                        .shadow_md()
+                        .cursor(CursorStyle::PointingHand)
+                        .flex()
+                        .items_center()
+                        .gap(px(5.0))
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(th.fg)
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(move |_, _, _| on_jump())
+                        .child(tr(lang, "↓ Jump to latest", "↓ 跳至最新消息"));
                     d.child(
                         div()
-                            .id("chat-jump-latest-btn")
                             .absolute()
-                            .bottom(px(12.0))
+                            .bottom(px(10.0))
                             .right(px(24.0))
-                            .px(px(12.0))
-                            .py(px(6.0))
-                            .rounded(px(99.0))
-                            .bg(th.popover)
-                            .border_1()
-                            .border_color(with_alpha(th.primary, 0.55))
-                            .shadow_md()
-                            .cursor(CursorStyle::PointingHand)
-                            .flex()
-                            .items_center()
-                            .gap(px(5.0))
-                            .text_size(px(11.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(th.fg)
-                            .hover(move |s| s.bg(th.hover))
-                            .on_click(move |_, _, _| on_jump())
-                            .child(tr(lang, "↓ Jump to latest", "↓ 跳至最新消息")),
+                            .child(popover_entrance("chat-jump-pill-anim", pill)),
                     )
                 }),
         )
         .child(composer)
 }
 
+/// Removes redundant `[Image #1, 1568x1109]` placeholder tags from user text once images render visually.
+fn clean_image_placeholder_lines(text: &str, has_rendered_images: bool) -> String {
+    if !has_rendered_images {
+        return text.to_string();
+    }
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("[Image #") && trimmed.ends_with(']') && trimmed.len() <= 40 {
+            continue;
+        }
+        out.push(line);
+    }
+    out.join("\n").trim().to_string()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn render_user_message(
+    msg_id: &str,
     text: &str,
     images: &[String],
+    cwd: &str,
     ui_font: f32,
     th: KarasTheme,
     lang: Lang,
+    on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 ) -> AnyElement {
     // Compact OpenUI submission echo pill instead of raw JSON!
     if let Some(echo) = parse_openui_echo(text) {
@@ -1450,6 +1490,82 @@ fn render_user_message(
             .into_any_element();
     }
 
+    // Decode real pasted/attached images (blob:sha256, data:image, or local paths) into GPU thumbnails.
+    let mut img_els: Vec<AnyElement> = Vec::new();
+    let mut decoded_any = false;
+    for (idx, img_ref) in images.iter().enumerate() {
+        if let Some(cached) = load_any_image_ref(img_ref, cwd) {
+            decoded_any = true;
+            let aspect = (cached.width as f32 / cached.height.max(1) as f32).clamp(0.4, 3.0);
+            let (thumb_w, thumb_h) = if aspect >= 1.0 {
+                let w = 220.0f32.min(cached.width as f32).max(96.0);
+                let h = (w / aspect).clamp(64.0, 150.0);
+                (h * aspect, h)
+            } else {
+                let h = 150.0f32.min(cached.height as f32).max(80.0);
+                let w = (h * aspect).clamp(64.0, 220.0);
+                (w, w / aspect)
+            };
+            let lb = on_open_lightbox.clone();
+            let render_for_lb = cached.render.clone();
+            let cw = cached.width;
+            let ch = cached.height;
+            let title_lb = format!("{} #{} ({cw}×{ch})", tr(lang, "Image", "图片"), idx + 1);
+            img_els.push(
+                div()
+                    .id(SharedString::from(format!("usr-img-{msg_id}-{idx}")))
+                    .w(px(thumb_w))
+                    .h(px(thumb_h))
+                    .rounded(px(9.0))
+                    .overflow_hidden()
+                    .border_1()
+                    .border_color(with_alpha(th.border, 0.85))
+                    .bg(th.code_bg)
+                    .cursor(CursorStyle::PointingHand)
+                    .hover(move |s| s.border_color(th.primary))
+                    .on_click(move |_, _, _| {
+                        lb(LightboxItem {
+                            title: title_lb.clone(),
+                            render: render_for_lb.clone(),
+                            width: cw,
+                            height: ch,
+                            source_path: None,
+                        });
+                    })
+                    .child(
+                        img(ImageSource::Render(cached.render))
+                            .size_full()
+                            .object_fit(ObjectFit::Cover),
+                    )
+                    .into_any_element(),
+            );
+        } else {
+            // Clean compact fallback badge — never dump raw 70-character sha256 blob hashes!
+            img_els.push(
+                div()
+                    .px(px(8.0))
+                    .py(px(4.0))
+                    .rounded(px(7.0))
+                    .bg(th.muted)
+                    .border_1()
+                    .border_color(with_alpha(th.border, 0.7))
+                    .flex()
+                    .items_center()
+                    .gap(px(5.0))
+                    .child(svg_icon("icons/paperclip.svg", 11.5, th.muted_fg))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(th.muted_fg)
+                            .child(format!("{} #{}", tr(lang, "Image", "图片"), idx + 1)),
+                    )
+                    .into_any_element(),
+            );
+        }
+    }
+
+    let clean_text = clean_image_placeholder_lines(text, decoded_any);
+
     div()
         .w_full()
         .min_w_0()
@@ -1467,32 +1583,19 @@ fn render_user_message(
                 .border_color(th.border)
                 .flex()
                 .flex_col()
-                .gap(px(6.0))
-                .when(!images.is_empty(), |d| {
+                .gap(px(8.0))
+                .when(!img_els.is_empty(), |d| {
+                    d.child(div().flex().flex_wrap().gap(px(8.0)).children(img_els))
+                })
+                .when(!clean_text.is_empty(), |d| {
                     d.child(
                         div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(6.0))
-                            .children(images.iter().map(|img_ref| {
-                                div()
-                                    .px(px(7.0))
-                                    .py(px(2.5))
-                                    .rounded(px(6.0))
-                                    .bg(th.muted)
-                                    .text_size(px(11.0))
-                                    .text_color(th.muted_fg)
-                                    .child(format!("🖼 {img_ref}"))
-                            })),
+                            .text_size(px(ui_font))
+                            .line_height(px(ui_font * 1.5))
+                            .text_color(th.fg)
+                            .child(clean_text),
                     )
-                })
-                .child(
-                    div()
-                        .text_size(px(ui_font))
-                        .line_height(px(ui_font * 1.5))
-                        .text_color(th.fg)
-                        .child(text.to_string()),
-                ),
+                }),
         )
         .into_any_element()
 }

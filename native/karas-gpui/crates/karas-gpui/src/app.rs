@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton,
-    MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
+    AnimationExt, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
+    MouseButton, MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
 };
 use karas_core::activity::{ActivityTracker, NotificationEvent};
 use karas_core::config::{
@@ -45,9 +45,10 @@ use crate::files_panel::{
     InspectorSnapshot, InspectorTab, load_inspector_snapshot, render_files_panel,
 };
 use crate::macos_chrome::{pick_local_file, post_desktop_notification, set_dock_badge};
+use crate::motion::HDS_SPRING;
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
-    BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsTab,
+    BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsPage,
     render_bot_editor_modal, render_new_chat_modal, render_settings_modal,
 };
 use crate::sidebar::{
@@ -68,6 +69,7 @@ pub struct LaunchOptions {
     pub sidebar_inbox_dir: Option<PathBuf>,
     pub flagship_suite_dir: Option<PathBuf>,
     pub wave2_suite_dir: Option<PathBuf>,
+    pub quality_audit_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,7 +135,10 @@ pub struct KarasApp {
     active_modal: ActiveModal,
     lightbox_item: Option<LightboxItem>,
     lightbox_zoom: f32,
-    settings_tab: SettingsTab,
+    settings_page: SettingsPage,
+    settings_page_seq: u64,
+    settings_page_dir: f32,
+    settings_versions_open: bool,
     jsonc_error: Option<String>,
     jsonc_saved_flash: bool,
     bot_draft: KarasBot,
@@ -377,7 +382,10 @@ impl KarasApp {
             active_modal: ActiveModal::None,
             lightbox_item: None,
             lightbox_zoom: 1.0,
-            settings_tab: SettingsTab::Visual,
+            settings_page: SettingsPage::Home,
+            settings_page_seq: 0,
+            settings_page_dir: 0.0,
+            settings_versions_open: false,
             jsonc_error: None,
             jsonc_saved_flash: false,
             bot_draft: KarasBot::default(),
@@ -426,6 +434,7 @@ impl KarasApp {
             && opts.sidebar_inbox_dir.is_none()
             && opts.flagship_suite_dir.is_none()
             && opts.wave2_suite_dir.is_none()
+            && opts.quality_audit_dir.is_none()
         {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
@@ -557,7 +566,7 @@ impl KarasApp {
                 let _ = this.update_in(cx, |app, _, cx| {
                     app.surface = ActiveSurface::Chat;
                     app.active_modal = ActiveModal::Settings;
-                    app.settings_tab = SettingsTab::Visual;
+                    app.settings_page = SettingsPage::Home;
                     cx.notify();
                 });
                 wait_frame(400).await;
@@ -565,12 +574,11 @@ impl KarasApp {
 
                 // 5. Minimalist Settings Modal (JSONC editor tab + version history).
                 let _ = this.update_in(cx, |app, _, cx| {
-                    app.settings_tab = SettingsTab::Jsonc;
+                    app.settings_page = SettingsPage::Config;
                     let raw = app.cfg_raw.clone();
                     app.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
                     cx.notify();
                 });
-                wait_frame(400).await;
                 save_shot("05-settings-jsonc.png", cx, &out_dir);
 
                 // 6. Paper Light Theme full Chat check!
@@ -749,9 +757,8 @@ impl KarasApp {
                     app.cfg.theme = "moss".to_string();
                     app.cfg.pane_gap = 8;
                     app.active_modal = ActiveModal::Settings;
-                    app.settings_tab = SettingsTab::Visual;
+                    app.settings_page = SettingsPage::Home;
                     app.recompute_theme(window, cx);
-                    cx.notify();
                 });
                 wait_frame(300).await;
                 #[cfg(feature = "screenshot-capture")]
@@ -1033,7 +1040,7 @@ impl KarasApp {
                 let _ = this.update_in(cx, |app, _, cx| {
                     app.inspector_open = false;
                     app.active_modal = ActiveModal::Settings;
-                    app.settings_tab = SettingsTab::Visual;
+                    app.settings_page = SettingsPage::Home;
                     cx.notify();
                 });
                 wait_frame(300).await;
@@ -1270,6 +1277,155 @@ impl KarasApp {
             app._bg_tasks.push(suite_task);
         }
 
+        if let Some(out_dir) = opts.quality_audit_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+                let snap_frame = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
+                    #[cfg(feature = "screenshot-capture")]
+                    if let Ok(Ok(img)) = cx.update(|window, cx| {
+                        window.refresh();
+                        let _ = window.draw(cx);
+                        window.render_to_image()
+                    }) {
+                        let _ = img.save(dir.join(name));
+                        eprintln!("[quality-audit] captured {name} ({}x{})", img.width(), img.height());
+                    }
+                    #[cfg(not(feature = "screenshot-capture"))]
+                    let _ = (name, cx, dir);
+                };
+
+                // 1. paneGap=8 + clean sidebar (no haluxchen-mc1) + real OMP blob:sha256 decoded images!
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.cfg.pane_gap = 8;
+                    app.cfg.sidebar.width = 266;
+                    app.recompute_theme(window, cx);
+                    app.seed_rich_demo_state();
+                    let now_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(1766800500000);
+                    let cwd = std::env::current_dir()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|_| "/Users/rinai/project".to_string());
+                    app.snapshot = HerdrSnapshot {
+                        online: true,
+                        host_name: "haluxchen-mc1".to_string(),
+                        workspaces: vec![karas_core::herdr::HerdrWorkspace {
+                            id: "ws-proj".to_string(),
+                            label: "project".to_string(),
+                            folder: cwd.clone(),
+                        }],
+                        panes: vec![
+                            HerdrPane {
+                                id: "t6".to_string(),
+                                address: "t6".to_string(),
+                                workspace_id: "ws-proj".to_string(),
+                                workspace_label: "project".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "π> 🐙 ALMA: 恢复 Alma 侧边栏与统一顶栏样式".to_string(),
+                                status: "working".to_string(),
+                                last_active_ms: now_ms - 15_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t201".to_string(),
+                                address: "t201".to_string(),
+                                workspace_id: "ws-proj".to_string(),
+                                workspace_label: "project".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "π> 🔑 LARK: 还原腾讯 IEG 简历经历".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 1800_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t202".to_string(),
+                                address: "t202".to_string(),
+                                workspace_id: "ws-proj".to_string(),
+                                workspace_label: "project".to_string(),
+                                cwd,
+                                agent: "omp".to_string(),
+                                title: "π> 📱 OMP: 修复会话空白问题".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 95_000_000,
+                                ..Default::default()
+                            },
+                        ],
+                        installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                    };
+                    app.recompute_partition();
+                    app.active_pane_id = Some("t6".to_string());
+                    app.transcript.items = vec![
+                        ChatItem {
+                            id: "qa-u1".to_string(),
+                            time: "10:01".to_string(),
+                            kind: ChatItemKind::User {
+                                text: "[Image #1, 1568x1109]\n验证真实 OMP blob:sha256 图片渲染与红绿灯 0px 像素对齐。".to_string(),
+                                images: vec![
+                                    "blob:sha256:96e8fd6684d7e794a8be833b3939d9c534d8938e055e88badae10348f7eeb7cd".to_string(),
+                                    "blob:sha256:8e1c44901829040096a22c2905a8d0e18ba2c9a6e08b850b25b6b62aaeebb713".to_string(),
+                                ],
+                            },
+                        },
+                        ChatItem {
+                            id: "qa-a1".to_string(),
+                            time: "10:02".to_string(),
+                            kind: ChatItemKind::Assistant {
+                                text: "已修复以下全部问题：\n\n1. **红绿灯 0.0px 垂直对齐**：按 `paneGap` 实时同步 `window.set_traffic_light_position`。\n2. **真实 `blob:sha256` 图片缩略图**：直接解码 `~/.omp/agent/blobs/<hash>` 并支持点击进入全屏 Lightbox。\n3. **移除冗余 `haluxchen-mc1` 行**：侧栏顶栏直连 `Bots` 与 `Chats`，`More` 菜单收纳至底部。".to_string(),
+                            },
+                        },
+                    ];
+                    app.transcript.total_items = 2;
+                    app.scroll_chat_to_bottom();
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                snap_frame("01-align-panegap-8-real-blobs.png", cx, &out_dir);
+
+                // 2. paneGap=0 flush alignment verification
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.pane_gap = 0;
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(350).await;
+                snap_frame("02-align-panegap-0.png", cx, &out_dir);
+
+                // 3. New 1:1 karas_settings.go 494px Settings Home
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.pane_gap = 8;
+                    app.recompute_theme(window, cx);
+                    app.open_settings(SettingsPage::Home, cx);
+                });
+                wait_frame(450).await;
+                snap_frame("03-settings-home.png", cx, &out_dir);
+
+                // 4. Settings Theme drill-in sub-page
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.navigate_settings(SettingsPage::Theme, 1.0, cx);
+                });
+                wait_frame(450).await;
+                snap_frame("04-settings-theme.png", cx, &out_dir);
+
+                // 5. Settings 660px settings.jsonc sub-page (spring width expansion!)
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.navigate_settings(SettingsPage::Config, 1.0, cx);
+                });
+                wait_frame(500).await;
+                snap_frame("05-settings-config.png", cx, &out_dir);
+
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
+        app.sync_traffic_lights(window);
         app
     }
 
@@ -1615,9 +1771,46 @@ flowchart LR
             .unwrap_or_else(|| load_agent_models_cached(agent, ""))
     }
 
+    fn sync_traffic_lights(&self, window: &mut Window) {
+        let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
+        let border = if pane_gap > 0.0 { 1.0 } else { 0.0 };
+        let tl_x = pane_gap + border + 14.0;
+        let tl_y = pane_gap + border + 15.0;
+        window.set_traffic_light_position(gpui::point(gpui::px(tl_x), gpui::px(tl_y)));
+    }
+
+    fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        self.active_modal = ActiveModal::Settings;
+        self.settings_page = page;
+        self.settings_page_seq = self.settings_page_seq.wrapping_add(1);
+        self.settings_page_dir = 0.0;
+        self.settings_versions_open = false;
+        self.more_menu_open = false;
+        self.jsonc_error = None;
+        self.jsonc_saved_flash = false;
+        let raw = self.cfg_raw.clone();
+        self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+        cx.notify();
+    }
+
+    fn navigate_settings(&mut self, page: SettingsPage, dir: f32, cx: &mut Context<Self>) {
+        self.settings_page = page;
+        self.settings_page_seq = self.settings_page_seq.wrapping_add(1);
+        self.settings_page_dir = dir;
+        self.settings_versions_open = false;
+        self.jsonc_error = None;
+        self.jsonc_saved_flash = false;
+        if page == SettingsPage::Config {
+            let raw = self.cfg_raw.clone();
+            self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+        }
+        cx.notify();
+    }
+
     fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.theme = KarasTheme::resolve(&self.cfg, window.appearance());
         window.set_background_appearance(KarasTheme::window_background_appearance(&self.cfg));
+        self.sync_traffic_lights(window);
         let th = self.theme;
         let ui_f = th.ui_font(self.cfg.ui.font_size);
         let cfg_clone = self.cfg.clone();
@@ -1656,7 +1849,7 @@ flowchart LR
                     self.version_history = load_version_history();
                     self.recompute_theme(window, cx);
                     if self.active_modal == ActiveModal::Settings
-                        && self.settings_tab == SettingsTab::Jsonc
+                        && self.settings_page == SettingsPage::Config
                     {
                         self.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
                     }
@@ -1671,7 +1864,7 @@ flowchart LR
                     self.external_cfg_error = Some(err.clone());
                     self.jsonc_error = Some(err);
                     if self.active_modal == ActiveModal::Settings
-                        && self.settings_tab == SettingsTab::Jsonc
+                        && self.settings_page == SettingsPage::Config
                     {
                         self.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
                     }
@@ -2069,11 +2262,7 @@ flowchart LR
                 }
             }
             "/settings" => {
-                self.active_modal = ActiveModal::Settings;
-                self.settings_tab = SettingsTab::Visual;
-                self.jsonc_error = None;
-                let raw = self.cfg_raw.clone();
-                self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+                self.open_settings(SettingsPage::Home, cx);
             }
             "/new" => {
                 let cwd = self
@@ -2236,18 +2425,21 @@ flowchart LR
         }
         if ks.modifiers.platform {
             match ks.key.as_str() {
+                "," if ks.modifiers.shift => {
+                    self.open_settings(SettingsPage::Config, cx);
+                    cx.stop_propagation();
+                }
                 "," => {
                     if self.active_modal == ActiveModal::Settings {
                         self.active_modal = ActiveModal::None;
+                        cx.notify();
                     } else {
-                        self.active_modal = ActiveModal::Settings;
-                        self.settings_tab = SettingsTab::Visual;
-                        self.jsonc_error = None;
-                        let raw = self.cfg_raw.clone();
-                        self.jsonc_input
-                            .update(cx, |i, cx| i.set_text(raw, cx));
+                        self.open_settings(SettingsPage::Home, cx);
                     }
-                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "/" => {
+                    self.open_settings(SettingsPage::Shortcuts, cx);
                     cx.stop_propagation();
                 }
                 "b" => {
@@ -2384,7 +2576,7 @@ impl Render for KarasApp {
         // ---- Sidebar ----
         let pinned_set = self.activity.pinned_set();
         let draft_set = self.composer_mem.draft_pane_ids();
-        let sidebar_el = self.sidebar_open.then(|| {
+        let sidebar_el = {
             let search_q = self.search_input.read(cx).text().to_string();
             let cb = SidebarCallbacks {
                 on_collapse: cb_app(|a, cx| {
@@ -2523,12 +2715,7 @@ impl Render for KarasApp {
                     })
                 },
                 on_open_settings: cb_app(|a, cx| {
-                    a.active_modal = ActiveModal::Settings;
-                    a.settings_tab = SettingsTab::Visual;
-                    a.jsonc_error = None;
-                    let raw = a.cfg_raw.clone();
-                    a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
-                    cx.notify();
+                    a.open_settings(SettingsPage::Home, cx);
                 }),
                 on_toggle_pin_pane: {
                     let (e, acx) = (e.clone(), acx.clone());
@@ -2590,8 +2777,7 @@ impl Render for KarasApp {
                 expanded_bots: &self.expanded_bots,
                 cb,
             })
-        });
-
+        };
         // ---- Main Area Header ----
         let active_pane = self.active_pane().cloned();
         let active_bot = self.active_bot().cloned();
@@ -3024,7 +3210,7 @@ impl Render for KarasApp {
         });
 
         // ---- Active Modal Overlay ----
-        let modal_el = match self.active_modal {
+        let modal_el: Option<gpui::AnyElement> = match self.active_modal {
             ActiveModal::None => None,
             ActiveModal::Settings => {
                 let cb = SettingsModalCallbacks {
@@ -3032,19 +3218,10 @@ impl Render for KarasApp {
                         a.active_modal = ActiveModal::None;
                         cx.notify();
                     }),
-                    on_switch_tab: {
+                    on_navigate: {
                         let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |tab| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                a.settings_tab = tab;
-                                a.jsonc_error = None;
-                                a.jsonc_saved_flash = false;
-                                if tab == SettingsTab::Jsonc {
-                                    let raw = a.cfg_raw.clone();
-                                    a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
-                                }
-                                cx.notify();
-                            });
+                        Arc::new(move |page, dir| {
+                            defer_app(&acx, &e, move |a, cx| a.navigate_settings(page, dir, cx));
                         })
                     },
                     on_set_appearance: {
@@ -3059,7 +3236,23 @@ impl Render for KarasApp {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |v| {
                             defer_win(&acx, wh, &e, move |a, win, cx| {
-                                a.mutate_config(win, cx, |c| c.theme = v);
+                                a.mutate_config(win, cx, |c| {
+                                    c.theme = v.clone();
+                                    if v == "paper" {
+                                        c.appearance = "light".to_string();
+                                    } else if c.appearance == "light" {
+                                        c.appearance = "dark".to_string();
+                                    }
+                                });
+                            });
+                        })
+                    },
+                    on_set_lang: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |next_lang| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.lang = next_lang;
+                                cx.notify();
                             });
                         })
                     },
@@ -3099,7 +3292,7 @@ impl Render for KarasApp {
                             defer_win(&acx, wh, &e, move |a, win, cx| {
                                 a.mutate_config(win, cx, |c| {
                                     c.sidebar.width =
-                                        (c.sidebar.width as i32 + delta).clamp(160, 480) as u32;
+                                        (c.sidebar.width as i32 + delta).clamp(210, 380) as u32;
                                 });
                             });
                         })
@@ -3127,6 +3320,17 @@ impl Render for KarasApp {
                             });
                         })
                     },
+                    on_step_term_weight: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |delta| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| {
+                                    c.terminal.font_weight =
+                                        (c.terminal.font_weight as i32 + delta).clamp(200, 700) as u32;
+                                });
+                            });
+                        })
+                    },
                     on_set_pane_gap: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |g| {
@@ -3135,6 +3339,37 @@ impl Render for KarasApp {
                             });
                         })
                     },
+                    on_toggle_voice: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            defer_win(&acx, wh, &e, |a, win, cx| {
+                                a.mutate_config(win, cx, |c| c.voice.enabled = !c.voice.enabled);
+                            });
+                        })
+                    },
+                    on_set_voice_mode: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |m| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| c.voice.mode = m);
+                            });
+                        })
+                    },
+                    on_set_voice_lang: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |l| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| c.voice.language = l);
+                            });
+                        })
+                    },
+                    on_toggle_versions: cb_app(|a, cx| {
+                        a.settings_versions_open = !a.settings_versions_open;
+                        if a.settings_versions_open {
+                            a.version_history = load_version_history();
+                        }
+                        cx.notify();
+                    }),
                     on_save_jsonc: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move || {
@@ -3145,9 +3380,11 @@ impl Render for KarasApp {
                                         let prev = a.cfg_raw.clone();
                                         if let Ok(mt) = save_config_text(&txt, Some(&prev)) {
                                             a.cfg = parsed;
-                                            a.cfg_raw = txt;
+                                            a.cfg_raw = txt.clone();
+                                            a.last_valid_cfg_raw = txt;
                                             a.cfg_mtime = mt;
                                             a.version_history = load_version_history();
+                                            a.external_cfg_error = None;
                                             a.jsonc_error = None;
                                             a.jsonc_saved_flash = true;
                                             a.recompute_theme(win, cx);
@@ -3177,6 +3414,28 @@ impl Render for KarasApp {
                         }
                         cx.notify();
                     }),
+                    on_restore_defaults: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            defer_win(&acx, wh, &e, |a, win, cx| {
+                                let def = KarasConfig::default();
+                                let prev = a.cfg_raw.clone();
+                                if let Ok((raw, mt)) = save_config_struct(&def, Some(&prev)) {
+                                    a.cfg = def;
+                                    a.cfg_raw = raw.clone();
+                                    a.last_valid_cfg_raw = raw.clone();
+                                    a.cfg_mtime = mt;
+                                    a.version_history = load_version_history();
+                                    a.external_cfg_error = None;
+                                    a.jsonc_error = None;
+                                    a.jsonc_saved_flash = true;
+                                    a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+                                    a.recompute_theme(win, cx);
+                                    cx.notify();
+                                }
+                            });
+                        })
+                    },
                     on_restore_version: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |hist_txt| {
@@ -3186,10 +3445,13 @@ impl Render for KarasApp {
                                     if let Ok(mt) = save_config_text(&hist_txt, Some(&prev)) {
                                         a.cfg = parsed;
                                         a.cfg_raw = hist_txt.clone();
+                                        a.last_valid_cfg_raw = hist_txt.clone();
                                         a.cfg_mtime = mt;
                                         a.version_history = load_version_history();
+                                        a.external_cfg_error = None;
                                         a.jsonc_error = None;
                                         a.jsonc_saved_flash = true;
+                                        a.settings_versions_open = false;
                                         a.jsonc_input
                                             .update(cx, |i, cx| i.set_text(hist_txt, cx));
                                         a.recompute_theme(win, cx);
@@ -3204,7 +3466,10 @@ impl Render for KarasApp {
                     cfg: &self.cfg,
                     theme: th,
                     lang,
-                    tab: self.settings_tab,
+                    page: self.settings_page,
+                    page_seq: self.settings_page_seq,
+                    page_dir: self.settings_page_dir,
+                    versions_open: self.settings_versions_open,
                     jsonc_input: self.jsonc_input.clone(),
                     jsonc_error: self.jsonc_error.as_deref(),
                     jsonc_saved_flash: self.jsonc_saved_flash,
@@ -3448,11 +3713,7 @@ impl Render for KarasApp {
                                 .hover(move |s| s.bg(th.hover))
                                 .on_click(move |_, _, _| {
                                     defer_app(&acx_ed, &e_ed, |a, cx| {
-                                        a.active_modal = ActiveModal::Settings;
-                                        a.settings_tab = SettingsTab::Jsonc;
-                                        let raw = a.cfg_raw.clone();
-                                        a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
-                                        cx.notify();
+                                        a.open_settings(SettingsPage::Config, cx);
                                     });
                                 })
                                 .child(tr(lang, "Edit JSONC", "编辑 JSONC")),
@@ -3499,7 +3760,12 @@ impl Render for KarasApp {
             )
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
                 if this.resizing_sidebar {
-                    let new_w = (f32::from(ev.position.x).round() as u32).clamp(200, 420);
+                    if ev.pressed_button != Some(MouseButton::Left) {
+                        this.resizing_sidebar = false;
+                        return;
+                    }
+                    let gap = (this.cfg.pane_gap as f32).min(16.0);
+                    let new_w = ((f32::from(ev.position.x) - gap).round() as u32).clamp(210, 380);
                     if this.cfg.sidebar.width != new_w {
                         this.cfg.sidebar.width = new_w;
                         cx.notify();
@@ -3515,14 +3781,23 @@ impl Render for KarasApp {
                         this.mutate_config(window, cx, |c| c.sidebar.width = w);
                     }
                 }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, window, cx| {
+                    if this.resizing_sidebar {
+                        this.resizing_sidebar = false;
+                        let w = this.cfg.sidebar.width;
+                        this.mutate_config(window, cx, |c| c.sidebar.width = w);
+                    }
+                }),
             );
         if !self.cfg.ui.font.trim().is_empty() {
             root = root.font_family(self.cfg.ui.font.clone());
         }
         if pane_gap > 0.0 {
-            root = root.p(gpui::px(pane_gap)).gap(gpui::px(pane_gap));
+            root = root.p(gpui::px(pane_gap));
         }
-
         let main_pane = div()
             .flex_1()
             .min_w_0()
@@ -3549,16 +3824,37 @@ impl Render for KarasApp {
                     .children(inspector_el),
             );
 
-        root.children(sidebar_el.map(|sb| {
-            if pane_gap > 0.0 {
-                sb.rounded(gpui::px(10.0))
-                    .border_1()
-                    .border_color(th.divider)
-                    .overflow_hidden()
-            } else {
-                sb
-            }
-        }))
+        let sb_w = (self.cfg.sidebar.width as f32).clamp(210.0, 380.0);
+        let open_target: f32 = if self.sidebar_open { 1.0 } else { 0.0 };
+        let styled_sb = if pane_gap > 0.0 {
+            sidebar_el
+                .rounded(gpui::px(10.0))
+                .border_1()
+                .border_color(th.divider)
+                .overflow_hidden()
+        } else {
+            sidebar_el
+        };
+        let sidebar_container = div()
+            .h_full()
+            .flex_shrink_0()
+            .overflow_hidden()
+            .child(styled_sb)
+            .with_spring(
+                "sb-collapse-spring",
+                gpui::SpringAnimation::new(HDS_SPRING)
+                    .to(open_target)
+                    .from(open_target)
+                    .with_epsilon(0.002),
+                move |el, t| {
+                    let clamped = t.clamp(0.0, 1.0);
+                    el.w(gpui::px(sb_w * clamped))
+                        .mr(gpui::px(pane_gap * clamped))
+                        .opacity(clamped)
+                },
+            );
+
+        root.child(sidebar_container)
         .child(main_pane)
         .children(ext_err_banner)
         .children(modal_el)

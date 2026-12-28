@@ -7,6 +7,7 @@ mod files_panel;
 mod image_cache;
 mod macos_chrome;
 mod markdown;
+mod motion;
 mod openui_view;
 mod rich_media;
 mod settings_modal;
@@ -75,6 +76,11 @@ fn parse_launch_options() -> LaunchOptions {
                     opts.wave2_suite_dir = Some(PathBuf::from(dir));
                 }
             }
+            "--quality-audit-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.quality_audit_dir = Some(PathBuf::from(dir));
+                }
+            }
             "--demo-rich" => {
                 opts.demo_rich = true;
             }
@@ -96,17 +102,24 @@ fn main() {
             register_input_keybindings(cx);
             install_dock_and_tray_icons();
 
+            let (init_cfg, _, _) = karas_core::config::load_config_checked(karas_core::i18n::detect_lang());
+            let init_gap = (init_cfg.map(|c| c.pane_gap).unwrap_or(0) as f32).min(16.0);
+            let init_border = if init_gap > 0.0 { 1.0 } else { 0.0 };
+            let tl_pos = Point::new(
+                px(init_gap + init_border + 14.0),
+                px(init_gap + init_border + 15.0),
+            );
+
             let bounds = Bounds::centered(None, size(px(1440.0), px(900.0)), cx);
             let window_opts = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
                     title: Some(SharedString::from("Karas")),
                     appears_transparent: true,
-                    traffic_light_position: Some(Point::new(px(14.0), px(15.0))),
+                    traffic_light_position: Some(tl_pos),
                 }),
                 ..Default::default()
             };
-
             cx.open_window(window_opts, move |window, cx| {
                 cx.new(|cx| KarasApp::new(opts.clone(), window, cx))
             })

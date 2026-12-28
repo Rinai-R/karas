@@ -17,11 +17,10 @@ use karas_core::config::KarasConfig;
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
 use karas_core::workspace::{BotPartition, KarasBot};
-
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
 use crate::image_cache::load_data_url_image;
+use crate::motion::{popover_entrance, spinning_svg};
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
-
 pub struct SidebarCallbacks {
     pub on_collapse: Arc<dyn Fn() + 'static>,
     pub on_toggle_search: Arc<dyn Fn() + 'static>,
@@ -317,7 +316,7 @@ fn popover_menu_row(
 pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let th = data.theme;
     let lang = data.lang;
-    let width = (data.cfg.sidebar.width as f32).clamp(200.0, 420.0);
+    let width = (data.cfg.sidebar.width as f32).clamp(210.0, 380.0);
     let bg = th.sidebar_fill(data.cfg);
     let q = data.search_query.trim().to_lowercase();
     let now_ms = SystemTime::now()
@@ -391,83 +390,12 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 ),
         );
 
-    // ---- 2. QUIET HOST BAR (no Alma/Herdr switcher) + Alma `More` Popover ----
-    let host_title = if !data.snapshot.online {
-        tr(lang, "Offline", "未连接").to_string()
-    } else if data.snapshot.host_name.is_empty() {
-        tr(lang, "This computer", "本机").to_string()
-    } else {
-        data.snapshot.host_name.clone()
-    };
-    let host_bar = div()
-        .px(px(12.0))
-        .pt(px(2.0))
-        .pb(px(6.0))
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(
-            div()
-                .id("sb-herdr-status")
-                .px(px(4.0))
-                .py(px(3.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .min_w_0()
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(th.hover))
-                .on_click(move |_, _, _| on_reconnect())
-                .child(
-                    div()
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(th.fg)
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .child(host_title),
-                )
-                .when(!data.snapshot.online, |d| {
-                    d.child(status_dot(terracotta_dot(th), 6.0))
-                }),
-        )
-        .child(
-            div()
-                .id("sb-more-btn")
-                .size(px(24.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor(CursorStyle::PointingHand)
-                .bg(if data.more_menu_open {
-                    th.selected
-                } else {
-                    hsla(0.0, 0.0, 0.0, 0.0)
-                })
-                .hover(move |s| s.bg(th.hover))
-                .on_click(move |_, _, _| on_more())
-                .child(svg_icon(
-                    "icons/more-horizontal.svg",
-                    14.0,
-                    if data.more_menu_open {
-                        th.fg
-                    } else {
-                        with_alpha(th.muted_fg, 0.75)
-                    },
-                )),
-        );
-
+    // Alma `More` Popover anchored cleanly upward above the footer's `…` button.
     let more_popover = data.more_menu_open.then(|| {
         let cwd_menu = default_cwd.clone();
         let has_unread = !data.unread_panes.is_empty();
-        div()
+        let card = div()
             .id("sb-more-popover")
-            .absolute()
-            .top(px(76.0))
-            .right(px(10.0))
             .w(px(194.0))
             .p(px(5.0))
             .rounded(px(10.0))
@@ -558,7 +486,12 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     th,
                 )
                 .on_click(move |_, _, _| on_settings_menu()),
-            )
+            );
+        div()
+            .absolute()
+            .bottom(px(44.0))
+            .left(px(10.0))
+            .child(popover_entrance("sb-more-pop-anim", card))
     });
 
     // Optional live search filter bar (recessed borderless pill).
@@ -1219,7 +1152,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         );
     }
 
-    // ---- MINIMAL BORDERLESS FOOTER ----
+    // ---- MINIMAL BORDERLESS FOOTER (Settings + More popover + quiet online count) ----
     let footer = div()
         .h(px(40.0))
         .px(px(10.0))
@@ -1227,15 +1160,34 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .items_center()
         .justify_between()
         .child(
-            sidebar_icon_btn("sb-settings-btn", "icons/settings.svg", false, th)
-                .on_click(move |_, _, _| on_settings()),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(2.0))
+                .child(
+                    sidebar_icon_btn("sb-settings-btn", "icons/settings.svg", false, th)
+                        .on_click(move |_, _, _| on_settings()),
+                )
+                .child(
+                    sidebar_icon_btn("sb-more-btn", "icons/more-horizontal.svg", data.more_menu_open, th)
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            on_more();
+                        }),
+                ),
         )
         .child(
             div()
+                .id("sb-herdr-status")
                 .px(px(6.0))
+                .py(px(3.0))
+                .rounded(px(6.0))
                 .flex()
                 .items_center()
                 .gap(px(5.0))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover))
+                .on_click(move |_, _, _| on_reconnect())
                 .child(status_dot(
                     if data.snapshot.online {
                         with_alpha(th.success, 0.75)
@@ -1278,7 +1230,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .border_r_1()
         .border_color(with_alpha(th.divider, 0.55))
         .child(header)
-        .child(host_bar)
         .children(search_bar)
         .child(
             div()
@@ -1374,10 +1325,11 @@ fn render_pane_row(
         }
         PaneRowKind::Working => div()
             .flex_shrink_0()
-            .child(svg_icon(
+            .child(spinning_svg(
+                SharedString::from(format!("sb-spin-{}", pane.id)),
                 "icons/loader.svg",
                 12.5,
-                with_alpha(th.muted_fg, 0.55),
+                with_alpha(th.muted_fg, 0.72),
             ))
             .into_any_element(),
         PaneRowKind::Settled => {
