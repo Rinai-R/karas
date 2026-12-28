@@ -121,41 +121,6 @@ fn messages_from_the_terminal_come_without_their_wrapping() {
 }
 
 #[test]
-fn commands_show_their_progress_and_open() {
-    e2e(
-        |core| {
-            let address = core.add_session("omp", "work");
-            let call = |id: &str, command: &str| {
-                json!({ "type": "toolCall", "id": id, "name": "bash", "arguments": { "command": command } })
-            };
-            let content = json!([call("c1", "echo one"), call("c2", "sleep 60")]);
-            core.record(&address, json!({ "role": "assistant", "content": content }));
-            let output = json!([{ "type": "text", "text": "one-is-printed" }]);
-            core.record(&address, json!({ "role": "toolResult", "toolCallId": "c1", "content": output }));
-            core.set(&address, "status", json!({ "state": "working" }));
-            core.set(&address, "turn", json!(1));
-        },
-        |t| {
-            let header = only(t, "act-hdr-");
-            // The clock of the running one goes on.
-            let area = t.bounds(&header);
-            let before = t.picture_of(area);
-            t.run(1200);
-            assert!(difference(&before, &t.picture_of(area)) > 0);
-
-            t.click(&header);
-            t.until("both commands", |t| t.all("tool-row-").len() == 2);
-            t.run(400);
-            let first = t.all("tool-row-").remove(0);
-            t.click(&first);
-            t.until_text("one-is-printed");
-            t.click(&first);
-            t.until("it to fold", |t| !t.text().contains("one-is-printed"));
-        },
-    );
-}
-
-#[test]
 fn a_selection_spans_paragraphs_and_can_be_copied_quoted_and_asked_about() {
     e2e(saying("The first paragraph.\n\nThe second one.\n\n- a point\n- another point\n"), |t| {
         let (first, last) = (t.text_bounds("The first"), t.text_bounds("another point"));

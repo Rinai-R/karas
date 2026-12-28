@@ -1,0 +1,376 @@
+use serde_json::{Value, json};
+
+use super::*;
+
+fn call(id: &str, name: &str, arguments: Value) -> Value {
+    json!({ "type": "toolCall", "id": id, "name": name, "arguments": arguments })
+}
+
+impl FakeCore {
+    /// The agent of the first session thinks or calls tools.
+    fn does(&self, content: Value) {
+        self.record("t1", json!({ "role": "assistant", "content": content }));
+    }
+
+    fn ends(&self, id: &str, output: &str, is_error: bool, details: Value) {
+        self.record(
+            "t1",
+            json!({
+                "role": "toolResult",
+                "toolCallId": id,
+                "content": [{ "type": "text", "text": output }],
+                "isError": is_error,
+                "details": details,
+            }),
+        );
+    }
+
+    fn done(&self, id: &str, output: &str) {
+        self.ends(id, output, false, Value::Null);
+    }
+
+    fn failed(&self, id: &str, output: &str) {
+        self.ends(id, output, true, Value::Null);
+    }
+
+    fn edited(&self, id: &str, path: &str, diff: &str) {
+        self.ends(id, "anchors-of-the-edit", false, json!({ "path": path, "diff": diff }));
+    }
+}
+
+const FIRST_DIFF: &str = " 32|.summary {
+ 33|  padding: 20px;
+-34|  min-width: 420px;
++34|  width: min(100%, 420px);
++35|  min-width: 0;
+ 36|}
+ 37|.checkout {
+-38|  grid-template-columns: 1fr 420px;
++38|  grid-template-columns: minmax(0, 1fr) auto;
+ 39|}";
+const SECOND_DIFF: &str = " 17|const box = render(summary);
+-18|expect(styleOf(box).minWidth).toBe('420px');
++18|expect(styleOf(box).minWidth).toBe('0');";
+const FAILURE: &str = "✓ checkout.test.ts (14)
+✗ order-summary.test.ts (1)
+  AssertionError: expected '0' to be '420px'
+    at order-summary.test.ts:18:35
+
+Wall time: 2.1 seconds
+
+Command exited with code 1";
+
+/// The conversation the look of steps was designed with.
+fn a_repair(core: &FakeCore) {
+    core.add_session("omp", "work");
+    let asked = "结账页在手机上会横向滚动，帮我修一下，再跑一遍测试。";
+    core.record("t1", json!({ "role": "user", "content": [{ "type": "text", "text": asked }] }));
+    core.say("t1", "我先看结账页的布局，找出是哪一块把页面撑宽了。");
+    let read = |id: &str, file: &str| {
+        call(id, "read", json!({ "path": format!("src/checkout/{file}") }))
+    };
+    core.does(json!([
+        read("r0", "checkout.tsx"),
+        read("r1", "order-summary.tsx"),
+        read("r2", "checkout.css")
+    ]));
+    for id in ["r0", "r1", "r2"] {
+        core.done(id, &format!("what-{id}-says"));
+    }
+    core.does(json!([call("g1", "grep", json!({ "pattern": "min-width", "path": "src" }))]));
+    core.done("g1", "checkout.css:34: min-width: 420px;");
+    core.does(json!([{ "type": "thinking", "thinking": "a-secret-thought" }]));
+    core.say("t1", "找到了。订单明细写死了 `min-width: 420px`，比手机屏幕还宽。我把它改成随屏幕收缩，桌面上的宽度不变。");
+    let edit = |id: &str, path: &str| {
+        call(id, "edit", json!({ "input": format!("[{path}#1A2B]\nPUT 34.=34:\n+x") }))
+    };
+    core.does(json!([edit("e1", "src/checkout/checkout.css")]));
+    core.edited("e1", "src/checkout/checkout.css", FIRST_DIFF);
+    core.does(json!([call("b1", "bash", json!({ "command": "pnpm test checkout" }))]));
+    core.failed("b1", FAILURE);
+    core.say("t1", "有一条测试还在检查旧的固定宽度。我把它改成检查新的规则，再跑一遍。");
+    core.does(json!([edit("e2", "src/checkout/order-summary.test.ts")]));
+    core.edited("e2", "src/checkout/order-summary.test.ts", SECOND_DIFF);
+    core.does(json!([call("b2", "bash", json!({ "command": "pnpm test checkout" }))]));
+    let checks: String = (1..=14).map(|n| format!("✓ check number {n}\n")).collect();
+    let passed = "Tests  15 passed (15)\n\nWall time: 2.4 seconds";
+    core.done("b2", &format!("RUN  src/checkout\n{checks}\n{passed}"));
+    core.reply("t1", "**修好了，手机上不会再横向滚动。**\n\n- 订单明细会随屏幕变窄，桌面上仍是 420px。\n- 更新了一条检查旧宽度的测试，15 条全部通过。");
+}
+
+fn use_settings(t: &mut E2e, settings: &str) {
+    std::fs::create_dir_all(t.home.join("config")).unwrap();
+    std::fs::write(t.home.join("config/settings.jsonc"), settings).unwrap();
+}
+
+#[test]
+fn changes_and_commands_show_and_the_rest_is_folded() {
+    e2e(a_repair, |t| {
+        t.until_text("15 passed");
+        use_settings(t, "{ \"language\": \"zh\", \"appearance\": \"light\", \"theme\": \"paper\" }");
+        t.run(1500);
+        t.shot("light");
+        use_settings(t, "{ \"language\": \"zh\" }");
+        t.until("the dark theme", |t| t.app(|app, _| app.theme.dark));
+        t.run(700);
+        t.shot("steps");
+        for id in ["tool-row-b1", "diff-e2", "tool-row-b2"] {
+            assert!(t.sees(id), "{id} is missing");
+        }
+        let text = t.text();
+        for shown in ["AssertionError", "check number 14"] {
+            assert!(text.contains(shown), "{shown} is missing in {text}");
+        }
+        for hidden in [
+            "what-r0-says",
+            "checkout.css:34",
+            "a-secret-thought",
+            "anchors-of-the-edit",
+            "check number 5\n",
+            "Wall time",
+            "exited with code",
+        ] {
+            assert!(!text.contains(hidden), "{hidden} shows in {text}");
+        }
+        t.click("more-b2:out");
+        t.until_text("RUN  src/checkout");
+        assert!(t.text().contains("check number 5\n"));
+
+        let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+        t.move_to(feed.center(), None);
+        t.wheel(5000.0);
+        t.until("the first steps", |t| t.sees("tool-row-g1") && t.sees("diff-e1"));
+        t.shot("top");
+        assert_eq!(t.all("reads-row-"), ["reads-row-r0:reads"]);
+
+        // A step in a step opens alone.
+        t.click("reads-row-r0:reads");
+        t.until("the files", |t| t.sees("tool-row-r2"));
+        t.run(600);
+        t.click("tool-row-r1");
+        t.until_text("what-r1-says");
+        t.run(600);
+        t.shot("read");
+        assert!(t.sees("tool-row-r0") && t.sees("tool-row-r2"));
+        assert!(!t.text().contains("what-r0-says"));
+        t.click("reads-row-r0:reads");
+        t.until("them to fold", |t| !t.sees("tool-row-r2") && !t.text().contains("what-r1-says"));
+
+        // What was folded by hand stays so when more comes.
+        t.run(600);
+        t.click("tool-row-e1");
+        t.until("the change to fold", |t| !t.sees("diff-e1"));
+        t.core.say("t1", "One more thing.");
+        t.until_text("One more thing.");
+        assert!(!t.sees("diff-e1") && t.text().contains("RUN  src/checkout"));
+
+        t.click("hdr-mode-split");
+        t.run(900);
+        t.shot("narrow");
+    });
+}
+
+#[test]
+fn settings_keep_changes_and_commands_folded() {
+    e2e(a_repair, |t| {
+        t.until_text("AssertionError");
+        use_settings(t, r#"{ "chat": { "expand": { "edit": false, "bash": false } } }"#);
+        t.until("the change to fold", |t| !t.sees("diff-e1") && !t.text().contains("15 passed"));
+        // What failed shows all the same.
+        assert!(t.text().contains("AssertionError"));
+        t.run(700);
+        t.click("tool-row-e2");
+        t.until("the change", |t| t.sees("diff-e2"));
+    });
+}
+
+#[test]
+fn the_actions_of_a_message_leave_the_step_below_alone() {
+    let wide = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        core.say("t1", "Now I look.");
+        let path = format!("{}/a.rs", "a-long-folder/".repeat(12));
+        core.does(json!([call("r1", "read", json!({ "path": path }))]));
+        core.done("r1", "it-is-printed");
+        core.set("t1", "status", json!({ "state": "done" }));
+    };
+    e2e(wide, |t| {
+        let words = t.text_bounds("Now I look.");
+        let row = t.bounds("tool-row-r1");
+        t.run(500);
+        t.move_to(words.center(), None);
+        t.run(200);
+        let actions = t.all("msg-bar-").remove(0);
+        assert!(row.right() <= t.bounds(&actions).left(), "they overlap");
+        let copy = t.all("msg-copy-").remove(0);
+        t.click(&copy);
+        assert_eq!(t.clipboard(), "Now I look.");
+        t.run(700);
+        assert!(!t.text().contains("it-is-printed"));
+    });
+}
+
+#[test]
+fn output_unfolds_evenly_and_an_open_file_stays_open() {
+    let reading = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        for n in 0..30 {
+            core.say("t1", &format!("Line number {n}."));
+        }
+        core.does(json!([call("r1", "read", json!({ "path": "one.txt" }))]));
+        core.done("r1", &"what-one-says\n".repeat(6));
+        core.set("t1", "status", json!({ "state": "working" }));
+        core.set("t1", "turn", json!(1));
+    };
+    e2e(reading, |t| {
+        t.bounds("tool-row-r1");
+        t.run(700);
+        for opens in [true, false, true] {
+            let height = |t: &mut E2e| t.app(|app, _| f32::from(app.chat_scroll_handle.max_offset().y));
+            t.hover("tool-row-r1");
+            let (from, start) = (height(t), Instant::now());
+            let (mut at, mut last) = (from, start);
+            let mut moves = Vec::new();
+            t.press(MouseButton::Left, 1);
+            t.release(MouseButton::Left, 1);
+            while start.elapsed() < Duration::from_millis(1200) {
+                std::thread::sleep(Duration::from_millis(16).saturating_sub(last.elapsed()));
+                let took = last.elapsed();
+                last += took;
+                t.cx.advance_clock(took);
+                t.frame();
+                let now = height(t);
+                moves.push((took.as_secs_f32(), now - at));
+                at = now;
+            }
+            let whole = at - from;
+            assert_eq!(whole > 60.0, opens, "{moves:?}");
+            // One way, and no further than it gets in the time a frame took, which depends on the
+            // machine.
+            let even = |&(took, by): &(f32, f32)| {
+                by * whole >= 0.0 && by.abs() < whole.abs() * (0.05 + 8.0 * took)
+            };
+            assert!(moves.iter().all(even), "{whole} by {moves:?}");
+        }
+        t.core.does(json!([call("r2", "read", json!({ "path": "two.txt" }))]));
+        t.core.done("r2", "what-two-says");
+        t.until("both files", |t| t.sees("reads-row-r1:reads"));
+        t.wheel(-500.0);
+        t.until("the second", |t| t.sees("tool-row-r2"));
+        assert!(t.text().contains("what-one-says") && !t.text().contains("what-two-says"));
+    });
+}
+
+#[test]
+fn a_command_shows_its_clock_and_then_its_output_without_leaving_the_end() {
+    let running = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        for n in 0..40 {
+            core.say("t1", &format!("Line number {n}."));
+        }
+        core.does(json!([call("c1", "bash", json!({ "command": "sleep 60" }))]));
+        core.set("t1", "status", json!({ "state": "working" }));
+        core.set("t1", "turn", json!(1));
+    };
+    e2e(running, |t| {
+        let area = t.bounds("tool-row-c1");
+        t.run(400);
+        let before = t.picture_of(area);
+        t.run(1200);
+        assert!(difference(&before, &t.picture_of(area)) > 0, "the clock stands still");
+        t.shot("running");
+
+        let output: String = (1..=7).map(|n| format!("printed {n}\n")).collect();
+        t.core.done("c1", &output);
+        t.until_text("printed 7");
+        t.run(900);
+        t.shot("done");
+        assert!(t.below().abs() < 1.0, "the end is {} away", t.below());
+
+        // Whoever reads further up isn't moved by what comes.
+        let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+        t.move_to(feed.center(), None);
+        t.wheel(400.0);
+        t.run(300);
+        let read = t.app(|app, _| app.chat_scroll_handle.offset());
+        let was_below = t.below();
+        t.core.does(json!([call("c2", "bash", json!({ "command": "ls" }))]));
+        t.core.done("c2", &output);
+        t.until("the next command", |t| t.below() > was_below + 100.0);
+        t.run(900);
+        assert_eq!(t.app(|app, _| app.chat_scroll_handle.offset()), read);
+    });
+}
+
+#[test]
+fn of_many_steps_the_first_are_left_out_until_asked_for() {
+    let many = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        for n in 0..64 {
+            let id = format!("g{n}");
+            core.does(json!([call(&id, "grep", json!({ "pattern": format!("word {n}") }))]));
+            core.done(&id, "nothing");
+        }
+        core.reply("t1", "Searched.");
+    };
+    e2e(many, |t| {
+        t.until_text("Searched.");
+        t.run(400);
+        let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+        t.move_to(feed.center(), None);
+        assert!(!t.sees("tool-row-g29") && t.sees("tool-row-g63"));
+        t.wheel(5000.0);
+        t.until("the first step shown", |t| t.sees("tool-row-g30"));
+        t.shot("few");
+        let more = t.all("more-grp-").remove(0);
+        t.click(&more);
+        t.until("the first step", |t| t.sees("tool-row-g0"));
+        t.run(900);
+        t.click(&more);
+        t.until("them to fold", |t| !t.sees("tool-row-g0") && t.sees("tool-row-g30"));
+    });
+}
+
+#[test]
+fn failed_steps_show_why_and_a_cut_off_one_stands_still() {
+    let broken = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        let script = "cat <<'E'\none\ntwo\nE";
+        core.does(json!([
+            call("r1", "read", json!({ "path": "gone.txt" })),
+            call("r2", "read", json!({ "path": "here.txt" })),
+            call("e1", "edit", json!({ "input": "[a.txt#1A2B]\nCUT 1.=1" })),
+            call("m1", "mystery", json!({})),
+            call("c1", "bash", json!({ "command": script, "i": "Printing two lines" })),
+            call("c2", "bash", json!({ "command": "sleep 100" })),
+        ]));
+        core.failed("r1", "no-such-file");
+        core.done("r2", "all-is-well");
+        core.failed("e1", "stale-anchor");
+        core.done("m1", "");
+        core.done("c1", &format!("{}\nlast", "宽".repeat(3000)));
+        // The session ended while the last one ran.
+        core.set("t1", "status", json!({ "state": "done" }));
+    };
+    e2e(broken, |t| {
+        t.until_text("no-such-file");
+        t.run(600);
+        t.shot("broken");
+        let text = t.text();
+        assert!(text.contains("stale-anchor") && !text.contains("all-is-well"), "{text}");
+        // A script is shown whole under what it is for, and a very long line only in part.
+        let cut = format!("{}…\nlast", "宽".repeat(400));
+        assert!(text.contains("one\ntwo") && text.contains(&cut), "{text}");
+        assert!(t.all("reads-row-").is_empty() && t.sees("tool-row-m1"));
+
+        // Nothing runs anymore, so nothing moves.
+        t.move_to(point(px(700.0), px(5.0)), None);
+        t.run(700);
+        let before = t.picture();
+        t.run(500);
+        assert_same(&before, &t.picture(), "a finished session");
+
+        t.click("more-c1:out");
+        t.until_text(&"宽".repeat(3000));
+    });
+}

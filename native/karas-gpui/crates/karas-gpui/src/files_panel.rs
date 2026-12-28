@@ -14,7 +14,7 @@ use gpui::{
     SharedString, StyledText, div, img, prelude::*, px, uniform_list,
 };
 use karas_core::i18n::{Lang, tr};
-use karas_core::transcript::{ChatItem, ChatItemKind, ToolKind};
+use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
 
 use crate::mark::Key;
 use crate::browser::BrowserPane;
@@ -87,6 +87,14 @@ pub struct CodeRow {
     pub number: Option<usize>,
     pub text: SharedString,
     marks: Marks,
+    /// The part of a changed line that differs from what it replaced or became.
+    pub changed: Range<usize>,
+}
+
+impl CodeRow {
+    pub fn new(kind: RowKind, number: Option<usize>, text: &str) -> Self {
+        Self { kind, number, text: text.to_string().into(), marks: Marks::new(), changed: 0..0 }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -138,6 +146,32 @@ const MAX_DIFF_ROWS: usize = 400;
 const MAX_FILE_BYTES: usize = 1024 * 1024;
 const MAX_FILE_ROWS: usize = 8000;
 
+/// The files an edit names, in its input's order.
+pub fn edited_files(tool: &ToolCall) -> Vec<&str> {
+    let named = ["file_path", "path"]
+        .iter()
+        .filter_map(|k| tool.input.get(k)?.as_str());
+    // Patches name their files on lines of their own.
+    let patched = ["input", "patch"]
+        .iter()
+        .filter_map(|k| tool.input.get(k)?.as_str())
+        .flat_map(str::lines)
+        .filter_map(|line| {
+            line.strip_prefix('[')
+                .and_then(|l| l.strip_suffix(']')?.rsplit_once('#'))
+                .map(|(path, _)| path)
+                .or_else(|| line.strip_prefix("*** Update File: "))
+                .or_else(|| line.strip_prefix("*** Add File: "))
+        });
+    let mut out = Vec::new();
+    for path in named.chain(patched).map(str::trim) {
+        if !path.is_empty() && !out.contains(&path) {
+            out.push(path);
+        }
+    }
+    out
+}
+
 /// Files the session's edits name, latest first.
 pub fn touched_files(items: &[ChatItem], cwd: &Path) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
@@ -149,24 +183,8 @@ pub fn touched_files(items: &[ChatItem], cwd: &Path) -> Vec<PathBuf> {
         if tool.kind() != ToolKind::Edit {
             continue;
         }
-        let named = ["file_path", "path"]
-            .iter()
-            .filter_map(|k| tool.input.get(k)?.as_str());
-        // Patches name their files on lines of their own.
-        let patched = ["input", "patch"]
-            .iter()
-            .filter_map(|k| tool.input.get(k)?.as_str())
-            .flat_map(str::lines)
-            .filter_map(|line| {
-                line.strip_prefix('[')
-                    .and_then(|l| l.strip_suffix(']')?.rsplit_once('#'))
-                    .map(|(path, _)| path)
-                    .or_else(|| line.strip_prefix("*** Update File: "))
-                    .or_else(|| line.strip_prefix("*** Add File: "))
-            });
-        for raw in named.chain(patched) {
-            let raw = raw.trim();
-            if raw.is_empty() || raw.contains("://") {
+        for raw in edited_files(tool) {
+            if raw.contains("://") {
                 continue;
             }
             let path = cwd.join(raw);
@@ -270,7 +288,7 @@ fn syntax_of(path: &Path) -> String {
 }
 
 /// Colours the rows as one piece of code, so comments and strings spanning lines come out right.
-fn highlight_rows(rows: &mut [CodeRow], path: &Path, dark: bool) {
+pub fn highlight_rows(rows: &mut [CodeRow], path: &Path, dark: bool) {
     let mut code = String::new();
     let starts: Vec<usize> = rows
         .iter()
@@ -313,12 +331,7 @@ fn parse_diff(diff: &str) -> Vec<CodeRow> {
             new = rest.split_once('+').map_or(1, |(_, s)| start(s));
             if in_hunk || new > 1 {
                 let context = rest.split_once("@@").map_or("", |(_, c)| c.trim());
-                rows.push(CodeRow {
-                    kind: RowKind::Gap,
-                    number: None,
-                    text: context.to_string().into(),
-                    marks: Marks::new(),
-                });
+                rows.push(CodeRow::new(RowKind::Gap, None, context));
             }
             in_hunk = true;
             continue;
@@ -334,26 +347,16 @@ fn parse_diff(diff: &str) -> Vec<CodeRow> {
         };
         old += usize::from(kind != RowKind::Added);
         new += usize::from(kind != RowKind::Removed);
-        rows.push(CodeRow {
-            kind,
-            number: Some(number),
-            text: line.get(1..).unwrap_or_default().to_string().into(),
-            marks: Marks::new(),
-        });
+        rows.push(CodeRow::new(kind, Some(number), line.get(1..).unwrap_or_default()));
     }
     rows
 }
 
-fn code_rows(text: &str, kind: RowKind, max: usize) -> Vec<CodeRow> {
+pub fn code_rows(text: &str, kind: RowKind, max: usize) -> Vec<CodeRow> {
     text.lines()
         .take(max)
         .enumerate()
-        .map(|(i, line)| CodeRow {
-            kind,
-            number: Some(i + 1),
-            text: line.to_string().into(),
-            marks: Marks::new(),
-        })
+        .map(|(i, line)| CodeRow::new(kind, Some(i + 1), line))
         .collect()
 }
 
@@ -565,7 +568,7 @@ fn centered(content: Div) -> AnyElement {
         .into_any_element()
 }
 
-fn counts(added: usize, removed: usize, th: KarasTheme) -> Div {
+pub fn counts(added: usize, removed: usize, th: KarasTheme) -> Div {
     div()
         .flex()
         .flex_shrink_0()
@@ -580,7 +583,7 @@ fn counts(added: usize, removed: usize, th: KarasTheme) -> Div {
         })
 }
 
-fn render_code_row(row: &CodeRow, wrap: bool, th: KarasTheme) -> Div {
+pub fn render_code_row(row: &CodeRow, size: f32, wrap: bool, th: KarasTheme) -> Div {
     if row.kind == RowKind::Gap {
         return div()
             .w_full()
@@ -612,15 +615,23 @@ fn render_code_row(row: &CodeRow, wrap: bool, th: KarasTheme) -> Div {
     } else {
         row.text.clone()
     });
-    if !row.marks.is_empty() {
-        text = text.with_highlights(row.marks.clone());
+    let mut marks = row.marks.clone();
+    if let Some(tint) = tint.filter(|_| !row.changed.is_empty()) {
+        let changed = HighlightStyle {
+            background_color: Some(with_alpha(tint, 0.30)),
+            ..Default::default()
+        };
+        marks = gpui::combine_highlights(marks, [(row.changed.clone(), changed)]).collect();
+    }
+    if !marks.is_empty() {
+        text = text.with_highlights(marks);
     }
     div()
         .w_full()
         .flex()
         .items_start()
-        .text_size(px(11.0))
-        .line_height(px(18.0))
+        .text_size(px(size))
+        .line_height(px(size + 7.0))
         .font_family(MONO_FONT)
         .when_some(tint, |d, c| d.bg(with_alpha(c, if th.dark { 0.11 } else { 0.10 })))
         .child(
@@ -629,12 +640,17 @@ fn render_code_row(row: &CodeRow, wrap: bool, th: KarasTheme) -> Div {
                 .pr(px(10.0))
                 .flex_shrink_0()
                 .text_right()
-                .text_size(px(10.0))
+                .text_size(px(size - 1.0))
                 .text_color(match tint {
                     Some(c) => with_alpha(c, 0.75),
                     None => with_alpha(th.muted_fg, 0.45),
                 })
-                .children(row.number.map(|n| n.to_string())),
+                // Without a number the sign says which side it is on.
+                .children(row.number.map(|n| n.to_string()).or(match row.kind {
+                    RowKind::Added => Some("+".to_string()),
+                    RowKind::Removed => Some("-".to_string()),
+                    _ => None,
+                })),
         )
         .child(
             div()
@@ -716,7 +732,7 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
                 .children(
                     rows.iter()
                         .take(MAX_DIFF_ROWS)
-                        .map(|row| render_code_row(row, true, th)),
+                        .map(|row| render_code_row(row, 11.0, true, th)),
                 )
                 .when(rows.len() > MAX_DIFF_ROWS, |d| {
                     d.child(
@@ -1033,7 +1049,7 @@ fn render_open_file(file: &OpenFile, p: &FilesPanelProps<'_>) -> AnyElement {
                 rows.len(),
                 move |range, _, _| {
                     range
-                        .map(|i| render_code_row(&rows[i], false, th))
+                        .map(|i| render_code_row(&rows[i], 11.0, false, th))
                         .collect::<Vec<_>>()
                 },
             )
@@ -1173,7 +1189,6 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use karas_core::transcript::ToolCall;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("karas_panel_{tag}_{}", uuid::Uuid::new_v4()));

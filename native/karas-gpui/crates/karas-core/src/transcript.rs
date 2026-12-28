@@ -23,9 +23,18 @@ pub struct ToolCall {
     pub done: bool,
     pub diff_added: usize,
     pub diff_removed: usize,
+    /// What an edit changed, as its result tells it. Empty when only the input says so.
+    pub diffs: Vec<FileDiff>,
     /// When it began and ended, in Unix milliseconds, as far as the transcript says.
     pub started_ms: Option<i64>,
     pub ended_ms: Option<i64>,
+}
+
+/// The changes to one file, in the format of the agent that made them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileDiff {
+    pub path: String,
+    pub text: String,
 }
 
 /// What a tool call does, as far as folding it is concerned.
@@ -119,6 +128,7 @@ enum TranscriptFormat {
 
 const MAX_THINKING_CHARS: usize = 8000;
 const MAX_RESULT_CHARS: usize = 6000;
+const MAX_DIFF_CHARS: usize = 40_000;
 const MAX_NOTICE_CHARS: usize = 2000;
 const MAX_SUMMARY_CHARS: usize = 160;
 
@@ -1219,6 +1229,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                             done: false,
                                             diff_added,
                                             diff_removed,
+                                            diffs: Vec::new(),
                                             started_ms: record_ms(e.get("timestamp")),
                                             ended_ms: None,
                                         }),
@@ -1282,12 +1293,11 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                 tc.summary =
                                     summarize_tool(&tc.name, &tc.input, tc.diff_added, tc.diff_removed);
                             }
+                            tc.diffs = details.map(file_diffs).unwrap_or_default();
                             tc.done = true;
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
-                            if !cleaned.trim().is_empty() {
-                                tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
-                            }
+                            tc.result = clip_result(tc.kind(), &cleaned);
                         }
                     }
                     "bashExecution" => {
@@ -1318,11 +1328,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                 name: "Bash".to_string(),
                                 summary,
                                 input,
-                                result: if cleaned.trim().is_empty() {
-                                    None
-                                } else {
-                                    Some(truncate_chars(&cleaned, MAX_RESULT_CHARS))
-                                },
+                                result: clip_result(ToolKind::Bash, &cleaned),
                                 is_error: exit_nonzero || cancelled,
                                 done: true,
                                 ..Default::default()
@@ -1770,6 +1776,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                             done: false,
                             diff_added,
                             diff_removed,
+                            diffs: Vec::new(),
                             started_ms: record_ms(e.get("timestamp")),
                             ended_ms: None,
                         }),
@@ -1793,9 +1800,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                         tc.done = true;
                         tc.ended_ms = record_ms(e.get("timestamp"));
                         tc.is_error = is_error;
-                        if !cleaned.trim().is_empty() {
-                            tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
-                        }
+                        tc.result = clip_result(tc.kind(), &cleaned);
                     }
                 }
                 ("user", "text") => {
@@ -2058,6 +2063,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                                 done,
                                 diff_added,
                                 diff_removed,
+                                diffs: Vec::new(),
                                 started_ms: record_ms(e.get("timestamp")),
                                 ended_ms: None,
                             }),
@@ -2080,9 +2086,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                             tc.done = true;
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = failed;
-                            if !cleaned.trim().is_empty() {
-                                tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
-                            }
+                            tc.result = clip_result(tc.kind(), &cleaned);
                         }
                     }
                     _ => {}
@@ -2248,6 +2252,40 @@ fn extract_codex_output(raw: Option<&Value>) -> (String, bool) {
 // ---------------------------------------------------------------------------
 // Shared tool summarization, diff counting, and todo extraction
 // ---------------------------------------------------------------------------
+
+/// omp tells the changes of every file apart when there are several.
+fn file_diffs(details: &Value) -> Vec<FileDiff> {
+    let diff_of = |v: &Value| {
+        let text = v.get("diff")?.as_str().filter(|d| !d.trim().is_empty())?;
+        let path = v.get("path").and_then(Value::as_str).unwrap_or_default();
+        // Whole lines only, or the last one would look like a change of its own.
+        let end = text.char_indices().nth(MAX_DIFF_CHARS).map_or(text.len(), |(at, _)| {
+            text[..at].rfind('\n').unwrap_or(at)
+        });
+        Some(FileDiff { path: path.to_string(), text: text[..end].to_string() })
+    };
+    let several: Vec<FileDiff> = details
+        .get("perFileResults")
+        .and_then(Value::as_array)
+        .map(|files| files.iter().filter_map(diff_of).collect())
+        .unwrap_or_default();
+    if several.is_empty() { diff_of(details).into_iter().collect() } else { several }
+}
+
+/// What is kept of a call's output. The end of a command's says how it went.
+fn clip_result(kind: ToolKind, text: &str) -> Option<String> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    if kind != ToolKind::Bash {
+        return Some(truncate_chars(text, MAX_RESULT_CHARS));
+    }
+    let Some((at, _)) = text.char_indices().rev().nth(MAX_RESULT_CHARS) else {
+        return Some(text.to_string());
+    };
+    let from = text[at..].find('\n').map_or(at, |line_end| at + line_end + 1);
+    Some(format!("…\n{}", &text[from..]))
+}
 
 fn compute_tool_diff(name: &str, input: &Value, details: Option<&Value>) -> (usize, usize) {
     // Prefer explicit unified diff reported in tool result details when present.
@@ -2913,6 +2951,26 @@ mod tests {
         assert_eq!(tool_item.result.as_deref(), Some("Updated src/main.rs"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changes_are_kept_by_file_and_long_output_keeps_its_end() {
+        let one = serde_json::json!({ "path": "a.rs", "diff": "-1|old\n+1|new" });
+        assert_eq!(file_diffs(&one), [FileDiff { path: "a.rs".into(), text: "-1|old\n+1|new".into() }]);
+        let two = serde_json::json!({
+            "diff": "+1|a\n\n+1|b",
+            "perFileResults": [{ "path": "a", "diff": "+1|a" }, { "path": "b", "diff": "+1|b" }]
+        });
+        assert_eq!(file_diffs(&two).iter().map(|d| d.path.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        let long = "+1|改动\n".repeat(20_000);
+        let kept = file_diffs(&serde_json::json!({ "diff": long })).remove(0).text;
+        assert!(kept.ends_with("改动") && kept.chars().count() <= MAX_DIFF_CHARS);
+
+        let output = format!("{}the end", "一行输出\n".repeat(5000));
+        let bash = clip_result(ToolKind::Bash, &output).unwrap();
+        assert!(bash.starts_with("…\n一行") && bash.ends_with("the end"));
+        assert!(clip_result(ToolKind::Read, &output).unwrap().ends_with('…'));
+        assert_eq!(clip_result(ToolKind::Bash, " \n"), None);
     }
 
     #[test]

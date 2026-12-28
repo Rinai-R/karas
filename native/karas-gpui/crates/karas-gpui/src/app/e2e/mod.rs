@@ -20,10 +20,12 @@ use crate::mark::PLACES;
 use core::FakeCore;
 
 mod chat;
+mod column;
 mod core;
 mod core_host;
 mod sessions;
 mod settings;
+mod steps;
 mod terminal;
 mod topics;
 
@@ -390,6 +392,14 @@ impl E2e {
     fn is_open(&mut self, address: &str) -> bool {
         let id = format!("hc:{address}");
         self.app(|app, _| app.active_pane_id.as_ref() == Some(&id))
+    }
+
+    /// How far the end of the conversation is below what shows.
+    fn below(&mut self) -> f32 {
+        self.app(|app, _| {
+            let scroll = &app.chat_scroll_handle;
+            f32::from(scroll.max_offset().y + scroll.offset().y)
+        })
     }
 
     /// Writes a message and sends it.

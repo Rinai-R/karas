@@ -18,7 +18,7 @@ use karas_core::transcript::{ChatItemKind, TranscriptLoad, TranscriptSnapshot};
 use super::{KarasApp, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::is_model_selected;
-use crate::motion::HDS_SPRING;
+use crate::motion::{HDS_SPRING, REVEAL_CLOSE};
 use crate::side_chat::{
     SIDE_CHAT_W, SideChatCallbacks, SideChatProps, compose_question, first_message, quote_block,
     render_side_chat,
@@ -200,7 +200,6 @@ impl KarasApp {
                 feed.snapshot = TranscriptSnapshot::default();
             }
             TranscriptLoad::Loaded(snapshot) => {
-                let grew = first || snapshot.total_items > feed.snapshot.total_items;
                 feed.known = snapshot.file_path.clone().map(|p| (p, snapshot.file_len));
                 feed.snapshot = snapshot;
                 if first {
@@ -217,9 +216,8 @@ impl KarasApp {
                         ));
                     }
                 }
-                if grew {
-                    self.follow_feed(slot, first);
-                }
+                // Also without a new item: a command that ends has its output unfold.
+                self.follow_feed(slot, first);
             }
         }
         for (key, values) in submitted {
@@ -247,9 +245,12 @@ impl KarasApp {
         cx.notify();
     }
 
-    fn follow_feed(&self, slot: FeedSlot, first: bool) {
+    fn follow_feed(&mut self, slot: FeedSlot, first: bool) {
         match slot {
-            FeedSlot::Main if self.chat_pinned_bottom => self.chat_scroll_handle.scroll_to_bottom(),
+            FeedSlot::Main if self.chat_pinned_bottom => {
+                self.chat_scroll_handle.scroll_to_bottom();
+                self.chat_follow_until.set(Some(Instant::now() + REVEAL_CLOSE));
+            }
             FeedSlot::Main => {}
             FeedSlot::Side => {
                 let scroll = &self.side_scroll;
