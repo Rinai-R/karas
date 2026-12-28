@@ -13,20 +13,22 @@ use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
 use crate::config::{karas_config_dir, write_file_atomic};
+use crate::herdr::{HerdrSnapshot, HerdrWorkspace};
 
 pub const BOT_COLORS: &[&str] = &[
     "#6aa6ff", "#58c98a", "#e5b567", "#f07178", "#c792ea", "#7fdbca", "#6b7280",
 ];
 
-pub const BOT_PRESETS: &[(&str, &str, &str)] = &[
-    ("bot", "🤖", "#3b4252"),
-    ("spark", "✨", "#4c3b6b"),
-    ("bolt", "⚡", "#6b542b"),
-    ("brain", "🧠", "#2b5b5e"),
-    ("fox", "🦊", "#6e422c"),
-    ("cat", "🐱", "#52445e"),
-    ("octo", "🐙", "#3d4c6e"),
-    ("target", "🎯", "#633842"),
+/// The avatars to choose from: the name earlier versions saved, and what it looks like.
+pub const BOT_PRESETS: &[(&str, &str)] = &[
+    ("bot", "🤖"),
+    ("spark", "✨"),
+    ("bolt", "⚡"),
+    ("brain", "🧠"),
+    ("fox", "🦊"),
+    ("cat", "🐱"),
+    ("octo", "🐙"),
+    ("target", "🎯"),
 ];
 
 fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
@@ -54,6 +56,29 @@ pub struct KarasBot {
     pub image: String,
 }
 
+impl KarasBot {
+    /// The uploaded picture, as a data URL.
+    pub fn photo(&self) -> Option<&str> {
+        [&self.avatar, &self.image]
+            .into_iter()
+            .map(String::as_str)
+            .find(|s| s.starts_with("data:image/"))
+    }
+
+    /// What stands for it without a picture: its emoji, or else its initial.
+    pub fn glyph(&self) -> String {
+        let emoji = [&self.image, &self.mascot].into_iter().find_map(|s| {
+            match BOT_PRESETS.iter().find(|(name, _)| name == s) {
+                Some((_, emoji)) => Some(emoji.to_string()),
+                None => (!s.is_ascii() && s.chars().count() <= 4).then(|| s.clone()),
+            }
+        });
+        emoji
+            .or_else(|| Some(self.name.chars().next()?.to_uppercase().to_string()))
+            .unwrap_or_else(|| "B".to_string())
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KarasProfileSession {
@@ -76,16 +101,92 @@ pub struct KarasProfileSession {
     pub local_only: bool,
 }
 
+/// A group of sessions in the sidebar.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KarasWorkspace {
+    pub name: String,
+    /// Sessions running in this folder belong to it by themselves. Can be empty.
+    pub path: String,
+    /// What else was written there, e.g. by an earlier Karas.
+    #[serde(flatten)]
+    pub rest: serde_json::Map<String, serde_json::Value>,
+}
+
+impl KarasWorkspace {
+    pub fn new(name: &str, path: &str) -> Self {
+        Self { name: name.to_string(), path: path.to_string(), ..Default::default() }
+    }
+}
+
+/// Puts every session in its workspace: the one its terminal is labelled with, else the one
+/// defined for its folder, else where herdr has it. Defined ones come first, in their order.
+pub fn arrange_workspaces(snapshot: &mut HerdrSnapshot, defined: &[KarasWorkspace]) {
+    let bare = |folder: &str| folder.trim_end_matches('/').to_string();
+    for pane in &mut snapshot.panes {
+        if !pane.workspace_tag.is_empty() {
+            pane.workspace_label = pane.workspace_tag.clone();
+        } else if let Some(own) = defined
+            .iter()
+            .find(|w| !w.name.is_empty() && !w.path.is_empty() && bare(&w.path) == bare(&pane.cwd))
+        {
+            pane.workspace_label = own.name.clone();
+        }
+    }
+    let defined = defined.iter().map(|w| (&w.name, &w.path));
+    let used = snapshot.panes.iter().map(|p| (&p.workspace_label, &p.cwd));
+    let mut seen = HashSet::new();
+    snapshot.workspaces = defined
+        .chain(used)
+        .filter(|(name, _)| !name.is_empty() && seen.insert(*name))
+        .map(|(name, folder)| HerdrWorkspace {
+            id: format!("karas:{name}"),
+            label: name.clone(),
+            folder: folder.clone(),
+        })
+        .collect();
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KarasWorkspaceFile {
     pub id: String,
     #[serde(default, deserialize_with = "null_as_default")]
-    pub workspaces: Vec<serde_json::Value>,
+    pub workspaces: Vec<KarasWorkspace>,
     #[serde(default, deserialize_with = "null_as_default")]
     pub bots: Vec<KarasBot>,
     #[serde(default, deserialize_with = "null_as_default")]
     pub sessions: Vec<KarasProfileSession>,
+}
+
+impl KarasWorkspaceFile {
+    /// Files the session at `address` under a bot, as one of its workers, or with `None` back
+    /// among the chats.
+    pub fn assign_session(&mut self, address: &str, title: &str, agent: &str, bot_id: Option<&str>) {
+        let bare = address.strip_prefix("hc:").unwrap_or(address);
+        let owner = bot_id.unwrap_or_default();
+        let mut known = false;
+        // Every record of the address: an older one left with its bot would claim it back.
+        for s in &mut self.sessions {
+            if s.address.strip_prefix("hc:").unwrap_or(&s.address) == bare {
+                s.owner = owner.to_string();
+                s.home = false;
+                known = true;
+            }
+        }
+        if !known && bot_id.is_some() {
+            self.sessions.push(KarasProfileSession {
+                id: format!("s-{}", Uuid::new_v4()),
+                title: title.to_string(),
+                owner: owner.to_string(),
+                agent: agent.to_string(),
+                address: bare.to_string(),
+                created: chrono::Utc::now().timestamp_millis(),
+                source: "karas-gpui".to_string(),
+                ..Default::default()
+            });
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -99,35 +200,50 @@ pub fn workspace_path() -> PathBuf {
     karas_config_dir().join("workspace.json")
 }
 
-pub fn load_workspace() -> (KarasWorkspaceFile, Option<SystemTime>) {
+/// The file and when it was last changed; an empty one if there is none yet.
+pub fn load_workspace() -> anyhow::Result<(KarasWorkspaceFile, Option<SystemTime>)> {
     load_workspace_in(&karas_config_dir())
 }
 
-fn load_workspace_in(dir: &Path) -> (KarasWorkspaceFile, Option<SystemTime>) {
+fn load_workspace_in(dir: &Path) -> anyhow::Result<(KarasWorkspaceFile, Option<SystemTime>)> {
     let path = dir.join("workspace.json");
     let Ok(raw) = fs::read(&path) else {
-        return (KarasWorkspaceFile::default(), None);
+        return Ok((KarasWorkspaceFile::default(), None));
     };
-    let Ok(wf) = serde_json::from_slice::<KarasWorkspaceFile>(&raw) else {
-        return (KarasWorkspaceFile::default(), None);
-    };
+    let wf = serde_json::from_slice(&raw)
+        .with_context(|| format!("{} can't be read", path.display()))?;
     let mtime = fs::metadata(&path).ok().and_then(|m| m.modified().ok());
-    (wf, mtime)
+    Ok((wf, mtime))
 }
 
-pub fn save_workspace(wf: &KarasWorkspaceFile) -> anyhow::Result<Option<SystemTime>> {
-    save_workspace_in(&karas_config_dir(), wf)
+/// Applies `change` to the file as it is now, one process at a time: the app and the agents in
+/// its sessions both write it. Leaves a file that can't be read alone.
+pub fn update_workspace<R>(
+    change: impl FnOnce(&mut KarasWorkspaceFile) -> anyhow::Result<R>,
+) -> anyhow::Result<(KarasWorkspaceFile, Option<SystemTime>, R)> {
+    update_workspace_in(&karas_config_dir(), change)
 }
 
-fn save_workspace_in(dir: &Path, wf: &KarasWorkspaceFile) -> anyhow::Result<Option<SystemTime>> {
-    let bytes = if wf.id.is_empty() {
-        let mut owned = wf.clone();
-        owned.id = Uuid::new_v4().to_string();
-        serde_json::to_vec_pretty(&owned).context("failed to serialize KarasWorkspaceFile")?
-    } else {
-        serde_json::to_vec_pretty(wf).context("failed to serialize KarasWorkspaceFile")?
-    };
-    write_file_atomic(dir, "workspace.json", &bytes)
+fn update_workspace_in<R>(
+    dir: &Path,
+    change: impl FnOnce(&mut KarasWorkspaceFile) -> anyhow::Result<R>,
+) -> anyhow::Result<(KarasWorkspaceFile, Option<SystemTime>, R)> {
+    fs::create_dir_all(dir)?;
+    // Held until it is dropped at the end.
+    let lock = fs::File::create(dir.join("workspace.lock"))?;
+    lock.lock()?;
+    let (before, mtime) = load_workspace_in(dir)?;
+    let mut wf = before.clone();
+    let result = change(&mut wf)?;
+    if wf == before {
+        return Ok((wf, mtime, result));
+    }
+    if wf.id.is_empty() {
+        wf.id = Uuid::new_v4().to_string();
+    }
+    let bytes = serde_json::to_vec_pretty(&wf).context("failed to serialize workspace.json")?;
+    let mtime = write_file_atomic(dir, "workspace.json", &bytes)?;
+    Ok((wf, mtime, result))
 }
 
 /// Decodes a local image file, center-crops it to a square, resizes it to
@@ -266,13 +382,15 @@ mod tests {
     #[test]
     fn workspace_round_trip_and_null_slice_compat() {
         let dir = temp_dir("roundtrip");
-        let (empty, mtime) = load_workspace_in(&dir);
+        let (empty, mtime) = load_workspace_in(&dir).unwrap();
         assert!(empty.id.is_empty());
         assert!(mtime.is_none());
 
         let wf = KarasWorkspaceFile {
             id: String::new(),
-            workspaces: vec![serde_json::json!({"id": "ws-1", "label": "karas"})],
+            workspaces: vec![
+                serde_json::from_str(r#"{"name":"karas","path":"/k","localOnly":true}"#).unwrap(),
+            ],
             bots: vec![KarasBot {
                 id: "bot-1".to_string(),
                 name: "Scout".to_string(),
@@ -296,15 +414,25 @@ mod tests {
             }],
         };
 
-        let saved_mtime = save_workspace_in(&dir, &wf).expect("save workspace");
+        let (_, saved_mtime, ()) = update_workspace_in(&dir, |file| {
+            *file = wf.clone();
+            Ok(())
+        })
+        .expect("save workspace");
         assert!(saved_mtime.is_some());
 
-        let (loaded, loaded_mtime) = load_workspace_in(&dir);
+        let (loaded, loaded_mtime) = load_workspace_in(&dir).unwrap();
         assert!(loaded_mtime.is_some());
         assert!(!loaded.id.is_empty(), "empty id should be populated with UUID");
         assert_eq!(loaded.bots, wf.bots);
         assert_eq!(loaded.sessions, wf.sessions);
         assert_eq!(loaded.workspaces, wf.workspaces);
+        assert_eq!(loaded.workspaces[0].rest["localOnly"], true);
+
+        // A file broken by a bad edit is not replaced by an empty one.
+        fs::write(dir.join("workspace.json"), "{ broken").unwrap();
+        assert!(update_workspace_in(&dir, |file| Ok(file.bots.clear())).is_err());
+        assert_eq!(fs::read_to_string(dir.join("workspace.json")).unwrap(), "{ broken");
 
         // Verify compatibility with Go-serialized null slices.
         let null_json = r#"{"id":"ws-go","workspaces":null,"bots":null,"sessions":null}"#;
@@ -427,6 +555,38 @@ mod tests {
         assert!(part.owned_panes.contains("custom-pane-id"));
         assert!(!part.owned_panes.contains("hc:unowned-chat"));
         assert_eq!(part.owned_panes.len(), 4);
+    }
+
+    #[test]
+    fn assigned_session_changes_bots_and_goes_back_to_chats() {
+        let home = |id: &str, created| KarasProfileSession {
+            id: id.to_string(),
+            owner: "bot-a".to_string(),
+            home: true,
+            address: "t1".to_string(),
+            created,
+            ..Default::default()
+        };
+        let mut wf = KarasWorkspaceFile {
+            sessions: vec![home("old", 1), home("new", 2)],
+            ..Default::default()
+        };
+        let live = vec![
+            ("hc:t1".to_string(), "t1".to_string()),
+            ("hc:t2".to_string(), "t2".to_string()),
+        ];
+
+        wf.assign_session("t1", "", "omp", Some("bot-b"));
+        wf.assign_session("hc:t2", "Chat", "omp", Some("bot-b"));
+        let part = partition_bot_panes(&wf, &live);
+        assert!(part.home_pane_by_bot.is_empty());
+        assert_eq!(part.worker_panes_by_bot["bot-b"], ["hc:t1", "hc:t2"]);
+        assert_eq!(wf.sessions.len(), 3);
+
+        wf.assign_session("t1", "", "omp", None);
+        let part = partition_bot_panes(&wf, &live);
+        assert_eq!(part.worker_panes_by_bot["bot-b"], ["hc:t2"]);
+        assert!(!part.owned_panes.contains("hc:t1"));
     }
 
     #[test]

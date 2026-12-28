@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, FontWeight, Hsla, SharedString, div, prelude::*, px, relative,
+    AnyElement, App, ElementId, FontWeight, Hsla, SharedString, Window, div, prelude::*, px,
+    relative,
 };
+use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{OpenUiNode, OpenUiValue};
 
-use crate::components::svg_icon;
+use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::theme::{KarasTheme, with_alpha};
 
 pub struct OpenUiRenderProps<'a> {
@@ -16,6 +18,7 @@ pub struct OpenUiRenderProps<'a> {
     pub message_id: String,
     pub block_line: usize,
     pub theme: KarasTheme,
+    pub lang: Lang,
     pub values: &'a BTreeMap<String, serde_json::Value>,
     pub submitted: bool,
     pub on_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
@@ -687,7 +690,7 @@ fn render_progress(node: &OpenUiNode, props: &OpenUiRenderProps<'_>) -> AnyEleme
                     div()
                         .text_size(px(12.0))
                         .text_color(th.fg_secondary)
-                        .child(label.unwrap_or_else(|| "Progress".to_string())),
+                        .child(label.unwrap_or_else(|| tr(props.lang, "Progress", "进度").to_string())),
                 )
                 .child(
                     div()
@@ -1100,7 +1103,8 @@ fn render_tabs(
         .bg(with_alpha(th.muted, 0.55));
 
     for (idx, tab_node) in tabs.iter().enumerate() {
-        let label = val_as_str(tab_node.args.first()).unwrap_or_else(|| format!("Tab {}", idx + 1));
+        let label = val_as_str(tab_node.args.first())
+            .unwrap_or_else(|| format!("{} {}", tr(props.lang, "Tab", "标签"), idx + 1));
         let is_active = idx == active_idx;
         let fk = props.form_key.clone();
         let key = tab_state_key.clone();
@@ -1208,59 +1212,59 @@ fn render_form(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) -> 
     form_el.into_any_element()
 }
 
+/// A text field of a form. It keeps its own text while shown and reports every change.
+#[derive(IntoElement)]
+struct FormInput {
+    id: ElementId,
+    value: String,
+    placeholder: SharedString,
+    multiline: bool,
+    theme: KarasTheme,
+    on_text: Box<dyn Fn(String) + 'static>,
+}
+
+impl RenderOnce for FormInput {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (value, multiline, on_text) = (self.value, self.multiline, self.on_text);
+        let input = window.use_keyed_state(self.id, cx, |_, cx| {
+            let mut input = KarasTextInput::new(cx, "", multiline, !multiline);
+            input.font_size = 12.5;
+            input.set_text(value, cx);
+            cx.subscribe_self(move |_, event: &InputEvent, _| {
+                if let InputEvent::Changed(text) = event {
+                    on_text(text.clone());
+                }
+            })
+            .detach();
+            input
+        });
+        input.update(cx, |input, _| {
+            input.apply_theme(&self.theme);
+            input.placeholder = self.placeholder;
+        });
+        input
+    }
+}
+
 fn render_input(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) -> AnyElement {
     let th = props.theme;
     let is_textarea = node.kind == "Textarea";
     let field_name = val_as_str(node.args.first()).unwrap_or_else(|| format!("field_{path}"));
     let label = val_as_str(node.args.get(1)).unwrap_or_else(|| field_name.clone());
     let required = val_as_bool(node.args.get(2)).unwrap_or(false);
-    let placeholder_or_default = match node.args.get(2) {
+    let placeholder = match node.args.get(2) {
         Some(OpenUiValue::Str(s)) => Some(s.clone()),
         _ => val_as_str(node.args.get(3)),
-    };
-
-    let current_val = props
+    }
+    .unwrap_or_default();
+    let value = props
         .values
         .get(&field_name)
         .and_then(|v| v.as_str())
-        .map(ToOwned::to_owned)
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .to_string();
 
-    let display_text = if !current_val.is_empty() {
-        current_val.clone()
-    } else if let Some(ph) = &placeholder_or_default {
-        ph.clone()
-    } else if is_textarea {
-        "Click to add note…".to_string()
-    } else {
-        format!("Click to set {label}…")
-    };
-
-    let has_value = !current_val.is_empty();
-    let label_text = if required {
-        format!("{label} *")
-    } else {
-        label.clone()
-    };
-
-    let fk = props.form_key.clone();
-    let fname = field_name.clone();
-    let on_change = props.on_change.clone();
-    let submitted = props.submitted;
-    let next_val = if has_value {
-        String::new()
-    } else {
-        placeholder_or_default
-            .clone()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "Confirmed".to_string())
-    };
-
-    let mut chip = div()
-        .id(SharedString::from(format!(
-            "oui-inp-{}-{}",
-            props.form_key, path
-        )))
+    let field = div()
         .w_full()
         .min_h(px(if is_textarea { 52.0 } else { 32.0 }))
         .px(px(10.0))
@@ -1268,51 +1272,24 @@ fn render_input(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) ->
         .rounded(px(8.0))
         .bg(with_alpha(th.bg, 0.72))
         .border_1()
-        .border_color(if has_value {
-            with_alpha(th.primary, 0.6)
-        } else {
-            th.border
-        })
-        .flex()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .gap(px(8.0))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(12.5))
-                .text_color(if has_value { th.fg } else { th.muted_fg })
-                .child(display_text),
-        )
-        .child(
-            div()
-                .px(px(6.0))
-                .py(px(1.5))
-                .rounded(px(4.0))
-                .bg(with_alpha(th.muted, 0.7))
-                .text_size(px(10.5))
-                .text_color(th.muted_fg)
-                .child(if submitted {
-                    "Locked"
-                } else if has_value {
-                    "Clear"
-                } else {
-                    "Fill"
-                }),
-        );
-
-    if !submitted {
-        chip = chip
-            .cursor_pointer()
-            .hover(move |s| s.border_color(with_alpha(th.primary, 0.75)))
-            .on_click(move |_ev, _win, _cx| {
-                on_change(fk.clone(), fname.clone(), serde_json::json!(next_val));
-            });
+        .border_color(if value.is_empty() { th.border } else { with_alpha(th.primary, 0.6) })
+        .text_size(px(12.5));
+    let field = if props.submitted {
+        field.opacity(0.65).text_color(th.fg).child(value)
     } else {
-        chip = chip.opacity(0.65);
-    }
+        let (form_key, name) = (props.form_key.clone(), field_name.clone());
+        let on_change = props.on_change.clone();
+        field.child(FormInput {
+            id: SharedString::from(format!("oui-inp-{}-{path}", props.form_key)).into(),
+            value,
+            placeholder: placeholder.into(),
+            multiline: is_textarea,
+            theme: th,
+            on_text: Box::new(move |text| {
+                on_change(form_key.clone(), name.clone(), serde_json::json!(text));
+            }),
+        })
+    };
 
     div()
         .w_full()
@@ -1324,9 +1301,9 @@ fn render_input(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) ->
                 .text_size(px(12.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(th.fg_secondary)
-                .child(label_text),
+                .child(if required { format!("{label} *") } else { label }),
         )
-        .child(chip)
+        .child(field)
         .into_any_element()
 }
 
@@ -1499,7 +1476,8 @@ fn render_button(
     path: &str,
 ) -> AnyElement {
     let th = props.theme;
-    let label = val_as_str(node.args.first()).unwrap_or_else(|| "Submit".to_string());
+    let label = val_as_str(node.args.first())
+        .unwrap_or_else(|| tr(props.lang, "Submit", "提交").to_string());
     let variant = val_as_str(node.args.get(1)).unwrap_or_else(|| "primary".to_string());
 
     if props.submitted {
@@ -1519,7 +1497,7 @@ fn render_button(
             .font_weight(FontWeight::MEDIUM)
             .text_color(th.success)
             .opacity(0.85)
-            .child("✓ Submitted")
+            .child(format!("✓ {}", tr(props.lang, "Submitted", "已提交")))
             .into_any_element();
     }
 

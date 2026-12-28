@@ -1,17 +1,30 @@
-//! Right-side collapsible Files & Git Changes Inspector Dock for Karas GPUI.
-//! Displays live `git status --porcelain` + unified `git diff` with colored `+/-` hunks
-//! and a workspace file browser with quick text preview / reveal-in-Finder.
+//! The panel beside the conversation: uncommitted changes, the workspace's files, and a browser.
+//!
+//! Changes come from every repository the session edited files in, not only the one it was started
+//! in, and unfold to their diff in place. A file opened from the tree takes the whole panel.
 
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, FontWeight, SharedString, div, prelude::*, px,
+    AnyElement, CursorStyle, Div, Entity, FontWeight, HighlightStyle, MouseButton, ObjectFit,
+    SharedString, StyledText, div, img, prelude::*, px, uniform_list,
 };
 use karas_core::i18n::{Lang, tr};
+use karas_core::transcript::{ChatItem, ChatItemKind, ToolKind};
 
+use crate::browser::BrowserPane;
+use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
 use crate::macos_chrome::open_external_path;
+use crate::markdown::{MONO_FONT, highlight_code_syntect};
+use crate::motion::{
+    Reveal, SegmentedItem, rotating_chevron, segmented_pill_control, slide_page_entrance,
+    tooltip_view,
+};
 use crate::theme::{KarasTheme, with_alpha};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -19,502 +32,1257 @@ pub enum InspectorTab {
     #[default]
     Changes,
     Files,
+    Browser,
 }
 
-#[derive(Debug, Clone)]
-pub struct GitChangeEntry {
-    pub status: String,
-    pub path: String,
+const TABS: [InspectorTab; 3] = [
+    InspectorTab::Changes,
+    InspectorTab::Files,
+    InspectorTab::Browser,
+];
+
+type Marks = Vec<(Range<usize>, HighlightStyle)>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitChange {
+    /// `M`, `A`, `D`, …; `A` for files git doesn't track yet.
+    pub status: char,
+    pub path: PathBuf,
+    /// Relative to the repository.
+    pub rel: String,
     pub added: usize,
     pub removed: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RepoChanges {
+    pub name: String,
+    pub branch: String,
+    pub changes: Vec<GitChange>,
+    /// How many more there are than `changes` lists.
+    pub more: usize,
 }
 
 #[derive(Debug, Clone)]
 pub struct FileEntry {
     pub name: String,
     pub path: PathBuf,
+    pub depth: usize,
     pub is_dir: bool,
-    #[allow(dead_code)]
-    pub size: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowKind {
+    Context,
+    Added,
+    Removed,
+    /// Lines left out between two hunks.
+    Gap,
+}
+
+#[derive(Debug, Clone)]
+pub struct CodeRow {
+    pub kind: RowKind,
+    pub number: Option<usize>,
+    pub text: SharedString,
+    marks: Marks,
+}
+
+#[derive(Debug, Clone)]
+pub enum FileBody {
+    Code(Arc<Vec<CodeRow>>),
+    Image,
+    /// Nothing that could be shown as text.
+    Other,
+}
+
+#[derive(Debug, Clone)]
+pub struct OpenFile {
+    pub path: PathBuf,
+    pub body: FileBody,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct InspectorSnapshot {
-    pub cwd: String,
-    pub branch: String,
-    pub changes: Vec<GitChangeEntry>,
+    /// None of the session's folders is in a git repository.
+    pub no_git: bool,
+    pub repos: Vec<RepoChanges>,
     pub files: Vec<FileEntry>,
-    pub selected_path: Option<String>,
-    pub preview_lines: Vec<String>,
-    pub preview_is_diff: bool,
+    pub diffs: HashMap<PathBuf, Arc<Vec<CodeRow>>>,
+    pub file: Option<OpenFile>,
 }
 
-pub fn load_inspector_snapshot(cwd: &str, selected_path: Option<&str>, tab: InspectorTab) -> InspectorSnapshot {
-    let mut snap = InspectorSnapshot {
-        cwd: cwd.to_string(),
-        selected_path: selected_path.map(str::to_string),
-        ..Default::default()
-    };
-    if cwd.trim().is_empty() {
-        return snap;
+impl InspectorSnapshot {
+    pub fn change_count(&self) -> usize {
+        self.repos.iter().map(|r| r.changes.len() + r.more).sum()
     }
-    let root = Path::new(cwd);
-    if !root.exists() {
-        return snap;
-    }
-    snap.branch = karas_core::transcript::git_branch_of(root);
+}
 
-    // 1. Collect git status + numstat.
-    if let Ok(out) = Command::new("git")
-        .args(["-C", cwd, "status", "--porcelain=v1", "-uall"])
-        .output()
-        && out.status.success()
-    {
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let mut stats_map = std::collections::HashMap::<String, (usize, usize)>::new();
-        if let Ok(ns) = Command::new("git")
-            .args(["-C", cwd, "diff", "--numstat"])
-            .output()
-            && ns.status.success()
-        {
-            for line in String::from_utf8_lossy(&ns.stdout).lines() {
-                let mut parts = line.split('\t');
-                if let (Some(a), Some(r), Some(p)) = (parts.next(), parts.next(), parts.next()) {
-                    let add = a.parse::<usize>().unwrap_or(0);
-                    let rem = r.parse::<usize>().unwrap_or(0);
-                    stats_map.insert(p.to_string(), (add, rem));
-                }
-            }
+/// What to load, gathered on the main thread.
+#[derive(Default)]
+pub struct InspectorRequest {
+    pub cwd: PathBuf,
+    /// Files the session edited, latest first.
+    pub touched: Vec<PathBuf>,
+    pub open_diffs: Vec<PathBuf>,
+    pub open_file: Option<PathBuf>,
+    pub expanded_dirs: HashSet<PathBuf>,
+    pub dark: bool,
+}
+
+const MAX_TREE_DEPTH: usize = 6;
+const MAX_TREE_ENTRIES: usize = 400;
+const MAX_CHANGES: usize = 120;
+const MAX_DIFF_ROWS: usize = 400;
+const MAX_FILE_BYTES: usize = 1024 * 1024;
+const MAX_FILE_ROWS: usize = 8000;
+
+/// Files the session's edits name, latest first.
+pub fn touched_files(items: &[ChatItem], cwd: &Path) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for item in items.iter().rev() {
+        let ChatItemKind::Tool(tool) = &item.kind else {
+            continue;
+        };
+        if tool.kind() != ToolKind::Edit {
+            continue;
         }
-        for line in stdout.lines().take(120) {
-            if line.len() < 4 {
+        let named = ["file_path", "path"]
+            .iter()
+            .filter_map(|k| tool.input.get(k)?.as_str());
+        // Patches name their files on lines of their own.
+        let patched = ["input", "patch"]
+            .iter()
+            .filter_map(|k| tool.input.get(k)?.as_str())
+            .flat_map(str::lines)
+            .filter_map(|line| {
+                line.strip_prefix('[')
+                    .and_then(|l| l.strip_suffix(']')?.rsplit_once('#'))
+                    .map(|(path, _)| path)
+                    .or_else(|| line.strip_prefix("*** Update File: "))
+                    .or_else(|| line.strip_prefix("*** Add File: "))
+            });
+        for raw in named.chain(patched) {
+            let raw = raw.trim();
+            if raw.is_empty() || raw.contains("://") {
                 continue;
             }
-            let st = line[..2].trim().to_string();
-            let raw_path = line[3..].trim();
-            let path = raw_path
-                .split(" -> ")
-                .last()
-                .unwrap_or(raw_path)
-                .trim_matches('"')
-                .to_string();
-            let (added, removed) = stats_map.get(&path).copied().unwrap_or((0, 0));
-            snap.changes.push(GitChangeEntry {
-                status: if st.is_empty() { "M".to_string() } else { st },
-                path,
-                added,
-                removed,
-            });
-        }
-    }
-
-    // 2. Collect top-level workspace files (skipping .git / node_modules / target).
-    if let Ok(rd) = std::fs::read_dir(root) {
-        let mut entries: Vec<FileEntry> = rd
-            .flatten()
-            .filter_map(|e| {
-                let name = e.file_name().to_string_lossy().to_string();
-                if matches!(name.as_str(), ".git" | "node_modules" | "target" | ".DS_Store") {
-                    return None;
-                }
-                let meta = e.metadata().ok()?;
-                Some(FileEntry {
-                    name,
-                    path: e.path(),
-                    is_dir: meta.is_dir(),
-                    size: meta.len(),
-                })
-            })
-            .collect();
-        entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
-        entries.truncate(120);
-        snap.files = entries;
-    }
-
-    // 3. Load preview (diff or file excerpt) for selected path.
-    let target = selected_path.map(str::to_string).or_else(|| {
-        if tab == InspectorTab::Changes {
-            snap.changes.first().map(|c| c.path.clone())
-        } else {
-            snap.files.iter().find(|f| !f.is_dir).map(|f| f.name.clone())
-        }
-    });
-    if let Some(rel) = target {
-        snap.selected_path = Some(rel.clone());
-        if tab == InspectorTab::Changes {
-            let diff_out = Command::new("git")
-                .args(["-C", cwd, "diff", "--no-color", "--", &rel])
-                .output()
-                .ok()
-                .filter(|o| o.status.success() && !o.stdout.is_empty())
-                .map(|o| String::from_utf8_lossy(&o.stdout).to_string());
-            if let Some(diff) = diff_out {
-                snap.preview_is_diff = true;
-                snap.preview_lines = diff.lines().take(200).map(str::to_string).collect();
-                return snap;
+            let path = cwd.join(raw);
+            if seen.insert(path.clone()) {
+                out.push(path);
             }
         }
-        let full = root.join(&rel);
-        if full.is_file()
-            && let Ok(raw) = std::fs::read(&full)
-        {
-            let slice = &raw[..raw.len().min(24 * 1024)];
-            let txt = String::from_utf8_lossy(slice);
-            snap.preview_is_diff = false;
-            snap.preview_lines = txt.lines().take(160).map(str::to_string).collect();
-        }
     }
-
-    snap
+    out
 }
 
-pub fn render_files_panel<FSelect, FTab, FRefresh, FClose>(
-    snap: &InspectorSnapshot,
-    tab: InspectorTab,
-    lang: Lang,
-    th: KarasTheme,
-    on_select_path: FSelect,
-    on_switch_tab: FTab,
-    on_refresh: FRefresh,
-    on_close: FClose,
-) -> Div
-where
-    FSelect: Fn(String) + Clone + 'static,
-    FTab: Fn(InspectorTab) + Clone + 'static,
-    FRefresh: Fn() + 'static,
-    FClose: Fn() + 'static,
-{
-    let panel_bg = th.card;
-    let on_tab_changes = on_switch_tab.clone();
-    let on_tab_files = on_switch_tab;
+fn repo_root(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .map(Path::to_path_buf)
+}
 
-    let tab_btn = |id: &'static str, label: &'static str, active: bool| {
-        div()
-            .id(id)
-            .px(px(10.0))
-            .py(px(4.0))
-            .rounded(px(6.0))
-            .cursor(CursorStyle::PointingHand)
-            .text_size(px(12.0))
-            .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-            .bg(if active { th.selected } else { gpui::hsla(0.0, 0.0, 0.0, 0.0) })
-            .text_color(if active { th.fg } else { th.muted_fg })
-            .hover(move |s| s.bg(th.hover).text_color(th.fg))
-            .child(label)
+fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let out = Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+fn load_changes(root: &Path) -> RepoChanges {
+    let mut repo = RepoChanges {
+        name: root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        branch: karas_core::transcript::git_branch_of(root),
+        ..Default::default()
     };
+    let Some(status) = git(root, &["status", "--porcelain=v1", "-z", "-uall", "--no-renames"])
+    else {
+        return repo;
+    };
+    let counts: HashMap<String, (usize, usize)> =
+        git(root, &["diff", "HEAD", "--numstat", "-z", "--no-renames"])
+            .map(|out| {
+                String::from_utf8_lossy(&out)
+                    .split('\0')
+                    .filter_map(|line| {
+                        let mut parts = line.splitn(3, '\t');
+                        let added = parts.next()?.parse().unwrap_or(0);
+                        let removed = parts.next()?.parse().unwrap_or(0);
+                        Some((parts.next()?.to_string(), (added, removed)))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    let status = String::from_utf8_lossy(&status);
+    let entries: Vec<&str> = status.split('\0').filter(|e| e.len() > 3).collect();
+    repo.more = entries.len().saturating_sub(MAX_CHANGES);
+    for entry in entries.into_iter().take(MAX_CHANGES) {
+        let (code, rel) = (&entry[..2], &entry[3..]);
+        let path = root.join(rel);
+        let untracked = code == "??";
+        let (added, removed) = if untracked {
+            (read_text(&path).map_or(0, |t| t.lines().count()), 0)
+        } else {
+            counts.get(rel).copied().unwrap_or_default()
+        };
+        repo.changes.push(GitChange {
+            status: if untracked {
+                'A'
+            } else {
+                code.trim().chars().next().unwrap_or('M')
+            },
+            rel: rel.to_string(),
+            path,
+            added,
+            removed,
+        });
+    }
+    repo
+}
 
-    let header = div()
-        .h(px(44.0))
-        .px(px(12.0))
+/// The file as text, unless it is too big or not text.
+fn read_text(path: &Path) -> Option<String> {
+    let len = std::fs::metadata(path).ok().filter(|m| m.is_file())?.len();
+    if len > MAX_FILE_BYTES as u64 {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.iter().take(8000).any(|&b| b == 0) {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn syntax_of(path: &Path) -> String {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "ts" | "tsx" | "jsx" | "mjs" | "cjs" => "js".to_string(),
+        "jsonc" => "json".to_string(),
+        "zsh" => "sh".to_string(),
+        _ => ext,
+    }
+}
+
+/// Colours the rows as one piece of code, so comments and strings spanning lines come out right.
+fn highlight_rows(rows: &mut [CodeRow], path: &Path, dark: bool) {
+    let mut code = String::new();
+    let starts: Vec<usize> = rows
+        .iter()
+        .map(|row| {
+            let at = code.len();
+            code.push_str(&row.text);
+            code.push('\n');
+            at
+        })
+        .collect();
+    let mut at = 0;
+    for (range, style) in highlight_code_syntect(&code, &syntax_of(path), dark) {
+        while at + 1 < starts.len() && starts[at + 1] <= range.start {
+            at += 1;
+        }
+        let Some(row) = rows.get_mut(at) else {
+            return;
+        };
+        let start = range.start - starts[at];
+        let end = (range.end - starts[at]).min(row.text.len());
+        if start < end && row.kind != RowKind::Gap {
+            row.marks.push((start..end, style));
+        }
+    }
+}
+
+fn parse_diff(diff: &str) -> Vec<CodeRow> {
+    let mut rows = Vec::new();
+    let (mut old, mut new) = (0usize, 0usize);
+    let mut in_hunk = false;
+    for line in diff.lines() {
+        if let Some(rest) = line.strip_prefix("@@ -") {
+            let start = |s: &str| {
+                s.split([',', ' '])
+                    .next()
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .unwrap_or(1)
+            };
+            old = start(rest);
+            new = rest.split_once('+').map_or(1, |(_, s)| start(s));
+            if in_hunk || new > 1 {
+                let context = rest.split_once("@@").map_or("", |(_, c)| c.trim());
+                rows.push(CodeRow {
+                    kind: RowKind::Gap,
+                    number: None,
+                    text: context.to_string().into(),
+                    marks: Marks::new(),
+                });
+            }
+            in_hunk = true;
+            continue;
+        }
+        if !in_hunk {
+            continue;
+        }
+        let (kind, number) = match line.as_bytes().first() {
+            Some(b'+') => (RowKind::Added, new),
+            Some(b'-') => (RowKind::Removed, old),
+            Some(b'\\') => continue,
+            _ => (RowKind::Context, new),
+        };
+        old += usize::from(kind != RowKind::Added);
+        new += usize::from(kind != RowKind::Removed);
+        rows.push(CodeRow {
+            kind,
+            number: Some(number),
+            text: line.get(1..).unwrap_or_default().to_string().into(),
+            marks: Marks::new(),
+        });
+    }
+    rows
+}
+
+fn code_rows(text: &str, kind: RowKind, max: usize) -> Vec<CodeRow> {
+    text.lines()
+        .take(max)
+        .enumerate()
+        .map(|(i, line)| CodeRow {
+            kind,
+            number: Some(i + 1),
+            text: line.to_string().into(),
+            marks: Marks::new(),
+        })
+        .collect()
+}
+
+/// What was changed in this file since the last commit. Empty for what isn't text.
+pub fn load_diff(path: &Path, dark: bool) -> Vec<CodeRow> {
+    let Some(root) = repo_root(path) else {
+        return Vec::new();
+    };
+    let diff = path.to_str().and_then(|p| {
+        git(&root, &["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-renames", "--", p])
+    });
+    let mut rows = match diff.filter(|d| !d.is_empty()) {
+        Some(diff) => parse_diff(&String::from_utf8_lossy(&diff)),
+        None => read_text(path)
+            .map(|text| code_rows(&text, RowKind::Added, MAX_DIFF_ROWS + 1))
+            .unwrap_or_default(),
+    };
+    rows.truncate(MAX_DIFF_ROWS + 1);
+    highlight_rows(&mut rows, path, dark);
+    rows
+}
+
+fn load_file(path: &Path, dark: bool) -> OpenFile {
+    let ext = syntax_of(path);
+    let body = if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg") {
+        FileBody::Image
+    } else if let Some(text) = read_text(path) {
+        let mut rows = code_rows(&text, RowKind::Context, MAX_FILE_ROWS);
+        highlight_rows(&mut rows, path, dark);
+        FileBody::Code(Arc::new(rows))
+    } else {
+        FileBody::Other
+    };
+    OpenFile {
+        path: path.to_path_buf(),
+        body,
+    }
+}
+
+fn collect_tree(dir: &Path, depth: usize, expanded: &HashSet<PathBuf>, out: &mut Vec<FileEntry>) {
+    if depth > MAX_TREE_DEPTH || out.len() >= MAX_TREE_ENTRIES {
+        return;
+    }
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<FileEntry> = read
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if matches!(
+                name.as_str(),
+                ".git" | "node_modules" | "target" | ".DS_Store" | "dist"
+            ) {
+                return None;
+            }
+            let path = e.path();
+            Some(FileEntry {
+                name,
+                is_dir: path.is_dir(),
+                path,
+                depth,
+            })
+        })
+        .collect();
+    entries.sort_by_cached_key(|e| (!e.is_dir, e.name.to_lowercase(), e.name.clone()));
+    for entry in entries {
+        if out.len() >= MAX_TREE_ENTRIES {
+            return;
+        }
+        let into = (entry.is_dir && expanded.contains(&entry.path)).then(|| entry.path.clone());
+        out.push(entry);
+        if let Some(dir) = into {
+            collect_tree(&dir, depth + 1, expanded, out);
+        }
+    }
+}
+
+pub fn load_inspector_snapshot(req: &InspectorRequest) -> InspectorSnapshot {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for path in req.touched.iter().chain([&req.cwd]) {
+        if let Some(root) = repo_root(path)
+            && !roots.contains(&root)
+        {
+            roots.push(root);
+        }
+    }
+    let mut files = Vec::new();
+    if req.cwd.is_dir() {
+        collect_tree(&req.cwd, 0, &req.expanded_dirs, &mut files);
+    }
+    InspectorSnapshot {
+        no_git: roots.is_empty(),
+        repos: roots
+            .iter()
+            .map(|root| load_changes(root))
+            .filter(|repo| !repo.changes.is_empty())
+            .collect(),
+        files,
+        diffs: req
+            .open_diffs
+            .iter()
+            .map(|path| (path.clone(), Arc::new(load_diff(path, req.dark))))
+            .collect(),
+        file: req.open_file.as_deref().map(|path| load_file(path, req.dark)),
+    }
+}
+
+/// Key of a change in the panel's `OpenState`.
+pub fn change_key(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+pub struct FilesPanelCallbacks {
+    pub on_switch_tab: Arc<dyn Fn(InspectorTab) + 'static>,
+    /// Folds or unfolds a change's diff.
+    pub on_set_diff_open: Arc<dyn Fn(PathBuf, bool) + 'static>,
+    pub on_toggle_dir: Arc<dyn Fn(PathBuf) + 'static>,
+    /// Shows a file in place of the tree, or the tree again.
+    pub on_open_file: Arc<dyn Fn(Option<PathBuf>) + 'static>,
+    pub on_copy_path: Arc<dyn Fn(String) + 'static>,
+    pub on_refresh: Arc<dyn Fn() + 'static>,
+    pub on_close: Arc<dyn Fn() + 'static>,
+    pub on_start_resize: Arc<dyn Fn() + 'static>,
+}
+
+pub struct FilesPanelProps<'a> {
+    pub snap: &'a InspectorSnapshot,
+    pub tab: InspectorTab,
+    pub expanded_dirs: &'a HashSet<PathBuf>,
+    pub open_diffs: &'a OpenState,
+    pub browser: Option<Entity<BrowserPane>>,
+    pub width: f32,
+    pub lang: Lang,
+    pub theme: KarasTheme,
+    pub cb: FilesPanelCallbacks,
+}
+
+const ROW_H: f32 = 30.0;
+
+pub fn icon_btn(
+    id: impl Into<SharedString>,
+    icon: &'static str,
+    label: &'static str,
+    keys: Option<&'static str>,
+    th: KarasTheme,
+    on_click: impl Fn() + 'static,
+) -> AnyElement {
+    div()
+        .id(id.into())
+        .size(px(26.0))
+        .flex_shrink_0()
+        .rounded(px(7.0))
         .flex()
         .items_center()
-        .justify_between()
-        .border_b_1()
-        .border_color(th.divider)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .child(
-                    tab_btn(
-                        "insp-tab-changes",
-                        tr(lang, "Changes", "变更"),
-                        tab == InspectorTab::Changes,
-                    )
-                    .on_click(move |_, _, _| on_tab_changes(InspectorTab::Changes)),
-                )
-                .child(
-                    tab_btn(
-                        "insp-tab-files",
-                        tr(lang, "Files", "文件"),
-                        tab == InspectorTab::Files,
-                    )
-                    .on_click(move |_, _, _| on_tab_files(InspectorTab::Files)),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .child(
-                    div()
-                        .id("insp-refresh")
-                        .size(px(26.0))
-                        .rounded(px(6.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor(CursorStyle::PointingHand)
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(move |_, _, _| on_refresh())
-                        .child(svg_icon("icons/refresh-cw.svg", 13.0, th.muted_fg)),
-                )
-                .child(
-                    div()
-                        .id("insp-close")
-                        .size(px(26.0))
-                        .rounded(px(6.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor(CursorStyle::PointingHand)
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(move |_, _, _| on_close())
-                        .child(svg_icon("icons/x.svg", 14.0, th.muted_fg)),
-                ),
-        );
+        .justify_center()
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(th.hover))
+        .active(|s| s.opacity(0.68))
+        .tooltip(tooltip_view(label, keys, th))
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            on_click();
+        })
+        .child(svg_icon(icon, 13.5, th.muted_fg))
+        .into_any_element()
+}
 
-    let mut list_items: Vec<AnyElement> = Vec::new();
-    match tab {
-        InspectorTab::Changes => {
-            if snap.changes.is_empty() {
-                list_items.push(
-                    div()
-                        .px(px(12.0))
-                        .py(px(18.0))
-                        .text_size(px(12.0))
-                        .text_color(th.muted_fg)
-                        .child(tr(lang, "Working tree clean", "工作区干净，暂无未提交变更"))
-                        .into_any_element(),
-                );
-            } else {
-                for (idx, item) in snap.changes.iter().enumerate() {
-                    let selected = snap.selected_path.as_deref() == Some(item.path.as_str());
-                    let path_clone = item.path.clone();
-                    let cb = on_select_path.clone();
-                    let badge_color = match item.status.as_str() {
-                        "?" | "??" | "A" => th.success,
-                        "D" => th.danger,
-                        _ => th.warning,
-                    };
-                    list_items.push(
-                        div()
-                            .id(SharedString::from(format!("git-chg-{idx}")))
-                            .px(px(10.0))
-                            .py(px(6.0))
-                            .mx(px(6.0))
-                            .rounded(px(6.0))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(6.0))
-                            .cursor(CursorStyle::PointingHand)
-                            .bg(if selected { th.selected } else { gpui::hsla(0.0, 0.0, 0.0, 0.0) })
-                            .hover(move |s| s.bg(th.hover))
-                            .on_click(move |_, _, _| cb(path_clone.clone()))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(7.0))
-                                    .min_w_0()
-                                    .flex_1()
-                                    .child(
-                                        div()
-                                            .w(px(16.0))
-                                            .text_size(px(10.5))
-                                            .font_weight(FontWeight::BOLD)
-                                            .font_family("JetBrainsMono Nerd Font Mono")
-                                            .text_color(badge_color)
-                                            .child(item.status.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(12.0))
-                                            .text_color(th.fg)
-                                            .overflow_hidden()
-                                            .text_ellipsis()
-                                            .whitespace_nowrap()
-                                            .child(item.path.clone()),
-                                    ),
-                            )
-                            .when(item.added > 0 || item.removed > 0, |d| {
-                                d.child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(4.0))
-                                        .text_size(px(10.5))
-                                        .font_family("JetBrainsMono Nerd Font Mono")
-                                        .when(item.added > 0, |s| {
-                                            s.child(div().text_color(th.success).child(format!("+{}", item.added)))
-                                        })
-                                        .when(item.removed > 0, |s| {
-                                            s.child(div().text_color(th.danger).child(format!("-{}", item.removed)))
-                                        }),
-                                )
-                            })
-                            .into_any_element(),
-                    );
-                }
-            }
-        }
-        InspectorTab::Files => {
-            if snap.files.is_empty() {
-                list_items.push(
-                    div()
-                        .px(px(12.0))
-                        .py(px(18.0))
-                        .text_size(px(12.0))
-                        .text_color(th.muted_fg)
-                        .child(tr(lang, "No workspace folder", "无可用工作区目录"))
-                        .into_any_element(),
-                );
-            } else {
-                for (idx, f) in snap.files.iter().enumerate() {
-                    let selected = snap.selected_path.as_deref() == Some(f.name.as_str());
-                    let name_clone = f.name.clone();
-                    let full_str = f.path.to_string_lossy().to_string();
-                    let is_dir = f.is_dir;
-                    let cb = on_select_path.clone();
-                    list_items.push(
-                        div()
-                            .id(SharedString::from(format!("ws-file-{idx}")))
-                            .px(px(10.0))
-                            .py(px(5.0))
-                            .mx(px(6.0))
-                            .rounded(px(6.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(7.0))
-                            .cursor(CursorStyle::PointingHand)
-                            .bg(if selected { th.selected } else { gpui::hsla(0.0, 0.0, 0.0, 0.0) })
-                            .hover(move |s| s.bg(th.hover))
-                            .on_click(move |_, _, _| {
-                                if is_dir {
-                                    open_external_path(&full_str);
-                                } else {
-                                    cb(name_clone.clone());
-                                }
-                            })
-                            .child(svg_icon(
-                                if f.is_dir { "icons/folder.svg" } else { "icons/file-text.svg" },
-                                13.0,
-                                if f.is_dir { th.primary } else { th.muted_fg },
-                            ))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_size(px(12.0))
-                                    .text_color(th.fg)
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .whitespace_nowrap()
-                                    .child(f.name.clone()),
-                            )
-                            .into_any_element(),
-                    );
-                }
-            }
-        }
-    }
-
-    let preview_title = snap
-        .selected_path
-        .clone()
-        .unwrap_or_else(|| tr(lang, "Preview", "预览").to_string());
-    let full_selected = snap
-        .selected_path
-        .as_ref()
-        .map(|rel| Path::new(&snap.cwd).join(rel).to_string_lossy().to_string());
-
-    let mut preview_rows: Vec<AnyElement> = Vec::with_capacity(snap.preview_lines.len());
-    for line in &snap.preview_lines {
-        let (bg, fg) = if snap.preview_is_diff {
-            if line.starts_with('+') && !line.starts_with("+++") {
-                (Some(with_alpha(th.success, 0.14)), th.success)
-            } else if line.starts_with('-') && !line.starts_with("---") {
-                (Some(with_alpha(th.danger, 0.14)), th.danger)
-            } else if line.starts_with("@@") {
-                (Some(with_alpha(th.primary, 0.12)), th.primary)
-            } else {
-                (None, th.muted_fg)
-            }
-        } else {
-            (None, th.fg)
-        };
-        let mut row = div()
-            .px(px(10.0))
-            .py(px(1.0))
-            .text_size(px(11.0))
-            .font_family("JetBrainsMono Nerd Font Mono")
-            .text_color(fg)
-            .whitespace_nowrap()
-            .child(if line.is_empty() { " ".to_string() } else { line.clone() });
-        if let Some(b) = bg {
-            row = row.bg(b);
-        }
-        preview_rows.push(row.into_any_element());
-    }
-
+/// What a tab says when it has nothing to show.
+pub fn empty_state(
+    icon: &'static str,
+    title: &'static str,
+    hint: &'static str,
+    th: KarasTheme,
+) -> Div {
     div()
-        .w(px(320.0))
-        .flex_shrink_0()
-        .h_full()
+        .w_full()
+        .px(px(28.0))
         .flex()
         .flex_col()
-        .overflow_hidden()
-        .bg(panel_bg)
-        .border_l_1()
-        .border_color(th.divider)
-        .child(header)
+        .items_center()
+        .gap(px(6.0))
+        .text_center()
+        .child(svg_icon(icon, 22.0, with_alpha(th.muted_fg, 0.55)))
         .child(
             div()
-                .id("insp-list-scroll")
-                .h(px(210.0))
-                .py(px(6.0))
-                .overflow_y_scroll()
-                .border_b_1()
-                .border_color(th.divider)
-                .children(list_items),
+                .mt(px(4.0))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.fg_secondary)
+                .child(title),
         )
         .child(
             div()
-                .px(px(12.0))
-                .py(px(7.0))
-                .flex()
-                .items_center()
-                .justify_between()
-                .border_b_1()
-                .border_color(th.divider)
-                .bg(th.muted)
+                .text_size(px(11.5))
+                .text_color(th.muted_fg)
+                .child(hint),
+        )
+}
+
+fn centered(content: Div) -> AnyElement {
+    div()
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .pb(px(60.0))
+        .flex()
+        .items_center()
+        .child(content)
+        .into_any_element()
+}
+
+fn counts(added: usize, removed: usize, th: KarasTheme) -> Div {
+    div()
+        .flex()
+        .flex_shrink_0()
+        .gap(px(5.0))
+        .text_size(px(10.5))
+        .font_family(MONO_FONT)
+        .when(added > 0, |d| {
+            d.child(div().text_color(th.success).child(format!("+{added}")))
+        })
+        .when(removed > 0, |d| {
+            d.child(div().text_color(th.danger).child(format!("-{removed}")))
+        })
+}
+
+fn render_code_row(row: &CodeRow, wrap: bool, th: KarasTheme) -> Div {
+    if row.kind == RowKind::Gap {
+        return div()
+            .w_full()
+            .h(px(22.0))
+            .px(px(12.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .bg(with_alpha(th.fg, 0.03))
+            .text_size(px(10.5))
+            .text_color(with_alpha(th.muted_fg, 0.75))
+            .child("⋯")
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .child(row.text.clone()),
+            );
+    }
+    let tint = match row.kind {
+        RowKind::Added => Some(th.success),
+        RowKind::Removed => Some(th.danger),
+        _ => None,
+    };
+    let mut text = StyledText::new(if row.text.is_empty() {
+        SharedString::new_static(" ")
+    } else {
+        row.text.clone()
+    });
+    if !row.marks.is_empty() {
+        text = text.with_highlights(row.marks.clone());
+    }
+    div()
+        .w_full()
+        .flex()
+        .items_start()
+        .text_size(px(11.0))
+        .line_height(px(18.0))
+        .font_family(MONO_FONT)
+        .when_some(tint, |d, c| d.bg(with_alpha(c, if th.dark { 0.11 } else { 0.10 })))
+        .child(
+            div()
+                .w(px(42.0))
+                .pr(px(10.0))
+                .flex_shrink_0()
+                .text_right()
+                .text_size(px(10.0))
+                .text_color(match tint {
+                    Some(c) => with_alpha(c, 0.75),
+                    None => with_alpha(th.muted_fg, 0.45),
+                })
+                .children(row.number.map(|n| n.to_string())),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .pr(px(10.0))
+                .text_color(with_alpha(th.fg, 0.88))
+                .when(!wrap, |d| d.whitespace_nowrap())
+                .child(text),
+        )
+}
+
+fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
+    let (th, lang) = (p.theme, p.lang);
+    let key = change_key(&change.path);
+    let (open, mounted) = resolve_open(p.open_diffs, &key, false);
+    let (dir, name) = change.rel.rsplit_once('/').unwrap_or(("", &change.rel));
+    let status_color = match change.status {
+        'A' => th.success,
+        'D' => th.danger,
+        _ => th.warning,
+    };
+
+    let body = mounted
+        .then(|| p.snap.diffs.get(&change.path))
+        .flatten()
+        .map(|rows| {
+            let (on_copy, rel) = (p.cb.on_copy_path.clone(), change.rel.clone());
+            let full = change.path.to_string_lossy().into_owned();
+            div()
+                .w_full()
+                .pb(px(8.0))
                 .child(
                     div()
-                        .text_size(px(11.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(th.fg)
+                        .h(px(28.0))
+                        .pl(px(12.0))
+                        .pr(px(8.0))
+                        .flex()
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .text_size(px(11.0))
+                                .text_color(with_alpha(th.muted_fg, 0.8))
+                                .child(change.rel.clone()),
+                        )
+                        .child(icon_btn(
+                            format!("chg-copy-{key}"),
+                            "icons/copy.svg",
+                            tr(lang, "Copy path", "复制路径"),
+                            None,
+                            th,
+                            move || on_copy(rel.clone()),
+                        ))
+                        .when(change.status != 'D', |d| {
+                            d.child(icon_btn(
+                                format!("chg-open-{key}"),
+                                "icons/external-link.svg",
+                                tr(lang, "Open in default app", "用默认应用打开"),
+                                None,
+                                th,
+                                move || open_external_path(&full),
+                            ))
+                        }),
+                )
+                .when(rows.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .px(px(12.0))
+                            .text_size(px(11.5))
+                            .text_color(th.muted_fg)
+                            .child(tr(lang, "Not a text file", "不是文本文件")),
+                    )
+                })
+                .children(
+                    rows.iter()
+                        .take(MAX_DIFF_ROWS)
+                        .map(|row| render_code_row(row, true, th)),
+                )
+                .when(rows.len() > MAX_DIFF_ROWS, |d| {
+                    d.child(
+                        div()
+                            .px(px(12.0))
+                            .pt(px(8.0))
+                            .text_size(px(11.0))
+                            .text_color(th.muted_fg)
+                            .child(tr(
+                                lang,
+                                "The rest of this diff is too long to show here",
+                                "剩余差异过长，未在此显示",
+                            )),
+                    )
+                })
+                .into_any_element()
+        });
+
+    let (on_set, path) = (p.cb.on_set_diff_open.clone(), change.path.clone());
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .id(SharedString::from(format!("chg-{key}")))
+                .h(px(ROW_H))
+                .mx(px(6.0))
+                .px(px(8.0))
+                .rounded(px(7.0))
+                .flex()
+                .items_center()
+                .gap(px(7.0))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover))
+                .active(|s| s.opacity(0.76))
+                .on_click(move |_, _, _| on_set(path.clone(), !open))
+                .child(rotating_chevron(
+                    SharedString::from(format!("chg-chev-{key}")),
+                    open,
+                    10.5,
+                    with_alpha(th.muted_fg, 0.7),
+                ))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .max_w(px((p.width * 0.55).max(120.0)))
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
-                        .child(preview_title),
+                        .text_size(px(12.5))
+                        .text_color(th.fg)
+                        .when(change.status == 'D', |d| {
+                            d.line_through().text_color(th.muted_fg)
+                        })
+                        .child(name.to_string()),
                 )
-                .when_some(full_selected, |d, full| {
-                    d.child(
-                        div()
-                            .id("insp-open-ext")
-                            .px(px(6.0))
-                            .py(px(2.0))
-                            .rounded(px(4.0))
-                            .cursor(CursorStyle::PointingHand)
-                            .text_size(px(10.5))
-                            .text_color(th.muted_fg)
-                            .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                            .on_click(move |_, _, _| open_external_path(&full))
-                            .child(tr(lang, "Open", "打开")),
-                    )
-                }),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .text_size(px(11.0))
+                        .text_color(with_alpha(th.muted_fg, 0.6))
+                        .child(dir.to_string()),
+                )
+                .child(counts(change.added, change.removed, th))
+                .child(
+                    div()
+                        .w(px(10.0))
+                        .flex_shrink_0()
+                        .text_center()
+                        .text_size(px(10.5))
+                        .font_family(MONO_FONT)
+                        .text_color(status_color)
+                        .child(change.status.to_string()),
+                ),
         )
+        .child(Reveal::new(
+            SharedString::from(format!("chg-body-{key}")),
+            open,
+            body,
+        ))
+        .into_any_element()
+}
+
+fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
+    let (th, lang) = (p.theme, p.lang);
+    if p.snap.repos.is_empty() {
+        return centered(if p.snap.no_git {
+            empty_state(
+                "icons/file-diff.svg",
+                tr(lang, "Not a Git repository", "不在 Git 仓库中"),
+                tr(
+                    lang,
+                    "Changes show up once this session edits files in one.",
+                    "这个会话改动仓库里的文件后，会显示在这里。",
+                ),
+                th,
+            )
+        } else {
+            empty_state(
+                "icons/file-diff.svg",
+                tr(lang, "No uncommitted changes", "没有未提交的改动"),
+                tr(
+                    lang,
+                    "Files this session edits show up here.",
+                    "这个会话改动的文件会显示在这里。",
+                ),
+                th,
+            )
+        });
+    }
+    let groups = p.snap.repos.iter().map(|repo| {
+        let (added, removed) = repo
+            .changes
+            .iter()
+            .fold((0, 0), |(a, r), c| (a + c.added, r + c.removed));
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .pb(px(10.0))
+            .child(
+                div()
+                    .h(px(30.0))
+                    .pl(px(14.0))
+                    .pr(px(31.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .text_size(px(11.0))
+                    .text_color(th.muted_fg)
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(th.fg_secondary)
+                            .child(repo.name.clone()),
+                    )
+                    .child(svg_icon("icons/git-branch.svg", 11.0, th.muted_fg))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .child(repo.branch.clone()),
+                    )
+                    .child(counts(added, removed, th)),
+            )
+            .children(repo.changes.iter().map(|c| render_change(c, p)))
+            .when(repo.more > 0, |d| {
+                d.child(
+                    div()
+                        .px(px(14.0))
+                        .py(px(6.0))
+                        .text_size(px(11.0))
+                        .text_color(th.muted_fg)
+                        .child(if lang == Lang::Zh {
+                            format!("还有 {} 个文件", repo.more)
+                        } else {
+                            format!("{} more files", repo.more)
+                        }),
+                )
+            })
+    });
+    div()
+        .id("insp-changes")
+        .flex_1()
+        .min_h_0()
+        .py(px(4.0))
+        .overflow_y_scroll()
+        .children(groups)
+        .into_any_element()
+}
+
+fn render_tree(p: &FilesPanelProps<'_>) -> AnyElement {
+    let (th, lang) = (p.theme, p.lang);
+    if p.snap.files.is_empty() {
+        return centered(empty_state(
+            "icons/folder.svg",
+            tr(lang, "Empty folder", "空文件夹"),
+            tr(lang, "There is nothing here to show.", "这里没有可显示的文件。"),
+            th,
+        ));
+    }
+    let rows = p.snap.files.iter().map(|f| {
+        let (is_dir, path) = (f.is_dir, f.path.clone());
+        let (on_dir, on_file) = (p.cb.on_toggle_dir.clone(), p.cb.on_open_file.clone());
+        let key = f.path.to_string_lossy();
+        div()
+            .id(SharedString::from(format!("ws-{key}")))
+            .h(px(27.0))
+            .mx(px(6.0))
+            .pl(px(8.0 + f.depth as f32 * 14.0))
+            .pr(px(8.0))
+            .rounded(px(6.0))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(th.hover))
+            .active(|s| s.opacity(0.76))
+            .on_click(move |_, _, _| {
+                if is_dir {
+                    on_dir(path.clone());
+                } else {
+                    on_file(Some(path.clone()));
+                }
+            })
+            .child(if is_dir {
+                rotating_chevron(
+                    SharedString::from(format!("ws-chev-{key}")),
+                    p.expanded_dirs.contains(&f.path),
+                    10.5,
+                    with_alpha(th.muted_fg, 0.7),
+                )
+            } else {
+                div().size(px(10.5)).flex_shrink_0().into_any_element()
+            })
+            .child(svg_icon(
+                if is_dir {
+                    "icons/folder.svg"
+                } else {
+                    "icons/file-text.svg"
+                },
+                13.0,
+                with_alpha(th.muted_fg, if is_dir { 0.95 } else { 0.65 }),
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .text_size(px(12.5))
+                    .text_color(if is_dir { th.fg } else { with_alpha(th.fg, 0.84) })
+                    .child(f.name.clone()),
+            )
+    });
+    div()
+        .id("insp-files")
+        .flex_1()
+        .min_h_0()
+        .py(px(6.0))
+        .overflow_y_scroll()
+        .children(rows)
+        .into_any_element()
+}
+
+fn render_open_file(file: &OpenFile, p: &FilesPanelProps<'_>) -> AnyElement {
+    let (th, lang) = (p.theme, p.lang);
+    let full = file.path.to_string_lossy().into_owned();
+    let name = file
+        .path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (on_back, on_copy) = (p.cb.on_open_file.clone(), p.cb.on_copy_path.clone());
+    let (copied, opened) = (full.clone(), full.clone());
+    let bar = div()
+        .h(px(36.0))
+        .px(px(8.0))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .gap(px(4.0))
+        .child(icon_btn(
+            "file-back",
+            "icons/chevron-left.svg",
+            tr(lang, "Back to files", "返回文件列表"),
+            None,
+            th,
+            move || on_back(None),
+        ))
         .child(
             div()
-                .id("insp-preview-scroll")
                 .flex_1()
-                .min_h_0()
-                .py(px(6.0))
-                .overflow_y_scroll()
-                .bg(th.code_bg)
-                .children(preview_rows),
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.fg)
+                .child(name),
         )
+        .child(icon_btn(
+            "file-copy",
+            "icons/copy.svg",
+            tr(lang, "Copy path", "复制路径"),
+            None,
+            th,
+            move || on_copy(copied.clone()),
+        ))
+        .child(icon_btn(
+            "file-open",
+            "icons/external-link.svg",
+            tr(lang, "Open in default app", "用默认应用打开"),
+            None,
+            th,
+            move || open_external_path(&opened),
+        ));
+    let body = match &file.body {
+        FileBody::Code(rows) => {
+            let rows = rows.clone();
+            uniform_list(
+                SharedString::from(format!("file-{full}")),
+                rows.len(),
+                move |range, _, _| {
+                    range
+                        .map(|i| render_code_row(&rows[i], false, th))
+                        .collect::<Vec<_>>()
+                },
+            )
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .into_any_element()
+        }
+        FileBody::Image => div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .p(px(14.0))
+            .child(
+                img(file.path.clone())
+                    .size_full()
+                    .object_fit(ObjectFit::ScaleDown),
+            )
+            .into_any_element(),
+        FileBody::Other => centered(empty_state(
+            "icons/file-text.svg",
+            tr(lang, "Can't show this file", "无法显示此文件"),
+            tr(
+                lang,
+                "It is not text, or larger than 1 MB.",
+                "它不是文本，或超过 1 MB。",
+            ),
+            th,
+        )),
+    };
+    slide_page_entrance(
+        SharedString::from(format!("file-page-{full}")),
+        1.0,
+        div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(bar)
+            .child(body),
+    )
+}
+
+pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
+    let (th, lang) = (p.theme, p.lang);
+    let on_switch = p.cb.on_switch_tab.clone();
+    let item = |id: &'static str, label: &'static str| SegmentedItem {
+        id: id.into(),
+        icon: None,
+        label: Some(label.into()),
+        tooltip: None,
+    };
+    let (on_refresh, on_close) = (p.cb.on_refresh.clone(), p.cb.on_close.clone());
+    let header = div()
+        .h(px(44.0))
+        .flex_shrink_0()
+        .px(px(10.0))
+        .flex()
+        .items_center()
+        .gap(px(2.0))
+        .child(segmented_pill_control(
+            "insp-tab-thumb",
+            vec![
+                item("insp-tab-changes", tr(lang, "Changes", "改动")),
+                item("insp-tab-files", tr(lang, "Files", "文件")),
+                item("insp-tab-browser", tr(lang, "Browser", "浏览器")),
+            ],
+            TABS.iter().position(|t| *t == p.tab).unwrap_or(0),
+            64.0,
+            26.0,
+            th,
+            Arc::new(move |i| on_switch(TABS[i])),
+        ))
+        .child(div().flex_1())
+        .when(p.tab != InspectorTab::Browser, |d| {
+            d.child(icon_btn(
+                "insp-refresh",
+                "icons/refresh-cw.svg",
+                tr(lang, "Refresh", "刷新"),
+                None,
+                th,
+                move || on_refresh(),
+            ))
+        })
+        .child(icon_btn(
+            "insp-close",
+            "icons/x.svg",
+            tr(lang, "Close panel", "关闭面板"),
+            Some("⌘⇧I"),
+            th,
+            move || on_close(),
+        ));
+
+    let body = match p.tab {
+        InspectorTab::Changes => render_changes(&p),
+        InspectorTab::Files => match &p.snap.file {
+            Some(file) => render_open_file(file, &p),
+            None => render_tree(&p),
+        },
+        InspectorTab::Browser => div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .children(p.browser.clone())
+            .into_any_element(),
+    };
+
+    let on_resize = p.cb.on_start_resize.clone();
+    // No fill of its own: the pane it is part of already has the window's material.
+    div()
+        .relative()
+        .w(px(p.width))
+        .h_full()
+        .flex_shrink_0()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .border_l_1()
+        .border_color(with_alpha(th.divider, 0.55))
+        .child(header)
+        .child(body)
+        .child(
+            div()
+                .id("insp-resize-handle")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-2.0))
+                .w(px(6.0))
+                .cursor(CursorStyle::ResizeLeftRight)
+                .hover(move |s| s.bg(with_alpha(th.primary, 0.35)))
+                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                    cx.stop_propagation();
+                    on_resize();
+                }),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use karas_core::transcript::ToolCall;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("karas_panel_{tag}_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write(path: PathBuf, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn tree_lists_folders_first_skips_build_output_and_opens_only_what_is_expanded() {
+        let root = temp_dir("tree");
+        for f in [".git/HEAD", "target/x", "README.md", "alpha/a", "src/lib.rs", "src/in/deep"] {
+            write(root.join(f), "x\n");
+        }
+        let names = |expanded: &[&str]| {
+            let mut out = Vec::new();
+            let expanded = expanded.iter().map(|d| root.join(d)).collect();
+            collect_tree(&root, 0, &expanded, &mut out);
+            out.into_iter().map(|f| (f.name, f.depth)).collect::<Vec<_>>()
+        };
+        let row = |name: &str, depth| (name.to_string(), depth);
+        assert_eq!(names(&[]), [row("alpha", 0), row("src", 0), row("README.md", 0)]);
+        assert_eq!(
+            names(&["src"]),
+            [
+                row("alpha", 0),
+                row("src", 0),
+                row("in", 1),
+                row("lib.rs", 1),
+                row("README.md", 0)
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn diff_rows_carry_line_numbers_of_their_own_side() {
+        let rows = parse_diff(
+            "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -10,3 +12,3 @@ fn main() {\n a\n-old\n+new\n b\n",
+        );
+        let got: Vec<_> = rows
+            .iter()
+            .map(|r| (r.kind, r.number, r.text.as_ref()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (RowKind::Gap, None, "fn main() {"),
+                (RowKind::Context, Some(12), "a"),
+                (RowKind::Removed, Some(11), "old"),
+                (RowKind::Added, Some(13), "new"),
+                (RowKind::Context, Some(14), "b"),
+            ]
+        );
+    }
+
+    #[test]
+    fn changes_come_from_repositories_the_session_edited_outside_its_folder() {
+        let root = temp_dir("repos");
+        let repo = root.join("worktrees/app");
+        write(repo.join("src/中文 name.rs"), "one\n");
+        let run = |args: &[&str]| {
+            assert!(git(&repo, args).is_some(), "git {args:?}");
+        };
+        run(&["init", "-q"]);
+        run(&["add", "."]);
+        run(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]);
+        write(repo.join("src/中文 name.rs"), "one\ntwo\n");
+        write(repo.join("new.rs"), "a\nb\n");
+
+        let item = |input| ChatItem {
+            id: "1".into(),
+            time: String::new(),
+            kind: ChatItemKind::Tool(ToolCall {
+                id: "1".into(),
+                name: "Edit".into(),
+                summary: String::new(),
+                input,
+                result: None,
+                is_error: false,
+                done: true,
+                ..Default::default()
+            }),
+        };
+        let items = [item(serde_json::json!({
+            "input": "[worktrees/app/new.rs#1A2B]\nPUT 1.=1:\n+a"
+        }))];
+        let touched = touched_files(&items, &root);
+        assert_eq!(touched, [repo.join("new.rs")]);
+
+        let snap = load_inspector_snapshot(&InspectorRequest {
+            cwd: root.clone(),
+            touched,
+            ..Default::default()
+        });
+        let got: Vec<_> = snap.repos[0]
+            .changes
+            .iter()
+            .map(|c| (c.status, c.rel.as_str(), c.added, c.removed))
+            .collect();
+        assert_eq!(got, [('M', "src/中文 name.rs", 1, 0), ('A', "new.rs", 2, 0)]);
+        assert_eq!(load_diff(&repo.join("new.rs"), true).len(), 2);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

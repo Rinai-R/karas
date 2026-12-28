@@ -1,0 +1,377 @@
+//! `Karas workspace …`: how agents create and arrange workspaces from their terminal.
+//!
+//! Definitions live in `workspace.json`, which the app reloads when it changes. Which workspace a
+//! session is in is a label on its terminal, so it holds for as long as the session does.
+
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+use serde_json::json;
+
+use crate::herdr::{AgentStart, HerdrClient, HerdrSnapshot};
+use crate::workspace::{KarasWorkspace, arrange_workspaces, load_workspace, update_workspace};
+
+const HELP: &str = "\
+Create and arrange the workspaces in the Karas sidebar.
+
+Usage: Karas workspace <command>
+
+  list                              workspaces in order, each with its sessions (JSON)
+  create <name> [--folder <dir>]    sessions running in <dir> belong to it by themselves
+  rename <name> <new name>
+  move <name> <position>            1 is first
+  remove <name>                     its sessions keep running
+  add <name> [<terminal>...]        put sessions in it; without any, the one this runs in
+  take <terminal>...                take sessions out of the workspace they were put in
+  run <name> [--agent <agent>] [--folder <dir>] [<task>]
+                                    start a session in it (default: omp, in its folder)
+
+<terminal> is an address such as t7, as `list` prints it. Quote names with spaces.";
+
+/// What an agent started by Karas is told about this command.
+pub fn agent_note() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    let exe = exe.to_string_lossy().replace('\'', "'\\''");
+    Some(format!(
+        "You run inside Karas, whose sidebar groups sessions into workspaces. When the user asks \
+         to create or arrange workspaces, or to start sessions in one, use \
+         `'{exe}' workspace`; run it with `help` first."
+    ))
+}
+
+/// Runs the command with the arguments after `workspace` and returns what it prints.
+pub fn run(args: &[String]) -> Result<String> {
+    let (command, args) = match args.split_first() {
+        None => return Ok(HELP.to_string()),
+        Some((command, args)) => (command.as_str(), args),
+    };
+    if matches!(command, "help" | "--help" | "-h") {
+        return Ok(HELP.to_string());
+    }
+    let mut args = Args::parse(args)?;
+    match command {
+        "list" => {
+            args.done()?;
+            list(&current()?.1)
+        }
+        "create" => {
+            let name = args.name()?;
+            let folder = args.folder.take().map(|f| absolute(&f)).transpose()?.unwrap_or_default();
+            args.done()?;
+            let (_, snapshot) = current()?;
+            update_workspace(|wf| {
+                if wf.workspaces.iter().any(|w| w.name == name) {
+                    bail!("there already is a workspace {name:?}");
+                }
+                // One the sidebar shows for a folder keeps that folder.
+                let shown = snapshot.workspaces.iter().find(|w| w.label == name);
+                let path = match shown {
+                    Some(shown) if folder.is_empty() => shown.folder.clone(),
+                    _ => folder.clone(),
+                };
+                wf.workspaces.push(KarasWorkspace::new(&name, &path));
+                Ok(())
+            })?;
+            Ok(format!("created {name:?}"))
+        }
+        "rename" => {
+            let (name, new) = (args.name()?, args.name()?);
+            args.done()?;
+            let (client, snapshot) = current()?;
+            let folder = find(&snapshot, &name)?;
+            if snapshot.workspaces.iter().any(|w| w.label == new) {
+                bail!("there already is a workspace {new:?}");
+            }
+            update_workspace(|wf| {
+                match wf.workspaces.iter_mut().find(|w| w.name == name) {
+                    Some(w) => w.name = new.clone(),
+                    None => wf.workspaces.push(KarasWorkspace::new(&new, &folder)),
+                }
+                Ok(())
+            })?;
+            for pane in snapshot.panes.iter().filter(|p| p.workspace_label == name) {
+                client.set_workspace(&pane.address, &new)?;
+            }
+            Ok(format!("renamed {name:?} to {new:?}"))
+        }
+        "move" => {
+            let name = args.name()?;
+            let position: usize = args
+                .next()
+                .context("where to? give a position, 1 is first")?
+                .parse()
+                .context("the position is a number, 1 is first")?;
+            args.done()?;
+            let (_, snapshot) = current()?;
+            find(&snapshot, &name)?;
+            update_workspace(|wf| {
+                move_to(&mut wf.workspaces, &snapshot, &name, position);
+                Ok(())
+            })?;
+            list(&current()?.1)
+        }
+        "remove" => {
+            let name = args.name()?;
+            args.done()?;
+            let (client, snapshot) = current()?;
+            find(&snapshot, &name)?;
+            let put: Vec<_> = snapshot.panes.iter().filter(|p| p.workspace_tag == name).collect();
+            let (_, _, defined) = update_workspace(|wf| {
+                let before = wf.workspaces.len();
+                wf.workspaces.retain(|w| w.name != name);
+                Ok(wf.workspaces.len() < before)
+            })?;
+            if !defined && put.is_empty() {
+                bail!("{name:?} only shows the folder its sessions run in; it goes when they end");
+            }
+            for pane in put {
+                client.set_workspace(&pane.address, "")?;
+            }
+            Ok(format!("removed {name:?}"))
+        }
+        "add" => {
+            let name = args.name()?;
+            let (client, snapshot) = current()?;
+            find(&snapshot, &name)?;
+            let mut terminals = args.rest();
+            if terminals.is_empty() {
+                let own = std::env::var("HC_TERMINAL_ID").ok().filter(|id| !id.is_empty());
+                terminals.push(own.context("which sessions? this doesn't run in one")?);
+            }
+            for terminal in &terminals {
+                client.set_workspace(live(&snapshot, terminal)?, &name)?;
+            }
+            Ok(format!("{} in {name:?}", terminals.join(", ")))
+        }
+        "take" => {
+            let terminals = args.rest();
+            if terminals.is_empty() {
+                bail!("which sessions?");
+            }
+            let (client, snapshot) = current()?;
+            for terminal in &terminals {
+                client.set_workspace(live(&snapshot, terminal)?, "")?;
+            }
+            Ok(format!("took out {}", terminals.join(", ")))
+        }
+        "run" => {
+            let name = args.name()?;
+            let (client, snapshot) = current()?;
+            let mut cwd = find(&snapshot, &name)?;
+            if let Some(folder) = args.folder.take() {
+                cwd = absolute(&folder)?;
+            } else if cwd.is_empty() {
+                cwd = absolute(".")?;
+            }
+            let start = AgentStart {
+                cwd,
+                agent: args.agent.take().unwrap_or_else(|| "omp".to_string()),
+                workspace: name.clone(),
+                task: args.rest().join(" "),
+                ..Default::default()
+            };
+            let address = client.run_agent(&start)?;
+            Ok(format!("started {address} in {name:?}"))
+        }
+        other => bail!("unknown command {other:?}\n\n{HELP}"),
+    }
+}
+
+#[derive(Default)]
+struct Args {
+    plain: std::collections::VecDeque<String>,
+    folder: Option<String>,
+    agent: Option<String>,
+}
+
+impl Args {
+    fn parse(args: &[String]) -> Result<Self> {
+        let mut parsed = Self::default();
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            let slot = match arg.as_str() {
+                "--folder" => &mut parsed.folder,
+                "--agent" => &mut parsed.agent,
+                "--" => {
+                    parsed.plain.extend(args.by_ref().cloned());
+                    break;
+                }
+                flag if flag.starts_with("--") => bail!("unknown option {flag}\n\n{HELP}"),
+                _ => {
+                    parsed.plain.push_back(arg.clone());
+                    continue;
+                }
+            };
+            *slot = Some(args.next().with_context(|| format!("{arg} needs a value"))?.clone());
+        }
+        Ok(parsed)
+    }
+
+    fn next(&mut self) -> Option<String> {
+        self.plain.pop_front()
+    }
+
+    fn name(&mut self) -> Result<String> {
+        let name = self.next().map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        name.context("a workspace name is missing")
+    }
+
+    fn rest(&mut self) -> Vec<String> {
+        self.plain.drain(..).collect()
+    }
+
+    fn done(&self) -> Result<()> {
+        if let Some(extra) = self.plain.front() {
+            bail!("unexpected {extra:?}; quote names with spaces");
+        }
+        if self.folder.is_some() || self.agent.is_some() {
+            bail!("this command takes no such option\n\n{HELP}");
+        }
+        Ok(())
+    }
+}
+
+/// What the sidebar shows right now.
+fn current() -> Result<(HerdrClient, HerdrSnapshot)> {
+    let client = HerdrClient::connect_default().context("herdr isn't running")?;
+    let mut snapshot = client.fetch_snapshot()?;
+    arrange_workspaces(&mut snapshot, &load_workspace()?.0.workspaces);
+    Ok((client, snapshot))
+}
+
+/// The folder of a workspace the sidebar shows, empty if it has none.
+fn find(snapshot: &HerdrSnapshot, name: &str) -> Result<String> {
+    let found = snapshot.workspaces.iter().find(|w| w.label == name);
+    let Some(found) = found else {
+        let names: Vec<&str> = snapshot.workspaces.iter().map(|w| w.label.as_str()).collect();
+        bail!("no workspace {name:?}; there are: {}", names.join(", "));
+    };
+    Ok(found.folder.clone())
+}
+
+fn live<'a>(snapshot: &'a HerdrSnapshot, terminal: &str) -> Result<&'a str> {
+    let pane = snapshot.panes.iter().find(|p| p.address == terminal || p.id == terminal);
+    pane.map(|p| p.address.as_str()).with_context(|| format!("no running session {terminal:?}"))
+}
+
+fn absolute(folder: &str) -> Result<String> {
+    let path = std::fs::canonicalize(Path::new(folder))
+        .with_context(|| format!("no folder {folder:?}"))?;
+    if !path.is_dir() {
+        bail!("{folder:?} is not a folder");
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn list(snapshot: &HerdrSnapshot) -> Result<String> {
+    let workspaces: Vec<_> = snapshot
+        .workspaces
+        .iter()
+        .map(|w| {
+            let sessions: Vec<_> = snapshot
+                .panes
+                .iter()
+                .filter(|p| p.workspace_label == w.label)
+                .map(|p| {
+                    json!({
+                        "terminal": p.address,
+                        "title": p.conversation_title(),
+                        "agent": p.display_agent(),
+                        "status": p.status,
+                        "folder": p.cwd,
+                    })
+                })
+                .collect();
+            json!({ "name": w.label, "folder": w.folder, "sessions": sessions })
+        })
+        .collect();
+    Ok(serde_json::to_string_pretty(&workspaces)?)
+}
+
+/// Moves a workspace to `position`. Those the sidebar only shows for a folder come after the
+/// defined ones, so the ones that are to stay before it get defined as well.
+fn move_to(
+    defined: &mut Vec<KarasWorkspace>,
+    snapshot: &HerdrSnapshot,
+    name: &str,
+    position: usize,
+) {
+    let mut order: Vec<KarasWorkspace> = snapshot
+        .workspaces
+        .iter()
+        .map(|shown| {
+            let known = defined.iter().find(|w| w.name == shown.label);
+            known.cloned().unwrap_or_else(|| KarasWorkspace::new(&shown.label, &shown.folder))
+        })
+        .collect();
+    let Some(from) = order.iter().position(|w| w.name == name) else {
+        return;
+    };
+    let moved = order.remove(from);
+    let to = position.saturating_sub(1).min(order.len());
+    order.insert(to, moved);
+    let last_defined = order.iter().rposition(|w| defined.iter().any(|d| d.name == w.name));
+    order.truncate(last_defined.unwrap_or(0).max(to) + 1);
+    *defined = order;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::herdr::{HerdrPane, HerdrWorkspace};
+
+    #[test]
+    fn moving_defines_only_the_folders_it_has_to_pass() {
+        let shown = |label: &str| HerdrWorkspace {
+            label: label.into(),
+            folder: format!("/{label}"),
+            ..Default::default()
+        };
+        let snapshot = HerdrSnapshot {
+            workspaces: ["a", "b", "c", "d"].map(shown).to_vec(),
+            ..Default::default()
+        };
+        let names = |defined: &[KarasWorkspace]| -> Vec<String> {
+            defined.iter().map(|w| w.name.clone()).collect()
+        };
+
+        let mut defined = vec![KarasWorkspace::new("a", "")];
+        move_to(&mut defined, &snapshot, "c", 1);
+        assert_eq!(names(&defined), ["c", "a"]);
+        assert_eq!((defined[0].path.as_str(), defined[1].path.as_str()), ("/c", ""));
+
+        let mut defined = vec![KarasWorkspace::new("a", "")];
+        move_to(&mut defined, &snapshot, "a", 3);
+        assert_eq!(names(&defined), ["b", "c", "a"]);
+
+        let mut defined = vec![KarasWorkspace::new("a", "")];
+        move_to(&mut defined, &snapshot, "a", 99);
+        assert_eq!(names(&defined), ["b", "c", "d", "a"]);
+    }
+
+    #[test]
+    fn sessions_go_by_label_then_folder_then_where_herdr_has_them() {
+        let pane = |address: &str, tag: &str, cwd: &str| HerdrPane {
+            address: address.into(),
+            workspace_tag: tag.into(),
+            workspace_label: "derived".into(),
+            cwd: cwd.into(),
+            ..Default::default()
+        };
+        let mut snapshot = HerdrSnapshot {
+            panes: vec![
+                pane("t1", "", "/other"),
+                pane("t2", "", "/work"),
+                pane("t3", "Research", "/work"),
+                pane("t4", "Loose", "/loose"),
+            ],
+            ..Default::default()
+        };
+        let defined = [KarasWorkspace::new("Research", ""), KarasWorkspace::new("Work", "/work/")];
+        arrange_workspaces(&mut snapshot, &defined);
+        let of: Vec<_> = snapshot.panes.iter().map(|p| p.workspace_label.as_str()).collect();
+        assert_eq!(of, ["derived", "Work", "Research", "Loose"]);
+        let shown: Vec<_> = snapshot.workspaces.iter().map(|w| w.label.as_str()).collect();
+        assert_eq!(shown, ["Research", "Work", "derived", "Loose"]);
+    }
+}

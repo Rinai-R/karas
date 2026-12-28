@@ -1,4 +1,4 @@
-use gpui::{Hsla, WindowAppearance, WindowBackgroundAppearance, hsla, rgb};
+use gpui::{Hsla, SharedString, WindowAppearance, WindowBackgroundAppearance, hsla, rgb};
 use karas_core::config::KarasConfig;
 
 /// Complete design-token palette matching Karas's 7 authentic themes.
@@ -45,6 +45,17 @@ fn hex(v: u32) -> Hsla {
 pub fn with_alpha(mut c: Hsla, a: f32) -> Hsla {
     c.a = a.clamp(0.0, 1.0);
     c
+}
+
+/// The family to ask the platform for, given a font setting. "System" is the setting's name for
+/// the platform font; asked for as a family it resolves to a fallback that has no bold.
+pub fn font_family(setting: &str) -> SharedString {
+    let name = setting.trim();
+    if name.is_empty() || name.eq_ignore_ascii_case("system") {
+        SharedString::new_static(".SystemUIFont")
+    } else {
+        name.to_string().into()
+    }
 }
 
 pub fn hex_to_hsla(raw: &str) -> Hsla {
@@ -348,12 +359,14 @@ impl KarasTheme {
         }
     }
 
+    /// How much of the blurred desktop a pane covers. The setting is what the sidebar covers in the
+    /// frosted window; panes with text to read cover more.
     pub fn sidebar_fill(&self, cfg: &KarasConfig) -> Hsla {
         let op = cfg.window.opacity.clamp(0.35, 1.0) as f32;
         match cfg.window.material.as_str() {
-            "sidebar" => with_alpha(self.sidebar_bg, (op * 0.72).min(0.92)),
-            "frosted" => with_alpha(self.sidebar_bg, (op * 0.68).min(0.92)),
-            "glass" | "glass-clear" => with_alpha(self.sidebar_bg, (op * 0.56).min(0.86)),
+            "sidebar" | "frosted" => with_alpha(self.sidebar_bg, op),
+            "glass" => with_alpha(self.sidebar_bg, op * 0.88),
+            "glass-clear" => with_alpha(self.sidebar_bg, op * 0.74),
             _ => self.sidebar_bg,
         }
     }
@@ -361,11 +374,63 @@ impl KarasTheme {
     pub fn main_fill(&self, cfg: &KarasConfig) -> Hsla {
         let op = cfg.window.opacity.clamp(0.35, 1.0) as f32;
         match cfg.window.material.as_str() {
-            "sidebar" => self.canvas_bg,
-            "frosted" => with_alpha(self.canvas_bg, op),
-            "glass" => with_alpha(self.canvas_bg, (op * 0.88).min(0.94)),
-            "glass-clear" => with_alpha(self.canvas_bg, (op * 0.76).min(0.88)),
+            "frosted" => with_alpha(self.canvas_bg, 1.0 - (1.0 - op) * 0.45),
+            "glass" => with_alpha(self.canvas_bg, 1.0 - (1.0 - op) * 0.75),
+            "glass-clear" => with_alpha(self.canvas_bg, op * 0.9),
             _ => self.canvas_bg,
+        }
+    }
+
+    /// Curated 16-color ANSI palette tailored for each of Karas's 7 authentic themes.
+    /// Ensures ANSI-0..15 remain vivid and legible against both dark and Paper Light canvases.
+    pub fn terminal_ansi16(&self) -> [u32; 16] {
+        if !self.dark {
+            // Paper Light: deep ink-calibrated ANSI tones with strong WCAG contrast on #f7f7f8.
+            return [
+                0x1f2328, // 0 black
+                0xcf222e, // 1 red
+                0x1a7f37, // 2 green
+                0x9a6700, // 3 yellow/ochre
+                0x0969da, // 4 blue
+                0x8250df, // 5 magenta
+                0x0e7490, // 6 cyan
+                0x57606a, // 7 white (slate ink on paper)
+                0x4b5563, // 8 bright black (graphite)
+                0xa40e26, // 9 bright red
+                0x116329, // 10 bright green
+                0x7d4e00, // 11 bright yellow
+                0x0550ae, // 12 bright blue
+                0x6639ba, // 13 bright magenta
+                0x155e75, // 14 bright cyan
+                0x24292f, // 15 bright white (deep charcoal ink on paper)
+            ];
+        }
+        match self.id {
+            "catppuccin-mocha" => [
+                0x45475a, 0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xf5c2e7, 0x94e2d5, 0xbac2de,
+                0x585b70, 0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xf5c2e7, 0x94e2d5, 0xcdd6f4,
+            ],
+            "atom-one-dark" => [
+                0x4b5263, 0xe06c75, 0x98c379, 0xe5c07b, 0x61afef, 0xc678dd, 0x56b6c2, 0xabb2bf,
+                0x636d83, 0xe06c75, 0x98c379, 0xe5c07b, 0x61afef, 0xc678dd, 0x56b6c2, 0xdce0e8,
+            ],
+            "moss" => [
+                0x3e4b45, 0xe57a82, 0x73c991, 0xdcc07a, 0x6fa8dc, 0xc394d8, 0x66c2b4, 0xc6d1cb,
+                0x586860, 0xf08f96, 0x8ad8a6, 0xead193, 0x8bc0ef, 0xd5ace8, 0x81d6c8, 0xe8efe9,
+            ],
+            "graphite" => [
+                0x484b52, 0xe87b80, 0x72c693, 0xe2be74, 0x7aa2f7, 0xc492e8, 0x67c4c9, 0xc9cdd4,
+                0x686d78, 0xf49196, 0x8bd6a8, 0xefcf8c, 0x94b6fb, 0xd4aaf2, 0x80d7dc, 0xebedf2,
+            ],
+            "ink" => [
+                0x444954, 0xea7a84, 0x6fd099, 0xe5c176, 0x74a4f8, 0xc391eb, 0x67c9d1, 0xc8ceda,
+                0x636a7a, 0xf59099, 0x8be0ae, 0xf1d38e, 0x8fb9fc, 0xd4aaf5, 0x82dce3, 0xeaf0fa,
+            ],
+            // Default: Herdr dark
+            _ => [
+                0x4a4e57, 0xf07178, 0x73d096, 0xe5c07b, 0x7aa2f7, 0xc792ea, 0x73daca, 0xc8ccd4,
+                0x69707d, 0xff8b92, 0x92e0af, 0xf2d394, 0x95b7ff, 0xd9acf5, 0x8fe8da, 0xededf1,
+            ],
         }
     }
 }

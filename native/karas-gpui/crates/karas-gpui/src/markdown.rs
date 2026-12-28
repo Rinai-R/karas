@@ -1,15 +1,20 @@
 //! Rich native GPUI Markdown renderer with OpenUI cards, syntect code blocks,
 //! GFM tables, inline local images, and clickable file delivery cards.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
+use parking_lot::Mutex;
+
 use gpui::{
-    AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, InteractiveText,
-    ObjectFit, Rgba, SharedString, StrikethroughStyle, StyledText, UnderlineStyle, div, img,
+    AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
+    SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle, div, img,
     prelude::*, px, relative,
 };
+use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
     FileCardRef, extract_file_cards, parse_openui, resolve_image_path,
 };
@@ -19,23 +24,91 @@ use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
+use crate::chat_selection::{SelectableText, selectable_block};
 use crate::components::svg_icon;
 use crate::image_cache::load_local_file_image;
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
+use crate::rich_media::{
+    LightboxItem, latex_to_unicode, looks_like_currency, mermaid_to_svg,
+    render_display_math_card, render_unified_diff_block, render_vector_diagram_card,
+};
 use crate::theme::{KarasTheme, with_alpha};
-
-const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
+pub(crate) const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SYNTECT_BYTES: usize = 64 * 1024;
+const MAX_DOC_CACHE_ENTRIES: usize = 512;
+const MAX_SYNTECT_CACHE_ENTRIES: usize = 1024;
 
 static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
 static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(ThemeSet::load_defaults);
+
+#[derive(Clone)]
+enum ParsedSegment {
+    Blocks(Vec<Block>),
+    OpenUi { block_line: usize, code: String },
+    DisplayMath(String),
+}
+
+#[derive(Clone)]
+struct CachedMarkdownDoc {
+    segments: Vec<ParsedSegment>,
+    file_cards: Vec<FileCardRef>,
+}
+
+static DOC_CACHE: LazyLock<Mutex<HashMap<(u64, u64, &'static str, bool), Arc<CachedMarkdownDoc>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+static SYNTECT_CACHE: LazyLock<
+    Mutex<HashMap<(u64, String, bool), Arc<Vec<(Range<usize>, HighlightStyle)>>>>,
+> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn fast_hash_str(s: &str) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
+
+fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme) -> Arc<CachedMarkdownDoc> {
+    let key = (fast_hash_str(text), fast_hash_str(cwd), th.id, th.dark);
+    if let Some(hit) = DOC_CACHE.lock().get(&key).cloned() {
+        return hit;
+    }
+    let mut segments = Vec::new();
+    for seg in split_openui_segments(text) {
+        match seg {
+            Segment::Markdown(md) => {
+                if !md.trim().is_empty() {
+                    segments.push(ParsedSegment::Blocks(parse_markdown_blocks(&md, th)));
+                }
+            }
+            Segment::OpenUi { block_line, code } => {
+                segments.push(ParsedSegment::OpenUi { block_line, code });
+            }
+            Segment::DisplayMath(latex) => {
+                segments.push(ParsedSegment::DisplayMath(latex));
+            }
+        }
+    }
+    let file_cards = extract_file_cards(text, cwd);
+    let doc = Arc::new(CachedMarkdownDoc {
+        segments,
+        file_cards,
+    });
+    let mut cache = DOC_CACHE.lock();
+    if cache.len() >= MAX_DOC_CACHE_ENTRIES {
+        cache.clear();
+    }
+    cache.insert(key, Arc::clone(&doc));
+    doc
+}
 
 pub struct MarkdownRenderCtx<'a> {
     pub message_id: &'a str,
     pub cwd: &'a str,
     pub theme: KarasTheme,
+    pub lang: Lang,
     pub font_size: f32,
+    pub svg_renderer: SvgRenderer,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub on_openui_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
@@ -44,32 +117,50 @@ pub struct MarkdownRenderCtx<'a> {
             + 'static,
     >,
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
+    pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
 pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
+    let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme);
     let mut children: Vec<AnyElement> = Vec::new();
     let mut id_counter: usize = 0;
 
-    for segment in split_openui_segments(text) {
+    for segment in &doc.segments {
         match segment {
-            Segment::Markdown(md) => {
-                if md.trim().is_empty() {
-                    continue;
-                }
-                let blocks = parse_markdown_blocks(&md, mctx.theme);
-                for block in &blocks {
+            ParsedSegment::Blocks(blocks) => {
+                for block in blocks {
                     children.push(render_block(block, mctx, &mut id_counter, false));
                 }
             }
-            Segment::OpenUi { block_line, code } => {
-                children.push(render_openui_segment(block_line, &code, mctx, &mut id_counter));
+            ParsedSegment::OpenUi { block_line, code } => {
+                children.push(render_openui_segment(
+                    *block_line,
+                    code,
+                    mctx,
+                    &mut id_counter,
+                ));
+            }
+            ParsedSegment::DisplayMath(latex) => {
+                let id_key = format!("{}-m-{}", mctx.message_id, id_counter);
+                id_counter += 1;
+                let key = format!("md-sel-{id_key}");
+                let card = render_display_math_card(
+                    latex,
+                    mctx.theme,
+                    mctx.lang,
+                    mctx.font_size,
+                    &mctx.svg_renderer,
+                    id_key,
+                    mctx.on_copy_code.clone(),
+                );
+                let source = format!("$$\n{}\n$$", latex.trim());
+                children.push(selectable_block(key, source, mctx.theme, card));
             }
         }
     }
 
-    let file_cards = extract_file_cards(text, mctx.cwd);
-    if !file_cards.is_empty() {
-        children.push(render_file_cards(&file_cards, mctx));
+    if !doc.file_cards.is_empty() {
+        children.push(render_file_cards(&doc.file_cards, mctx));
     }
 
     div()
@@ -91,6 +182,7 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
 enum Segment {
     Markdown(String),
     OpenUi { block_line: usize, code: String },
+    DisplayMath(String),
 }
 
 fn fence_prefix(trimmed: &str) -> Option<(char, usize, &str)> {
@@ -114,18 +206,31 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
     let mut segments = Vec::new();
     let mut md_buf = String::new();
 
-    // Non-openui fenced block tracker so nested ```openui examples inside markdown fences stay literal.
     let mut outer_fence: Option<(char, usize)> = None;
-    // Active openui fence state: (block_line, fence_char, fence_len, code_buf)
     let mut active_openui: Option<(usize, char, usize, String)> = None;
+    let mut active_math: Option<String> = None;
 
     for (idx, raw_line) in text.split('\n').enumerate() {
         let line_no = idx + 1;
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        let trimmed = line.trim_start();
+        let trimmed = line.trim();
+        let trimmed_start = line.trim_start();
+
+        if let Some(mut math_buf) = active_math.take() {
+            if trimmed == "$$" {
+                segments.push(Segment::DisplayMath(math_buf));
+            } else {
+                if !math_buf.is_empty() {
+                    math_buf.push('\n');
+                }
+                math_buf.push_str(line);
+                active_math = Some(math_buf);
+            }
+            continue;
+        }
 
         if let Some((block_line, fch, flen, mut code)) = active_openui.take() {
-            if is_closing_fence(trimmed, fch, flen) {
+            if is_closing_fence(trimmed_start, fch, flen) {
                 segments.push(Segment::OpenUi { block_line, code });
             } else {
                 if !code.is_empty() {
@@ -142,13 +247,13 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
                 md_buf.push('\n');
             }
             md_buf.push_str(line);
-            if is_closing_fence(trimmed, fch, flen) {
+            if is_closing_fence(trimmed_start, fch, flen) {
                 outer_fence = None;
             }
             continue;
         }
 
-        if let Some((fch, flen, rest)) = fence_prefix(trimmed) {
+        if let Some((fch, flen, rest)) = fence_prefix(trimmed_start) {
             let lang = rest.split_whitespace().next().unwrap_or("");
             if fch == '`' && lang.eq_ignore_ascii_case("openui") {
                 if !md_buf.is_empty() {
@@ -158,6 +263,19 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
                 continue;
             }
             outer_fence = Some((fch, flen));
+        } else if trimmed == "$$" {
+            if !md_buf.is_empty() {
+                segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
+            }
+            active_math = Some(String::new());
+            continue;
+        } else if trimmed.starts_with("$$") && trimmed.ends_with("$$") && trimmed.len() > 4 {
+            if !md_buf.is_empty() {
+                segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
+            }
+            let inner = trimmed[2..trimmed.len() - 2].trim().to_string();
+            segments.push(Segment::DisplayMath(inner));
+            continue;
         }
 
         if !md_buf.is_empty() {
@@ -166,6 +284,9 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
         md_buf.push_str(line);
     }
 
+    if let Some(math_buf) = active_math {
+        segments.push(Segment::DisplayMath(math_buf));
+    }
     if let Some((block_line, _, _, code)) = active_openui {
         segments.push(Segment::OpenUi { block_line, code });
     }
@@ -193,6 +314,7 @@ fn render_openui_segment(
                 message_id: mctx.message_id.to_string(),
                 block_line,
                 theme: mctx.theme,
+                lang: mctx.lang,
                 values,
                 submitted,
                 on_change: mctx.on_openui_change.clone(),
@@ -225,7 +347,7 @@ struct InlineImage {
     alt: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct InlineBuf {
     text: String,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
@@ -288,11 +410,13 @@ impl InlineBuf {
     }
 }
 
+#[derive(Clone)]
 struct ListItem {
     task: Option<bool>,
     blocks: Vec<Block>,
 }
 
+#[derive(Clone)]
 enum Block {
     Heading {
         level: u8,
@@ -383,13 +507,12 @@ impl InlineState {
             any = true;
         }
         if is_code {
-            hl.background_color = Some(with_alpha(th.muted, if th.dark { 0.9 } else { 0.85 }));
+            hl.background_color = Some(with_alpha(th.fg, if th.dark { 0.068 } else { 0.058 }));
             if self.links.is_empty() {
-                hl.color = Some(th.primary);
+                hl.color = Some(with_alpha(th.fg, 0.92));
             }
             any = true;
         }
-
         if any { Some(hl) } else { None }
     }
 
@@ -442,9 +565,99 @@ fn heading_level_u8(level: HeadingLevel) -> u8 {
     }
 }
 
+/// Marks where [`space_cjk_emphasis`] separated a `**` from its neighbour. Unicode
+/// whitespace, which is what CommonMark looks for, and not something people type.
+const EMPHASIS_GAP: char = '\u{205F}';
+
+fn is_cjk_text(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}')
+}
+
+/// CommonMark ignores `**` between a letter and punctuation (`个**“主题”**`) because it
+/// expects words to be separated by spaces, which Chinese and Japanese don't use. Adds
+/// the space it wants outside each such pair; [`EMPHASIS_GAP`] is dropped again on output.
+fn space_cjk_emphasis(input: &str) -> Cow<'_, str> {
+    if !input.contains("**") {
+        return Cow::Borrowed(input);
+    }
+    let is_punct = |c: char| !c.is_alphanumeric() && !c.is_whitespace();
+    let mut gaps: Vec<usize> = Vec::new();
+    let mut line_start = 0;
+    let mut fenced = false;
+    for line in input.split_inclusive('\n') {
+        if fence_prefix(line.trim_start()).is_some() {
+            fenced = !fenced;
+        } else if !fenced {
+            let mut open: Option<usize> = None;
+            let mut code_ticks = 0;
+            let mut i = 0;
+            while i < line.len() {
+                let rest = &line[i..];
+                if rest.starts_with('`') {
+                    let ticks = rest.len() - rest.trim_start_matches('`').len();
+                    match code_ticks {
+                        0 => code_ticks = ticks,
+                        n if n == ticks => code_ticks = 0,
+                        _ => {}
+                    }
+                    i += ticks;
+                } else if code_ticks == 0 && rest.starts_with('\\') {
+                    i += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
+                } else if code_ticks == 0 && rest.starts_with("**") {
+                    let stars = rest.len() - rest.trim_start_matches('*').len();
+                    if stars == 2 {
+                        match open.take() {
+                            None => open = Some(i),
+                            Some(start) => {
+                                let before = line[..start].chars().next_back();
+                                let first = line[start + 2..].chars().next();
+                                let last = line[..i].chars().next_back();
+                                let after = line[i + 2..].chars().next();
+                                if before.is_some_and(is_cjk_text) && first.is_some_and(is_punct) {
+                                    gaps.push(line_start + start);
+                                }
+                                if last.is_some_and(is_punct) && after.is_some_and(is_cjk_text) {
+                                    gaps.push(line_start + i + 2);
+                                }
+                            }
+                        }
+                    }
+                    i += stars;
+                } else {
+                    i += rest.chars().next().map_or(1, char::len_utf8);
+                }
+            }
+        }
+        line_start += line.len();
+    }
+    if gaps.is_empty() {
+        return Cow::Borrowed(input);
+    }
+    let mut out = String::with_capacity(input.len() + gaps.len() * EMPHASIS_GAP.len_utf8());
+    let mut from = 0;
+    for gap in gaps {
+        out.push_str(&input[from..gap]);
+        out.push(EMPHASIS_GAP);
+        from = gap;
+    }
+    out.push_str(&input[from..]);
+    Cow::Owned(out)
+}
+
+fn is_line_break_tag(html: &str) -> bool {
+    html.trim()
+        .strip_prefix('<')
+        .and_then(|t| t.strip_suffix('>'))
+        .is_some_and(|t| t.trim_end_matches('/').trim().eq_ignore_ascii_case("br"))
+}
+
 fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
-    let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    let parser = Parser::new_ext(input, opts);
+    let opts = Options::ENABLE_TABLES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_MATH;
+    let input = space_cjk_emphasis(input);
+    let parser = Parser::new_ext(&input, opts);
 
     let mut stack: Vec<Container> = vec![Container::Root(Vec::new())];
     let mut inline = InlineState::default();
@@ -630,7 +843,29 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, false);
                     let link = inline.current_link().map(ToOwned::to_owned);
+                    let text = text.replace(EMPHASIS_GAP, "");
                     buf.push_styled(&text, hl, false, link.as_deref());
+                }
+            }
+            Event::InlineMath(src) | Event::DisplayMath(src) => {
+                if let Some((_, alt)) = &mut inline.image {
+                    alt.push_str(&src);
+                    continue;
+                }
+                if let Some(buf) = current_inline_mut(&mut stack) {
+                    let hl = inline.current_highlight(th, false);
+                    let link = inline.current_link().map(ToOwned::to_owned);
+                    if looks_like_currency(&src) {
+                        buf.push_styled(&format!("${src}$"), hl, false, link.as_deref());
+                    } else {
+                        let mut math_hl = hl.unwrap_or_default();
+                        math_hl.font_style = Some(FontStyle::Italic);
+                        math_hl.color = Some(th.primary);
+                        math_hl.background_color =
+                            Some(with_alpha(th.primary, if th.dark { 0.11 } else { 0.08 }));
+                        let text = format!(" {} ", latex_to_unicode(&src));
+                        buf.push_styled(&text, Some(math_hl), false, link.as_deref());
+                    }
                 }
             }
             Event::Code(code) => {
@@ -641,7 +876,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, true);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    let padded = format!(" {code} ");
+                    let padded = format!("\u{202F}{code}\u{202F}");
                     buf.push_styled(&padded, hl, true, link.as_deref());
                 }
             }
@@ -671,7 +906,8 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
             }
             Event::InlineHtml(html) | Event::Html(html) => {
                 if let Some(buf) = current_inline_mut(&mut stack) {
-                    buf.push_styled(&html, None, false, None);
+                    let text = if is_line_break_tag(&html) { "\n" } else { &html };
+                    buf.push_styled(text, None, false, None);
                 }
             }
             _ => {}
@@ -696,37 +932,22 @@ fn render_inline(
     let mut parts: Vec<AnyElement> = Vec::new();
 
     if !buf.text.is_empty() {
-        let mut st = StyledText::new(buf.text.clone());
+        let idx = *id_counter;
+        *id_counter += 1;
+        let text = SharedString::from(buf.text.clone());
+        let mut st = StyledText::new(text.clone());
         if !buf.highlights.is_empty() {
             st = st.with_highlights(buf.highlights.clone());
         }
         if !buf.font_overrides.is_empty() {
             st = st.with_font_family_overrides(buf.font_overrides.clone());
         }
-
-        if buf.links.is_empty() {
-            parts.push(st.into_any_element());
-        } else {
-            let idx = *id_counter;
-            *id_counter += 1;
-            let ranges: Vec<Range<usize>> = buf.links.iter().map(|(r, _)| r.clone()).collect();
-            let urls: Vec<String> = buf.links.iter().map(|(_, u)| u.clone()).collect();
-            let cwd = mctx.cwd.to_string();
-            let interactive = InteractiveText::new(
-                SharedString::from(format!("md-links-{}-{}", mctx.message_id, idx)),
-                st,
-            )
-            .on_click(ranges, move |clicked_ix, _win, _cx| {
-                if let Some(url) = urls.get(clicked_ix) {
-                    if let Some(local) = resolve_image_path(url, &cwd) {
-                        open_external_path(&local.to_string_lossy());
-                    } else {
-                        open_external_path(url);
-                    }
-                }
-            });
-            parts.push(interactive.into_any_element());
-        }
+        let key = format!("md-sel-{}-{}", mctx.message_id, idx);
+        parts.push(
+            SelectableText::new(key, text, st, mctx.theme)
+                .links(&buf.links, mctx.cwd)
+                .into_any_element(),
+        );
     }
 
     for image in &buf.images {
@@ -776,8 +997,16 @@ fn render_inline_image(
             let caption = if !image.alt.trim().is_empty() && image.alt.trim() != file_name {
                 format!("{} · {}", file_name, image.alt.trim())
             } else {
-                file_name
+                file_name.clone()
             };
+            let lb_item = LightboxItem {
+                title: caption.clone(),
+                render: cached.render.clone(),
+                width: cached.width,
+                height: cached.height,
+                source_path: Some(open_target),
+            };
+            let on_lb = mctx.on_open_lightbox.clone();
 
             return div()
                 .id(SharedString::from(format!(
@@ -797,7 +1026,7 @@ fn render_inline_image(
                 .cursor_pointer()
                 .hover(move |s| s.border_color(with_alpha(th.primary, 0.6)))
                 .on_click(move |_ev, _win, _cx| {
-                    open_external_path(&open_target);
+                    on_lb(lb_item.clone());
                 })
                 .child(
                     img(ImageSource::Render(cached.render.clone()))
@@ -922,31 +1151,29 @@ fn render_block(
                 .child(render_inline(content, mctx, id_counter))
                 .into_any_element()
         }
-        Block::Paragraph(content) => {
-            let mut p = div()
-                .w_full()
-                .min_w_0()
-                .text_size(px(mctx.font_size))
-                .line_height(relative(1.55))
-                .text_color(if in_blockquote { th.muted_fg } else { th.fg });
-            if in_blockquote {
-                p = p.italic();
-            }
-            p.child(render_inline(content, mctx, id_counter))
-                .into_any_element()
-        }
+        Block::Paragraph(content) => div()
+            .w_full()
+            .min_w_0()
+            .text_size(px(mctx.font_size))
+            .line_height(relative(1.62))
+            .text_color(if in_blockquote {
+                th.muted_fg
+            } else {
+                with_alpha(th.fg, 0.88)
+            })
+            .child(render_inline(content, mctx, id_counter))
+            .into_any_element(),
         Block::BlockQuote(inner) => div()
             .w_full()
             .min_w_0()
             .flex()
             .flex_col()
             .gap(px(5.0))
-            .pl(px(12.0))
-            .py(px(3.0))
-            .border_l(px(3.0))
-            .border_color(th.primary)
+            .pl(px(13.0))
+            .py(px(2.0))
+            .border_l(px(2.0))
+            .border_color(with_alpha(th.muted_fg, 0.32))
             .text_color(th.muted_fg)
-            .italic()
             .children(
                 inner
                     .iter()
@@ -1000,11 +1227,15 @@ fn render_block(
                                 .min_w(px(if start.is_some() { 20.0 } else { 14.0 }))
                                 .flex_shrink_0()
                                 .text_size(px(mctx.font_size))
-                                .line_height(relative(1.55))
-                                .text_color(marker_color)
+                                .line_height(relative(1.62))
+                                .text_color(if start.is_none() && item.task.is_none() {
+                                    with_alpha(th.muted_fg, 0.72)
+                                } else {
+                                    marker_color
+                                })
                                 .child(marker),
                         )
-                        .child(item_body),
+                        .child(item_body)
                 );
             }
             list_el.into_any_element()
@@ -1036,21 +1267,17 @@ fn render_table(
     let mut table = div()
         .w_full()
         .min_w_0()
+        .my(px(4.0))
         .flex()
-        .flex_col()
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(th.border)
-        .overflow_hidden();
+        .flex_col();
 
     if !headers.is_empty() {
         let mut head = div()
             .w_full()
             .flex()
             .flex_row()
-            .bg(th.card)
             .border_b_1()
-            .border_color(th.border);
+            .border_color(with_alpha(th.border, 0.90));
 
         for c_idx in 0..col_count {
             let mut cell = div()
@@ -1058,12 +1285,9 @@ fn render_table(
                 .min_w_0()
                 .px(px(10.0))
                 .py(px(7.0))
-                .text_size(px((mctx.font_size - 1.0).max(11.5)))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(th.fg);
-            if c_idx + 1 < col_count {
-                cell = cell.border_r_1().border_color(th.border);
-            }
+                .text_size(px((mctx.font_size - 1.5).max(11.5)))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.muted_fg);
             if let Some(buf) = headers.get(c_idx) {
                 cell = cell.child(render_inline(buf, mctx, id_counter));
             }
@@ -1073,17 +1297,11 @@ fn render_table(
     }
 
     for (r_idx, row) in rows.iter().enumerate() {
-        let mut row_el = div()
-            .w_full()
-            .flex()
-            .flex_row()
-            .bg(if r_idx % 2 == 1 {
-                with_alpha(th.muted, 0.25)
-            } else {
-                with_alpha(th.card, 0.22)
-            });
+        let mut row_el = div().w_full().flex().flex_row();
         if r_idx > 0 {
-            row_el = row_el.border_t_1().border_color(th.border);
+            row_el = row_el
+                .border_t_1()
+                .border_color(with_alpha(th.border, 0.45));
         }
 
         for c_idx in 0..col_count {
@@ -1091,12 +1309,10 @@ fn render_table(
                 .flex_1()
                 .min_w_0()
                 .px(px(10.0))
-                .py(px(6.5))
+                .py(px(7.0))
                 .text_size(px((mctx.font_size - 0.5).max(12.0)))
-                .text_color(th.fg_secondary);
-            if c_idx + 1 < col_count {
-                cell = cell.border_r_1().border_color(th.border);
-            }
+                .line_height(relative(1.52))
+                .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = row.get(c_idx) {
                 cell = cell.child(render_inline(buf, mctx, id_counter));
             }
@@ -1108,7 +1324,7 @@ fn render_table(
     table.into_any_element()
 }
 
-fn highlight_code_syntect(
+pub(crate) fn highlight_code_syntect(
     code: &str,
     lang: &str,
     dark: bool,
@@ -1196,6 +1412,20 @@ fn highlight_code_syntect(
         }
     }
 
+    // The bundled themes colour a JSON key like any other string.
+    if matches!(lang.to_ascii_lowercase().as_str(), "json" | "jsonc") {
+        let key_color: Hsla = gpui::rgb(if dark { 0x8ab4f0 } else { 0x0b5fb5 }).into();
+        for (range, style) in &mut highlights {
+            let rest = &code[range.end..];
+            let rest = rest.strip_prefix('"').unwrap_or(rest);
+            if code[range.clone()].contains(char::is_alphanumeric)
+                && rest.trim_start().starts_with(':')
+            {
+                style.color = Some(key_color);
+            }
+        }
+    }
+
     highlights
 }
 
@@ -1209,13 +1439,64 @@ fn render_code_block(
     let th = mctx.theme;
     let idx = *id_counter;
     *id_counter += 1;
+    let lang_low = lang.trim().to_ascii_lowercase();
+    let id_key = format!("{}-{}", mctx.message_id, idx);
+    let selectable = |block: AnyElement| {
+        let source = raw_code.trim_end().to_string();
+        selectable_block(format!("md-sel-{id_key}"), source, th, block)
+    };
+
+    if header_override.is_none() {
+        if lang_low == "mermaid"
+            && let Some(svg_src) = mermaid_to_svg(raw_code, th)
+            && let Some(el) = render_vector_diagram_card(
+                "mermaid",
+                raw_code,
+                &svg_src,
+                th,
+                mctx.lang,
+                &mctx.svg_renderer,
+                id_key.clone(),
+                mctx.on_copy_code.clone(),
+                mctx.on_open_lightbox.clone(),
+            )
+        {
+            return selectable(el);
+        }
+        if lang_low == "svg"
+            && raw_code.contains("<svg")
+            && let Some(el) = render_vector_diagram_card(
+                "svg",
+                raw_code,
+                raw_code,
+                th,
+                mctx.lang,
+                &mctx.svg_renderer,
+                id_key.clone(),
+                mctx.on_copy_code.clone(),
+                mctx.on_open_lightbox.clone(),
+            )
+        {
+            return selectable(el);
+        }
+        if matches!(lang_low.as_str(), "diff" | "patch") {
+            let block = render_unified_diff_block(
+                raw_code,
+                th,
+                mctx.lang,
+                mctx.font_size,
+                id_key.clone(),
+                mctx.on_copy_code.clone(),
+            );
+            return selectable(block);
+        }
+    }
 
     let normalized = raw_code.replace("\r\n", "\n");
     let display_code = normalized
         .strip_suffix('\n')
         .unwrap_or(&normalized)
         .to_string();
-
     let lang_label = header_override
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| {
@@ -1268,15 +1549,15 @@ fn render_code_block(
                     on_copy(copy_payload.clone());
                 })
                 .child(svg_icon("icons/copy.svg", 11.5, th.muted_fg))
-                .child("Copy"),
+                .child(tr(mctx.lang, "Copy", "复制")),
         );
 
-    let highlights = highlight_code_syntect(&display_code, lang, th.dark);
-    let styled_code = if highlights.is_empty() {
-        StyledText::new(display_code)
-    } else {
-        StyledText::new(display_code).with_highlights(highlights)
-    };
+    let highlights = highlight_code_syntect_cached(&display_code, lang, th.dark);
+    let display_code = SharedString::from(display_code);
+    let mut styled_code = StyledText::new(display_code.clone());
+    if !highlights.is_empty() {
+        styled_code = styled_code.with_highlights((*highlights).clone());
+    }
 
     div()
         .w_full()
@@ -1298,7 +1579,12 @@ fn render_code_block(
                 .text_size(px((mctx.font_size - 1.5).max(11.5)))
                 .line_height(relative(1.48))
                 .text_color(th.fg)
-                .child(styled_code),
+                .child(SelectableText::new(
+                    format!("md-sel-{}-{}", mctx.message_id, idx),
+                    display_code,
+                    styled_code,
+                    th,
+                )),
         )
         .into_any_element()
 }
@@ -1384,4 +1670,98 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
     }
 
     row.into_any_element()
+}
+
+pub(crate) fn highlight_code_syntect_cached(
+    code: &str,
+    lang: &str,
+    dark: bool,
+) -> Arc<Vec<(Range<usize>, HighlightStyle)>> {
+    let key = (fast_hash_str(code), lang.to_ascii_lowercase(), dark);
+    if let Some(hit) = SYNTECT_CACHE.lock().get(&key).cloned() {
+        return hit;
+    }
+    let computed = Arc::new(highlight_code_syntect(code, lang, dark));
+    let mut cache = SYNTECT_CACHE.lock();
+    if cache.len() >= MAX_SYNTECT_CACHE_ENTRIES {
+        cache.clear();
+    }
+    cache.insert(key, Arc::clone(&computed));
+    computed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::WindowAppearance;
+    use karas_core::config::KarasConfig;
+
+    #[test]
+    fn syntect_cache_reuses_arc_and_separates_dark_vs_light() {
+        let code = "pub fn hello(x: usize) -> usize { x + 1 }\n";
+        let d1 = highlight_code_syntect_cached(code, "rust", true);
+        let d2 = highlight_code_syntect_cached(code, "rust", true);
+        assert!(Arc::ptr_eq(&d1, &d2), "second call should hit cache");
+        assert!(!d1.is_empty());
+
+        let l1 = highlight_code_syntect_cached(code, "rust", false);
+        assert!(!Arc::ptr_eq(&d1, &l1), "light polarity must have distinct cache entry");
+        assert!(!l1.is_empty());
+    }
+
+    #[test]
+    fn markdown_doc_cache_reuses_parsed_blocks_across_renders() {
+        let cfg = KarasConfig::default();
+        let th = KarasTheme::resolve(&cfg, WindowAppearance::Dark);
+        let md = "## Heading\n\nSome **bold** text and `code`.\n\n```rust\nlet a = 1;\n```\n";
+        let doc1 = get_or_parse_doc(md, "/tmp", th);
+        let doc2 = get_or_parse_doc(md, "/tmp", th);
+        assert!(Arc::ptr_eq(&doc1, &doc2));
+        assert_eq!(doc1.segments.len(), 1);
+    }
+
+    fn first_paragraph(md: &str) -> InlineBuf {
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        parse_markdown_blocks(md, th)
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Paragraph(buf) => Some(buf),
+                Block::Table { mut rows, .. } => Some(rows.remove(0).remove(0)),
+                _ => None,
+            })
+            .expect("a paragraph")
+    }
+
+    #[test]
+    fn bold_beside_cjk_text_and_punctuation_is_parsed() {
+        for md in [
+            "都在聊同一个**“潜在主题（数码硬件）”**。",
+            "压缩到 k 个**“潜在语义主题维度”**（比如只留 2 个）",
+            "这是**重点：**后面继续",
+        ] {
+            let buf = first_paragraph(md);
+            assert_eq!(buf.text, md.replace("**", ""), "{md}");
+            assert!(
+                buf.highlights
+                    .iter()
+                    .any(|(_, h)| h.font_weight == Some(FontWeight::BOLD)),
+                "{md}"
+            );
+        }
+        // Code is never rewritten.
+        assert!(first_paragraph("运行`a**“b”**c`即可").text.contains("a**“b”**c"));
+    }
+
+    #[test]
+    fn br_breaks_the_line_and_math_survives_markdown_punctuation() {
+        let cell = first_paragraph("| 类型 |\n| --- |\n| 静态词向量<br>（Word2Vec） |");
+        assert_eq!(cell.text, "静态词向量\n（Word2Vec）");
+
+        let math = first_paragraph("砍掉很小的 $\\sigma_{k+1}, \\dots$ 就是降维");
+        assert!(!math.text.contains(['$', '\\']), "{}", math.text);
+        assert!(math.text.contains('σ'), "{}", math.text);
+
+        let price = first_paragraph("价格 $99 与 $199 不误判");
+        assert_eq!(price.text, "价格 $99 与 $199 不误判");
+    }
 }
