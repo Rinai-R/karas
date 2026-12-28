@@ -446,6 +446,35 @@ impl HerdrClient {
         Ok(())
     }
 
+    /// Pastes each of `pieces` into the terminal's input by itself and doesn't submit them. Unlike
+    /// typed input they don't count as a person's draft, which `send_text` would wait for.
+    /// `size` is the terminal's own, so that this doesn't change it.
+    pub fn paste_ahead(&self, address: &str, size: (u16, u16), pieces: &[String]) -> Result<()> {
+        let (reader, writer) = open_attach_link(&self.socket)?;
+        reader.set_read_timeout(Some(Duration::from_secs(5))).ok();
+        let params = json!({
+            "terminal": address,
+            "cols": size.0,
+            "rows": size.1,
+            "history": 0,
+            "observe": false,
+        });
+        let mut pasted = false;
+        run_attach_link(reader, &writer, &params, |event| {
+            if let LinkEvent::Ready(reply) = event
+                && reply["automatic_input"] == true
+            {
+                pasted = pieces.iter().all(|piece| {
+                    let paste = format!("\x1b[200~{piece}\x1b[201~");
+                    writer.lock().send(FRAME_AUTOMATIC_INPUT, paste.as_bytes())
+                });
+            }
+            false
+        });
+        writer.lock().shutdown();
+        if pasted { Ok(()) } else { bail!("herdr-core didn't take the attachments") }
+    }
+
     /// Sends named keys (e.g. `["enter"]`, `["ctrl+c"]`, `["esc"]`) to a terminal.
     pub fn send_keys(&self, address: &str, keys: &[&str]) -> Result<()> {
         self.call(

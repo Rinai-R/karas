@@ -2485,11 +2485,13 @@ fn pasted_text(item: &ClipboardItem) -> Option<String> {
         _ => None,
     });
     let Some(files) = files else { return item.text() };
-    let quoted = files.iter().map(|path| {
-        let path = path.to_string_lossy();
-        format!("'{}'", path.replace('\'', r"'\''"))
-    });
+    let quoted = files.iter().map(|path| quote_path(&path.to_string_lossy()));
     Some(quoted.collect::<Vec<_>>().join(" "))
+}
+
+/// The path as a shell reads it, and as agents recognize it in what is pasted.
+pub(crate) fn quote_path(path: &str) -> String {
+    format!("'{}'", path.replace('\'', r"'\''"))
 }
 
 /// Encodes clipboard text for terminal paste, wrapping in bracketed paste markers

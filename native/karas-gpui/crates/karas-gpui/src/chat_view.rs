@@ -513,6 +513,7 @@ fn dictate_button(
 pub struct ChatBodyCallbacks {
     /// Folds or unfolds a block: its key, and whether it is to be open.
     pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
+    pub on_toggle_todos: Arc<dyn Fn() + 'static>,
     pub on_send: Arc<dyn Fn() + 'static>,
     pub on_interrupt: Arc<dyn Fn() + 'static>,
     pub on_attach_file: Arc<dyn Fn() + 'static>,
@@ -616,6 +617,15 @@ pub(crate) fn resolve_open(state: &OpenState, key: &str, default_open: bool) -> 
         Some(&(open, at)) => (open, open || at.elapsed() < REVEAL_CLOSE),
         None => (default_open, default_open),
     }
+}
+
+/// The key of a session's list of tasks among what is folded or unfolded.
+pub(crate) fn todos_key(pane_id: &str) -> String {
+    format!("todos-{pane_id}")
+}
+
+fn is_todo_done(status: &str) -> bool {
+    matches!(status, "completed" | "done")
 }
 
 enum FeedBlock<'a> {
@@ -1204,75 +1214,119 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         feed_els.push(div().w_full().opacity(0.72).child(bubble).into_any_element());
     }
 
-    // Pinned Todo Progress Strip above composer (if present).
-    let todo_strip = (!p.transcript.todos.is_empty()).then(|| {
-        let done = p
-            .transcript
-            .todos
-            .iter()
-            .filter(|t| t.status == "completed" || t.status == "done")
-            .count();
-        let total = p.transcript.todos.len();
-        let todos = &p.transcript.todos;
-        let next = todos
-            .iter()
-            .find(|t| t.status == "in_progress")
-            .or_else(|| todos.iter().find(|t| t.status == "pending"));
-        let active_item = match next {
-            Some(t) if !t.active_form.is_empty() => t.active_form.as_str(),
-            Some(t) => t.content.as_str(),
-            None => tr(lang, "All tasks done", "任务已全部完成"),
-        };
+    // The agent's tasks: a line while there are some to do, and a mark below the composer once
+    // they are done. Either unfolds the list.
+    let todos = &p.transcript.todos;
+    let next_todo = todos
+        .iter()
+        .find(|t| t.status == "in_progress")
+        .or_else(|| todos.iter().find(|t| t.status == "pending"));
+    let todos_done = todos.iter().filter(|t| is_todo_done(&t.status)).count();
+    let todos_open = resolve_open(p.open_state, &todos_key(&pane.id), false).0;
+    let todo_count = format!("{todos_done}/{}", todos.len());
+    let todo_line = next_todo.map(|next| {
+        let label = if next.active_form.is_empty() { &next.content } else { &next.active_form };
+        let on_toggle = p.cb.on_toggle_todos.clone();
         div()
-            .key("todo-strip")
+            .key("todo-line")
             .w_full()
-            .max_w(px(CHAT_COL_MAX_W))
-            .mx_auto()
-            .mb(px(8.0))
-            .px(px(12.0))
-            .py(px(7.0))
-            .rounded(px(10.0))
-            .bg(th.card)
-            .border_1()
-            .border_color(th.divider)
+            .h(px(26.0))
+            .px(px(4.0))
             .flex()
             .items_center()
-            .justify_between()
-            .gap(px(10.0))
+            .gap(px(7.0))
+            .cursor(CursorStyle::PointingHand)
+            .text_size(px(12.0))
+            .text_color(with_alpha(th.fg, 0.75))
+            .hover(move |s| s.text_color(th.fg))
+            .on_click(move |_, _, _| on_toggle())
+            .child(rotating_chevron("todo-line-chev", todos_open, 12.0, th.muted_fg))
+            .child(div().min_w_0().truncate().child(label.clone()))
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(7.0))
-                    .min_w_0()
-                    .child(if done == total {
-                        svg_icon("icons/check.svg", 13.0, th.success).into_any_element()
-                    } else if is_working {
-                        spinning_svg("todo-strip-spin", "icons/loader.svg", 12.0, th.muted_fg)
-                    } else {
-                        status_dot(with_alpha(th.muted_fg, 0.7), 6.0).into_any_element()
-                    })
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(th.fg)
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(active_item.to_string()),
-                    ),
-            )
-            .child(
-                div()
-                    .px(px(7.0))
-                    .py(px(2.0))
-                    .rounded(px(99.0))
-                    .bg(th.muted)
+                    .flex_shrink_0()
                     .text_size(px(11.0))
                     .font_family("JetBrainsMono Nerd Font Mono")
-                    .text_color(th.muted_fg)
-                    .child(format!("{done}/{total}")),
+                    .text_color(with_alpha(th.muted_fg, 0.8))
+                    .child(todo_count.clone()),
             )
+    });
+    let todo_list = (!todos.is_empty()).then(|| {
+        let rows = todos.iter().map(|todo| {
+            let current = todo.status == "in_progress";
+            let mark = if is_todo_done(&todo.status) {
+                svg_icon("icons/check.svg", 12.0, th.success).into_any_element()
+            } else {
+                let dot = if current { th.primary } else { with_alpha(th.muted_fg, 0.45) };
+                status_dot(dot, 6.0).into_any_element()
+            };
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .w(px(12.0))
+                        .h(px(18.0))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(mark),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.0))
+                        .line_height(px(18.0))
+                        .text_color(if current { th.fg } else { th.muted_fg })
+                        .child(todo.content.clone()),
+                )
+        });
+        div()
+            .key("todo-list")
+            .w_full()
+            .pb(px(8.0))
+            .child(
+                // Not `key`: it scrolls and has padding.
+                div()
+                    .id("todo-list-scroll")
+                    .w_full()
+                    .max_h(px(220.0))
+                    .overflow_y_scroll()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .rounded(px(10.0))
+                    .bg(th.card)
+                    .border_1()
+                    .border_color(th.divider)
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .children(rows),
+            )
+            .into_any_element()
+    });
+    let todo_list =
+        Reveal::new(SharedString::from(format!("todo-list-{}", pane.id)), todos_open, todo_list);
+    let todo_mark = (!todos.is_empty() && next_todo.is_none()).then(|| {
+        let on_toggle = p.cb.on_toggle_todos.clone();
+        div()
+            .key("todo-mark")
+            .flex()
+            .items_center()
+            .gap(px(4.5))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.text_color(th.fg))
+            .on_click(move |_, _, _| on_toggle())
+            .tooltip(tooltip_view(tr(lang, "All tasks done", "任务已全部完成"), None, th))
+            .child(svg_icon("icons/check.svg", 11.0, th.success))
+            .child(match lang {
+                Lang::Zh => format!("{todo_count} 个任务"),
+                Lang::En => format!("{todo_count} tasks"),
+            })
+            .child(rotating_chevron("todo-mark-chev", todos_open, 10.0, with_alpha(th.muted_fg, 0.68)))
     });
 
     // Current Model & Effort labels for Composer toolbar.
@@ -1831,7 +1885,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .flex_col()
         .items_center()
         .children(prompt_card)
-        .children(todo_strip)
         .child(
             div()
                 .w_full()
@@ -1839,6 +1892,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .relative()
                 .flex()
                 .flex_col()
+                .children(todo_line)
+                .child(todo_list)
                 .child(working_line)
                 .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
@@ -2116,7 +2171,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                             .child(svg_icon("icons/git-branch.svg", 11.0, meta_fg))
                                             .child(br),
                                     )
-                                }),
+                                })
+                                .children(todo_mark),
                         )
                         .child(
                             div()

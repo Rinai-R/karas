@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use karas_core::herdr::{
-    FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
+    FRAME_AUTOMATIC_INPUT, FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -39,6 +39,8 @@ struct Screen {
     /// What the core shows of that at another size, followed by the new width.
     reflowed: Option<Vec<u8>>,
     typed: Vec<u8>,
+    /// What came in without counting as typed.
+    pasted: Vec<u8>,
     focused: bool,
     viewers: Vec<UnixStream>,
 }
@@ -202,6 +204,10 @@ impl FakeCore {
         String::from_utf8_lossy(&self.0.lock().screens[address].typed).into_owned()
     }
 
+    pub fn pasted(&self, address: &str) -> String {
+        String::from_utf8_lossy(&self.0.lock().screens[address].pasted).into_owned()
+    }
+
     pub fn screen_size(&self, address: &str) -> (u16, u16) {
         self.0.lock().screens[address].size
     }
@@ -281,6 +287,7 @@ impl FakeCore {
                 let screen = state.screens.get_mut(address).unwrap();
                 match frame.frame_type {
                     FRAME_DATA => screen.typed.extend_from_slice(&frame.payload),
+                    FRAME_AUTOMATIC_INPUT => screen.pasted.extend_from_slice(&frame.payload),
                     FRAME_FOCUS => screen.focused = frame.payload == [1],
                     FRAME_RESIZE => {
                         let p = &frame.payload;

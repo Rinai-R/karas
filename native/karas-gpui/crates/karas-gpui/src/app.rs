@@ -55,6 +55,7 @@ use crate::browser::BrowserPane;
 use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps, OpenState, PendingAttachment,
     chat_find_match_scroll_index, header_icon_btn, render_chat_body, render_chat_header, resolve_open,
+    todos_key,
 };
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{
@@ -84,7 +85,7 @@ use crate::sidebar::{
     SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, pane_needs_attention,
     pane_is_working, render_sidebar, sidebar_icon_btn,
 };
-use crate::terminal_view::GhosttyTerminalView;
+use crate::terminal_view::{GhosttyTerminalView, quote_path};
 use crate::theme::KarasTheme;
 
 gpui::actions!(karas, [Quit]);
@@ -3329,26 +3330,50 @@ flowchart LR
         attachments: Vec<PendingAttachment>,
         cx: &mut Context<Self>,
     ) {
-        let mut parts = Vec::new();
-        for att in &attachments {
-            parts.push(format!("@{}", att.path));
-        }
-        if !raw_text.is_empty() {
-            parts.push(raw_text);
-        }
-        let payload = parts.join("\n");
-        if payload.trim().is_empty() {
+        // omp makes an attachment of a picture or a video whose path is pasted by itself. Any
+        // other file it reads where it is mentioned.
+        let pane = self.snapshot.panes.iter().find(|p| p.address == addr);
+        let size = pane
+            .filter(|p| p.display_agent() == "omp" && p.blocked_kind.is_empty())
+            .map(|p| (p.cols, p.rows));
+        let (media, files): (Vec<_>, Vec<_>) = attachments
+            .into_iter()
+            .map(|a| a.path)
+            .partition(|path| size.is_some() && is_media(path));
+        let mentions = |paths: &[String]| paths.iter().map(|p| format!("@{p}")).collect::<Vec<_>>();
+        let message = |mut parts: Vec<String>| {
+            parts.extend((!raw_text.is_empty()).then(|| raw_text.clone()));
+            parts.join("\n")
+        };
+        let payload = message(mentions(&files));
+        if payload.trim().is_empty() && media.is_empty() {
             return;
         }
-        self.note_sent(addr, &payload);
+        // In case they can't be pasted.
+        let all_mentioned = message(mentions(&[media.as_slice(), files.as_slice()].concat()));
+        let shown = if payload.is_empty() {
+            let names = media.iter().filter_map(|p| Path::new(p).file_name());
+            names.map(|n| n.to_string_lossy()).collect::<Vec<_>>().join("\n")
+        } else {
+            payload.clone()
+        };
+        self.note_sent(addr, &shown);
         let client = self.herdr.clone();
         let addr_owned = addr.to_string();
         if let Some(client) = client {
             cx.spawn(async move |this, cx| {
-                let res = cx
-                    .background_executor()
-                    .spawn(async move { client.send_text(&addr_owned, &payload) })
-                    .await;
+                let send = move || {
+                    let quoted: Vec<_> = media.iter().map(|p| quote_path(p)).collect();
+                    if let Some(size) = size.filter(|_| !quoted.is_empty())
+                        && client.paste_ahead(&addr_owned, size, &quoted).is_ok()
+                    {
+                        // Without a message something still has to submit them.
+                        let text = if payload.is_empty() { " " } else { &payload };
+                        return client.send_text(&addr_owned, text);
+                    }
+                    client.send_text(&addr_owned, &all_mentioned)
+                };
+                let res = cx.background_executor().spawn(async move { send() }).await;
                 let _ = this.update(cx, |app, cx| {
                     if let Err(err) = res {
                         app.sent.clear();
@@ -3362,6 +3387,15 @@ flowchart LR
             })
             .detach();
         }
+    }
+
+    /// Folds or unfolds the open session's list of tasks.
+    fn toggle_todos(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = &self.active_pane_id else { return };
+        let key = todos_key(id);
+        let open = resolve_open(&self.open_state, &key, false).0;
+        self.open_state.insert(key, (!open, Instant::now()));
+        cx.notify();
     }
 
     fn send_composer(&mut self, cx: &mut Context<Self>) {
@@ -4507,6 +4541,13 @@ fn defer_win(
     .detach();
 }
 
+/// Whether omp attaches the file at `path` when its path is pasted.
+fn is_media(path: &str) -> bool {
+    const KINDS: [&str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "mp4", "mov", "webm", "m4v"];
+    let kind = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default();
+    KINDS.iter().any(|k| k.eq_ignore_ascii_case(kind))
+}
+
 /// Where the button that folds the sidebar is, right after the window's own.
 const SIDEBAR_TOGGLE_X: f32 = 80.0;
 
@@ -4867,6 +4908,7 @@ impl Render for KarasApp {
                             defer_app(&acx, &e, move |a, cx| a.set_block_open(key, open, cx));
                         })
                     },
+                    on_toggle_todos: cb_app(KarasApp::toggle_todos),
                     on_send: cb_app(|a, cx| a.send_composer(cx)),
                     on_interrupt: cb_app(|a, cx| {
                         if let (Some(c), Some(p)) = (a.herdr.clone(), a.active_pane().cloned()) {
