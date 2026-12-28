@@ -206,7 +206,6 @@ pub struct ChatHeaderProps<'a> {
     pub dirty_count: usize,
     pub can_go_back: bool,
     pub can_go_forward: bool,
-    pub scrolled: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_expand_sidebar: Arc<dyn Fn() + 'static>,
@@ -325,9 +324,6 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
         .items_center()
         .justify_between()
         .gap(px(16.0))
-        .when(p.scrolled, |d| {
-            d.border_b_1().border_color(with_alpha(th.divider, 0.55))
-        })
         .window_control_area(gpui::WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, |ev, window, _| {
             if ev.click_count == 2 {
@@ -763,6 +759,21 @@ fn markdown_ctx<'a>(
         on_copy_code: p.cb.on_copy_code.clone(),
         on_open_lightbox: p.cb.on_open_lightbox.clone(),
     }
+}
+
+/// Lets what is scrolled under the header fade out instead of being cut off.
+fn under_header(cfg: &KarasConfig, th: KarasTheme) -> Div {
+    let edge = div().absolute().top_0().left_0().right_0();
+    if KarasTheme::is_see_through(cfg) {
+        // A fade would show as a band there.
+        return edge.h(px(1.0)).bg(with_alpha(th.divider, 0.55));
+    }
+    let ground = th.main_fill(cfg);
+    edge.h(px(28.0)).bg(gpui::linear_gradient(
+        180.0,
+        gpui::linear_color_stop(ground, 0.0),
+        gpui::linear_color_stop(with_alpha(ground, 0.0), 1.0),
+    ))
 }
 
 /// Keeps a conversation that is at its end there when what is below it grows or shrinks. Must fill
@@ -2242,6 +2253,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             |el, t| el.opacity(t),
                         ),
                 )
+                .when(f32::from(p.chat_scroll_handle.offset().y) < -2.0, |d| {
+                    d.child(under_header(p.cfg, th))
+                })
                 .children(render_overlay_scrollbar(&p.chat_scroll_handle, th))
                 .when(p.find_open, |d| {
                     let on_prev = p.cb.on_find_prev.clone();

@@ -4748,7 +4748,6 @@ impl Render for KarasApp {
             surface: self.shown_surface(),
             inspector_open: self.inspector_open,
             dirty_count: self.inspector_snap.change_count(),
-            scrolled: f32::from(self.chat_scroll_handle.offset().y) < -10.0,
             can_go_back: !self.nav_back.is_empty(),
             can_go_forward: !self.nav_fwd.is_empty(),
             theme: th,
@@ -6030,7 +6029,7 @@ impl Render for KarasApp {
             .when(pane_gap > 0.0, |d| {
                 d.rounded(gpui::px(10.0))
                     .border_1()
-                    .border_color(th.divider)
+                    .border_color(th.border)
                     .overflow_hidden()
             })
             .map(|d| match topic_page {
@@ -6052,7 +6051,10 @@ impl Render for KarasApp {
 
         let sb_w = (self.cfg.sidebar.width as f32).clamp(210.0, 380.0);
         let open_target: f32 = if self.sidebar_open { 1.0 } else { 0.0 };
-        let styled_sb = if pane_gap > 0.0 {
+        let styled_sb = if pane_gap > 0.0 && !KarasTheme::is_see_through(&self.cfg) {
+            // It lies on the ground of the window, which has its color.
+            sidebar_el.border_1().border_color(gpui::transparent_black())
+        } else if pane_gap > 0.0 {
             sidebar_el
                 .rounded(gpui::px(10.0))
                 .border_1()
