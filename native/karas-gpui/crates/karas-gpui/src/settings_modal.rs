@@ -9,16 +9,20 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, FontWeight, MouseButton, SharedString, div, hsla,
+    AnyElement, CursorStyle, Div, Entity, FontWeight, SharedString, div, hsla,
     prelude::*, px, uniform_list,
 };
 use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow};
 use karas_core::i18n::{Lang, tr};
-use karas_core::workspace::{BOT_COLORS, BOT_PRESETS, KarasBot};
+use karas_core::topic_cli::agent_name;
+use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
+use crate::mark::Key;
 use crate::components::{KarasTextInput, svg_icon};
+use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled};
+use crate::mascot::corner;
 use crate::motion::{
-    SegmentedItem, modal_backdrop_fade, modal_card_glide, popover_entrance,
+    SegmentedItem, modal_backdrop_fade, modal_card_glide,
     segmented_pill_control, slide_page_entrance, spring_width, toggle_switch, tooltip_view,
 };
 use crate::sidebar::render_bot_avatar;
@@ -93,6 +97,7 @@ pub enum SettingsPage {
     Layout,
     Chat,
     Font(FontSlot),
+    Skills,
     Dictation,
     Shortcuts,
     Config,
@@ -165,6 +170,7 @@ fn page_title(page: SettingsPage, lang: Lang) -> &'static str {
         SettingsPage::Font(FontSlot::Ui) => tr(lang, "Interface font", "界面字体"),
         SettingsPage::Font(FontSlot::Chat) => tr(lang, "Conversation font", "对话字体"),
         SettingsPage::Font(FontSlot::Terminal) => tr(lang, "Terminal font", "终端字体"),
+        SettingsPage::Skills => tr(lang, "Skills", "技能"),
         SettingsPage::Dictation => tr(lang, "Dictation", "语音听写"),
         SettingsPage::Shortcuts => tr(lang, "Keyboard shortcuts", "快捷键"),
         SettingsPage::Config => "settings.jsonc",
@@ -307,7 +313,7 @@ fn nav_row(
     on_click: Arc<dyn Fn() + 'static>,
 ) -> gpui::Stateful<Div> {
     div()
-        .id(id)
+        .key(id)
         .w_full()
         .min_h(px(42.0))
         .py(px(8.0))
@@ -338,7 +344,7 @@ fn pill_btn(
 ) -> gpui::Stateful<Div> {
     let id: SharedString = id.into();
     div()
-        .id(id)
+        .key(id)
         .px(px(9.0))
         .py(px(4.0))
         .rounded(px(6.0))
@@ -383,7 +389,7 @@ fn stepper_row(
                 .gap(px(6.0))
                 .child(
                     div()
-                        .id(SharedString::from(format!("{id_prefix}-dec")))
+                        .key(SharedString::from(format!("{id_prefix}-dec")))
                         .size(px(24.0))
                         .rounded(px(6.0))
                         .bg(th.muted)
@@ -410,7 +416,7 @@ fn stepper_row(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("{id_prefix}-inc")))
+                        .key(SharedString::from(format!("{id_prefix}-inc")))
                         .size(px(24.0))
                         .rounded(px(6.0))
                         .bg(th.muted)
@@ -448,6 +454,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         SettingsPage::Layout => render_layout_page(&p),
         SettingsPage::Chat => render_chat_page(&p),
         SettingsPage::Font(slot) => render_font_page(&p, slot),
+        SettingsPage::Skills => render_skills_page(&p),
         SettingsPage::Dictation => render_dictation_page(&p),
         SettingsPage::Shortcuts => render_shortcuts_page(&p),
         SettingsPage::Config => render_config_page(&p),
@@ -476,7 +483,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
             let parent = p.page.parent();
             d.child(
                 div()
-                    .id("settings-back-btn")
+                    .key("settings-back-btn")
                     .size(px(28.0))
                     .rounded(px(7.0))
                     .flex()
@@ -498,7 +505,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         )
         .child(
             div()
-                .id("settings-close-btn")
+                .key("settings-close-btn")
                 .size(px(28.0))
                 .rounded(px(7.0))
                 .flex()
@@ -511,7 +518,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         );
 
     let card = div()
-        .id("settings-modal-card")
+        .key("settings-modal-card")
         .max_h(px(640.0))
         .rounded(px(14.0))
         .bg(th.popover)
@@ -525,7 +532,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         .child(header)
         .child(
             div()
-                .id("settings-body-scroll")
+                .key("settings-body-scroll")
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -538,7 +545,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
     );
 
     let backdrop = div()
-        .id("settings-modal-backdrop")
+        .key("settings-modal-backdrop")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.50))
@@ -701,6 +708,17 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         let cb = p.cb.on_navigate.clone();
         Arc::new(move || cb(SettingsPage::Chat, 1.0))
     };
+    let s = &cfg.skills;
+    let skills_on = [s.openui, s.diagrams, s.workspace, s.topic].into_iter().filter(|on| *on).count();
+    let skills_detail = match (skills_on, lang) {
+        (0, _) => tr(lang, "Off", "已关闭").to_string(),
+        (n, Lang::Zh) => format!("已开启 {n} 项"),
+        (n, _) => format!("{n} on"),
+    };
+    let nav_skills = {
+        let cb = p.cb.on_navigate.clone();
+        Arc::new(move || cb(SettingsPage::Skills, 1.0))
+    };
 
     let group2 = settings_group(th)
         .child(nav_row(
@@ -726,6 +744,17 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         ))
         .child(row_sep(th))
         .child(nav_row(
+            "set-nav-skills",
+            th,
+            tr(lang, "Skills", "技能"),
+            div()
+                .text_size(px(12.5))
+                .text_color(th.muted_fg)
+                .child(skills_detail),
+            nav_skills,
+        ))
+        .child(row_sep(th))
+        .child(nav_row(
             "set-nav-dictation",
             th,
             tr(lang, "Dictation", "语音听写"),
@@ -747,7 +776,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
     // Group 3: Edit configuration (settings.jsonc)
     let group3 = settings_group(th).child(
         div()
-            .id("set-nav-config")
+            .key("set-nav-config")
             .w_full()
             .py(px(10.0))
             .px(px(12.0))
@@ -798,7 +827,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         )
         .child(
             div()
-                .id("set-nav-about")
+                .key("set-nav-about")
                 .py(px(3.0))
                 .px(px(6.0))
                 .rounded(px(5.0))
@@ -852,7 +881,7 @@ fn render_theme_page(p: &SettingsModalProps<'_>) -> Div {
 
         group = group.child(
             div()
-                .id(SharedString::from(format!("set-theme-{}", preset.id)))
+                .key(SharedString::from(format!("set-theme-{}", preset.id)))
                 .w_full()
                 .min_h(px(42.0))
                 .py(px(8.0))
@@ -1177,6 +1206,54 @@ fn render_chat_page(p: &SettingsModalProps<'_>) -> Div {
         .child(expand)
 }
 
+fn render_skills_page(p: &SettingsModalProps<'_>) -> Div {
+    let (th, lang, on) = (p.theme, p.lang, &p.cfg.skills);
+    let list = settings_group(th)
+        .child(switch_row(
+            "set-skill-openui",
+            th,
+            tr(lang, "Cards and forms", "卡片与表单"),
+            Some(tr(lang, "OpenUI: tables, charts, forms to fill in", "OpenUI：表格、图表、可填写的表单")),
+            on.openui,
+            p.edit(|c| c.skills.openui = !c.skills.openui),
+        ))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-skill-diagrams",
+            th,
+            tr(lang, "Diagrams and formulas", "图示与公式"),
+            Some("Mermaid · SVG · LaTeX"),
+            on.diagrams,
+            p.edit(|c| c.skills.diagrams = !c.skills.diagrams),
+        ))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-skill-workspace",
+            th,
+            tr(lang, "Workspaces", "工作区"),
+            Some(tr(lang, "Arrange the sidebar and start sessions", "整理侧边栏、启动会话")),
+            on.workspace,
+            p.edit(|c| c.skills.workspace = !c.skills.workspace),
+        ))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-skill-topic",
+            th,
+            tr(lang, "Topics", "话题"),
+            Some(tr(lang, "Start and join group chats", "发起和加入多人讨论")),
+            on.topic,
+            p.edit(|c| c.skills.topic = !c.skills.topic),
+        ));
+    page_container()
+        .child(group_title(th, tr(lang, "What agents know about Karas", "让智能体知道 Karas 能做什么")))
+        .child(list)
+        .child(div().px(px(4.0)).text_size(px(11.5)).text_color(th.muted_fg).child(tr(
+            lang,
+            "Applies to sessions started from Karas from now on. omp, Claude Code, Codex and pi are told.",
+            "对之后从 Karas 新开的会话生效，支持 omp、Claude Code、Codex 和 pi。",
+        )))
+}
+
 /// Fixed-pitch families go by their names: measuring every installed font takes seconds. One that
 /// turns out proportional is replaced by the bundled font when the terminal is drawn.
 fn looks_monospaced(name: &str) -> bool {
@@ -1223,7 +1300,7 @@ fn render_font_page(p: &SettingsModalProps<'_>, slot: FontSlot) -> Div {
                 let edit = edit.clone();
                 let face = (!value.is_empty()).then(|| slot.face(&value));
                 div()
-                    .id(("set-font", i))
+                    .key(("set-font", i))
                     .w_full()
                     .h(px(FONT_ROW_H))
                     .px(px(12.0))
@@ -1451,7 +1528,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
         ))
         .child(
             div()
-                .id("set-cfg-save")
+                .key("set-cfg-save")
                 .px(px(11.0))
                 .py(px(4.5))
                 .rounded(px(6.0))
@@ -1598,7 +1675,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
             .child(status_el)
             .child(
                 div()
-                    .id("set-cfg-done")
+                    .key("set-cfg-done")
                     .px(px(14.0))
                     .py(px(5.0))
                     .rounded(px(7.0))
@@ -1700,6 +1777,8 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
 pub struct BotEditorProps<'a> {
     pub draft: &'a KarasBot,
     pub is_new: bool,
+    /// It has a name, so it can be saved.
+    pub ready: bool,
     pub name_input: Entity<KarasTextInput>,
     pub prompt_input: Entity<KarasTextInput>,
     pub theme: KarasTheme,
@@ -1715,40 +1794,18 @@ pub struct BotEditorProps<'a> {
 pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     let th = p.theme;
     let lang = p.lang;
-    let on_close_bg = p.on_close.clone();
-    let on_close_x = p.on_close.clone();
     let on_pick = p.on_pick_avatar.clone();
     let on_save = p.on_save.clone();
     let has_photo = p.draft.photo().is_some();
 
-    let label = |text: &'static str| {
-        div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(th.muted_fg).child(text)
-    };
-    let field = |input: &Entity<KarasTextInput>, min_h: f32| {
-        let focus = input.clone();
-        div()
-            .px(px(10.0))
-            .py(px(7.0))
-            .min_h(px(min_h))
-            .rounded(px(8.0))
-            .bg(th.muted)
-            .border_1()
-            .border_color(th.border)
-            .cursor(CursorStyle::IBeam)
-            // The text itself is only as tall as what is written.
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                let handle = focus.read(cx).focus_handle.clone();
-                window.focus(&handle, cx);
-            })
-            .child(input.clone())
-    };
+    const FACE: f32 = 34.0;
     // One of the avatars to choose from, ringed when it is the bot's.
     let choice = |id: SharedString, chosen: bool, face: AnyElement| {
         div()
-            .id(id)
-            .size(px(42.0))
+            .key(id)
+            .size(px(FACE + 6.0))
             .flex_shrink_0()
-            .rounded_full()
+            .rounded(px(corner(FACE) + 3.0))
             .border_2()
             .border_color(if chosen { th.primary } else { hsla(0.0, 0.0, 0.0, 0.0) })
             .flex()
@@ -1761,11 +1818,11 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     };
 
     let photo_face = if has_photo {
-        render_bot_avatar(p.draft, 34.0, th)
+        render_bot_avatar(p.draft, FACE, th)
     } else {
         div()
-            .size(px(34.0))
-            .rounded_full()
+            .size(px(FACE))
+            .rounded(px(corner(FACE)))
             .border_1()
             .border_dashed()
             .border_color(with_alpha(th.muted_fg, 0.6))
@@ -1785,194 +1842,126 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
             .tooltip(tooltip_view(photo_tip, None, th))
             .on_click(move |_, _, _| on_pick()),
     ];
-    let glyph = p.draft.glyph();
-    for (name, emoji) in BOT_PRESETS {
+    for id in BOT_MASCOTS {
         let preview = KarasBot {
             color: p.draft.color.clone(),
-            image: emoji.to_string(),
+            mascot: id.to_string(),
             ..Default::default()
         };
         let on_set = p.on_set_preset.clone();
         faces.push(
             choice(
-                format!("bot-pre-{name}").into(),
-                !has_photo && glyph == *emoji,
-                render_bot_avatar(&preview, 34.0, th),
+                format!("bot-pre-{id}").into(),
+                !has_photo && p.draft.mascot == *id,
+                render_bot_avatar(&preview, FACE, th),
             )
-            .on_click(move |_, _, _| on_set(emoji.to_string())),
+            .on_click(move |_, _, _| on_set(id.to_string())),
         );
     }
 
     let colors = BOT_COLORS.iter().map(|hex| {
-        let chosen = p.draft.color == *hex;
+        let chosen = p.draft.color == *hex || p.draft.color.is_empty() && *hex == BOT_COLORS[0];
         let on_set = p.on_set_color.clone();
         div()
-            .id(SharedString::from(format!("bot-col-{hex}")))
+            .key(SharedString::from(format!("bot-col-{hex}")))
             .size(px(24.0))
             .rounded_full()
             .border_2()
-            .border_color(if chosen { hex_to_hsla(hex) } else { hsla(0.0, 0.0, 0.0, 0.0) })
+            .border_color(if chosen { th.primary } else { hsla(0.0, 0.0, 0.0, 0.0) })
             .flex()
             .items_center()
             .justify_center()
             .cursor(CursorStyle::PointingHand)
             .when(!chosen, |d| d.hover(move |s| s.border_color(with_alpha(th.fg, 0.22))))
             .on_click(move |_, _, _| on_set(hex.to_string()))
-            .child(div().size(px(14.0)).rounded_full().bg(hex_to_hsla(hex)))
+            .child(
+                div()
+                    .size(px(16.0))
+                    .rounded_full()
+                    .bg(hex_to_hsla(hex))
+                    // The darkest ones are close to the dialog's own color.
+                    .border_1()
+                    .border_color(with_alpha(th.fg, 0.18)),
+            )
     });
 
-    let backdrop = div()
-        .id("bot-modal-bg")
-        .absolute()
-        .inset_0()
-        .bg(hsla(0.0, 0.0, 0.0, 0.50))
-        .flex()
-        .items_center()
-        .justify_center()
-        .on_click(move |_, _, _| on_close_bg())
-        .child(modal_card_glide(
-            "bot-modal-glide",
+    let mut body = vec![
+        div()
+            .flex()
+            .items_center()
+            .gap(px(14.0))
+            .child(render_bot_avatar(p.draft, 56.0, th))
+            .child(
+                labelled(tr(lang, "Name", "名称"), th, input_field("bot-name", &p.name_input, th))
+                    .flex_1()
+                    .min_w_0(),
+            )
+            .into_any_element(),
+        labelled(
+            tr(lang, "Avatar", "头像"),
+            th,
+            div().mx(px(-3.0)).flex().flex_wrap().gap(px(4.0)).children(faces),
+        )
+        .into_any_element(),
+    ];
+    // A picture covers it.
+    if !has_photo {
+        body.push(
             div()
-                .id("bot-modal-card")
-                .w(px(480.0))
-                .rounded(px(14.0))
-                .bg(th.popover)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
-                .p(px(18.0))
                 .flex()
-                .flex_col()
-                .gap(px(18.0))
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_size(px(14.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(th.fg)
-                                .child(if p.is_new {
-                                    tr(lang, "New bot", "新建机器人")
-                                } else {
-                                    tr(lang, "Edit bot", "编辑机器人")
-                                }),
-                        )
-                        .child(
-                            div()
-                                .id("bot-close-x")
-                                .size(px(28.0))
-                                .rounded(px(7.0))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor(CursorStyle::PointingHand)
-                                .hover(move |s| s.bg(th.hover))
-                                .on_click(move |_, _, _| on_close_x())
-                                .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(14.0))
-                        .child(render_bot_avatar(p.draft, 56.0, th))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(px(5.0))
-                                .child(label(tr(lang, "Name", "名称")))
-                                .child(field(&p.name_input, 32.0)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.0))
-                        .child(label(tr(lang, "Avatar", "头像")))
-                        .child(div().ml(px(-3.0)).flex().gap(px(6.0)).children(faces)),
-                )
-                // A picture covers it.
-                .when(!has_photo, |d| {
-                    d.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(label(tr(lang, "Avatar background", "头像底色")))
-                            .child(div().flex().gap(px(4.0)).children(colors)),
-                    )
-                })
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(5.0))
-                        .child(label(tr(lang, "Instructions", "指令")))
-                        .child(field(&p.prompt_input, 92.0))
-                        .child(
-                            div()
-                                .text_size(px(11.5))
-                                .text_color(with_alpha(th.muted_fg, 0.8))
-                                .child(tr(
-                                    lang,
-                                    "Every session this bot starts follows them. Changes apply to new sessions.",
-                                    "这个机器人新开的每个会话都会遵守。改动只对之后新开的会话生效。",
-                                )),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(if let Some(del) = p.on_delete {
-                            div()
-                                .id("bot-del-btn")
-                                .ml(px(-10.0))
-                                .px(px(10.0))
-                                .py(px(6.0))
-                                .rounded(px(7.0))
-                                .cursor(CursorStyle::PointingHand)
-                                .text_size(px(12.0))
-                                .text_color(th.danger)
-                                .hover(move |s| s.bg(with_alpha(th.danger, 0.14)))
-                                .on_click(move |_, _, _| del())
-                                .child(tr(lang, "Delete bot", "删除机器人"))
-                                .into_any_element()
-                        } else {
-                            div().into_any_element()
-                        })
-                        .child(
-                            div()
-                                .id("bot-save-btn")
-                                .px(px(16.0))
-                                .py(px(7.0))
-                                .rounded(px(8.0))
-                                .bg(th.primary)
-                                .cursor(CursorStyle::PointingHand)
-                                .text_size(px(12.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(th.primary_fg)
-                                .active(|s| s.opacity(0.74))
-                                .on_click(move |_, _, _| on_save())
-                                .child(if p.is_new {
-                                    tr(lang, "Create", "创建")
-                                } else {
-                                    tr(lang, "Save", "保存")
-                                }),
-                        ),
-                ),
-        ));
-    modal_backdrop_fade("bot-editor-backdrop-fade", backdrop)
+                .items_center()
+                .justify_between()
+                .child(label(tr(lang, "Avatar background", "头像底色"), th))
+                .child(div().flex().gap(px(4.0)).children(colors))
+                .into_any_element(),
+        );
+    }
+    body.push(
+        labelled(
+            tr(lang, "Instructions", "指令"),
+            th,
+            input_field("bot-prompt", &p.prompt_input, th).min_h(px(92.0)),
+        )
+        .child(
+            div().text_size(px(11.5)).text_color(with_alpha(th.muted_fg, 0.8)).child(tr(
+                lang,
+                "Every session this bot starts follows them. Changes apply to new sessions.",
+                "这个机器人新开的每个会话都会遵守。改动只对之后新开的会话生效。",
+            )),
+        )
+        .into_any_element(),
+    );
+    let delete = p.on_delete.map(|del| {
+        div()
+            .key("bot-del-btn")
+            .ml(px(-10.0))
+            .px(px(10.0))
+            .py(px(6.0))
+            .rounded(px(7.0))
+            .cursor(CursorStyle::PointingHand)
+            .text_size(px(12.0))
+            .text_color(th.danger)
+            .hover(move |s| s.bg(with_alpha(th.danger, 0.14)))
+            .on_click(move |_, _, _| del())
+            .child(tr(lang, "Delete bot", "删除机器人"))
+            .into_any_element()
+    });
+    let (title, action) = if p.is_new {
+        (tr(lang, "New bot", "新建机器人"), tr(lang, "Create", "创建"))
+    } else {
+        (tr(lang, "Edit bot", "编辑机器人"), tr(lang, "Save", "保存"))
+    };
+    let footer = form_footer(
+        ("bot-cancel-btn", "bot-save-btn"),
+        delete,
+        action,
+        p.ready,
+        th,
+        lang,
+        p.on_close.clone(),
+        move |_, _, _| on_save(),
+    );
+    dialog("bot-modal", title, body, footer, p.on_close, th)
 }
 
 // =========================================================================
@@ -1996,7 +1985,6 @@ pub struct NewChatModalProps<'a> {
     pub folder: &'a str,
     /// There are other folders to step to.
     pub many_folders: bool,
-    pub viewport_h: f32,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_close: Arc<dyn Fn() + 'static>,
@@ -2008,17 +1996,12 @@ pub struct NewChatModalProps<'a> {
 
 pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
-    let folder_name = if dirs::home_dir().is_some_and(|h| h.as_os_str() == p.folder) {
-        "~"
-    } else {
-        p.folder.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/")
-    };
 
     let chevron = |id: &'static str, icon: &'static str, dir: isize| {
         let step = p.on_step_folder.clone();
         div()
-            .id(id)
-            .size(px(22.0))
+            .key(id)
+            .size(px(26.0))
             .flex_shrink_0()
             .rounded(px(6.0))
             .flex()
@@ -2030,50 +2013,25 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
             .child(svg_icon(icon, 13.0, th.muted_fg))
     };
     let on_browse = p.on_browse_folder.clone();
-    let header = div()
-        .h(px(42.0))
-        .pl(px(13.0))
-        .pr(px(8.0))
+    let folder = div()
         .flex()
         .items_center()
         .gap(px(4.0))
-        .child(
-            div()
-                .flex_1()
-                .text_size(px(13.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(th.fg)
-                .child(tr(lang, "New session", "新建会话")),
-        )
         .when(p.many_folders, |d| d.child(chevron("new-ws-prev", "icons/chevron-left.svg", -1)))
         .child(
-            div()
-                .id("new-ws")
-                .h(px(22.0))
-                .px(px(6.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(5.0))
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(th.hover))
-                .tooltip(tooltip_view(tr(lang, "Choose a folder", "选择文件夹"), None, th))
-                .on_click(move |_, _, _| on_browse())
-                .child(svg_icon("icons/folder.svg", 12.0, th.muted_fg))
-                .child(
-                    div()
-                        .max_w(px(180.0))
-                        .text_size(px(12.0))
-                        .text_color(th.muted_fg)
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .child(folder_name.to_string()),
-                ),
+            folder_field("new-ws", p.folder, th, lang, move |_, _, _| on_browse())
+                .flex_1()
+                .min_w_0(),
         )
         .when(p.many_folders, |d| d.child(chevron("new-ws-next", "icons/chevron-right.svg", 1)));
 
-    let mut rows = div().p(px(5.0)).flex().flex_col();
+    let mut rows = div()
+        .p(px(4.0))
+        .rounded(px(10.0))
+        .border_1()
+        .border_color(th.border)
+        .flex()
+        .flex_col();
     for (i, agent) in p.agents.iter().enumerate() {
         let on = i == p.selected;
         let is_shell = agent == "shell";
@@ -2085,7 +2043,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         }
         rows = rows.child(
             div()
-                .id(SharedString::from(format!("new-ag-{agent}")))
+                .key(SharedString::from(format!("new-ag-{agent}")))
                 .h(px(34.0))
                 .px(px(10.0))
                 .rounded(px(8.0))
@@ -2110,7 +2068,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
                         .child(if is_shell {
                             tr(lang, "Terminal", "终端").to_string()
                         } else {
-                            agent.clone()
+                            agent_name(agent)
                         }),
                 )
                 .when(i < 9, |d| {
@@ -2143,10 +2101,6 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
             .child(text)
     };
     let footer = div()
-        .px(px(12.0))
-        .py(px(8.0))
-        .border_t_1()
-        .border_color(th.divider)
         .flex()
         .items_center()
         .gap(px(12.0))
@@ -2157,37 +2111,11 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         .child(hint("↵", tr(lang, "start", "启动")))
         .child(hint("esc", tr(lang, "close", "关闭")));
 
-    let on_close = p.on_close.clone();
-    let backdrop = div()
-        .id("new-chat-bg")
-        .absolute()
-        .inset_0()
-        .bg(hsla(0.0, 0.0, 0.0, 0.20))
-        .flex()
-        .justify_center()
-        .items_start()
-        .pt(px(p.viewport_h * 0.2))
-        .on_click(move |_, _, _| on_close())
-        .child(popover_entrance(
-            "new-chat-pop",
-            div()
-                .id("new-chat-card")
-                .w(px(400.0))
-                .rounded(px(12.0))
-                .overflow_hidden()
-                .bg(th.popover)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
-                .flex()
-                .flex_col()
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(header)
-                .child(div().h(px(1.0)).bg(th.divider))
-                .child(rows)
-                .child(footer),
-        ));
-    modal_backdrop_fade("new-chat-backdrop-fade", backdrop)
+    let body = vec![
+        labelled(tr(lang, "Where does it work?", "在哪个文件夹里做"), th, folder).into_any_element(),
+        labelled(tr(lang, "What to start", "启动什么"), th, rows).into_any_element(),
+    ];
+    dialog("new-chat", tr(lang, "New session", "新建会话"), body, footer, p.on_close, th)
 }
 
 // =========================================================================
@@ -2209,7 +2137,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
     let (on_cancel, on_cancel_bg, on_confirm) = (p.on_cancel.clone(), p.on_cancel, p.on_confirm);
     let button = |id: &'static str| {
         div()
-            .id(id)
+            .key(id)
             .px(px(14.0))
             .py(px(6.5))
             .rounded(px(8.0))
@@ -2219,7 +2147,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
             .active(|s| s.opacity(0.74))
     };
     let backdrop = div()
-        .id("close-session-bg")
+        .key("close-session-bg")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.50))
@@ -2230,7 +2158,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
         .child(modal_card_glide(
             "close-session-glide",
             div()
-                .id("close-session-card")
+                .key("close-session-card")
                 .w(px(360.0))
                 .rounded(px(14.0))
                 .bg(th.popover)
@@ -2424,7 +2352,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
             let cb = p.on_pick.clone();
             rows.push(
                 div()
-                    .id(SharedString::from(format!("pal-item-{idx}-{}", item.id)))
+                    .key(SharedString::from(format!("pal-item-{idx}-{}", item.id)))
                     .h(px(34.0))
                     .px(px(10.0))
                     .rounded(px(8.0))
@@ -2507,7 +2435,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
     }
 
     let card = div()
-        .id("command-palette-card")
+        .key("command-palette-card")
         .w(px(540.0))
         .max_h(px(440.0))
         .rounded(px(14.0))
@@ -2570,7 +2498,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
         );
 
     let backdrop = div()
-        .id("command-palette-bg")
+        .key("command-palette-bg")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.44))

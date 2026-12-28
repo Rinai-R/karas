@@ -1,0 +1,398 @@
+use serde_json::json;
+
+use super::*;
+
+const SVG: &str = "Here:\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 80\"><rect width=\"200\" height=\"80\" fill=\"#e02020\"/><circle cx=\"60\" cy=\"40\" r=\"30\" fill=\"#20c040\"/></svg>\n```\n";
+const MERMAID: &str = "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n";
+
+/// Starts with one session in which the agent said this.
+fn saying(text: &'static str) -> impl Fn(&FakeCore) {
+    move |core| {
+        let address = core.add_session("omp", "work");
+        core.reply(&address, text);
+    }
+}
+
+fn only(t: &mut E2e, prefix: &str) -> String {
+    t.until(prefix, |t| !t.all(prefix).is_empty());
+    t.all(prefix).remove(0)
+}
+
+#[test]
+fn drawings_show_and_leave_nothing_behind_when_closed() {
+    e2e(
+        |core| {
+            let address = core.add_session("omp", "work");
+            core.reply(&address, &format!("{SVG}\n{MERMAID}"));
+        },
+        |t| {
+            t.until("both drawings", |t| t.all("diag-body-").len() == 2);
+            // The composer has the keyboard until something else is clicked.
+            let words = t.text_bounds("Here:");
+            t.click_at(words.center());
+            t.move_to(point(px(700.0), px(5.0)), None);
+            t.run(500);
+            for body in t.all("diag-body-") {
+                let bounds = t.bounds(&body);
+                assert!(colours(&t.picture_of(bounds)) > 4, "{body} is empty");
+                let before = t.picture();
+                t.click(&body);
+                t.bounds("lightbox-card");
+                t.run(400);
+                assert!(difference(&before, &t.picture()) > 100_000);
+                t.shot(&format!("open-{}", body.trim_start_matches("diag-body-")));
+                t.click("lb-close");
+                t.until("the viewer to go", |t| !t.sees("lightbox-backdrop"));
+                t.move_to(point(px(700.0), px(5.0)), None);
+                t.run(500);
+                // No frame, shade or ring stays.
+                let after = t.picture();
+                t.shot("closed");
+                assert_same(&before, &after, &body);
+            }
+        },
+    );
+}
+
+#[test]
+fn a_picture_opens_and_closes_with_escape_or_a_click_beside_it() {
+    e2e(
+        |core| {
+            let address = core.add_session("omp", "work");
+            let cwd = core.terminal(&address)["cwd"].as_str().unwrap().to_string();
+            let red = image::RgbaImage::from_pixel(300, 200, image::Rgba([230, 30, 30, 255]));
+            red.save(format!("{cwd}/red.png")).unwrap();
+            core.reply(&address, "Look: ![red](red.png)");
+        },
+        |t| {
+            let picture = only(t, "md-img-");
+            t.run(300);
+            let bounds = t.bounds(&picture);
+            let inside = Bounds::centered_at(bounds.center(), size(px(20.0), px(20.0)));
+            let red = t.picture_of(inside);
+            assert!(red.pixels().all(|p| p[0] > 180 && p[1] < 90), "{:?}", red.get_pixel(5, 5));
+            t.click(&picture);
+            t.bounds("lightbox-card");
+            t.keys("escape");
+            t.until("the viewer to go", |t| !t.sees("lightbox-backdrop"));
+            t.click(&picture);
+            t.bounds("lightbox-card");
+            t.click_at(point(px(30.0), px(870.0)));
+            t.until("the viewer to go", |t| !t.sees("lightbox-backdrop"));
+        },
+    );
+}
+
+#[test]
+fn formulas_are_drawn_and_a_broken_one_shows_its_source() {
+    e2e(
+        saying("Energy is $E = mc^2$ here.\n\n$$\\int_0^1 x^2 \\, dx = \\frac{1}{3}$$\n\nAnd $\\frac{1}{$ is broken.\n\n$$\\undefined{x$$\n\nAfter."),
+        |t| {
+            t.until_text("After.");
+            let bounds = t.text_bounds("\\int_0");
+            assert!(colours(&t.picture_of(bounds)) > 3);
+            assert!(t.text().contains("is broken."));
+        },
+    );
+}
+
+#[test]
+fn messages_from_the_terminal_come_without_their_wrapping() {
+    e2e(
+        |core| {
+            let address = core.add_session("omp", "work");
+            let said = |text: &str| {
+                let content = json!([{ "type": "text", "text": text }]);
+                core.record(&address, json!({ "role": "user", "content": content }));
+            };
+            said("<system-reminder>\nToday: 2026-12-28\n</system-reminder>你好，继续");
+            said("<hc from=\"t9\">Please review my change.</hc>");
+            core.reply(&address, "好的。");
+        },
+        |t| {
+            t.until_text("好的。");
+            let text = t.text();
+            assert!(text.contains("你好，继续") && text.contains("Please review my change."));
+            for noise in ["system-reminder", "2026-12-28", "<hc", "</hc>", "\u{fffd}"] {
+                assert!(!text.contains(noise), "{noise} in {text}");
+            }
+        },
+    );
+}
+
+#[test]
+fn commands_show_their_progress_and_open() {
+    e2e(
+        |core| {
+            let address = core.add_session("omp", "work");
+            let call = |id: &str, command: &str| {
+                json!({ "type": "toolCall", "id": id, "name": "bash", "arguments": { "command": command } })
+            };
+            let content = json!([call("c1", "echo one"), call("c2", "sleep 60")]);
+            core.record(&address, json!({ "role": "assistant", "content": content }));
+            let output = json!([{ "type": "text", "text": "one-is-printed" }]);
+            core.record(&address, json!({ "role": "toolResult", "toolCallId": "c1", "content": output }));
+            core.set(&address, "status", json!({ "state": "working" }));
+            core.set(&address, "turn", json!(1));
+        },
+        |t| {
+            let header = only(t, "act-hdr-");
+            // The clock of the running one goes on.
+            let area = t.bounds(&header);
+            let before = t.picture_of(area);
+            t.run(1200);
+            assert!(difference(&before, &t.picture_of(area)) > 0);
+
+            t.click(&header);
+            t.until("both commands", |t| t.all("tool-row-").len() == 2);
+            t.run(400);
+            let first = t.all("tool-row-").remove(0);
+            t.click(&first);
+            t.until_text("one-is-printed");
+            t.click(&first);
+            t.until("it to fold", |t| !t.text().contains("one-is-printed"));
+        },
+    );
+}
+
+#[test]
+fn a_selection_spans_paragraphs_and_can_be_copied_quoted_and_asked_about() {
+    e2e(saying("The first paragraph.\n\nThe second one.\n\n- a point\n- another point\n"), |t| {
+        let (first, last) = (t.text_bounds("The first"), t.text_bounds("another point"));
+        let select = |t: &mut E2e| {
+            t.drag(
+                point(first.left() + px(1.0), first.center().y),
+                point(last.right() + px(30.0), last.center().y),
+            );
+            t.bounds("selection-bar");
+            t.run(300);
+        };
+        select(t);
+        t.keys("cmd-c");
+        let copied = t.clipboard();
+        for part in ["The first paragraph.", "The second one.", "a point", "another point"] {
+            assert!(copied.contains(part), "{copied}");
+        }
+
+        t.click("sel-quote");
+        t.type_text("why?");
+        let written = t.app(|app, cx| app.composer_input.read(cx).text().to_string());
+        assert!(written.starts_with("> The first paragraph.") && written.ends_with("why?"), "{written}");
+
+        select(t);
+        t.click("sel-side-chat");
+        t.click("side-input");
+        t.type_text("explain");
+        t.keys("enter");
+        t.until("the side chat", |t| t.core.calls("terminal.run").len() == 1);
+        let run = t.core.calls("terminal.run").remove(0);
+        assert_eq!(run["labels"]["karas.side_of"], "t1");
+        let asked = run["argv"].as_array().unwrap().last().unwrap().as_str().unwrap().to_string();
+        assert!(asked.contains("> The second one.") && asked.ends_with("explain"), "{asked}");
+        t.core.reply("t2", "Since it is so.");
+        t.until_text("Since it is so.");
+        // It stays beside its session, not in the list.
+        assert!(t.row("t2").is_none() && t.is_open("t1"));
+    });
+}
+
+#[test]
+fn messages_and_code_can_be_copied() {
+    e2e(saying("Run this:\n\n```sh\ncargo test\n```\n"), |t| {
+        let copy = only(t, "md-copy-");
+        t.click(&copy);
+        assert_eq!(t.clipboard().trim(), "cargo test");
+        let text = t.text_bounds("Run this:");
+        t.move_to(text.center(), None);
+        let copy = only(t, "msg-copy-");
+        t.click(&copy);
+        assert!(t.clipboard().starts_with("Run this:\n\n```sh"));
+    });
+}
+
+#[test]
+fn attachments_are_uploaded_removed_and_sent() {
+    e2e(saying("Ready."), |t| {
+        t.click("cmp-attach-btn");
+        t.run(200);
+        let files = ["notes.txt", "plan.txt"].map(|name| t.home.join(name));
+        for file in &files {
+            std::fs::write(file, "text").unwrap();
+        }
+        t.app(|app, cx| app.attach_files(files.to_vec(), cx));
+        t.until("both files", |t| t.all("att-chip-").len() == 2);
+        t.click("att-rm-0");
+        t.until("one file", |t| t.all("att-chip-").len() == 1);
+        t.send("Read it.");
+        t.until("the message", |t| t.core.calls("terminal.send").len() == 1);
+        let sent = t.core.calls("terminal.send")[0]["text"].as_str().unwrap().to_string();
+        assert!(sent.contains("Read it.") && sent.contains("/uploads/plan.txt"), "{sent}");
+        assert!(!sent.contains("notes.txt") && t.all("att-chip-").is_empty());
+    });
+}
+
+#[test]
+fn work_shows_above_the_composer_and_leaves_it_and_the_last_message_alone() {
+    let long = |core: &FakeCore| {
+        let address = core.add_session("omp", "work");
+        for n in 0..40 {
+            core.say(&address, &format!("Line number {n}."));
+        }
+        core.reply(&address, "The end.");
+    };
+    e2e(long, |t| {
+        t.until_text("The end.");
+        t.run(400);
+        let (input, send) = (t.bounds("composer-input"), t.bounds("cmp-send-btn"));
+        let gap = |t: &mut E2e| {
+            let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+            feed.bottom() - t.text_bounds("The end.").bottom()
+        };
+        let before = gap(t);
+
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        let line = t.bounds("chat-working-line");
+        t.run(900);
+        t.shot("working");
+        assert!((gap(t) - before).abs() < px(1.0), "{:?} was {before:?}", gap(t));
+        assert!(line.bottom() <= input.top());
+        t.click("composer-input");
+        t.type_text("next");
+        assert_eq!((t.bounds("composer-input"), t.bounds("cmp-send-btn")), (input, send));
+        assert!(t.bounds("cmp-stop-btn").right() <= send.left());
+
+        t.core.set("t1", "status", json!({ "state": "done" }));
+        t.until("the line to go", |t| !t.sees("chat-working-line") && !t.sees("cmp-stop-btn"));
+        t.run(300);
+        assert!((gap(t) - before).abs() < px(1.0));
+    });
+}
+
+#[test]
+fn the_model_list_scrolls_alone_and_switches_the_model() {
+    let long = |core: &FakeCore| {
+        let address = core.add_session("omp", "work");
+        for n in 0..40 {
+            core.say(&address, &format!("Line number {n}."));
+        }
+        core.reply(&address, "The end.");
+    };
+    e2e(long, |t| {
+        t.until_text("The end.");
+        t.run(400);
+        t.click("cmp-model-btn");
+        t.bounds("composer-model-popover");
+        let end = t.text_bounds("The end.");
+        t.hover("composer-model-popover");
+        t.wheel(160.0);
+        t.wheel(-160.0);
+        t.run(300);
+        assert_eq!(t.text_bounds("The end."), end);
+
+        t.click("mdl-opt-1");
+        t.until("the switch", |t| t.core.calls("terminal.send").len() == 1);
+        assert_eq!(t.core.calls("terminal.send")[0]["text"], "/switch fake/small");
+        t.until("the list to go", |t| !t.sees("composer-model-popover"));
+        // How full the context is.
+        assert!(t.sees("cmp-ctx-meta"));
+        let shown = t.app(|app, _| app.feed.snapshot.settings.context_window);
+        assert_eq!(shown, 200_000);
+        // Away from the list, the wheel moves the conversation.
+        t.move_to(end.center(), None);
+        t.wheel(400.0);
+        t.run(300);
+        t.until("the conversation to move", |t| t.sees("chat-jump-latest-btn"));
+    });
+}
+
+#[test]
+fn a_form_is_filled_in_and_answered_once() {
+    e2e(
+        saying("```openui\nname = Input(\"name\", \"Your name\", true)\nkind = Select(\"kind\", \"Kind\", [\"Bug\", \"Idea\"])\nform = Form(\"report\", [name, kind], \"Send it\")\nroot = Card(\"Report\", [form])\n```\n"),
+        |t| {
+            t.click("oui-field-name");
+            t.type_text("Rin");
+            let ideas = only(t, "oui-opt-");
+            t.click(&format!("{}-1", ideas.strip_suffix("-0").unwrap()));
+            let submit = only(t, "oui-btn-");
+            t.click(&submit);
+            t.until("the answer", |t| t.core.calls("terminal.send").len() == 1);
+            let sent = t.core.calls("terminal.send")[0]["text"].as_str().unwrap().to_string();
+            let sent: serde_json::Value =
+                serde_json::from_str(sent.strip_prefix("OpenUI ").unwrap()).unwrap();
+            assert_eq!(sent["values"], json!({ "name": "Rin", "kind": "Idea" }));
+            t.run(500);
+            if t.sees(&submit) {
+                t.click(&submit);
+            }
+            t.run(300);
+            assert_eq!(t.core.calls("terminal.send").len(), 1);
+            assert!(!t.text().contains("openui.submit"));
+        },
+    );
+}
+
+#[test]
+fn the_list_of_tasks_stays_in_view() {
+    e2e(saying("Ready."), |t| {
+        t.core.record("t1", json!({ "role": "assistant", "content": [
+            { "type": "toolCall", "id": "q", "name": "todo", "arguments": { "op": "init", "items": ["Look", "Write"] } }
+        ] }));
+        t.core.record("t1", json!({ "role": "toolResult", "toolCallId": "q", "content": [],
+            "details": { "phases": [{ "name": "Work", "tasks": [
+                { "content": "Look", "status": "completed" }, { "content": "Write", "status": "in_progress" }
+            ] }] } }));
+        t.until("the list of tasks", |t| t.sees("todo-strip"));
+        assert_eq!(t.app(|app, _| app.feed.snapshot.todos.len()), 2);
+    });
+}
+
+#[test]
+fn a_question_of_the_agent_is_answered_from_the_conversation() {
+    e2e(saying("Ready."), |t| {
+        t.core.set("t1", "screen", json!("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel"));
+        t.core.set("t1", "status", json!({ "state": "blocked", "kind": "question" }));
+        t.click("prompt-opt-1");
+        t.until("the answer", |t| !t.core.calls("terminal.keys").is_empty());
+        t.run(400);
+        let pressed: Vec<_> = t.core.calls("terminal.keys").iter().map(|c| c["keys"].clone()).collect();
+        assert!(json!(pressed).to_string().contains("2") || json!(pressed).to_string().contains("down"));
+        t.core.set("t1", "status", json!({ "state": "idle" }));
+        t.until("the question to go", |t| !t.sees("prompt-opt-1"));
+    });
+}
+
+#[test]
+fn the_panel_shows_what_changed_and_the_files() {
+    let repo = |core: &FakeCore| {
+        let address = core.add_session("omp", "work");
+        core.reply(&address, "Ready.");
+        let cwd = core.terminal(&address)["cwd"].as_str().unwrap().to_string();
+        let git = |args: &[&str]| {
+            let user = ["-c", "user.name=t", "-c", "user.email=t@t"];
+            let done = std::process::Command::new("git").arg("-C").arg(&cwd).args(user).args(args).status();
+            assert!(done.unwrap().success());
+        };
+        std::fs::write(format!("{cwd}/plan.txt"), "one\ntwo\n").unwrap();
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "first"]);
+        std::fs::write(format!("{cwd}/plan.txt"), "one\nthree\n").unwrap();
+    };
+    e2e(repo, |t| {
+        t.until_text("Ready.");
+        t.click("hdr-insp-toggle");
+        t.click("insp-tab-changes");
+        let change = only(t, "chg-");
+        assert!(change.ends_with("plan.txt"), "{change}");
+        t.run(300);
+        let row = t.bounds(&change);
+        let under = Bounds::new(point(row.left(), row.bottom()), size(row.size.width, px(70.0)));
+        let folded = t.picture_of(under);
+        t.click(&change);
+        t.run(500);
+        assert!(difference(&folded, &t.picture_of(under)) > 500, "nothing unfolds");
+        t.click("insp-tab-files");
+        t.until("the file", |t| t.all("ws-").iter().any(|id| id.ends_with("plan.txt") && t.sees(id)));
+    });
+}

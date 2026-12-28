@@ -10,6 +10,7 @@ use gpui::{
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{OpenUiNode, OpenUiValue};
 
+use crate::mark::Key;
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -30,6 +31,65 @@ pub struct OpenUiRenderProps<'a> {
 
 pub fn render_openui_block(node: &OpenUiNode, props: &OpenUiRenderProps<'_>) -> AnyElement {
     render_node(node, props, None, "0")
+}
+
+/// Holds the cards of the agent's last message above its terminal, which can only show their source.
+pub fn render_card_dock(
+    cards: Vec<AnyElement>,
+    th: KarasTheme,
+    lang: Lang,
+    on_close: impl Fn() + 'static,
+) -> AnyElement {
+    div()
+        .key("card-dock")
+        .w_full()
+        .max_h(relative(0.55))
+        .flex_shrink_0()
+        .flex()
+        .flex_col()
+        .border_b_1()
+        .border_color(th.divider)
+        .child(
+            div()
+                .h(px(30.0))
+                .flex_shrink_0()
+                .pl(px(16.0))
+                .pr(px(10.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(px(11.5))
+                .text_color(th.muted_fg)
+                .child(tr(lang, "From the agent's last message", "来自智能体的上一条消息"))
+                .child(
+                    div()
+                        .key("card-dock-close")
+                        .size(px(22.0))
+                        .rounded(px(6.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(move |_, _, _| on_close())
+                        .child(svg_icon("icons/x.svg", 12.0, th.muted_fg)),
+                ),
+        )
+        .child(
+            div()
+                .id("card-dock-scroll")
+                .min_h_0()
+                .overflow_y_scroll()
+                .px(px(16.0))
+                .pb(px(12.0))
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .children(cards.into_iter().map(|card| {
+                    div().w_full().max_w(px(780.0)).mx_auto().flex_shrink_0().child(card)
+                })),
+        )
+        .into_any_element()
 }
 
 fn render_node(
@@ -1111,7 +1171,7 @@ fn render_tabs(
         let on_change = props.on_change.clone();
 
         let btn = div()
-            .id(SharedString::from(format!(
+            .key(SharedString::from(format!(
                 "oui-tab-{}-{}-{}",
                 props.form_key, path, idx
             )))
@@ -1265,17 +1325,19 @@ fn render_input(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) ->
         .to_string();
 
     let field = div()
+        .key(SharedString::from(format!("oui-field-{field_name}")))
         .w_full()
+        .max_w(px(if is_textarea { 560.0 } else { 380.0 }))
         .min_h(px(if is_textarea { 52.0 } else { 32.0 }))
         .px(px(10.0))
         .py(px(7.0))
         .rounded(px(8.0))
         .bg(with_alpha(th.bg, 0.72))
         .border_1()
-        .border_color(if value.is_empty() { th.border } else { with_alpha(th.primary, 0.6) })
+        .border_color(th.border)
         .text_size(px(12.5));
     let field = if props.submitted {
-        field.opacity(0.65).text_color(th.fg).child(value)
+        field.text_color(th.fg_secondary).child(value)
     } else {
         let (form_key, name) = (props.form_key.clone(), field_name.clone());
         let on_change = props.on_change.clone();
@@ -1335,13 +1397,14 @@ fn render_choice(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) -
 
     for (idx, opt) in options.into_iter().enumerate() {
         let is_selected = selected.as_deref() == Some(opt.as_str());
+        let accent = if props.submitted { th.muted_fg } else { th.primary };
         let fk = props.form_key.clone();
         let fname = field_name.clone();
         let opt_val = opt.clone();
         let on_change = props.on_change.clone();
 
         let mut pill = div()
-            .id(SharedString::from(format!(
+            .key(SharedString::from(format!(
                 "oui-opt-{}-{}-{}",
                 props.form_key, path, idx
             )))
@@ -1356,12 +1419,16 @@ fn render_choice(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) -
                 FontWeight::NORMAL
             })
             .bg(if is_selected {
-                with_alpha(th.primary, 0.20)
+                with_alpha(accent, 0.18)
             } else {
                 with_alpha(th.muted, 0.55)
             })
-            .border_color(if is_selected { th.primary } else { th.border })
-            .text_color(if is_selected { th.primary } else { th.fg })
+            .border_color(if is_selected { with_alpha(accent, 0.7) } else { th.border })
+            .text_color(match (is_selected, props.submitted) {
+                (true, false) => th.primary,
+                (false, true) => th.muted_fg,
+                _ => th.fg,
+            })
             .child(opt);
 
         if !props.submitted {
@@ -1377,8 +1444,6 @@ fn render_choice(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str) -
                 .on_click(move |_ev, _win, _cx| {
                     on_change(fk.clone(), fname.clone(), serde_json::json!(opt_val));
                 });
-        } else {
-            pill = pill.opacity(0.7);
         }
 
         pills = pills.child(pill);
@@ -1437,7 +1502,7 @@ fn render_checkbox(node: &OpenUiNode, props: &OpenUiRenderProps<'_>, path: &str)
         });
 
     let mut row = div()
-        .id(SharedString::from(format!(
+        .key(SharedString::from(format!(
             "oui-chk-{}-{}",
             props.form_key, path
         )))
@@ -1486,18 +1551,12 @@ fn render_button(
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(6.0))
-            .px(px(12.0))
-            .py(px(6.5))
-            .rounded(px(8.0))
-            .bg(with_alpha(th.success, 0.16))
-            .border_1()
-            .border_color(with_alpha(th.success, 0.40))
-            .text_size(px(12.5))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(th.success)
-            .opacity(0.85)
-            .child(format!("✓ {}", tr(props.lang, "Submitted", "已提交")))
+            .gap(px(5.0))
+            .py(px(4.0))
+            .text_size(px(12.0))
+            .text_color(th.muted_fg)
+            .child(svg_icon("icons/check.svg", 12.0, th.success))
+            .child(tr(props.lang, "Submitted", "已提交"))
             .into_any_element();
     }
 
@@ -1530,7 +1589,7 @@ fn render_button(
     };
 
     div()
-        .id(SharedString::from(format!(
+        .key(SharedString::from(format!(
             "oui-btn-{}-{}",
             props.form_key, path
         )))

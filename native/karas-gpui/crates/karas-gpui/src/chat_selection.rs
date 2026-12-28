@@ -266,6 +266,13 @@ pub fn selected_text() -> Option<String> {
     with_selection(|s| Some(s.text()).filter(|t| !t.is_empty()))
 }
 
+/// The runs drawn last, with where they are.
+#[cfg(test)]
+pub fn painted() -> Vec<(String, Bounds<Pixels>)> {
+    with_selection(|s| s.runs.iter().map(|r| (r.text.to_string(), r.bounds)).collect())
+}
+
+/// Drops the selection.
 pub fn clear_selection() {
     with_selection(|s| {
         s.selected = None;

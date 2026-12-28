@@ -21,6 +21,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
     "terminal",
     "paneGap",
     "voice",
+    "skills",
 ];
 
 const VALID_LANGUAGES: &[&str] = &["system", "zh", "en"];
@@ -215,6 +216,22 @@ impl Default for VoiceConfig {
     }
 }
 
+/// Which built-in skills agents started from now on are told about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SkillsConfig {
+    pub openui: bool,
+    pub diagrams: bool,
+    pub workspace: bool,
+    pub topic: bool,
+}
+
+impl Default for SkillsConfig {
+    fn default() -> Self {
+        Self { openui: true, diagrams: true, workspace: true, topic: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KarasConfig {
@@ -229,6 +246,7 @@ pub struct KarasConfig {
     pub terminal: TerminalConfig,
     pub pane_gap: u32,
     pub voice: VoiceConfig,
+    pub skills: SkillsConfig,
 }
 
 impl Default for KarasConfig {
@@ -244,6 +262,7 @@ impl Default for KarasConfig {
             terminal: TerminalConfig::default(),
             pane_gap: 8,
             voice: VoiceConfig::default(),
+            skills: SkillsConfig::default(),
         }
     }
 }

@@ -2933,6 +2933,7 @@ dependencies = [
  "ghostty-vt",
  "gpui",
  "gpui_platform",
+ "gpui_platform_apple",
  "image",
  "karas-core",
  "objc2 0.6.5",

@@ -11,6 +11,7 @@ use gpui::{
     percentage, prelude::*, pulsating_between, px, relative, svg,
 };
 
+use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};
 
 /// Critically damped ~350ms zero-bounce spring matching Alma's `hdsFramerSpring(350ms, 0)`.
@@ -358,7 +359,7 @@ pub fn toggle_switch(
     let target = if on { 1.0 } else { 0.0 };
     let spring = || SpringAnimation::new(TAB_SPRING).to(target).with_epsilon(0.005);
     div()
-        .id(id)
+        .key(id)
         .relative()
         .flex_shrink_0()
         .w(px(34.0))
@@ -676,7 +677,7 @@ pub fn segmented_pill_control(
             with_alpha(th.muted_fg, 0.85)
         };
         let mut btn = div()
-            .id(item.id)
+            .key(item.id)
             .w(px(seg_w))
             .h(px(inner_h))
             .rounded(px(5.5))

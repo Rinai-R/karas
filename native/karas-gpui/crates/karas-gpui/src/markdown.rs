@@ -16,7 +16,7 @@ use gpui::{
 };
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
-    FileCardRef, extract_file_cards, parse_openui, resolve_image_path,
+    FileCardRef, OpenUiNode, extract_file_cards, parse_openui, resolve_image_path,
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use syntect::easy::HighlightLines;
@@ -24,6 +24,7 @@ use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
+use crate::mark::Key;
 use crate::chat_selection::{SelectableText, selectable_block};
 use crate::components::svg_icon;
 use crate::image_cache::load_local_file_image;
@@ -295,6 +296,15 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
     }
 
     segments
+}
+
+/// The cards in a message that can be drawn, each with the line its block starts at.
+pub fn openui_cards(text: &str) -> Vec<(usize, OpenUiNode)> {
+    let cards = split_openui_segments(text).into_iter().filter_map(|segment| match segment {
+        Segment::OpenUi { block_line, code } => Some((block_line, parse_openui(&code).ok()?)),
+        _ => None,
+    });
+    cards.collect()
 }
 
 fn render_openui_segment(
@@ -1009,7 +1019,7 @@ fn render_inline_image(
             let on_lb = mctx.on_open_lightbox.clone();
 
             return div()
-                .id(SharedString::from(format!(
+                .key(SharedString::from(format!(
                     "md-img-{}-{}",
                     mctx.message_id, idx
                 )))
@@ -1065,7 +1075,7 @@ fn render_inline_image(
             file_name
         };
         return div()
-            .id(SharedString::from(format!(
+            .key(SharedString::from(format!(
                 "md-img-missing-{}-{}",
                 mctx.message_id, idx
             )))
@@ -1099,7 +1109,7 @@ fn render_inline_image(
         url.clone()
     };
     div()
-        .id(SharedString::from(format!(
+        .key(SharedString::from(format!(
             "md-img-url-{}-{}",
             mctx.message_id, idx
         )))
@@ -1530,7 +1540,7 @@ fn render_code_block(
         )
         .child(
             div()
-                .id(SharedString::from(format!(
+                .key(SharedString::from(format!(
                     "md-copy-{}-{}",
                     mctx.message_id, idx
                 )))
@@ -1620,7 +1630,7 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
 
         row = row.child(
             div()
-                .id(SharedString::from(format!(
+                .key(SharedString::from(format!(
                     "md-file-{}-{}",
                     mctx.message_id, idx
                 )))

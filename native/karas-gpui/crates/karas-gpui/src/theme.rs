@@ -351,12 +351,14 @@ impl KarasTheme {
         }
     }
 
-    #[allow(dead_code)]
+    /// The ground the panes lie on. In an opaque window the sidebar is part of it, so that the
+    /// main pane is the one card on top.
     pub fn root_fill(&self, cfg: &KarasConfig) -> Hsla {
-        match cfg.window.material.as_str() {
-            "sidebar" | "frosted" | "glass" | "glass-clear" => hsla(0.0, 0.0, 0.0, 0.0),
-            _ => self.bg,
-        }
+        if Self::is_see_through(cfg) { hsla(0.0, 0.0, 0.0, 0.0) } else { self.sidebar_bg }
+    }
+
+    pub fn is_see_through(cfg: &KarasConfig) -> bool {
+        Self::window_background_appearance(cfg) == WindowBackgroundAppearance::Blurred
     }
 
     /// How much of the blurred desktop a pane covers. The setting is what the sidebar covers in the

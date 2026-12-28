@@ -5,12 +5,15 @@ mod chat_selection;
 mod chat_view;
 mod components;
 mod composer_extras;
+mod dialog;
 mod dictation;
 mod files_panel;
 mod glide;
 mod image_cache;
 mod macos_chrome;
+mod mark;
 mod markdown;
+mod mascot;
 mod motion;
 mod openui_view;
 mod rich_media;
@@ -19,6 +22,7 @@ mod side_chat;
 mod sidebar;
 mod terminal_view;
 mod theme;
+mod topic_view;
 use std::path::PathBuf;
 
 use gpui::{
@@ -98,15 +102,19 @@ fn parse_launch_options() -> LaunchOptions {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(("workspace", rest)) = args.split_first().map(|(a, rest)| (a.as_str(), rest)) {
-        match karas_core::workspace_cli::run(rest) {
-            Ok(text) => println!("{text}"),
-            Err(err) => {
-                eprintln!("{err:#}");
-                std::process::exit(1);
-            }
+    let command = match args.first().map(String::as_str) {
+        Some("workspace") => Some(karas_core::workspace_cli::run(&args[1..])),
+        Some("topic") => Some(karas_core::topic_cli::run(&args[1..])),
+        Some("skill") => Some(karas_core::skills::run(&args[1..])),
+        _ => None,
+    };
+    match command {
+        Some(Ok(text)) => return println!("{text}"),
+        Some(Err(err)) => {
+            eprintln!("{err:#}");
+            std::process::exit(1);
         }
-        return;
+        None => {}
     }
     let opts = parse_launch_options();
     application()

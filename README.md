@@ -7,7 +7,9 @@ Karas is a native macOS app for running and managing coding agents. It is writte
 - **Chat or terminal.** Read an OMP, Pi, Claude Code or Codex session as a conversation, use its real terminal, or show both side by side. Other agents open in their terminal.
 - **Bots and chats.** Give a bot a name, a picture and an optional base prompt, and keep its sessions under it.
 - **Workspaces.** Group sessions in the sidebar. Agents can create and arrange workspaces too, with `Karas workspace`.
+- **Topics.** Let several bots and agents work on one thing together in a group chat.
 - **Rich replies.** Conversations show LaTeX, Mermaid, SVG, images and OpenUI forms.
+- **Built-in skills.** Agents started from Karas know how to show cards, forms and diagrams, and how to arrange workspaces and topics. Each skill can be turned off in the settings.
 - **Side panel.** Review a session's changes as inline diffs, browse its files or open a web page.
 - **One settings file.** Edit `~/.config/karas/settings.jsonc` and the app updates as you save. The interface is in English and Simplified Chinese.
 

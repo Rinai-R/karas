@@ -21,6 +21,7 @@ use ratex_types::color::Color as MathColor;
 use ratex_types::math_style::MathStyle;
 use regex::Regex;
 
+use crate::mark::Key;
 use crate::components::svg_icon;
 use crate::image_cache::CachedImage;
 use crate::macos_chrome::open_external_path;
@@ -597,7 +598,7 @@ pub fn render_display_math_card(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("math-copy-{id_key}")))
+                        .key(SharedString::from(format!("math-copy-{id_key}")))
                         .px(px(7.0))
                         .py(px(2.0))
                         .rounded(px(5.0))
@@ -1340,7 +1341,7 @@ pub fn render_vector_diagram_card(
                             .gap(px(6.0))
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("diag-zoom-{id_key}")))
+                                    .key(SharedString::from(format!("diag-zoom-{id_key}")))
                                     .px(px(7.0))
                                     .py(px(2.0))
                                     .rounded(px(5.0))
@@ -1357,7 +1358,7 @@ pub fn render_vector_diagram_card(
                             )
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("diag-copy-{id_key}")))
+                                    .key(SharedString::from(format!("diag-copy-{id_key}")))
                                     .px(px(7.0))
                                     .py(px(2.0))
                                     .rounded(px(5.0))
@@ -1376,7 +1377,7 @@ pub fn render_vector_diagram_card(
             )
             .child(
                 div()
-                    .id(SharedString::from(format!("diag-body-{id_key}")))
+                    .key(SharedString::from(format!("diag-body-{id_key}")))
                     .w_full()
                     .p(px(14.0))
                     .flex()
@@ -1516,7 +1517,7 @@ pub fn render_unified_diff_block(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("diff-copy-{id_key}")))
+                        .key(SharedString::from(format!("diff-copy-{id_key}")))
                         .px(px(7.0))
                         .py(px(2.0))
                         .rounded(px(5.0))
@@ -1565,7 +1566,7 @@ pub fn render_lightbox_modal(
     let on_z_in = on_zoom;
 
     let backdrop = div()
-        .id("lightbox-backdrop")
+        .key("lightbox-backdrop")
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.80))
@@ -1578,7 +1579,7 @@ pub fn render_lightbox_modal(
         .child(modal_card_glide(
             "lightbox-card-glide",
             div()
-                .id("lightbox-card")
+                .key("lightbox-card")
                 .max_w(relative(0.92))
                 .max_h(relative(0.90))
                 .rounded(px(14.0))
@@ -1617,7 +1618,7 @@ pub fn render_lightbox_modal(
                                 .gap(px(6.0))
                                 .child(
                                     div()
-                                        .id("lb-zoom-out")
+                                        .key("lb-zoom-out")
                                         .px(px(8.0))
                                         .py(px(3.5))
                                         .rounded(px(6.0))
@@ -1631,7 +1632,7 @@ pub fn render_lightbox_modal(
                                 )
                                 .child(
                                     div()
-                                        .id("lb-zoom-reset")
+                                        .key("lb-zoom-reset")
                                         .px(px(8.0))
                                         .py(px(3.5))
                                         .rounded(px(6.0))
@@ -1646,7 +1647,7 @@ pub fn render_lightbox_modal(
                                 )
                                 .child(
                                     div()
-                                        .id("lb-zoom-in")
+                                        .key("lb-zoom-in")
                                         .px(px(8.0))
                                         .py(px(3.5))
                                         .rounded(px(6.0))
@@ -1661,7 +1662,7 @@ pub fn render_lightbox_modal(
                                 .when_some(item.source_path.clone(), |d, path| {
                                     d.child(
                                         div()
-                                            .id("lb-open-ext")
+                                            .key("lb-open-ext")
                                             .px(px(9.0))
                                             .py(px(3.5))
                                             .rounded(px(6.0))
@@ -1676,7 +1677,7 @@ pub fn render_lightbox_modal(
                                 })
                                 .child(
                                     div()
-                                        .id("lb-close")
+                                        .key("lb-close")
                                         .size(px(28.0))
                                         .rounded(px(6.0))
                                         .flex()
@@ -1695,6 +1696,8 @@ pub fn render_lightbox_modal(
                         .flex_1()
                         .min_h(px(240.0))
                         .p(px(20.0))
+                        // Clipping is square: it would stick out of the card's corners.
+                        .rounded_b(px(13.0))
                         .bg(th.code_bg)
                         .overflow_y_scroll()
                         .flex()

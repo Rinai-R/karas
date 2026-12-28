@@ -1,0 +1,358 @@
+//! A herdr-core that speaks the real protocol over a real socket but runs nothing. Its agents
+//! write omp transcripts where omp does; the test says what they answer.
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use karas_core::herdr::{
+    FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
+};
+use parking_lot::Mutex;
+use serde_json::{Value, json};
+
+const CHANNEL: u32 = 1;
+
+#[derive(Default)]
+struct State {
+    home: PathBuf,
+    terminals: Vec<Value>,
+    docs: HashMap<String, (Value, u64)>,
+    /// Every request that changes something, in order.
+    calls: Vec<(String, Value)>,
+    /// What to answer a method with instead, once.
+    failures: HashMap<String, String>,
+    screens: HashMap<String, Screen>,
+    records: u64,
+}
+
+#[derive(Default)]
+struct Screen {
+    size: (u16, u16),
+    /// Everything the program printed.
+    output: Vec<u8>,
+    typed: Vec<u8>,
+    focused: bool,
+    viewers: Vec<UnixStream>,
+}
+
+impl Screen {
+    fn show(&mut self, frame: u8, payload: &[u8]) {
+        let bytes = encode_frame(CHANNEL, frame, payload);
+        self.viewers.retain_mut(|viewer| viewer.write_all(&bytes).is_ok());
+    }
+}
+
+#[derive(Clone)]
+pub struct FakeCore(Arc<Mutex<State>>);
+
+impl FakeCore {
+    pub fn listen(socket: &Path, home: &Path) -> Self {
+        let listener = UnixListener::bind(socket).expect("bind the fake core's socket");
+        let core = Self(Arc::new(Mutex::new(State {
+            home: home.to_path_buf(),
+            ..Default::default()
+        })));
+        let serving = core.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let core = serving.clone();
+                std::thread::spawn(move || core.serve(stream));
+            }
+        });
+        core
+    }
+
+    /// A session someone started in a terminal of their own, in the folder `folder` of the home.
+    pub fn add_session(&self, agent: &str, folder: &str) -> String {
+        let cwd = self.0.lock().home.join(folder);
+        fs::create_dir_all(&cwd).unwrap();
+        self.start(&json!({ "argv": [agent], "cwd": cwd }))
+    }
+
+    fn start(&self, params: &Value) -> String {
+        let mut state = self.0.lock();
+        let address = format!("t{}", state.terminals.len() + 1);
+        let argv: Vec<&str> =
+            params["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let agent = argv.first().copied().unwrap_or("");
+        let now = chrono::Utc::now().timestamp_millis();
+        state.terminals.push(json!({
+            "address": address,
+            "argv": argv,
+            "agent": agent,
+            "cwd": params["cwd"],
+            "labels": params.get("labels").cloned().unwrap_or(json!({})),
+            "state": "live",
+            "status": { "state": "idle" },
+            "turn": 0,
+            "created_ms": now,
+            "status_ms": now,
+        }));
+        state.screens.insert(address.clone(), Screen { size: (80, 24), ..Default::default() });
+        // The first message comes last, after the options and their values.
+        let task = (argv.len() > 1 && params["keep"] != true).then(|| argv[argv.len() - 1].trim());
+        let task = task.map(str::to_string);
+        drop(state);
+        if let Some(task) = task {
+            self.told(&address, &task);
+        }
+        address
+    }
+
+    /// The agent got a message and works on it.
+    fn told(&self, address: &str, text: &str) {
+        if text.starts_with('/') {
+            return;
+        }
+        self.record(address, json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
+        self.set(address, "status", json!({ "state": "working" }));
+        let turn = self.terminal(address)["turn"].as_u64().unwrap_or(0);
+        self.set(address, "turn", json!(turn + 1));
+    }
+
+    /// The agent answers and is done.
+    pub fn reply(&self, address: &str, text: &str) {
+        self.say(address, text);
+        self.set(address, "status", json!({ "state": "done" }));
+    }
+
+    /// The agent says something and goes on.
+    pub fn say(&self, address: &str, text: &str) {
+        self.record(address, json!({
+            "role": "assistant",
+            "model": "fake/large",
+            "content": [{ "type": "text", "text": text }],
+            "usage": { "input": 1200, "output": 300, "contextWindow": 200000 },
+        }));
+    }
+
+    /// Appends a message to the session's transcript.
+    pub fn record(&self, address: &str, message: Value) {
+        self.append(address, json!({ "type": "message", "message": message }));
+    }
+
+    pub fn append(&self, address: &str, mut record: Value) {
+        let file = self.transcript(address);
+        let mut state = self.0.lock();
+        state.records += 1;
+        record["id"] = json!(format!("r{}", state.records));
+        if record["timestamp"].is_null() {
+            record["timestamp"] = json!(chrono::Utc::now().to_rfc3339());
+        }
+        let mut out = fs::OpenOptions::new().create(true).append(true).open(file).unwrap();
+        writeln!(out, "{record}").unwrap();
+    }
+
+    fn transcript(&self, address: &str) -> PathBuf {
+        let cwd = PathBuf::from(self.terminal(address)["cwd"].as_str().unwrap_or(""));
+        let home = self.0.lock().home.clone();
+        let name = cwd.strip_prefix(&home).unwrap().to_string_lossy().replace('/', "-");
+        let folder = home.join(".omp/agent/sessions").join(format!("-{name}"));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(format!("session_{address}.jsonl"));
+        if !file.exists() {
+            let head = json!({ "type": "session", "version": 3, "id": address, "cwd": cwd });
+            fs::write(&file, format!("{head}\n")).unwrap();
+            self.set(address, "session_id", json!(format!("session_{address}")));
+        }
+        file
+    }
+
+    pub fn terminal(&self, address: &str) -> Value {
+        let state = self.0.lock();
+        state.terminals.iter().find(|t| t["address"] == address).cloned().unwrap_or(Value::Null)
+    }
+
+    pub fn set(&self, address: &str, key: &str, value: Value) {
+        let mut state = self.0.lock();
+        if let Some(t) = state.terminals.iter_mut().find(|t| t["address"] == address) {
+            t[key] = value;
+            t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+        }
+    }
+
+    /// The parameters of every call of `method` so far.
+    pub fn calls(&self, method: &str) -> Vec<Value> {
+        let state = self.0.lock();
+        state.calls.iter().filter(|(m, _)| m == method).map(|(_, p)| p.clone()).collect()
+    }
+
+    /// Makes the next call of `method` fail.
+    pub fn fail_next(&self, method: &str, message: &str) {
+        self.0.lock().failures.insert(method.to_string(), message.to_string());
+    }
+
+    /// The program in the terminal prints this.
+    pub fn print(&self, address: &str, output: &str) {
+        let mut state = self.0.lock();
+        let screen = state.screens.get_mut(address).unwrap();
+        screen.output.extend_from_slice(output.as_bytes());
+        screen.show(FRAME_DATA, output.as_bytes());
+    }
+
+    pub fn typed(&self, address: &str) -> String {
+        String::from_utf8_lossy(&self.0.lock().screens[address].typed).into_owned()
+    }
+
+    pub fn screen_size(&self, address: &str) -> (u16, u16) {
+        self.0.lock().screens[address].size
+    }
+
+    fn serve(&self, stream: UnixStream) {
+        let mut writer = stream.try_clone().unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
+            let request: Value = serde_json::from_str(&line).unwrap();
+            line.clear();
+            let framed = request["params"]["framed"] == true;
+            let mut reply = self.answer(request["method"].as_str().unwrap(), &request["params"]);
+            if framed {
+                reply["result"]["framed"] = json!(true);
+            }
+            reply["id"] = request["id"].clone();
+            reply["jsonrpc"] = json!("2.0");
+            if writeln!(writer, "{reply}").is_err() {
+                return;
+            }
+            if framed {
+                return self.serve_frames(reader, writer);
+            }
+        }
+    }
+
+    fn serve_frames(&self, mut reader: BufReader<UnixStream>, mut writer: UnixStream) {
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let mut attached: Option<String> = None;
+        loop {
+            let (frames, used) = decode_frames(&buf);
+            buf.drain(..used);
+            for frame in frames {
+                let Some(address) = &attached else {
+                    let request: Value = serde_json::from_slice(&frame.payload).unwrap();
+                    let params = &request["params"];
+                    let address = params["terminal"].as_str().unwrap().to_string();
+                    let result = json!({
+                        "channel": CHANNEL,
+                        "automatic_input": true,
+                        "resize_notifications": true,
+                    });
+                    let reply = json!({ "id": request["id"], "result": result }).to_string();
+                    let _ = writer.write_all(&encode_frame(0, FRAME_DATA, reply.as_bytes()));
+                    let mut state = self.0.lock();
+                    let screen = state.screens.get_mut(&address).unwrap();
+                    if params["observe"] == true {
+                        let viewer = writer.try_clone().unwrap();
+                        let (cols, rows) = screen.size;
+                        let output = screen.output.clone();
+                        let _ = writer.write_all(&encode_frame(CHANNEL, FRAME_RESIZE, &size(cols, rows)));
+                        let _ = writer.write_all(&encode_frame(CHANNEL, FRAME_DATA, &output));
+                        screen.viewers.push(viewer);
+                    } else {
+                        let of = |key: &str| params[key].as_u64().unwrap() as u16;
+                        screen.size = (of("cols"), of("rows"));
+                    }
+                    drop(state);
+                    attached = Some(address);
+                    continue;
+                };
+                let mut state = self.0.lock();
+                let screen = state.screens.get_mut(address).unwrap();
+                match frame.frame_type {
+                    FRAME_DATA => screen.typed.extend_from_slice(&frame.payload),
+                    FRAME_FOCUS => screen.focused = frame.payload == [1],
+                    FRAME_RESIZE => {
+                        let p = &frame.payload;
+                        let new = (u16::from_le_bytes([p[0], p[1]]), u16::from_le_bytes([p[2], p[3]]));
+                        if new != screen.size {
+                            screen.size = new;
+                            screen.show(FRAME_RESIZE, &size(new.0, new.1));
+                            let mut repaint = b"\x1b[2J\x1b[3J\x1b[H".to_vec();
+                            repaint.extend_from_slice(&screen.output);
+                            screen.show(FRAME_DATA, &repaint);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            match reader.read(&mut chunk) {
+                Ok(n) if n > 0 => buf.extend_from_slice(&chunk[..n]),
+                _ => return,
+            }
+        }
+    }
+
+    fn answer(&self, method: &str, params: &Value) -> Value {
+        let reads = matches!(method, "hello" | "terminal.list" | "terminal.get" | "doc.get" | "terminal.read");
+        if !reads {
+            self.0.lock().calls.push((method.to_string(), params.clone()));
+        }
+        if let Some(message) = self.0.lock().failures.remove(method) {
+            return error("failed", &message);
+        }
+        let address = params["terminal"].as_str().unwrap_or("").to_string();
+        if !address.is_empty() && self.terminal(&address).is_null() {
+            return error("not_found", "no such terminal");
+        }
+        let result = match method {
+            "hello" => json!({ "core": { "id": "fake", "name": "test-mac" } }),
+            "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
+            "terminal.get" => self.terminal(&address),
+            "terminal.run" => json!({ "address": self.start(params) }),
+            "terminal.kill" => {
+                self.set(&address, "state", json!("exited"));
+                json!({})
+            }
+            "terminal.interrupt" => {
+                self.set(&address, "status", json!({ "state": "idle" }));
+                json!({})
+            }
+            "terminal.send" => {
+                self.told(&address, params["text"].as_str().unwrap());
+                json!({})
+            }
+            "terminal.label" => {
+                let mut labels = self.terminal(&address)["labels"].clone();
+                for (key, value) in params["labels"].as_object().unwrap() {
+                    labels[key] = value.clone();
+                }
+                self.set(&address, "labels", labels);
+                json!({})
+            }
+            "terminal.keys" => json!({}),
+            "terminal.read" => json!({ "text": self.terminal(&address)["screen"] }),
+            "terminal.put" => json!({ "path": format!("/uploads/{}", params["name"].as_str().unwrap()) }),
+            "doc.get" => {
+                let state = self.0.lock();
+                let (value, version) =
+                    state.docs.get(params["name"].as_str().unwrap()).cloned().unwrap_or_default();
+                json!({ "value": value, "version": version })
+            }
+            "doc.set" => {
+                let mut state = self.0.lock();
+                let doc = state.docs.entry(params["name"].as_str().unwrap().to_string()).or_default();
+                if params["version"].as_u64() != Some(doc.1) {
+                    return error("conflict", "the document changed");
+                }
+                *doc = (params["value"].clone(), doc.1 + 1);
+                json!({ "version": doc.1 })
+            }
+            _ => return error("unknown_method", method),
+        };
+        json!({ "result": result })
+    }
+}
+
+fn size(cols: u16, rows: u16) -> [u8; 4] {
+    let ([a, b], [c, d]) = (cols.to_le_bytes(), rows.to_le_bytes());
+    [a, b, c, d]
+}
+
+fn error(kind: &str, message: &str) -> Value {
+    json!({ "error": { "code": -32000, "message": message, "data": { "kind": kind } } })
+}

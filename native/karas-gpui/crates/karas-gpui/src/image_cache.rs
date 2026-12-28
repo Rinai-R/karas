@@ -34,8 +34,10 @@ fn path_ttl_cache() -> &'static Mutex<HashMap<PathBuf, (Instant, Option<CachedIm
 }
 /// Decodes raw PNG/JPEG/WebP/GIF bytes into GPUI's BGRA `RenderImage` (swapping R and B).
 pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<CachedImage> {
-    let img = image::load_from_memory(bytes).ok()?;
-    let mut rgba = img.into_rgba8();
+    to_render_image(image::load_from_memory(bytes).ok()?.into_rgba8())
+}
+
+fn to_render_image(mut rgba: image::RgbaImage) -> Option<CachedImage> {
     let (width, height) = rgba.dimensions();
     if width == 0 || height == 0 {
         return None;
@@ -50,6 +52,20 @@ pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<CachedImage> {
         width,
         height,
     })
+}
+
+/// A square picture bundled with the app, `side` pixels wide and known by `name`.
+pub fn load_square(name: &str, bytes: &[u8], side: u32) -> Option<CachedImage> {
+    let key = format!("{name}@{side}");
+    if let Some(hit) = cache().lock().get(&key) {
+        return hit.clone();
+    }
+    let scaled = image::load_from_memory(bytes).ok().map(|picture| {
+        picture.resize_exact(side, side, image::imageops::FilterType::Triangle).into_rgba8()
+    });
+    let scaled = scaled.and_then(to_render_image);
+    cache().lock().insert(key, scaled.clone());
+    scaled
 }
 
 /// Returns a cached `CachedImage` for a `data:image/...;base64,...` URL.

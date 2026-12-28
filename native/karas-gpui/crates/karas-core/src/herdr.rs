@@ -16,6 +16,9 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::config::load_config;
+use crate::skills::agent_note;
+
 /// Framed binary stream frame types spoken by `herdr-core`.
 pub const FRAME_DATA: u8 = 0;
 pub const FRAME_CREDIT: u8 = 1;
@@ -28,7 +31,8 @@ pub const FRAME_AUTOMATIC_INPUT: u8 = 6;
 pub const FRAME_HEADER_LEN: usize = 9;
 
 const MAX_RPC_LINE_BYTES: usize = 64 * 1024 * 1024;
-const KNOWN_AGENT_CLIS: &[&str] = &["omp", "claude", "codex", "pi", "opencode", "agy", "grok"];
+pub(crate) const KNOWN_AGENT_CLIS: &[&str] =
+    &["omp", "claude", "codex", "pi", "opencode", "agy", "grok"];
 
 static NEXT_RPC_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -121,6 +125,8 @@ pub fn discover_socket() -> Option<PathBuf> {
 const SIDE_OF_LABEL: &str = "karas.side_of";
 /// Terminal label naming the workspace a session was put in.
 const WORKSPACE_LABEL: &str = "karas.workspace";
+/// Terminal label naming the topic a session is a member's in.
+const TOPIC_LABEL: &str = "karas.topic";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HerdrPane {
@@ -151,6 +157,8 @@ pub struct HerdrPane {
     pub rows: u16,
     /// Address of the terminal this is a side chat of, empty for an ordinary session.
     pub side_of: String,
+    /// The topic it is a member's session in, empty for an ordinary session.
+    pub topic: String,
     /// Why the last turn failed, empty if it didn't. Read from the transcript, not from the core.
     pub error: String,
 }
@@ -288,13 +296,34 @@ pub struct AgentStart {
     pub cwd: String,
     /// Empty or `"shell"` for a plain terminal.
     pub agent: String,
+    /// Empty for the agent's own default.
+    pub model: String,
+    pub effort: String,
     /// Added to the agent's own system prompt.
     pub instructions: String,
     /// The workspace to put it in, if not the one its folder belongs to.
     pub workspace: String,
+    /// The topic it is a member's session in.
+    pub topic: String,
     /// What the agent is asked right away.
     pub task: String,
 }
+
+/// What herdr-core answered instead of a result.
+#[derive(Debug)]
+pub struct RpcError {
+    pub method: String,
+    pub kind: String,
+    pub message: String,
+}
+
+impl std::fmt::Display for RpcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "herdr-core {} failed ({}): {}", self.method, self.kind, self.message)
+    }
+}
+
+impl std::error::Error for RpcError {}
 
 #[derive(Debug, Clone)]
 pub struct HerdrClient {
@@ -347,15 +376,13 @@ impl HerdrClient {
         let resp: Value = serde_json::from_slice(&line)
             .with_context(|| format!("invalid JSON-RPC response for {method}"))?;
         if let Some(err_val) = resp.get("error").filter(|v| !v.is_null()) {
-            let msg = err_val
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("herdr-core RPC error");
-            let kind = err_val
-                .pointer("/data/kind")
-                .and_then(Value::as_str)
-                .unwrap_or("error");
-            bail!("herdr-core {method} failed ({kind}): {msg}");
+            let text = |at: &str| err_val.pointer(at).and_then(Value::as_str).map(str::to_string);
+            return Err(RpcError {
+                method: method.to_string(),
+                kind: text("/data/kind").unwrap_or_else(|| "error".to_string()),
+                message: text("/message").unwrap_or_else(|| "herdr-core RPC error".to_string()),
+            }
+            .into());
         }
 
         Ok(resp.get("result").cloned().unwrap_or(Value::Null))
@@ -463,18 +490,25 @@ impl HerdrClient {
 
     /// Starts a session and returns the address of its terminal (e.g. `"t42"`).
     pub fn run_agent(&self, start: &AgentStart) -> Result<String> {
-        let mut argv = build_agent_argv(&start.agent, None, None, None);
-        argv.extend(instruction_args(&start.agent, &start.instructions)?);
+        let mut argv =
+            build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
+        let note = agent_note(&load_config().0.skills).unwrap_or_default();
+        argv.extend(instruction_args(&start.agent, &start.instructions, &note)?);
         let task = start.task.trim();
         if !task.is_empty() {
             if argv.is_empty() {
                 bail!("a plain terminal can't be given a task");
             }
-            argv.push(task.to_string());
+            // At the start of an argument these would make it a file or an option.
+            let lead = if task.starts_with(['@', '-']) { "\n" } else { "" };
+            argv.push(format!("{lead}{task}"));
         }
         let mut labels = serde_json::Map::new();
         if !start.workspace.is_empty() {
             labels.insert(WORKSPACE_LABEL.to_string(), json!(start.workspace));
+        }
+        if !start.topic.is_empty() {
+            labels.insert(TOPIC_LABEL.to_string(), json!(start.topic));
         }
         // A recovered terminal runs its argv again, which would ask the task twice.
         let keep = task.is_empty();
@@ -493,6 +527,8 @@ impl HerdrClient {
         prompt: &str,
     ) -> Result<String> {
         let mut argv = build_agent_argv(agent, model, effort, None);
+        let note = agent_note(&load_config().0.skills).unwrap_or_default();
+        argv.extend(instruction_args(agent, "", &note)?);
         argv.push(prompt.to_string());
         let mut labels = serde_json::Map::new();
         labels.insert(SIDE_OF_LABEL.to_string(), json!(parent));
@@ -1106,6 +1142,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         workspace_id,
         workspace_label,
         workspace_tag: label_str(WORKSPACE_LABEL),
+        topic: label_str(TOPIC_LABEL),
         tab_id,
         cwd,
         agent,
@@ -1485,22 +1522,35 @@ fn build_agent_argv(
     argv
 }
 
-/// The flags that add `instructions`, and what Karas itself tells an agent, to its system prompt.
-fn instruction_args(agent: &str, instructions: &str) -> Result<Vec<String>> {
+/// The flags that add `instructions`, and the `note` Karas itself has for an agent, to its system
+/// prompt.
+fn instruction_args(agent: &str, instructions: &str, note: &str) -> Result<Vec<String>> {
     let text = instructions.trim();
     let agent = agent.trim().to_ascii_lowercase();
     if !matches!(agent.as_str(), "omp" | "pi" | "claude") {
-        if text.is_empty() {
-            return Ok(Vec::new());
+        if !text.is_empty() {
+            bail!("{agent} can't be started with instructions");
         }
-        bail!("{agent} can't be started with instructions");
+        if agent == "codex" && !note.is_empty() && !codex_has_instructions() {
+            // A JSON string is a TOML string too.
+            return Ok(vec!["-c".to_string(), format!("developer_instructions={}", json!(note))]);
+        }
+        return Ok(Vec::new());
     }
-    let note = crate::workspace_cli::agent_note().unwrap_or_default();
-    let prompt = [text, &note].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
+    let prompt = [text, note].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
     if prompt.is_empty() {
         return Ok(Vec::new());
     }
     Ok(vec!["--append-system-prompt".to_string(), prompt.join("\n\n")])
+}
+
+/// The user's own Codex instructions, which ours would replace.
+fn codex_has_instructions() -> bool {
+    let home = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|h| h.join(".codex")));
+    home.and_then(|h| std::fs::read_to_string(h.join("config.toml")).ok())
+        .is_some_and(|text| text.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
 
 fn detect_installed_agents() -> Vec<String> {
