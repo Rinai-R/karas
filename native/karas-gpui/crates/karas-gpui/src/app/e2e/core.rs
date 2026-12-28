@@ -300,7 +300,12 @@ impl FakeCore {
             return error("not_found", "no such terminal");
         }
         let result = match method {
-            "hello" => json!({ "core": { "id": "fake", "name": "test-mac" } }),
+            "hello" => json!({
+                "core": { "id": "fake", "name": "test-mac" },
+                "version": "0.1.23",
+                "generation": 1,
+                "methods": karas_core::core_setup::METHODS,
+            }),
             "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
             "terminal.get" => self.terminal(&address),
             "terminal.run" => json!({ "address": self.start(params) }),

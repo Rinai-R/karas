@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod config;
+pub mod core_setup;
 pub mod herdr;
 pub mod i18n;
 pub mod models;
@@ -11,6 +12,12 @@ pub mod topic_cli;
 pub mod transcript;
 pub mod workspace;
 pub mod workspace_cli;
+
+/// The app people use day to day, as `package-macos.sh` builds it. Every other build is a
+/// development one, which can run beside it.
+pub const STABLE: bool = option_env!("KARAS_STABLE").is_some();
+pub const APP_NAME: &str = if STABLE { "Karas" } else { "Karas Dev" };
+
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }

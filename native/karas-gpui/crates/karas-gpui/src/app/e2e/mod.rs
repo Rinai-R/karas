@@ -21,6 +21,7 @@ use core::FakeCore;
 
 mod chat;
 mod core;
+mod core_host;
 mod sessions;
 mod settings;
 mod terminal;
@@ -49,29 +50,35 @@ struct E2e {
 
 /// Runs `scenario` once the sessions `before` sets up are there and the app has started.
 fn e2e<B: Fn(&FakeCore), S: Fn(&mut E2e)>(before: B, scenario: S) {
+    in_own_process::<S>(true, |home, name| {
+        let core = FakeCore::listen(&home.join("s"), &home);
+        before(&core);
+        let mut t = E2e::open(core, home, name);
+        scenario(&mut t);
+        t.shot("end");
+    });
+}
+
+/// Runs `body` with the home and the name of the test `S` belongs to.
+fn in_own_process<S>(core_given: bool, body: impl FnOnce(PathBuf, &str)) {
     // `Karas::app::e2e::chat::some_test::{{closure}}`
     let name = std::any::type_name::<S>();
     let name = name.split("::").skip(1).take_while(|part| !part.starts_with('{'));
     let name = name.collect::<Vec<_>>().join("::");
     match std::env::var_os(HOME_VAR) {
-        None => run_apart(&name),
+        None => run_apart(&name, core_given),
         Some(home) => {
             std::thread::spawn(|| {
                 std::thread::sleep(LIMIT);
                 eprintln!("the test hangs");
                 std::process::exit(1);
             });
-            let home = PathBuf::from(home);
-            let core = FakeCore::listen(&home.join("s"), &home);
-            before(&core);
-            let mut t = E2e::open(core, home, &name);
-            scenario(&mut t);
-            t.shot("end");
+            body(PathBuf::from(home), &name);
         }
     }
 }
 
-fn run_apart(name: &str) {
+fn run_apart(name: &str, core_given: bool) {
     use std::os::unix::fs::PermissionsExt;
     // Short: a socket's path has little room.
     let id = uuid::Uuid::new_v4().simple().to_string();
@@ -89,19 +96,23 @@ fn run_apart(name: &str) {
         std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([name, "--exact", "--nocapture"])
+    let mut test = std::process::Command::new(std::env::current_exe().unwrap());
+    test.args([name, "--exact", "--nocapture"])
         .env_clear()
         .env(HOME_VAR, &home)
         .env("HOME", &home)
         .env("TMPDIR", home.join("tmp"))
         .env("PATH", format!("{}:/usr/bin:/bin", home.join("bin").display()))
         .env("KARAS_CONFIG_HOME", home.join("config"))
-        .env("HC_TERMINAL_SOCKET", home.join("s"))
         .env("KARAS_LANG", "en")
         .env("RUST_BACKTRACE", "1")
-        .output()
-        .unwrap();
+        // Neither this machine's herdr-core nor its real releases.
+        .env("HERDR_CORE_DIRS", home.join("bin"))
+        .env("HERDR_RELEASES_URL", format!("file://{}/releases", home.display()));
+    if core_given {
+        test.env("HC_TERMINAL_SOCKET", home.join("s"));
+    }
+    let out = test.output().unwrap();
     let _ = std::fs::remove_dir_all(&home);
     let (stdout, stderr) =
         (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));

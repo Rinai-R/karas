@@ -1,19 +1,32 @@
 #!/usr/bin/env bash
+# Builds the app into dist/.
+#
+#   ./package-macos.sh          Karas, and a zip of it
+#   ./package-macos.sh install  the same, then puts it in /Applications
+#   ./package-macos.sh dev      Karas Dev, which has its own settings and runs beside Karas
 set -euo pipefail
 cd "$(dirname "$0")"
+kind=${1:-stable}
+case "$kind" in
+  stable | install) name=Karas id=cn.rinai.karas.gpui scheme=karas; export KARAS_STABLE=1 ;;
+  dev) name="Karas Dev" id=cn.rinai.karas.gpui.dev scheme=karas-dev; unset KARAS_STABLE ;;
+  *) echo "usage: $0 [dev|install]" >&2; exit 2 ;;
+esac
+register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
 cargo build --release --bin Karas
-app=dist/Karas.app
-rm -rf "$app" dist/Karas-macOS-*.zip
+app="dist/$name.app"
+rm -rf "$app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
 cp "${CARGO_TARGET_DIR:-target}/release/Karas" "$app/Contents/MacOS/Karas"
 cp assets/app-icon/Karas.icns "$app/Contents/Resources/Karas.icns"
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Karas</string>
-  <key>CFBundleDisplayName</key><string>Karas</string>
-  <key>CFBundleIdentifier</key><string>cn.rinai.karas.gpui</string>
+  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundleIdentifier</key><string>$id</string>
   <key>CFBundleExecutable</key><string>Karas</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.3.0</string>
@@ -25,10 +38,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
-      <key>CFBundleURLName</key><string>cn.rinai.karas.gpui</string>
+      <key>CFBundleURLName</key><string>$id</string>
       <key>CFBundleURLSchemes</key>
       <array>
-        <string>karas</string>
+        <string>$scheme</string>
       </array>
     </dict>
   </array>
@@ -38,7 +51,31 @@ PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" || true
-ditto -c -k --keepParent "$app" "dist/Karas-macOS-$(uname -m).zip"
-unzip -tq "dist/Karas-macOS-$(uname -m).zip"
-ls -lh "$app/Contents/MacOS/Karas" "dist/Karas-macOS-$(uname -m).zip"
+
+case "$kind" in
+  dev)
+    "$register" -f "$app" || true
+    ls -lh "$app/Contents/MacOS/Karas"
+    ;;
+  stable)
+    "$register" -f "$app" || true
+    zip="dist/Karas-macOS-$(uname -m).zip"
+    rm -f dist/Karas-macOS-*.zip
+    ditto -c -k --keepParent "$app" "$zip"
+    unzip -tq "$zip"
+    ls -lh "$app/Contents/MacOS/Karas" "$zip"
+    ;;
+  install)
+    # Swapped by renaming, so a Karas that is open keeps running until it is quit.
+    installed=/Applications/Karas.app
+    rm -rf "$installed.new" "$installed.old"
+    ditto "$app" "$installed.new"
+    [ ! -e "$installed" ] || mv "$installed" "$installed.old"
+    mv "$installed.new" "$installed"
+    rm -rf "$installed.old"
+    # The same app twice: opening Karas has to mean the installed one.
+    "$register" -u "$PWD/$app" || true
+    "$register" -f "$installed" || true
+    ls -lh "$installed/Contents/MacOS/Karas"
+    ;;
+esac

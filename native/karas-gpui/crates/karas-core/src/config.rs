@@ -273,8 +273,13 @@ pub struct VersionRow {
     pub at: i64,
 }
 
+/// Builds for daily use and all others keep theirs apart: an older build rejects settings only
+/// a newer one knows, and two open at once overwrite each other's drafts.
+const CONFIG_DIR_NAME: &str = if crate::STABLE { "karas" } else { "karas-dev" };
+
 /// Resolves Karas's configuration directory:
-/// `KARAS_CONFIG_HOME` -> `$XDG_CONFIG_HOME/karas` -> `~/.config/karas`.
+/// `KARAS_CONFIG_HOME` -> `$XDG_CONFIG_HOME/karas` -> `~/.config/karas`, `karas-dev` for a
+/// development build.
 pub fn karas_config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("KARAS_CONFIG_HOME")
         && !dir.is_empty()
@@ -284,12 +289,21 @@ pub fn karas_config_dir() -> PathBuf {
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
         && !xdg.is_empty()
     {
-        return PathBuf::from(xdg).join("karas");
+        return PathBuf::from(xdg).join(CONFIG_DIR_NAME);
     }
     if let Some(home) = dirs::home_dir() {
-        return home.join(".config").join("karas");
+        return home.join(".config").join(CONFIG_DIR_NAME);
     }
-    PathBuf::from(".karas")
+    PathBuf::from(".").join(CONFIG_DIR_NAME)
+}
+
+/// [`settings_path`] as it is shown.
+pub fn settings_path_label() -> String {
+    let path = settings_path();
+    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(PathBuf::from)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
 }
 
 pub fn settings_path() -> PathBuf {

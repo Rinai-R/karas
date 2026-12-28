@@ -570,7 +570,7 @@ impl GhosttyTerminalView {
         ensure_png_decoder();
         let Some(client) = &self.herdr else {
             self.status_line = Some(tr(self.lang, "herdr-core is offline", "herdr-core 未连接").to_string());
-            let msg = "\r\n\x1b[38;2;245;158;11m[herdr-core]\x1b[0m Socket offline. Run `hc server start` to attach.\r\n";
+            let msg = "\r\n\x1b[38;2;245;158;11m[herdr-core]\x1b[0m Not running. Reopen this terminal once it is.\r\n";
             self.terminal.vt_write(msg.as_bytes());
             return;
         };

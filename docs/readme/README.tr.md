@@ -8,13 +8,13 @@ OMP, Pi, Claude Code ve Codex oturumlarını sohbet olarak okuyabilir, kendi ter
 
 ## Derleme ve çalıştırma
 
-Henüz paketlenmiş bir sürüm yok. Xcode Command Line Tools ve [rustup](https://rustup.rs) kurulu bir Mac ile çalışır durumda `herdr-core` gerekir.
+Henüz paketlenmiş bir sürüm yok. Xcode Command Line Tools ve [rustup](https://rustup.rs) kurulu bir Mac gerekir. Karas `herdr-core`'u başlatır, yüklü değilse yüklemeyi önerir.
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
 cd karas/native/karas-gpui
-./package-macos.sh
-open dist/Karas.app
+./package-macos.sh install
+open /Applications/Karas.app
 ```
 
 Telefon eşleştirme ve uzaktan kontrol henüz desteklenmiyor.

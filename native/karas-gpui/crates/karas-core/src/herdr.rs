@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::config::load_config;
+use crate::core_setup::CoreFit;
 use crate::skills::agent_note;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
@@ -82,43 +83,38 @@ pub fn decode_frames(buf: &[u8]) -> (Vec<CoreFrame>, usize) {
     (frames, at)
 }
 
+/// Where the core of this session listens: `HC_SESSION`'s, or the default one.
+pub fn session_socket() -> Option<PathBuf> {
+    let set = |name: &str| {
+        std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    };
+    let home = dirs::home_dir();
+    let state = match set("XDG_STATE_HOME") {
+        Some(dir) => expand_tilde(&dir, home.as_deref()),
+        None => home?.join(".local/state"),
+    };
+    let session = set("HC_SESSION").unwrap_or_else(|| "default".to_string());
+    Some(state.join("herdr-core").join(&session).join(format!("{session}.sock")))
+}
+
 /// Discovers the active `herdr-core` Unix domain socket path.
 ///
 /// Candidate order:
 /// 1. `$HC_TERMINAL_SOCKET`
-/// 2. `~/.local/state/herdr-core/default/default.sock`
-/// 3. `$XDG_STATE_HOME/herdr-core/default/default.sock`
-/// 4. `~/.config/herdr/herdr.sock`
+/// 2. [`session_socket`]
+/// 3. `~/.config/herdr/herdr.sock`
 pub fn discover_socket() -> Option<PathBuf> {
     let home = dirs::home_dir();
-    let mut candidates = Vec::with_capacity(4);
-
-    if let Ok(raw) = std::env::var("HC_TERMINAL_SOCKET") {
-        let trimmed = raw.trim();
-        if !trimmed.is_empty() {
-            candidates.push(expand_tilde(trimmed, home.as_deref()));
-        }
-    }
-
-    if let Some(h) = &home {
-        candidates.push(h.join(".local/state/herdr-core/default/default.sock"));
-    }
-
-    if let Ok(xdg_state) = std::env::var("XDG_STATE_HOME") {
-        let trimmed = xdg_state.trim();
-        if !trimmed.is_empty() {
-            let base = expand_tilde(trimmed, home.as_deref());
-            candidates.push(base.join("herdr-core/default/default.sock"));
-        }
-    }
-
-    if let Some(h) = &home {
-        candidates.push(h.join(".config/herdr/herdr.sock"));
-    }
-
-    candidates
-        .into_iter()
-        .find(|p| std::fs::symlink_metadata(p).is_ok())
+    let given = std::env::var("HC_TERMINAL_SOCKET").ok();
+    let given = given.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    [
+        given.map(|s| expand_tilde(s, home.as_deref())),
+        session_socket(),
+        home.as_ref().map(|h| h.join(".config/herdr/herdr.sock")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|p| std::fs::symlink_metadata(p).is_ok())
 }
 
 /// Terminal label naming the session a side chat was opened beside.
@@ -288,6 +284,8 @@ pub struct HerdrSnapshot {
     pub panes: Vec<HerdrPane>,
     pub workspaces: Vec<HerdrWorkspace>,
     pub installed_agents: Vec<String>,
+    pub core_version: String,
+    pub core_fit: CoreFit,
 }
 
 /// A session to start.
@@ -392,17 +390,12 @@ impl HerdrClient {
     pub fn fetch_snapshot(&self) -> Result<HerdrSnapshot> {
         let list = self.call("terminal.list", json!({}), Duration::from_secs(5))?;
 
-        let host_name = self
-            .call("hello", json!({}), Duration::from_secs(2))
-            .ok()
-            .and_then(|v| {
-                v.pointer("/core/name")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned)
-            })
-            .unwrap_or_else(local_host_name);
+        let hello = self.call("hello", json!({}), Duration::from_secs(2)).ok();
+        let said = |at: &str| {
+            let text = hello.as_ref()?.pointer(at)?.as_str()?.trim();
+            (!text.is_empty()).then(|| text.to_owned())
+        };
+        let host_name = said("/core/name").unwrap_or_else(local_host_name);
 
         let raw_terminals = list
             .get("terminals")
@@ -435,6 +428,8 @@ impl HerdrClient {
             panes,
             workspaces,
             installed_agents: detect_installed_agents(),
+            core_version: said("/version").unwrap_or_default(),
+            core_fit: hello.as_ref().map(CoreFit::of).unwrap_or_default(),
         })
     }
 

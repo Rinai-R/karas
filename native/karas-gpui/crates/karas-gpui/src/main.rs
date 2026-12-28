@@ -148,7 +148,7 @@ fn main() {
             let window_opts = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some(SharedString::from("Karas")),
+                    title: Some(SharedString::from(karas_core::APP_NAME)),
                     appears_transparent: true,
                     traffic_light_position: Some(tl_pos),
                 }),

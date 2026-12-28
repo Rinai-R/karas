@@ -8,13 +8,13 @@ OMP、Pi、Claude Code、Codex のセッションは、会話として読むこ�
 
 ## ビルドと起動
 
-パッケージ版はまだありません。Xcode Command Line Tools と [rustup](https://rustup.rs) を入れた Mac と、起動中の `herdr-core` が必要です。
+パッケージ版はまだありません。Xcode Command Line Tools と [rustup](https://rustup.rs) を入れた Mac が必要です。`herdr-core` は Karas が起動し、入っていなければ Karas からインストールできます。
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
 cd karas/native/karas-gpui
-./package-macos.sh
-open dist/Karas.app
+./package-macos.sh install
+open /Applications/Karas.app
 ```
 
 スマートフォンとのペアリングとリモート操作にはまだ対応していません。

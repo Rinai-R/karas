@@ -20,6 +20,7 @@ use karas_core::config::{
     KarasConfig, VersionRow, inspect_config, load_config_checked, load_state, load_version_history,
     record_version, save_config_struct, save_config_text, save_state, settings_path,
 };
+use karas_core::core_setup;
 use karas_core::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, detect_lang, resolve_lang, tr};
 use karas_core::models::{
@@ -38,11 +39,13 @@ use karas_core::workspace::{
     workspace_path,
 };
 
+pub mod core_host;
 #[cfg(test)]
 mod e2e;
 mod feed;
 mod topics;
 
+use core_host::{CoreHost, CoreJob};
 use feed::{Feed, FeedSlot, SidePending};
 use topics::{TopicsState, bot_key, draft_key};
 
@@ -269,6 +272,7 @@ pub struct KarasApp {
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
+    core: CoreHost,
     demo_rich: bool,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
@@ -693,6 +697,7 @@ impl KarasApp {
             closed_cards: HashSet::new(),
             dictation: None,
             terminal_view,
+            core: CoreHost::default(),
             composer_input,
             search_input,
             chat_find_input,
@@ -780,15 +785,16 @@ impl KarasApp {
                     cx.background_executor()
                         .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }))
                         .await;
-                    let (client_opt, active_id, transcripts) = this
+                    let (client_opt, active_id, transcripts, known) = this
                         .read_with(cx, |app, _| {
                             (
                                 app.herdr.clone(),
                                 app.active_pane_id.clone(),
                                 Some(app.transcripts.clone()),
+                                app.core.installed == Some(true),
                             )
                         })
-                        .unwrap_or((None, None, None));
+                        .unwrap_or((None, None, None, true));
                     let fetched = cx
                         .background_executor()
                         .spawn(async move {
@@ -817,21 +823,22 @@ impl KarasApp {
                             } else {
                                 None
                             };
-                            (reconnected, snap, prompt)
+                            let installed =
+                                (snap.is_none() && !known).then(|| core_setup::find().is_some());
+                            (reconnected, snap, prompt, installed)
                         })
                         .await;
                     let res = this.update(cx, |app, cx| {
-                        let (reconnected, snap, prompt) = fetched;
-                        if reconnected.is_some() {
-                            app.herdr = reconnected.clone();
-                            app.terminal_view
-                                .update(cx, |tv, _| tv.set_herdr(reconnected));
+                        let (reconnected, snap, prompt, installed) = fetched;
+                        if let Some(client) = reconnected {
+                            app.use_core(client, cx);
                         }
                         if let Some(snap) = snap {
                             app.apply_herdr_snapshot(snap, cx);
                         } else if !app.demo_rich {
                             app.snapshot.online = false;
                         }
+                        app.core_polled(installed, cx);
                         if !app.demo_rich {
                             app.pending_prompt = prompt;
                             app.refresh_feed(FeedSlot::Main, cx);
@@ -1410,6 +1417,7 @@ impl KarasApp {
                             },
                         ],
                         installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                        ..Default::default()
                     };
                     app.recompute_partition();
                     app.active_pane_id = Some("t9".to_string());
@@ -1647,6 +1655,7 @@ impl KarasApp {
                             },
                         ],
                         installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                        ..Default::default()
                     };
                     app.recompute_partition();
                     let tmp_state = std::env::temp_dir().join("karas-wave2-ui-state.json");
@@ -1782,6 +1791,7 @@ impl KarasApp {
                             },
                         ],
                         installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                        ..Default::default()
                     };
                     app.recompute_partition();
                     app.active_pane_id = Some("t6".to_string());
@@ -2104,6 +2114,7 @@ flowchart LR
                     "codex".to_string(),
                     "pi".to_string(),
                 ],
+                ..Default::default()
             };
             self.active_pane_id = Some("t1".to_string());
         }
@@ -2404,7 +2415,8 @@ flowchart LR
             input.update(cx, |i, _| i.placeholder = text.into());
         }
         let quit = tr(lang, "Quit Karas", "退出 Karas");
-        cx.set_menus([gpui::Menu::new("Karas").items([gpui::MenuItem::action(quit, Quit)])]);
+        let menu = gpui::Menu::new(karas_core::APP_NAME);
+        cx.set_menus([menu.items([gpui::MenuItem::action(quit, Quit)])]);
     }
 
     fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -4637,6 +4649,7 @@ impl Render for KarasApp {
                 on_open_settings: cb_app(|a, cx| {
                     a.open_settings(SettingsPage::Home, cx);
                 }),
+                on_core_action: cb_app(KarasApp::run_core_action),
                 on_toggle_pin_pane: {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |pid| {
@@ -4706,6 +4719,7 @@ impl Render for KarasApp {
                 theme: th,
                 lang,
                 snapshot: &self.snapshot,
+                core: self.core_notice(),
                 bots: &self.workspace.bots,
                 partition: &self.partition,
                 active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
@@ -4988,6 +5002,7 @@ impl Render for KarasApp {
                         })
                     },
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),
+                    on_core_action: cb_app(KarasApp::run_core_action),
                     on_open_terminal: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move || {
@@ -5249,6 +5264,7 @@ impl Render for KarasApp {
                     theme: th,
                     lang,
                     svg_renderer: cx.svg_renderer(),
+                    core: self.core_notice().filter(|_| !self.snapshot.online),
                     pane: active_pane.as_ref(),
                     bot: active_bot.as_ref(),
                     transcript: &self.feed.snapshot,
@@ -5577,6 +5593,7 @@ impl Render for KarasApp {
                             });
                         })
                     },
+                    on_update_core: cb_app(|a, cx| a.run_core_job(CoreJob::Update, cx)),
                 };
                 Some(render_settings_modal(SettingsModalProps {
                     cfg: &self.cfg,
@@ -5593,6 +5610,8 @@ impl Render for KarasApp {
                     jsonc_error: self.jsonc_error.as_deref(),
                     jsonc_saved_flash: self.jsonc_saved_flash,
                     history: &self.version_history,
+                    core: &self.core,
+                    core_version: &self.snapshot.core_version,
                     cb,
                 }))
             }

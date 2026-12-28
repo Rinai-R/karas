@@ -20,6 +20,7 @@ use karas_core::openui::parse_openui_echo;
 use karas_core::prompt::PendingPrompt;
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind, TranscriptSnapshot};
 use karas_core::workspace::KarasBot;
+use crate::app::core_host::CoreNotice;
 use crate::mark::Key;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
@@ -544,6 +545,7 @@ pub struct ChatBodyCallbacks {
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
+    pub on_core_action: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
     pub on_load_earlier: Arc<dyn Fn() + 'static>,
     pub on_jump_to_latest: Arc<dyn Fn() + 'static>,
@@ -573,6 +575,8 @@ pub struct ChatBodyProps<'a> {
     pub theme: KarasTheme,
     pub lang: Lang,
     pub svg_renderer: gpui::SvgRenderer,
+    /// Why there are no sessions to show.
+    pub core: Option<CoreNotice>,
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
     pub transcript: &'a TranscriptSnapshot,
@@ -804,7 +808,22 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     // Special case: no pane selected at all -> sleek Karas welcome landing.
     if p.pane.is_none() {
-        let on_new = p.cb.on_new_chat_cta.clone();
+        let (title, text, button) = match p.core {
+            Some(core) => {
+                let act = core.action.map(|job| (job.label(lang), p.cb.on_core_action.clone()));
+                (core.text, SharedString::from(core.detail), act)
+            }
+            None => (
+                "Karas",
+                tr(
+                    lang,
+                    "Select a running agent from the sidebar or start a new session.",
+                    "从左侧栏选择运行中的 Agent，或新建会话。",
+                )
+                .into(),
+                Some((tr(lang, "New Session", "新建会话"), p.cb.on_new_chat_cta.clone())),
+            ),
+        };
         return div()
             .flex_1()
             .min_h_0()
@@ -830,34 +849,35 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .text_size(px(18.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(th.fg)
-                            .child("Karas"),
+                            .child(title),
                     )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(th.muted_fg)
-                            .text_center()
-                            .child(tr(
-                                lang,
-                                "Select a running agent from the sidebar or start a new session in herdr-core.",
-                                "从左侧栏选择运行中的 Agent，或在 herdr-core 中新建会话。",
-                            )),
-                    )
-                    .child(
-                        div()
-                            .key("welcome-new-session-btn")
-                            .mt(px(6.0))
-                            .px(px(16.0))
-                            .py(px(8.0))
-                            .rounded(px(8.0))
-                            .bg(th.primary)
-                            .cursor(CursorStyle::PointingHand)
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(th.primary_fg)
-                            .on_click(move |_, _, _| on_new())
-                            .child(tr(lang, "New Session", "新建会话")),
-                    ),
+                    .when(!text.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .w_full()
+                                .text_size(px(13.0))
+                                .text_color(th.muted_fg)
+                                .text_center()
+                                .child(text),
+                        )
+                    })
+                    .when_some(button, |d, (label, on_press)| {
+                        d.child(
+                            div()
+                                .key("welcome-btn")
+                                .mt(px(6.0))
+                                .px(px(16.0))
+                                .py(px(8.0))
+                                .rounded(px(8.0))
+                                .bg(th.primary)
+                                .cursor(CursorStyle::PointingHand)
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(th.primary_fg)
+                                .on_click(move |_, _, _| on_press())
+                                .child(label),
+                        )
+                    }),
             );
     }
 

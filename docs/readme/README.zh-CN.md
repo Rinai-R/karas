@@ -15,13 +15,13 @@ Karas 是用来运行和管理编程智能体的 macOS 原生应用，用 Rust �
 
 ## 编译和运行
 
-目前还没有打包好的发布版。你需要一台装有 Xcode Command Line Tools 和 [rustup](https://rustup.rs) 的 Mac，并且 [Herdr](https://herdr.dev) 的 `herdr-core` 正在运行。
+目前还没有打包好的发布版。你需要一台装有 Xcode Command Line Tools 和 [rustup](https://rustup.rs) 的 Mac。会话运行在 [Herdr](https://herdr.dev) 的 `herdr-core` 里：Karas 会自动启动它，没装的话可以在 Karas 里一键安装。
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
 cd karas/native/karas-gpui
-./package-macos.sh
-open dist/Karas.app
+./package-macos.sh install
+open /Applications/Karas.app
 ```
 
 暂不支持手机配对和远程控制。
