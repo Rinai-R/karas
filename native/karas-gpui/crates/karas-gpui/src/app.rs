@@ -161,8 +161,10 @@ pub struct KarasApp {
     model_list_scroll: gpui::ScrollHandle,
     cached_git_branch: (String, String),
     chat_pinned_bottom: bool,
-    /// Until then the pinned chat is kept at its end on every frame.
+    /// Until then the pinned chat is kept at its end on every frame, and longer while it grows.
     chat_follow_until: Rc<Cell<Option<Instant>>>,
+    /// How far it could be scrolled when it was last drawn.
+    chat_end: gpui::Pixels,
     chat_visible_limit: usize,
     pending_prompt: Option<PendingPrompt>,
     model_cache: HashMap<String, AgentLaunch>,
@@ -625,6 +627,7 @@ impl KarasApp {
             cached_git_branch: (String::new(), String::new()),
             chat_pinned_bottom: true,
             chat_follow_until: Rc::default(),
+            chat_end: gpui::Pixels::ZERO,
             chat_visible_limit: 80,
             pending_prompt: None,
             model_cache: HashMap::new(),
@@ -4596,9 +4599,14 @@ const SIDEBAR_TOGGLE_X: f32 = 80.0;
 
 impl Render for KarasApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let end = self.chat_scroll_handle.max_offset().y;
+        let grew = std::mem::replace(&mut self.chat_end, end) != end;
         if self.chat_follow_until.get().is_some_and(|until| Instant::now() < until) {
             if self.chat_pinned_bottom {
                 self.chat_scroll_handle.scroll_to_bottom();
+                if grew {
+                    self.chat_follow_until.set(Some(Instant::now() + REVEAL_CLOSE));
+                }
             }
         } else {
             self.chat_follow_until.set(None);
