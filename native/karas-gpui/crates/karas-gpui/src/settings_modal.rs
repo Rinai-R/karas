@@ -9,17 +9,19 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, FontWeight, MouseButton, SharedString, div, hsla,
+    AnyElement, CursorStyle, Div, Entity, FontWeight, SharedString, div, hsla,
     prelude::*, px, uniform_list,
 };
 use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow};
 use karas_core::i18n::{Lang, tr};
+use karas_core::topic_cli::agent_name;
 use karas_core::workspace::{BOT_COLORS, BOT_PRESETS, KarasBot};
 
 use crate::mark::Key;
 use crate::components::{KarasTextInput, svg_icon};
+use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled};
 use crate::motion::{
-    SegmentedItem, modal_backdrop_fade, modal_card_glide, popover_entrance,
+    SegmentedItem, modal_backdrop_fade, modal_card_glide,
     segmented_pill_control, slide_page_entrance, spring_width, toggle_switch, tooltip_view,
 };
 use crate::sidebar::render_bot_avatar;
@@ -1774,6 +1776,8 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
 pub struct BotEditorProps<'a> {
     pub draft: &'a KarasBot,
     pub is_new: bool,
+    /// It has a name, so it can be saved.
+    pub ready: bool,
     pub name_input: Entity<KarasTextInput>,
     pub prompt_input: Entity<KarasTextInput>,
     pub theme: KarasTheme,
@@ -1789,34 +1793,10 @@ pub struct BotEditorProps<'a> {
 pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     let th = p.theme;
     let lang = p.lang;
-    let on_close_bg = p.on_close.clone();
-    let on_close_x = p.on_close.clone();
     let on_pick = p.on_pick_avatar.clone();
     let on_save = p.on_save.clone();
     let has_photo = p.draft.photo().is_some();
 
-    let label = |text: &'static str| {
-        div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(th.muted_fg).child(text)
-    };
-    let field = |id: &'static str, input: &Entity<KarasTextInput>, min_h: f32| {
-        let focus = input.clone();
-        div()
-            .key(id)
-            .px(px(10.0))
-            .py(px(7.0))
-            .min_h(px(min_h))
-            .rounded(px(8.0))
-            .bg(th.muted)
-            .border_1()
-            .border_color(th.border)
-            .cursor(CursorStyle::IBeam)
-            // The text itself is only as tall as what is written.
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                let handle = focus.read(cx).focus_handle.clone();
-                window.focus(&handle, cx);
-            })
-            .child(input.clone())
-    };
     // One of the avatars to choose from, ringed when it is the bot's.
     let choice = |id: SharedString, chosen: bool, face: AnyElement| {
         div()
@@ -1896,158 +1876,83 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
             .child(div().size(px(14.0)).rounded_full().bg(hex_to_hsla(hex)))
     });
 
-    let backdrop = div()
-        .key("bot-modal-bg")
-        .absolute()
-        .inset_0()
-        .bg(hsla(0.0, 0.0, 0.0, 0.50))
-        .flex()
-        .items_center()
-        .justify_center()
-        .on_click(move |_, _, _| on_close_bg())
-        .child(modal_card_glide(
-            "bot-modal-glide",
+    let mut body = vec![
+        div()
+            .flex()
+            .items_center()
+            .gap(px(14.0))
+            .child(render_bot_avatar(p.draft, 56.0, th))
+            .child(
+                labelled(tr(lang, "Name", "名称"), th, input_field("bot-name", &p.name_input, th))
+                    .flex_1()
+                    .min_w_0(),
+            )
+            .into_any_element(),
+        labelled(
+            tr(lang, "Avatar", "头像"),
+            th,
+            div().ml(px(-3.0)).flex().gap(px(6.0)).children(faces),
+        )
+        .into_any_element(),
+    ];
+    // A picture covers it.
+    if !has_photo {
+        body.push(
             div()
-                .key("bot-modal-card")
-                .w(px(480.0))
-                .rounded(px(14.0))
-                .bg(th.popover)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
-                .p(px(18.0))
                 .flex()
-                .flex_col()
-                .gap(px(18.0))
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_size(px(14.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(th.fg)
-                                .child(if p.is_new {
-                                    tr(lang, "New bot", "新建机器人")
-                                } else {
-                                    tr(lang, "Edit bot", "编辑机器人")
-                                }),
-                        )
-                        .child(
-                            div()
-                                .key("bot-close-x")
-                                .size(px(28.0))
-                                .rounded(px(7.0))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor(CursorStyle::PointingHand)
-                                .hover(move |s| s.bg(th.hover))
-                                .on_click(move |_, _, _| on_close_x())
-                                .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(14.0))
-                        .child(render_bot_avatar(p.draft, 56.0, th))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(px(5.0))
-                                .child(label(tr(lang, "Name", "名称")))
-                                .child(field("bot-name", &p.name_input, 32.0)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.0))
-                        .child(label(tr(lang, "Avatar", "头像")))
-                        .child(div().ml(px(-3.0)).flex().gap(px(6.0)).children(faces)),
-                )
-                // A picture covers it.
-                .when(!has_photo, |d| {
-                    d.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(label(tr(lang, "Avatar background", "头像底色")))
-                            .child(div().flex().gap(px(4.0)).children(colors)),
-                    )
-                })
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(5.0))
-                        .child(label(tr(lang, "Instructions", "指令")))
-                        .child(field("bot-prompt", &p.prompt_input, 92.0))
-                        .child(
-                            div()
-                                .text_size(px(11.5))
-                                .text_color(with_alpha(th.muted_fg, 0.8))
-                                .child(tr(
-                                    lang,
-                                    "Every session this bot starts follows them. Changes apply to new sessions.",
-                                    "这个机器人新开的每个会话都会遵守。改动只对之后新开的会话生效。",
-                                )),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(if let Some(del) = p.on_delete {
-                            div()
-                                .key("bot-del-btn")
-                                .ml(px(-10.0))
-                                .px(px(10.0))
-                                .py(px(6.0))
-                                .rounded(px(7.0))
-                                .cursor(CursorStyle::PointingHand)
-                                .text_size(px(12.0))
-                                .text_color(th.danger)
-                                .hover(move |s| s.bg(with_alpha(th.danger, 0.14)))
-                                .on_click(move |_, _, _| del())
-                                .child(tr(lang, "Delete bot", "删除机器人"))
-                                .into_any_element()
-                        } else {
-                            div().into_any_element()
-                        })
-                        .child(
-                            div()
-                                .key("bot-save-btn")
-                                .px(px(16.0))
-                                .py(px(7.0))
-                                .rounded(px(8.0))
-                                .bg(th.primary)
-                                .cursor(CursorStyle::PointingHand)
-                                .text_size(px(12.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(th.primary_fg)
-                                .active(|s| s.opacity(0.74))
-                                .on_click(move |_, _, _| on_save())
-                                .child(if p.is_new {
-                                    tr(lang, "Create", "创建")
-                                } else {
-                                    tr(lang, "Save", "保存")
-                                }),
-                        ),
-                ),
-        ));
-    modal_backdrop_fade("bot-editor-backdrop-fade", backdrop)
+                .items_center()
+                .justify_between()
+                .child(label(tr(lang, "Avatar background", "头像底色"), th))
+                .child(div().flex().gap(px(4.0)).children(colors))
+                .into_any_element(),
+        );
+    }
+    body.push(
+        labelled(
+            tr(lang, "Instructions", "指令"),
+            th,
+            input_field("bot-prompt", &p.prompt_input, th).min_h(px(92.0)),
+        )
+        .child(
+            div().text_size(px(11.5)).text_color(with_alpha(th.muted_fg, 0.8)).child(tr(
+                lang,
+                "Every session this bot starts follows them. Changes apply to new sessions.",
+                "这个机器人新开的每个会话都会遵守。改动只对之后新开的会话生效。",
+            )),
+        )
+        .into_any_element(),
+    );
+    let delete = p.on_delete.map(|del| {
+        div()
+            .key("bot-del-btn")
+            .ml(px(-10.0))
+            .px(px(10.0))
+            .py(px(6.0))
+            .rounded(px(7.0))
+            .cursor(CursorStyle::PointingHand)
+            .text_size(px(12.0))
+            .text_color(th.danger)
+            .hover(move |s| s.bg(with_alpha(th.danger, 0.14)))
+            .on_click(move |_, _, _| del())
+            .child(tr(lang, "Delete bot", "删除机器人"))
+            .into_any_element()
+    });
+    let (title, action) = if p.is_new {
+        (tr(lang, "New bot", "新建机器人"), tr(lang, "Create", "创建"))
+    } else {
+        (tr(lang, "Edit bot", "编辑机器人"), tr(lang, "Save", "保存"))
+    };
+    let footer = form_footer(
+        ("bot-cancel-btn", "bot-save-btn"),
+        delete,
+        action,
+        p.ready,
+        th,
+        lang,
+        p.on_close.clone(),
+        move |_, _, _| on_save(),
+    );
+    dialog("bot-modal", title, body, footer, p.on_close, th)
 }
 
 // =========================================================================
@@ -2071,7 +1976,6 @@ pub struct NewChatModalProps<'a> {
     pub folder: &'a str,
     /// There are other folders to step to.
     pub many_folders: bool,
-    pub viewport_h: f32,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_close: Arc<dyn Fn() + 'static>,
@@ -2083,17 +1987,12 @@ pub struct NewChatModalProps<'a> {
 
 pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
-    let folder_name = if dirs::home_dir().is_some_and(|h| h.as_os_str() == p.folder) {
-        "~"
-    } else {
-        p.folder.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/")
-    };
 
     let chevron = |id: &'static str, icon: &'static str, dir: isize| {
         let step = p.on_step_folder.clone();
         div()
             .key(id)
-            .size(px(22.0))
+            .size(px(26.0))
             .flex_shrink_0()
             .rounded(px(6.0))
             .flex()
@@ -2105,50 +2004,25 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
             .child(svg_icon(icon, 13.0, th.muted_fg))
     };
     let on_browse = p.on_browse_folder.clone();
-    let header = div()
-        .h(px(42.0))
-        .pl(px(13.0))
-        .pr(px(8.0))
+    let folder = div()
         .flex()
         .items_center()
         .gap(px(4.0))
-        .child(
-            div()
-                .flex_1()
-                .text_size(px(13.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(th.fg)
-                .child(tr(lang, "New session", "新建会话")),
-        )
         .when(p.many_folders, |d| d.child(chevron("new-ws-prev", "icons/chevron-left.svg", -1)))
         .child(
-            div()
-                .key("new-ws")
-                .h(px(22.0))
-                .px(px(6.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(5.0))
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(th.hover))
-                .tooltip(tooltip_view(tr(lang, "Choose a folder", "选择文件夹"), None, th))
-                .on_click(move |_, _, _| on_browse())
-                .child(svg_icon("icons/folder.svg", 12.0, th.muted_fg))
-                .child(
-                    div()
-                        .max_w(px(180.0))
-                        .text_size(px(12.0))
-                        .text_color(th.muted_fg)
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .child(folder_name.to_string()),
-                ),
+            folder_field("new-ws", p.folder, th, lang, move |_, _, _| on_browse())
+                .flex_1()
+                .min_w_0(),
         )
         .when(p.many_folders, |d| d.child(chevron("new-ws-next", "icons/chevron-right.svg", 1)));
 
-    let mut rows = div().p(px(5.0)).flex().flex_col();
+    let mut rows = div()
+        .p(px(4.0))
+        .rounded(px(10.0))
+        .border_1()
+        .border_color(th.border)
+        .flex()
+        .flex_col();
     for (i, agent) in p.agents.iter().enumerate() {
         let on = i == p.selected;
         let is_shell = agent == "shell";
@@ -2185,7 +2059,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
                         .child(if is_shell {
                             tr(lang, "Terminal", "终端").to_string()
                         } else {
-                            agent.clone()
+                            agent_name(agent)
                         }),
                 )
                 .when(i < 9, |d| {
@@ -2218,10 +2092,6 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
             .child(text)
     };
     let footer = div()
-        .px(px(12.0))
-        .py(px(8.0))
-        .border_t_1()
-        .border_color(th.divider)
         .flex()
         .items_center()
         .gap(px(12.0))
@@ -2232,37 +2102,11 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         .child(hint("↵", tr(lang, "start", "启动")))
         .child(hint("esc", tr(lang, "close", "关闭")));
 
-    let on_close = p.on_close.clone();
-    let backdrop = div()
-        .key("new-chat-bg")
-        .absolute()
-        .inset_0()
-        .bg(hsla(0.0, 0.0, 0.0, 0.20))
-        .flex()
-        .justify_center()
-        .items_start()
-        .pt(px(p.viewport_h * 0.2))
-        .on_click(move |_, _, _| on_close())
-        .child(popover_entrance(
-            "new-chat-pop",
-            div()
-                .key("new-chat-card")
-                .w(px(400.0))
-                .rounded(px(12.0))
-                .overflow_hidden()
-                .bg(th.popover)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
-                .flex()
-                .flex_col()
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(header)
-                .child(div().h(px(1.0)).bg(th.divider))
-                .child(rows)
-                .child(footer),
-        ));
-    modal_backdrop_fade("new-chat-backdrop-fade", backdrop)
+    let body = vec![
+        labelled(tr(lang, "Where does it work?", "在哪个文件夹里做"), th, folder).into_any_element(),
+        labelled(tr(lang, "What to start", "启动什么"), th, rows).into_any_element(),
+    ];
+    dialog("new-chat", tr(lang, "New session", "新建会话"), body, footer, p.on_close, th)
 }
 
 // =========================================================================

@@ -120,6 +120,8 @@ pub struct SidebarViewData<'a> {
     pub cmd_held: bool,
     pub context_menu: Option<(&'a str, f32, f32)>,
     pub pinned_panes: &'a HashSet<String>,
+    /// A dialog covers the window.
+    pub dialog_open: bool,
     pub muted_panes: &'a HashSet<String>,
     pub unread_panes: &'a HashSet<String>,
     pub draft_panes: &'a HashSet<String>,
@@ -259,6 +261,62 @@ fn sidebar_icon_btn(
             14.5,
             if active { th.fg } else { th.muted_fg },
         ))
+}
+
+fn section_title(title: &'static str, th: KarasTheme) -> Div {
+    div()
+        .text_size(px(12.0))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(with_alpha(th.muted_fg, 0.80))
+        .child(title)
+}
+
+/// Heads a section of the sidebar. The button at its end, given by its id, tooltip and shortcut,
+/// makes a new one of what the section lists.
+fn section_head(
+    title: impl IntoElement,
+    top_pad: f32,
+    (id, tip, shortcut): (&'static str, &'static str, Option<&'static str>),
+    dialog_open: bool,
+    th: KarasTheme,
+    on_new: impl Fn() + 'static,
+) -> Div {
+    div()
+        .pl(px(16.0))
+        .pr(px(10.25))
+        .pt(px(top_pad))
+        .pb(px(4.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(title)
+        .child(
+            div()
+                .key(id)
+                .size(px(24.0))
+                .rounded(px(6.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover))
+                .active(|s| s.opacity(0.68))
+                // Else it would come up over the dialog while the mouse rests here.
+                .when(!dialog_open, |d| d.tooltip(tooltip_view(tip, shortcut, th)))
+                .on_click(move |_, _, _| on_new())
+                .child(svg_icon("icons/plus.svg", 12.5, with_alpha(th.muted_fg, 0.72))),
+        )
+}
+
+/// Says that a section lists nothing.
+fn empty_hint(text: &'static str, th: KarasTheme) -> AnyElement {
+    div()
+        .px(px(16.0))
+        .py(px(6.0))
+        .text_size(px(12.0))
+        .text_color(with_alpha(th.muted_fg, 0.55))
+        .child(text)
+        .into_any_element()
 }
 
 /// Quiet Alma-style sub-group label (`Pinned`, `Needs you`, `Working`, `Settled`) inside `Chats`.
@@ -456,11 +514,13 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
                 .child(
                     sidebar_icon_btn("sb-new-chat-btn", "icons/square-pen.svg", false, th)
-                        .tooltip(tooltip_view(
-                            tr(lang, "New session", "新建会话"),
-                            Some("⌘N"),
-                            th,
-                        ))
+                        .when(!data.dialog_open, |d| {
+                            d.tooltip(tooltip_view(
+                                tr(lang, "New session", "新建会话"),
+                                Some("⌘N"),
+                                th,
+                            ))
+                        })
                         .on_click({
                             let cwd = default_cwd.clone();
                             move |_, _, _| on_new_top(cwd.clone())
@@ -533,7 +593,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     // =========================================================================
     let on_toggle_bots = data.cb.on_toggle_bots_section.clone();
     let on_new_bot = data.cb.on_new_bot.clone();
-    let on_new_bot_empty = data.cb.on_new_bot.clone();
     let visible_bots: Vec<&KarasBot> = data
         .bots
         .iter()
@@ -542,83 +601,38 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
     scroll_children.push(
         "bots-head",
-        div()
-            .pl(px(16.0))
-            .pr(px(10.25))
-            .pt(px(6.0))
-            .pb(px(4.0))
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .key("sb-bots-toggle")
-                    .flex()
-                    .items_center()
-                    .gap(px(4.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(with_alpha(th.muted_fg, 0.80))
-                    .hover(move |s| s.text_color(th.fg))
-                    .active(|s| s.opacity(0.70))
-                    .on_click(move |_, _, _| on_toggle_bots())
-                    .child(tr(lang, "Bots", "机器人"))
-                    .child(rotating_chevron(
-                        "sb-bots-chev",
-                        !data.bots_collapsed,
-                        10.5,
-                        with_alpha(th.muted_fg, 0.52),
-                    )),
-            )
-            .child(
-                div()
-                    .key("sb-new-bot-btn")
-                    .size(px(24.0))
-                    .rounded(px(6.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.bg(th.hover))
-                    .active(|s| s.opacity(0.68))
-                    .tooltip(tooltip_view(tr(lang, "New bot", "新建机器人"), None, th))
-                    .on_click(move |_, _, _| on_new_bot())
-                    .child(svg_icon(
-                        "icons/plus.svg",
-                        12.5,
-                        with_alpha(th.muted_fg, 0.72),
-                    )),
-            )
-            .into_any_element(),
+        section_head(
+            section_title(tr(lang, "Bots", "机器人"), th)
+                .key("sb-bots-toggle")
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.text_color(th.fg))
+                .active(|s| s.opacity(0.70))
+                .on_click(move |_, _, _| on_toggle_bots())
+                .child(rotating_chevron(
+                    "sb-bots-chev",
+                    !data.bots_collapsed,
+                    10.5,
+                    with_alpha(th.muted_fg, 0.52),
+                )),
+            6.0,
+            ("sb-new-bot-btn", tr(lang, "New bot", "新建机器人"), None),
+            data.dialog_open,
+            th,
+            move || on_new_bot(),
+        )
+        .into_any_element(),
     );
 
     let mut pill_h = PANE_ROW_H;
     if !data.bots_collapsed {
         if visible_bots.is_empty() {
-            scroll_children.push(
-                "bots-empty",
-                div()
-                    .key("sb-bot-empty-new")
-                    .mx(px(8.0))
-                    .h(px(32.0))
-                    .px(px(8.0))
-                    .rounded(px(8.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.bg(th.hover))
-                    .on_click(move |_, _, _| on_new_bot_empty())
-                    .child(svg_icon("icons/plus.svg", 13.5, with_alpha(th.muted_fg, 0.7)))
-                    .child(
-                        div()
-                            .text_size(px(12.5))
-                            .text_color(with_alpha(th.muted_fg, 0.75))
-                            .child(tr(lang, "New bot", "新建机器人")),
-                    )
-                    .into_any_element(),
-            );
+            if q.is_empty() {
+                scroll_children
+                    .push("bots-empty", empty_hint(tr(lang, "No bots yet", "还没有机器人"), th));
+            }
         } else {
             for bot in visible_bots {
                 let bot_id = bot.id.clone();
@@ -876,7 +890,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     // TOPICS (group chats; their members' sessions show here rather than among the chats)
     // =========================================================================
     let on_topic = data.cb.on_topic.clone();
-    let (on_new_topic, on_first_topic) = (on_topic.clone(), on_topic.clone());
+    let on_new_topic = on_topic.clone();
     let mut topics: Vec<&Topic> = data
         .topics
         .iter()
@@ -886,62 +900,19 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     topics.sort_by_key(|t| std::cmp::Reverse(t.updated));
     scroll_children.push(
         "topics-head",
-        div()
-            .pl(px(16.0))
-            .pr(px(10.25))
-            .pt(px(14.0))
-            .pb(px(4.0))
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(with_alpha(th.muted_fg, 0.80))
-                    .child(tr(lang, "Topics", "话题")),
-            )
-            .child(
-                div()
-                    .key("sb-new-topic-btn")
-                    .size(px(24.0))
-                    .rounded(px(6.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.bg(th.hover))
-                    .active(|s| s.opacity(0.68))
-                    .tooltip(tooltip_view(tr(lang, "New topic", "新建话题"), None, th))
-                    .on_click(move |_, _, _| on_new_topic(TopicAction::New))
-                    .child(svg_icon("icons/plus.svg", 12.5, with_alpha(th.muted_fg, 0.72))),
-            )
-            .into_any_element(),
+        section_head(
+            section_title(tr(lang, "Topics", "话题"), th),
+            14.0,
+            ("sb-new-topic-btn", tr(lang, "New topic", "新建话题"), None),
+            data.dialog_open,
+            th,
+            move || on_new_topic(TopicAction::New),
+        )
+        .into_any_element(),
     );
-    if topics.is_empty() {
-        scroll_children.push(
-            "topics-empty",
-            div()
-                .key("sb-topic-empty-new")
-                .mx(px(8.0))
-                .h(px(32.0))
-                .px(px(8.0))
-                .rounded(px(8.0))
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(th.hover))
-                .on_click(move |_, _, _| on_first_topic(TopicAction::New))
-                .child(svg_icon("icons/plus.svg", 13.5, with_alpha(th.muted_fg, 0.7)))
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .text_color(with_alpha(th.muted_fg, 0.75))
-                        .child(tr(lang, "New topic", "新建话题")),
-                )
-                .into_any_element(),
-        );
+    if topics.is_empty() && q.is_empty() {
+        scroll_children
+            .push("topics-empty", empty_hint(tr(lang, "No topics yet", "还没有话题"), th));
     }
     for topic in topics {
         let is_active = data.active_topic == Some(topic.id.as_str());
@@ -1046,49 +1017,19 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let on_drop_chats = data.cb.on_move_pane.clone();
     scroll_children.push(
         "chats-head",
-        div()
-            .key("sb-chats-head")
-            .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| d.owned))
-            .drag_over::<DraggedSession>(move |s, _, _, _| s.bg(with_alpha(th.primary, 0.14)))
-            .on_drop(move |d: &DraggedSession, _, _| on_drop_chats(d.pane_id.clone(), None))
-            .pl(px(16.0))
-            .pr(px(10.25))
-            .pt(px(14.0))
-            .pb(px(4.0))
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(with_alpha(th.muted_fg, 0.80))
-                    .child(tr(lang, "Chats", "会话")),
-            )
-            .child(
-                div()
-                    .key("sb-chats-new-btn")
-                    .size(px(24.0))
-                    .rounded(px(6.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.bg(th.hover))
-                    .active(|s| s.opacity(0.68))
-                    .tooltip(tooltip_view(
-                        tr(lang, "New session", "新建会话"),
-                        Some("⌘N"),
-                        th,
-                    ))
-                    .on_click(move |_, _, _| on_new_chats(default_cwd.clone()))
-                    .child(svg_icon(
-                        "icons/plus.svg",
-                        12.5,
-                        with_alpha(th.muted_fg, 0.72),
-                    )),
-            )
-            .into_any_element(),
+        section_head(
+            section_title(tr(lang, "Chats", "会话"), th),
+            14.0,
+            ("sb-chats-new-btn", tr(lang, "New session", "新建会话"), Some("⌘N")),
+            data.dialog_open,
+            th,
+            move || on_new_chats(default_cwd.clone()),
+        )
+        .key("sb-chats-head")
+        .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| d.owned))
+        .drag_over::<DraggedSession>(move |s, _, _, _| s.bg(with_alpha(th.primary, 0.14)))
+        .on_drop(move |d: &DraggedSession, _, _| on_drop_chats(d.pane_id.clone(), None))
+        .into_any_element(),
     );
 
     // Alma's strip of workspaces under Chats (only when there is more than one).
@@ -1461,17 +1402,14 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     if pinned_list.is_empty() && needs_you.is_empty() && rendered_rest == 0 {
         scroll_children.push(
             "empty",
-            div()
-                .px(px(14.0))
-                .py(px(14.0))
-                .text_size(px(12.0))
-                .text_color(with_alpha(th.muted_fg, 0.68))
-                .child(if data.snapshot.online {
-                    tr(lang, "No conversations yet", "暂无会话")
+            empty_hint(
+                if data.snapshot.online {
+                    tr(lang, "No conversations yet", "还没有会话")
                 } else {
                     tr(lang, "herdr isn't running", "herdr 未运行")
-                })
-                .into_any_element(),
+                },
+                th,
+            ),
         );
     }
 

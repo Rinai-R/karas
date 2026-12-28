@@ -10,7 +10,7 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
 use karas_core::topic_cli::{Runner, agent_name, find_member};
 
-use super::{KarasApp, defer_win};
+use super::{ActiveModal, KarasApp, defer_win};
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
 use crate::macos_chrome::{open_external_path, post_desktop_notification};
@@ -23,7 +23,8 @@ use crate::topic_view::{
 pub(super) struct TopicsState {
     pub(super) list: Vec<Topic>,
     pub(super) open: Option<String>,
-    pub(super) new: Option<NewTopic>,
+    /// What the dialog for a new topic holds.
+    new: NewTopic,
     pub(super) input: Entity<KarasTextInput>,
     pub(super) title: Entity<KarasTextInput>,
     pub(super) mention_idx: usize,
@@ -45,7 +46,7 @@ impl TopicsState {
         Self {
             list: Vec::new(),
             open: None,
-            new: None,
+            new: NewTopic::default(),
             input,
             title,
             mention_idx: 0,
@@ -61,9 +62,9 @@ impl TopicsState {
         }
     }
 
-    /// The main area is a topic's, or a new one's.
+    /// The main area is a topic's.
     pub(super) fn is_shown(&self) -> bool {
-        self.open.is_some() || self.new.is_some()
+        self.open.is_some()
     }
 
     fn topic(&self) -> Option<&Topic> {
@@ -92,9 +93,7 @@ struct News {
 impl KarasApp {
     /// The input that takes what is typed while nothing has the focus.
     pub(super) fn main_input(&self) -> &Entity<KarasTextInput> {
-        if self.topics.new.is_some() {
-            &self.topics.title
-        } else if self.topics.open.is_some() {
+        if self.topics.open.is_some() {
             &self.topics.input
         } else {
             &self.composer_input
@@ -190,7 +189,6 @@ impl KarasApp {
             let text = self.topics.input.read(cx).text().to_string();
             self.composer_mem.save_draft(&draft_key(&open), text, Vec::new());
         }
-        self.topics.new = None;
         clear_selection();
         self.sync_terminal(cx);
         cx.notify();
@@ -208,7 +206,6 @@ impl KarasApp {
             self.topics.scroll = ScrollHandle::new();
             self.topics.open = Some(id);
         }
-        self.topics.new = None;
         self.model_menu_open = false;
         self.effort_menu_open = false;
         clear_selection();
@@ -383,26 +380,22 @@ impl KarasApp {
         }
         match action {
             TopicAction::New => {
-                self.leave_topic(cx);
                 let folder = self.active_pane().map(|p| p.cwd.clone()).filter(|c| !c.is_empty());
                 let home = || dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
-                self.topics.new = Some(NewTopic {
+                self.topics.new = NewTopic {
                     folder: folder.or_else(home).unwrap_or_else(|| "/".to_string()),
                     ..Default::default()
-                });
+                };
                 self.topics.title.update(cx, |input, cx| input.clear(cx));
-                self.sync_terminal(cx);
-                let focus = self.topics.title.read(cx).focus_handle(cx);
-                window.focus(&focus, cx);
+                self.active_modal = ActiveModal::NewTopic;
             }
-            TopicAction::CancelNew => self.leave_topic(cx),
+            TopicAction::CancelNew => self.active_modal = ActiveModal::None,
             TopicAction::Open(id) => self.open_topic(id, window, cx),
             TopicAction::TogglePick(name) => {
-                if let Some(new) = &mut self.topics.new {
-                    match new.picked.iter().position(|n| *n == name) {
-                        Some(at) => drop(new.picked.remove(at)),
-                        None => new.picked.push(name),
-                    }
+                let picked = &mut self.topics.new.picked;
+                match picked.iter().position(|n| *n == name) {
+                    Some(at) => drop(picked.remove(at)),
+                    None => picked.push(name),
                 }
             }
             TopicAction::PickFolder => {
@@ -415,8 +408,8 @@ impl KarasApp {
                 cx.spawn(async move |this, cx| {
                     let Ok(Ok(Some(paths))) = picked.await else { return };
                     let _ = this.update(cx, |app, cx| {
-                        if let (Some(new), Some(path)) = (&mut app.topics.new, paths.first()) {
-                            new.folder = path.to_string_lossy().into_owned();
+                        if let Some(path) = paths.first() {
+                            app.topics.new.folder = path.to_string_lossy().into_owned();
                             cx.notify();
                         }
                     });
@@ -513,7 +506,7 @@ impl KarasApp {
 
     pub(super) fn create_topic(&mut self, wh: AnyWindowHandle, cx: &mut Context<Self>) {
         let title = self.topics.title.read(cx).text().trim().to_string();
-        let Some(new) = self.topics.new.as_mut() else { return };
+        let new = &mut self.topics.new;
         if title.is_empty() || new.picked.is_empty() || new.creating {
             return;
         }
@@ -530,10 +523,11 @@ impl KarasApp {
             cx,
             move |topics| topics.create(&title, &folder, members),
             move |app, topic, cx| {
-                if let Some(new) = &mut app.topics.new {
-                    new.creating = false;
-                }
+                app.topics.new.creating = false;
                 let Some(topic) = topic else { return };
+                if app.active_modal == ActiveModal::NewTopic {
+                    app.active_modal = ActiveModal::None;
+                }
                 let id = topic.id.clone();
                 app.topics.list.push(topic);
                 defer_win(&cx.to_async(), wh, &entity, move |app, window, cx| {
@@ -543,22 +537,52 @@ impl KarasApp {
         );
     }
 
-    /// The header and page of what is shown of topics.
+    fn topic_actions(&self, wh: AnyWindowHandle, cx: &mut Context<Self>) -> OnTopic {
+        let (entity, acx) = (cx.entity(), cx.to_async());
+        Arc::new(move |action| {
+            defer_win(&acx, wh, &entity, move |a, window, cx| {
+                a.on_topic_action(action, window, cx);
+            });
+        })
+    }
+
+    /// Who can take part in a topic: the bots, then the installed agents.
+    fn topic_candidates(&self) -> Vec<Candidate<'_>> {
+        let bots = self.workspace.bots.iter().filter(|b| !b.name.trim().is_empty()).map(|b| {
+            Candidate { name: b.name.trim().to_string(), agent: "omp".to_string(), bot: Some(b) }
+        });
+        let agents = launchable_agents(&self.snapshot.installed_agents).into_iter();
+        let agents = agents
+            .filter(|agent| agent != "shell")
+            .map(|agent| Candidate { name: agent_name(&agent), agent, bot: None });
+        bots.chain(agents).collect()
+    }
+
+    pub(super) fn render_new_topic(&self, wh: AnyWindowHandle, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.topic_actions(wh, cx);
+        let new = &self.topics.new;
+        let titled = !self.topics.title.read(cx).text().trim().is_empty();
+        render_new_topic(
+            new,
+            &self.topic_candidates(),
+            &self.topics.title,
+            titled && !new.picked.is_empty() && !new.creating,
+            self.status_banner.as_deref(),
+            self.theme,
+            self.lang,
+            &on,
+        )
+    }
+
+    /// The header and page of the open topic.
     pub(super) fn render_topics(
         &self,
         wh: AnyWindowHandle,
         cx: &mut Context<Self>,
     ) -> Option<(AnyElement, AnyElement)> {
         let (th, lang) = (self.theme, self.lang);
+        let on = self.topic_actions(wh, cx);
         let (entity, acx) = (cx.entity(), cx.to_async());
-        let on: OnTopic = {
-            let (entity, acx) = (entity.clone(), acx.clone());
-            Arc::new(move |action| {
-                defer_win(&acx, wh, &entity, move |a, window, cx| {
-                    a.on_topic_action(action, window, cx);
-                });
-            })
-        };
         let expand: Arc<dyn Fn()> = Arc::new(move || {
             defer_win(&acx, wh, &entity, |a, _, cx| {
                 a.sidebar_open = true;
@@ -566,29 +590,7 @@ impl KarasApp {
             });
         });
         let bots = &self.workspace.bots;
-        let mut candidates: Vec<Candidate<'_>> = bots
-            .iter()
-            .filter(|b| !b.name.trim().is_empty())
-            .map(|b| Candidate {
-                name: b.name.trim().to_string(),
-                agent: "omp".to_string(),
-                bot: Some(b),
-            })
-            .collect();
-        for agent in launchable_agents(&self.snapshot.installed_agents) {
-            if agent != "shell" {
-                candidates.push(Candidate { name: agent_name(&agent), agent, bot: None });
-            }
-        }
-
-        if let Some(new) = &self.topics.new {
-            let title = self.topics.title.read(cx).text();
-            let ready = !title.trim().is_empty() && !new.picked.is_empty() && !new.creating;
-            let header = render_topic_header("", "", self.sidebar_open, None, th, lang, expand, &on);
-            let page =
-                render_new_topic(new, &candidates, self.topics.title.clone(), ready, self.status_banner.as_deref(), th, lang, &on);
-            return Some((header.into_any_element(), page));
-        }
+        let candidates = self.topic_candidates();
 
         let topic = self.topics.topic()?;
         let sessions: HashMap<String, &HerdrPane> = topic

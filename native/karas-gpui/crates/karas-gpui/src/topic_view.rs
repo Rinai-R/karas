@@ -16,8 +16,9 @@ use karas_core::workspace::KarasBot;
 use crate::mark::Key;
 use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::components::{KarasTextInput, svg_icon};
+use crate::dialog::{dialog, folder_field, form_footer, input_field, labelled};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
-use crate::motion::{render_overlay_scrollbar, rise_in, spinning_svg, tooltip_view};
+use crate::motion::{render_overlay_scrollbar, spinning_svg, tooltip_view};
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
 use crate::theme::{KarasTheme, font_family, with_alpha};
@@ -29,7 +30,7 @@ const PANEL_W: f32 = 236.0;
 pub enum TopicAction {
     New,
     Open(String),
-    /// Leaves the page of a new topic.
+    /// Closes the dialog for a new topic.
     CancelNew,
     TogglePick(String),
     PickFolder,
@@ -849,16 +850,13 @@ pub fn render_topic_page(p: TopicPageProps<'_>) -> AnyElement {
 pub fn render_new_topic(
     new: &NewTopic,
     candidates: &[Candidate<'_>],
-    title: Entity<KarasTextInput>,
+    title: &Entity<KarasTextInput>,
     ready: bool,
     notice: Option<&str>,
     th: KarasTheme,
     lang: Lang,
     on: &OnTopic,
 ) -> AnyElement {
-    let caption = |text: &'static str| {
-        div().text_size(px(11.5)).text_color(th.muted_fg).pb(px(6.0)).child(text)
-    };
     let people = candidates.iter().map(|c| {
         let at = new.picked.iter().position(|n| *n == c.name);
         div()
@@ -868,8 +866,8 @@ pub fn render_new_topic(
             .pr(px(11.0))
             .rounded(px(17.0))
             .border_1()
-            .border_color(if at.is_some() { th.primary } else { with_alpha(th.border, 0.9) })
-            .bg(with_alpha(th.primary, if at.is_some() { 0.10 } else { 0.0 }))
+            .border_color(if at.is_some() { th.primary } else { th.border })
+            .bg(if at.is_some() { with_alpha(th.primary, 0.10) } else { th.muted })
             .flex()
             .items_center()
             .gap(px(7.0))
@@ -887,118 +885,36 @@ pub fn render_new_topic(
                 )
             })
     });
-    let form = div()
-        .pt(px(56.0))
-        .flex()
-        .flex_col()
-        .gap(px(20.0))
-        .child(
-            div()
-                .text_size(px(20.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(th.fg)
-                .child(tr(lang, "New topic", "新建话题")),
+    let mut body = vec![
+        labelled(tr(lang, "What is it about?", "聊什么"), th, input_field("topic-title", title, th))
+            .into_any_element(),
+        labelled(
+            tr(lang, "Who takes part? The first one leads.", "谁参加？先选的那个带队"),
+            th,
+            div().flex().flex_wrap().gap(px(8.0)).children(people),
         )
-        .child(
-            div().child(caption(tr(lang, "What is it about?", "聊什么"))).child(
-                div()
-                    .key("topic-title")
-                    .px(px(11.0))
-                    .py(px(8.0))
-                    .rounded(px(9.0))
-                    .bg(th.composer_bg)
-                    .border_1()
-                    .border_color(with_alpha(th.border, 0.9))
-                    .child(title),
-            ),
+        .into_any_element(),
+        labelled(
+            tr(lang, "Where do they work?", "在哪个文件夹里做"),
+            th,
+            folder_field("topic-new-folder", &new.folder, th, lang, click(on, TopicAction::PickFolder)),
         )
-        .child(
-            div()
-                .child(caption(tr(
-                    lang,
-                    "Who takes part? The first one leads.",
-                    "谁参加？先选的那个带队",
-                )))
-                .child(div().flex().flex_wrap().gap(px(8.0)).children(people)),
-        )
-        .child(
-            div().child(caption(tr(lang, "Where do they work?", "在哪个文件夹里做"))).child(
-                div()
-                    .key("topic-new-folder")
-                    .h(px(34.0))
-                    .px(px(11.0))
-                    .rounded(px(9.0))
-                    .border_1()
-                    .border_color(with_alpha(th.border, 0.9))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.bg(th.hover))
-                    .on_click(click(on, TopicAction::PickFolder))
-                    .child(svg_icon("icons/folder.svg", 13.0, th.muted_fg))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(12.5))
-                            .text_color(th.fg)
-                            .child(new.folder.clone()),
-                    ),
-            ),
-        )
-        .children(notice.map(|text| banner(text, th)))
-        .child(
-            div()
-                .flex()
-                .justify_end()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .key("topic-new-cancel")
-                        .h(px(32.0))
-                        .px(px(14.0))
-                        .rounded(px(8.0))
-                        .flex()
-                        .items_center()
-                        .cursor(CursorStyle::PointingHand)
-                        .text_size(px(12.5))
-                        .text_color(th.muted_fg)
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(click(on, TopicAction::CancelNew))
-                        .child(tr(lang, "Cancel", "取消")),
-                )
-                .child(
-                    div()
-                        .key("topic-new-create")
-                        .h(px(32.0))
-                        .px(px(16.0))
-                        .rounded(px(8.0))
-                        .flex()
-                        .items_center()
-                        .bg(th.primary)
-                        .text_size(px(12.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(th.primary_fg)
-                        .opacity(if ready { 1.0 } else { 0.45 })
-                        .when(ready, |d| {
-                            d.cursor(CursorStyle::PointingHand)
-                                .on_click(click(on, TopicAction::Create))
-                        })
-                        .child(tr(lang, "Create", "创建")),
-                ),
-        );
-    div()
-        .key("topic-new")
-        .flex_1()
-        .min_w_0()
-        .h_full()
-        .overflow_y_scroll()
-        .child(rise_in(
-            "topic-new-in",
-            6.0,
-            180,
-            div().child(column(div().max_w(px(520.0)).mx_auto().child(form))),
-        ))
-        .into_any_element()
+        .into_any_element(),
+    ];
+    body.extend(notice.map(|text| banner(text, th)));
+    let close: Arc<dyn Fn()> = {
+        let on = on.clone();
+        Arc::new(move || on(TopicAction::CancelNew))
+    };
+    let footer = form_footer(
+        ("topic-new-cancel", "topic-new-create"),
+        None,
+        tr(lang, "Create", "创建"),
+        ready,
+        th,
+        lang,
+        close.clone(),
+        click(on, TopicAction::Create),
+    );
+    dialog("topic-new", tr(lang, "New topic", "新建话题"), body, footer, close, th)
 }

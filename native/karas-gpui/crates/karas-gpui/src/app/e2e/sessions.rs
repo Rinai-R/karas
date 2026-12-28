@@ -143,6 +143,51 @@ fn a_bot_gets_an_avatar_from_the_presets_or_a_picture() {
 }
 
 #[test]
+fn everything_new_is_made_in_the_same_kind_of_dialog() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        let kinds = [
+            ("sb-new-bot-btn", "bot-modal"),
+            ("sb-new-topic-btn", "topic-new"),
+            ("sb-chats-new-btn", "new-chat"),
+        ];
+        let buttons = kinds.map(|(open, _)| t.bounds(open));
+        assert!(buttons.iter().all(|b| b.left() == buttons[0].left() && b.size == buttons[0].size));
+
+        let mut places = Vec::new();
+        for (open, dialog) in kinds {
+            t.click(open);
+            t.run(700);
+            let card = t.bounds(&format!("{dialog}-card"));
+            let cross = t.bounds(&format!("{dialog}-close"));
+            places.push((card.left(), card.size.width, card.right() - cross.right(), cross.top() - card.top()));
+            t.shot(dialog);
+            // The session stays where it is, under the dialog.
+            assert!(t.is_open("t1") && t.sees("composer-input"));
+            t.click(&format!("{dialog}-close"));
+            t.until("the dialog to go", |t| !t.sees(&format!("{dialog}-card")));
+            t.click(open);
+            t.bounds(&format!("{dialog}-card"));
+            t.keys("escape");
+            t.until("the dialog to go", |t| !t.sees(&format!("{dialog}-card")));
+        }
+        assert!(places.iter().all(|p| *p == places[0]), "{places:?}");
+
+        // The first field has the keyboard, and Enter creates.
+        t.click("sb-new-bot-btn");
+        t.type_text("Bea");
+        t.keys("enter");
+        t.until("the bot", |t| t.app(|app, _| app.workspace.bots.iter().any(|b| b.name == "Bea")));
+        t.until("the dialog to go", |t| !t.sees("bot-modal-card"));
+        t.click("sb-new-topic-btn");
+        t.type_text("Plans");
+        t.click("topic-pick-Bea");
+        t.keys("enter");
+        t.until("the topic", |t| t.sees("topic-input") && !t.sees("topic-new-card"));
+    });
+}
+
+#[test]
 fn new_sessions_start_from_every_entry() {
     e2e(two_sessions, |t| {
         for (runs, open) in ["sb-new-chat-btn", "sb-chats-new-btn"].iter().enumerate() {

@@ -109,6 +109,7 @@ enum ActiveModal {
     Settings,
     BotEditor,
     NewChat,
+    NewTopic,
     CommandPalette,
     CloseSession,
 }
@@ -325,7 +326,7 @@ impl KarasApp {
             inp
         });
         let topic_title_input = cx.new(|cx| {
-            let mut inp = KarasTextInput::new(cx, "", false, false);
+            let mut inp = KarasTextInput::new(cx, "", false, true);
             inp.font_size = theme.ui_font(cfg.ui.font_size);
             inp.apply_theme(&theme);
             inp
@@ -358,7 +359,7 @@ impl KarasApp {
             inp
         });
         let bot_name_input = cx.new(|cx| {
-            let mut inp = KarasTextInput::new(cx, "", false, false);
+            let mut inp = KarasTextInput::new(cx, "", false, true);
             inp.font_size = 13.0;
             inp.apply_theme(&theme);
             inp
@@ -575,6 +576,11 @@ impl KarasApp {
         let wh = window.window_handle();
         cx.subscribe(&topic_title_input, move |this, _, ev, cx| match ev {
             InputEvent::Submitted(_) => this.create_topic(wh, cx),
+            _ => cx.notify(),
+        })
+        .detach();
+        cx.subscribe(&bot_name_input, |this, _, ev, cx| match ev {
+            InputEvent::Submitted(_) => this.save_bot(cx),
             _ => cx.notify(),
         })
         .detach();
@@ -2927,14 +2933,46 @@ flowchart LR
         }
     }
 
+    /// Saves the bot in the editor, if it has a name.
+    fn save_bot(&mut self, cx: &mut Context<Self>) {
+        let name = self.bot_name_input.read(cx).text().trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        self.bot_draft.name = name;
+        self.bot_draft.base_prompt = self.bot_prompt_input.read(cx).text().trim().to_string();
+        let draft = self.bot_draft.clone();
+        let saved = self.change_workspace(cx, |wf| {
+            match wf.bots.iter_mut().find(|b| b.id == draft.id) {
+                Some(existing) => *existing = draft,
+                None => wf.bots.push(draft),
+            }
+        });
+        if saved {
+            self.active_modal = ActiveModal::None;
+        }
+        cx.notify();
+    }
+
     /// Shortcuts only arrive while something shown has the focus. At launch nothing has, and a
     /// closed modal leaves it with an input that is gone.
     fn keep_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_modal == ActiveModal::NewChat {
-            if self.modal_shown != ActiveModal::NewChat {
+        if self.active_modal != self.modal_shown {
+            // A dialog that just opened is filled in from its first field.
+            let first = match self.active_modal {
                 // The picker is worked with keys, which the composer would take otherwise.
-                window.focus(&self.focus_handle, cx);
+                ActiveModal::NewChat => Some(self.focus_handle.clone()),
+                ActiveModal::NewTopic => Some(self.topics.title.read(cx).focus_handle(cx)),
+                ActiveModal::BotEditor if self.bot_is_new => {
+                    Some(self.bot_name_input.read(cx).focus_handle(cx))
+                }
+                _ => None,
+            };
+            if let Some(first) = first {
+                window.focus(&first, cx);
             }
+        }
+        if self.active_modal == ActiveModal::NewChat {
             return;
         }
         let modal_closed =
@@ -2966,6 +3004,7 @@ flowchart LR
                         &self.font_search_input,
                         &self.bot_name_input,
                         &self.bot_prompt_input,
+                        &self.topics.title,
                     ]
                     .iter()
                     .any(|i| i.read(cx).focus_handle(cx).is_focused(window)));
@@ -4688,6 +4727,7 @@ impl Render for KarasApp {
                     .as_ref()
                     .map(|(id, x, y)| (id.as_str(), *x, *y)),
                 pinned_panes: &pinned_set,
+                dialog_open: self.active_modal != ActiveModal::None,
                 muted_panes: self.activity.muted_set(),
                 unread_panes: self.activity.unread_set(),
                 draft_panes: &draft_set,
@@ -5586,6 +5626,7 @@ impl Render for KarasApp {
                 Some(render_bot_editor_modal(BotEditorProps {
                     draft: &self.bot_draft,
                     is_new: self.bot_is_new,
+                    ready: !self.bot_name_input.read(cx).text().trim().is_empty(),
                     name_input: self.bot_name_input.clone(),
                     prompt_input: self.bot_prompt_input.clone(),
                     theme: th,
@@ -5649,35 +5690,16 @@ impl Render for KarasApp {
                             });
                         })
                     },
-                    on_save: cb_app(|a, cx| {
-                        let name = a.bot_name_input.read(cx).text().trim().to_string();
-                        let prompt = a.bot_prompt_input.read(cx).text().trim().to_string();
-                        if name.is_empty() {
-                            return;
-                        }
-                        a.bot_draft.name = name;
-                        a.bot_draft.base_prompt = prompt;
-                        let draft = a.bot_draft.clone();
-                        let saved = a.change_workspace(cx, |wf| {
-                            match wf.bots.iter_mut().find(|b| b.id == draft.id) {
-                                Some(existing) => *existing = draft,
-                                None => wf.bots.push(draft),
-                            }
-                        });
-                        if saved {
-                            a.active_modal = ActiveModal::None;
-                        }
-                        cx.notify();
-                    }),
+                    on_save: cb_app(|a, cx| a.save_bot(cx)),
                     on_delete,
                 }))
             }
+            ActiveModal::NewTopic => Some(self.render_new_topic(wh, cx)),
             ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
                 agents: &launchable_agents(&self.snapshot.installed_agents),
                 selected: self.new_chat_sel,
                 folder: &self.new_chat_cwd,
                 many_folders: self.new_chat_folders().len() > 1,
-                viewport_h: f32::from(window.viewport_size().height),
                 theme: th,
                 lang,
                 on_close: cb_app(|a, cx| {

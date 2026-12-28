@@ -5,6 +5,7 @@ mod chat_selection;
 mod chat_view;
 mod components;
 mod composer_extras;
+mod dialog;
 mod dictation;
 mod files_panel;
 mod glide;
