@@ -22,10 +22,8 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
+Karas does not support phone pairing or remote control yet.
+
 See [`native/karas-gpui`](native/karas-gpui/README.md) for development, settings and the `workspace` command.
-
-## Electron app
-
-The earlier Electron app is deprecated, and development continues only on the Rust app. Its code, which began as a fork of [stablyai/orca](https://github.com/stablyai/orca), is still in this repository. The [mobile client](mobile/README.md) and the [documentation site](docs/site/content/docs/index.mdx) were written for it. The Rust app does not support phone pairing or remote control yet.
 
 [Security](.github/SECURITY.md) · [MIT license](LICENSE)

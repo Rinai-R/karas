@@ -17,6 +17,6 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
-以前の Electron 版は非推奨です。今後の開発は Rust 版のみで行います。Rust 版はスマートフォンとのペアリングとリモート操作にまだ対応していません。
+スマートフォンとのペアリングとリモート操作にはまだ対応していません。
 
 [開発と設定（英語）](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)

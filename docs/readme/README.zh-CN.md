@@ -22,10 +22,8 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
+暂不支持手机配对和远程控制。
+
 开发方法、配置项和 `workspace` 命令见 [`native/karas-gpui`](../../native/karas-gpui/README.md)。
-
-## Electron 版
-
-早先的 Electron 版已弃用，之后只开发 Rust 版。它的代码最初 fork 自 [stablyai/orca](https://github.com/stablyai/orca)，目前仍留在仓库里。[手机客户端](../../mobile/README.md)和[文档站](../site/content/docs/index.mdx)都是为它写的。Rust 版暂不支持手机配对和远程控制。
 
 [安全政策](../../.github/SECURITY.md) · [MIT 许可证](../../LICENSE)

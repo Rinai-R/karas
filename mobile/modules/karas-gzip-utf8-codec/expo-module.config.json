@@ -1,9 +1,0 @@
-{
-  "platforms": ["ios", "android"],
-  "ios": {
-    "modules": ["KarasGzipUtf8CodecModule"]
-  },
-  "android": {
-    "modules": ["expo.modules.karasgziputf8codec.KarasGzipUtf8CodecModule"]
-  }
-}

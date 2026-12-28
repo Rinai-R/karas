@@ -1,4 +1,0 @@
-{
-  "extends": "./.karas/types/tsconfig.json",
-  "include": ["src"]
-}

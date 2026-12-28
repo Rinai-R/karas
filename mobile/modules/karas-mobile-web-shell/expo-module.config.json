@@ -1,9 +1,0 @@
-{
-  "platforms": ["ios", "android"],
-  "ios": {
-    "modules": ["KarasMobileWebShellModule"]
-  },
-  "android": {
-    "modules": ["expo.modules.karasmobilewebshell.KarasMobileWebShellModule"]
-  }
-}

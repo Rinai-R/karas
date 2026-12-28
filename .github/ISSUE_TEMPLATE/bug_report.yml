@@ -5,64 +5,26 @@ type: Bug
 labels:
   - bug
 body:
-  - type: markdown
+  - type: input
+    id: karas_version
     attributes:
-      value: |
-        Use this form for Karas bugs. Include enough detail for someone else to reproduce the issue.
-
-        Please write your issue in English.
-
-  - type: dropdown
-    id: where
-    attributes:
-      label: Where were you using Karas?
-      description: Where you saw the bug.
-      options:
-        - Desktop only
-        - Desktop + SSH host
-        - Desktop + Karas server
-        - Desktop + WSL
-        - Mobile app
-        - Web browser
-        - Other
-    validations:
-      required: true
-
-  - type: dropdown
-    id: os
-    attributes:
-      label: Operating system
-      description: 'The device you were using. WSL: pick Windows. Phone: pick iOS or Android.'
-      options:
-        - macOS
-        - Windows
-        - Linux
-        - iOS
-        - Android
-        - Other
-    validations:
-      required: true
-
-  - type: dropdown
-    id: remote_os
-    attributes:
-      label: Remote host operating system
-      description: Only for SSH, Karas server or web.
-      options:
-        - Linux
-        - macOS
-        - Windows
-        - Other
-        - Not sure
+      label: Karas version or commit
     validations:
       required: false
 
   - type: input
-    id: karas_version
+    id: macos_version
     attributes:
-      label: Karas version
-      description: 'macOS: Karas > About Karas. Windows/Linux: Help > About Karas. Mobile: Settings > About.'
-      placeholder: v1.4.2
+      label: macOS version
+    validations:
+      required: true
+
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: The coding agent in the session, if the problem involves one.
+      placeholder: omp, Claude Code, Codex, Pi...
     validations:
       required: false
 
@@ -70,18 +32,6 @@ body:
     id: details
     attributes:
       label: Details
-      description: Describe the bug in your own words. Include a short summary, reproduction steps, and anything else that seems relevant.
-      placeholder: |
-        Short summary:
-        Karas crashes when ...
-
-        What happened?
-
-        How can we reproduce it?
-        1. ...
-        2. ...
-        3. ...
-
-        Anything else that might help:
+      description: What happened, what you expected, and how to reproduce it.
     validations:
       required: true

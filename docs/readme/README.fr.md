@@ -17,6 +17,6 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
-L'ancienne application Electron est abandonnée : seul le développement de la version Rust se poursuit. Celle-ci ne permet pas encore l'association d'un téléphone ni le contrôle à distance.
+Karas ne permet pas encore l'association d'un téléphone ni le contrôle à distance.
 
 [Développement et réglages (en anglais)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
