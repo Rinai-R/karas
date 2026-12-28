@@ -26,6 +26,22 @@ actions!(
         InputSelectAll,
         InputHome,
         InputEnd,
+        InputWordLeft,
+        InputWordRight,
+        InputSelectWordLeft,
+        InputSelectWordRight,
+        InputDeleteWordLeft,
+        InputDeleteWordRight,
+        InputLineStart,
+        InputLineEnd,
+        InputSelectLineStart,
+        InputSelectLineEnd,
+        InputDeleteLineStart,
+        InputDeleteLineEnd,
+        InputDocStart,
+        InputDocEnd,
+        InputUndo,
+        InputRedo,
         InputPaste,
         InputCut,
         InputCopy,
@@ -34,6 +50,8 @@ actions!(
         InputTab,
     ]
 );
+
+const MAX_UNDO_HISTORY: usize = 100;
 
 pub fn register_input_keybindings(cx: &mut App) {
     cx.bind_keys([
@@ -48,6 +66,24 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("cmd-a", InputSelectAll, Some("KarasInput")),
         KeyBinding::new("home", InputHome, Some("KarasInput")),
         KeyBinding::new("end", InputEnd, Some("KarasInput")),
+        KeyBinding::new("alt-left", InputWordLeft, Some("KarasInput")),
+        KeyBinding::new("alt-right", InputWordRight, Some("KarasInput")),
+        KeyBinding::new("shift-alt-left", InputSelectWordLeft, Some("KarasInput")),
+        KeyBinding::new("shift-alt-right", InputSelectWordRight, Some("KarasInput")),
+        KeyBinding::new("alt-backspace", InputDeleteWordLeft, Some("KarasInput")),
+        KeyBinding::new("alt-delete", InputDeleteWordRight, Some("KarasInput")),
+        KeyBinding::new("cmd-left", InputLineStart, Some("KarasInput")),
+        KeyBinding::new("ctrl-a", InputLineStart, Some("KarasInput")),
+        KeyBinding::new("cmd-right", InputLineEnd, Some("KarasInput")),
+        KeyBinding::new("ctrl-e", InputLineEnd, Some("KarasInput")),
+        KeyBinding::new("shift-cmd-left", InputSelectLineStart, Some("KarasInput")),
+        KeyBinding::new("shift-cmd-right", InputSelectLineEnd, Some("KarasInput")),
+        KeyBinding::new("cmd-backspace", InputDeleteLineStart, Some("KarasInput")),
+        KeyBinding::new("ctrl-k", InputDeleteLineEnd, Some("KarasInput")),
+        KeyBinding::new("cmd-up", InputDocStart, Some("KarasInput")),
+        KeyBinding::new("cmd-down", InputDocEnd, Some("KarasInput")),
+        KeyBinding::new("cmd-z", InputUndo, Some("KarasInput")),
+        KeyBinding::new("shift-cmd-z", InputRedo, Some("KarasInput")),
         KeyBinding::new("cmd-v", InputPaste, Some("KarasInput")),
         KeyBinding::new("cmd-c", InputCopy, Some("KarasInput")),
         KeyBinding::new("cmd-x", InputCut, Some("KarasInput")),
@@ -55,6 +91,155 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("shift-enter", InputNewline, Some("KarasInput")),
         KeyBinding::new("tab", InputTab, Some("KarasInput")),
     ]);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CharClass {
+    Whitespace,
+    Word,
+    Cjk,
+    Punct,
+}
+
+fn is_cjk(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3040}'..='\u{309F}'
+            | '\u{30A0}'..='\u{30FF}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{AC00}'..='\u{D7AF}'
+            | '\u{F900}'..='\u{FAFF}'
+    )
+}
+
+fn char_class(c: char) -> CharClass {
+    if c.is_whitespace() {
+        CharClass::Whitespace
+    } else if is_cjk(c) {
+        CharClass::Cjk
+    } else if c.is_alphanumeric() || c == '_' {
+        CharClass::Word
+    } else {
+        CharClass::Punct
+    }
+}
+
+fn clamp_char_boundary(s: &str, offset: usize) -> usize {
+    let mut i = offset.min(s.len());
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+pub(crate) fn prev_word_boundary(s: &str, offset: usize) -> usize {
+    let off = clamp_char_boundary(s, offset);
+    if off == 0 {
+        return 0;
+    }
+    let mut iter = s[..off].char_indices().rev().peekable();
+    while let Some(&(_, c)) = iter.peek() {
+        if char_class(c) == CharClass::Whitespace {
+            iter.next();
+        } else {
+            break;
+        }
+    }
+    let Some((mut start, first)) = iter.next() else {
+        return 0;
+    };
+    let cls = char_class(first);
+    for (idx, c) in iter {
+        if char_class(c) == cls {
+            start = idx;
+        } else {
+            break;
+        }
+    }
+    start
+}
+
+pub(crate) fn next_word_boundary(s: &str, offset: usize) -> usize {
+    let off = clamp_char_boundary(s, offset);
+    if off >= s.len() {
+        return s.len();
+    }
+    let mut iter = s[off..].char_indices().peekable();
+    while let Some(&(_, c)) = iter.peek() {
+        if char_class(c) == CharClass::Whitespace {
+            iter.next();
+        } else {
+            break;
+        }
+    }
+    let Some((rel, first)) = iter.next() else {
+        return s.len();
+    };
+    let cls = char_class(first);
+    let mut end = off + rel + first.len_utf8();
+    for (rel_idx, c) in iter {
+        if char_class(c) == cls {
+            end = off + rel_idx + c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+pub(crate) fn word_range_at(s: &str, offset: usize) -> Range<usize> {
+    if s.is_empty() {
+        return 0..0;
+    }
+    let off = clamp_char_boundary(s, offset);
+    let (anchor, ch) = if let Some(c) = s[off..].chars().next() {
+        if c == '\n' {
+            if let Some((prev_i, prev_c)) = s[..off].char_indices().next_back()
+                && prev_c != '\n'
+            {
+                (prev_i, prev_c)
+            } else {
+                return off..off;
+            }
+        } else {
+            (off, c)
+        }
+    } else if let Some((prev_i, prev_c)) = s[..off].char_indices().next_back() {
+        if prev_c == '\n' {
+            return off..off;
+        }
+        (prev_i, prev_c)
+    } else {
+        return 0..0;
+    };
+
+    let cls = char_class(ch);
+    let mut start = anchor;
+    for (i, c) in s[..anchor].char_indices().rev() {
+        if c == '\n' || char_class(c) != cls {
+            break;
+        }
+        start = i;
+    }
+    let mut end = anchor + ch.len_utf8();
+    for (rel_i, c) in s[end..].char_indices() {
+        if c == '\n' || char_class(c) != cls {
+            break;
+        }
+        end = anchor + ch.len_utf8() + rel_i + c.len_utf8();
+    }
+    start..end
+}
+
+pub(crate) fn line_start_at(s: &str, offset: usize) -> usize {
+    let off = clamp_char_boundary(s, offset);
+    s[..off].rfind('\n').map(|i| i + 1).unwrap_or(0)
+}
+
+pub(crate) fn line_end_at(s: &str, offset: usize) -> usize {
+    let off = clamp_char_boundary(s, offset);
+    s[off..].find('\n').map(|i| off + i).unwrap_or(s.len())
 }
 
 #[derive(Debug, Clone)]
@@ -93,6 +278,8 @@ pub struct KarasTextInput {
     last_lines: Vec<(usize, ShapedLine)>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    undo_stack: Vec<(String, Range<usize>)>,
+    redo_stack: Vec<(String, Range<usize>)>,
 }
 
 impl EventEmitter<InputEvent> for KarasTextInput {}
@@ -129,6 +316,8 @@ impl KarasTextInput {
             last_lines: Vec::new(),
             last_bounds: None,
             is_selecting: false,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         }
     }
 
@@ -149,6 +338,8 @@ impl KarasTextInput {
         self.selected_range = len..len;
         self.selection_reversed = false;
         self.marked_range = None;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
         cx.notify();
     }
 
@@ -157,6 +348,8 @@ impl KarasTextInput {
         self.selected_range = 0..0;
         self.selection_reversed = false;
         self.marked_range = None;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
         cx.emit(InputEvent::Changed(String::new()));
         cx.notify();
     }
@@ -260,6 +453,15 @@ impl KarasTextInput {
         (*line_start + local_idx).min(self.content.len())
     }
 
+    fn push_undo_snapshot(&mut self) {
+        if self.undo_stack.len() >= MAX_UNDO_HISTORY {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack
+            .push((self.content.clone(), self.selected_range.clone()));
+        self.redo_stack.clear();
+    }
+
     fn replace_range_utf8(
         &mut self,
         range: Range<usize>,
@@ -267,8 +469,9 @@ impl KarasTextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let start = range.start.min(self.content.len());
-        let end = range.end.min(self.content.len()).max(start);
+        self.push_undo_snapshot();
+        let start = clamp_char_boundary(&self.content, range.start);
+        let end = clamp_char_boundary(&self.content, range.end).max(start);
         self.content.replace_range(start..end, new_text);
         let caret = start + new_text.len();
         self.selected_range = caret..caret;
@@ -410,6 +613,196 @@ impl KarasTextInput {
         self.move_to(self.content.len(), window, cx);
     }
 
+    fn on_word_left(&mut self, _: &InputWordLeft, window: &mut Window, cx: &mut Context<Self>) {
+        let cur = if self.selected_range.is_empty() {
+            self.cursor_offset()
+        } else {
+            self.selected_range.start
+        };
+        let target = prev_word_boundary(&self.content, cur);
+        self.move_to(target, window, cx);
+    }
+
+    fn on_word_right(&mut self, _: &InputWordRight, window: &mut Window, cx: &mut Context<Self>) {
+        let cur = if self.selected_range.is_empty() {
+            self.cursor_offset()
+        } else {
+            self.selected_range.end
+        };
+        let target = next_word_boundary(&self.content, cur);
+        self.move_to(target, window, cx);
+    }
+
+    fn on_select_word_left(
+        &mut self,
+        _: &InputSelectWordLeft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = prev_word_boundary(&self.content, self.cursor_offset());
+        self.select_to(target, window, cx);
+    }
+
+    fn on_select_word_right(
+        &mut self,
+        _: &InputSelectWordRight,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = next_word_boundary(&self.content, self.cursor_offset());
+        self.select_to(target, window, cx);
+    }
+
+    fn on_delete_word_left(
+        &mut self,
+        _: &InputDeleteWordLeft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.selected_range.is_empty() {
+            self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
+        } else {
+            let cur = self.cursor_offset();
+            let prev = prev_word_boundary(&self.content, cur);
+            if prev < cur {
+                self.replace_range_utf8(prev..cur, "", window, cx);
+            }
+        }
+    }
+
+    fn on_delete_word_right(
+        &mut self,
+        _: &InputDeleteWordRight,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.selected_range.is_empty() {
+            self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
+        } else {
+            let cur = self.cursor_offset();
+            let next = next_word_boundary(&self.content, cur);
+            if next > cur {
+                self.replace_range_utf8(cur..next, "", window, cx);
+            }
+        }
+    }
+
+    fn on_line_start(&mut self, _: &InputLineStart, window: &mut Window, cx: &mut Context<Self>) {
+        let target = line_start_at(&self.content, self.cursor_offset());
+        self.move_to(target, window, cx);
+    }
+
+    fn on_line_end(&mut self, _: &InputLineEnd, window: &mut Window, cx: &mut Context<Self>) {
+        let target = line_end_at(&self.content, self.cursor_offset());
+        self.move_to(target, window, cx);
+    }
+
+    fn on_select_line_start(
+        &mut self,
+        _: &InputSelectLineStart,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = line_start_at(&self.content, self.cursor_offset());
+        self.select_to(target, window, cx);
+    }
+
+    fn on_select_line_end(
+        &mut self,
+        _: &InputSelectLineEnd,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = line_end_at(&self.content, self.cursor_offset());
+        self.select_to(target, window, cx);
+    }
+
+    fn on_delete_line_start(
+        &mut self,
+        _: &InputDeleteLineStart,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.selected_range.is_empty() {
+            self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
+        } else {
+            let cur = self.cursor_offset();
+            let start = line_start_at(&self.content, cur);
+            if start < cur {
+                self.replace_range_utf8(start..cur, "", window, cx);
+            }
+        }
+    }
+
+    fn on_delete_line_end(
+        &mut self,
+        _: &InputDeleteLineEnd,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.selected_range.is_empty() {
+            self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
+        } else {
+            let cur = self.cursor_offset();
+            let end = line_end_at(&self.content, cur);
+            if end > cur {
+                self.replace_range_utf8(cur..end, "", window, cx);
+            } else if cur < self.content.len() && self.content.as_bytes()[cur] == b'\n' {
+                self.replace_range_utf8(cur..cur + 1, "", window, cx);
+            }
+        }
+    }
+
+    fn on_doc_start(&mut self, _: &InputDocStart, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(0, window, cx);
+    }
+
+    fn on_doc_end(&mut self, _: &InputDocEnd, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(self.content.len(), window, cx);
+    }
+
+    fn on_undo(&mut self, _: &InputUndo, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((prev_content, prev_sel)) = self.undo_stack.pop() else {
+            return;
+        };
+        if self.redo_stack.len() >= MAX_UNDO_HISTORY {
+            self.redo_stack.remove(0);
+        }
+        self.redo_stack
+            .push((self.content.clone(), self.selected_range.clone()));
+        self.content = prev_content;
+        let len = self.content.len();
+        let start = clamp_char_boundary(&self.content, prev_sel.start.min(len));
+        let end = clamp_char_boundary(&self.content, prev_sel.end.min(len)).max(start);
+        self.selected_range = start..end;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(InputEvent::Changed(self.content.clone()));
+        cx.notify();
+    }
+
+    fn on_redo(&mut self, _: &InputRedo, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((next_content, next_sel)) = self.redo_stack.pop() else {
+            return;
+        };
+        if self.undo_stack.len() >= MAX_UNDO_HISTORY {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack
+            .push((self.content.clone(), self.selected_range.clone()));
+        self.content = next_content;
+        let len = self.content.len();
+        let start = clamp_char_boundary(&self.content, next_sel.start.min(len));
+        let end = clamp_char_boundary(&self.content, next_sel.end.min(len)).max(start);
+        self.selected_range = start..end;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(InputEvent::Changed(self.content.clone()));
+        cx.notify();
+    }
+
     fn on_copy(&mut self, _: &InputCopy, _window: &mut Window, cx: &mut Context<Self>) {
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
@@ -483,14 +876,33 @@ impl KarasTextInput {
     }
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.is_selecting = true;
         window.focus(&self.focus_handle, cx);
         let lh = px(self.font_size * 1.45);
         let idx = self.index_for_mouse_position(ev.position, lh);
-        if ev.modifiers.shift {
-            self.select_to(idx, window, cx);
+        if ev.click_count >= 3 {
+            self.is_selecting = false;
+            let start = line_start_at(&self.content, idx);
+            let mut end = line_end_at(&self.content, idx);
+            if end < self.content.len() && self.content.as_bytes()[end] == b'\n' {
+                end += 1;
+            }
+            self.selected_range = start..end;
+            self.selection_reversed = false;
+            window.notify_text_selection_changed(&self.focus_handle);
+            cx.notify();
+        } else if ev.click_count == 2 {
+            self.is_selecting = false;
+            self.selected_range = word_range_at(&self.content, idx);
+            self.selection_reversed = false;
+            window.notify_text_selection_changed(&self.focus_handle);
+            cx.notify();
         } else {
-            self.move_to(idx, window, cx);
+            self.is_selecting = true;
+            if ev.modifiers.shift {
+                self.select_to(idx, window, cx);
+            } else {
+                self.move_to(idx, window, cx);
+            }
         }
     }
 
@@ -916,6 +1328,22 @@ impl Render for KarasTextInput {
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_home))
             .on_action(cx.listener(Self::on_end))
+            .on_action(cx.listener(Self::on_word_left))
+            .on_action(cx.listener(Self::on_word_right))
+            .on_action(cx.listener(Self::on_select_word_left))
+            .on_action(cx.listener(Self::on_select_word_right))
+            .on_action(cx.listener(Self::on_delete_word_left))
+            .on_action(cx.listener(Self::on_delete_word_right))
+            .on_action(cx.listener(Self::on_line_start))
+            .on_action(cx.listener(Self::on_line_end))
+            .on_action(cx.listener(Self::on_select_line_start))
+            .on_action(cx.listener(Self::on_select_line_end))
+            .on_action(cx.listener(Self::on_delete_line_start))
+            .on_action(cx.listener(Self::on_delete_line_end))
+            .on_action(cx.listener(Self::on_doc_start))
+            .on_action(cx.listener(Self::on_doc_end))
+            .on_action(cx.listener(Self::on_undo))
+            .on_action(cx.listener(Self::on_redo))
             .on_action(cx.listener(Self::on_copy))
             .on_action(cx.listener(Self::on_cut))
             .on_action(cx.listener(Self::on_paste))
@@ -1007,4 +1435,104 @@ pub fn status_dot(color: Hsla, size_px: f32) -> impl IntoElement {
         .rounded_full()
         .bg(color)
         .flex_shrink_0()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn word_boundaries_handle_ascii_identifiers_punctuation_and_whitespace() {
+        let s = "foo_bar::baz  qux";
+        assert_eq!(next_word_boundary(s, 0), 7); // "foo_bar"
+        assert_eq!(next_word_boundary(s, 7), 9); // "::"
+        assert_eq!(next_word_boundary(s, 9), 12); // "baz"
+        assert_eq!(next_word_boundary(s, 12), 17); // skips spaces + "qux"
+        assert_eq!(next_word_boundary(s, 17), 17);
+
+        assert_eq!(prev_word_boundary(s, 17), 14); // "qux"
+        assert_eq!(prev_word_boundary(s, 14), 9); // skips spaces + "baz"
+        assert_eq!(prev_word_boundary(s, 9), 7); // "::"
+        assert_eq!(prev_word_boundary(s, 7), 0); // "foo_bar"
+        assert_eq!(prev_word_boundary(s, 0), 0);
+
+        assert_eq!(prev_word_boundary("   ", 3), 0);
+        assert_eq!(next_word_boundary("   ", 0), 3);
+        assert_eq!(prev_word_boundary("", 0), 0);
+        assert_eq!(next_word_boundary("", 0), 0);
+    }
+
+    #[test]
+    fn word_boundaries_handle_cjk_and_mixed_utf8_safely() {
+        let s = "hello 世界!テスト";
+        let cjk_start = "hello ".len(); // 6
+        let bang = "hello 世界".len(); // 12
+        let kata_start = "hello 世界!".len(); // 13
+        let end = s.len();
+
+        assert_eq!(next_word_boundary(s, 0), 5); // "hello"
+        assert_eq!(next_word_boundary(s, 5), bang); // " 世界"
+        assert_eq!(next_word_boundary(s, bang), kata_start); // "!"
+        assert_eq!(next_word_boundary(s, kata_start), end); // "テスト"
+
+        assert_eq!(prev_word_boundary(s, end), kata_start);
+        assert_eq!(prev_word_boundary(s, kata_start), bang);
+        assert_eq!(prev_word_boundary(s, bang), cjk_start);
+        assert_eq!(prev_word_boundary(s, cjk_start), 0);
+
+        // Mid-character byte offset must clamp safely without panicking
+        assert_eq!(prev_word_boundary(s, cjk_start + 1), 0);
+        assert_eq!(next_word_boundary(s, cjk_start + 1), bang);
+
+        // Adjacent ASCII and CJK split cleanly
+        let mixed = "foo世界bar";
+        assert_eq!(next_word_boundary(mixed, 0), 3);
+        assert_eq!(next_word_boundary(mixed, 3), 9);
+        assert_eq!(next_word_boundary(mixed, 9), 12);
+        assert_eq!(prev_word_boundary(mixed, 12), 9);
+        assert_eq!(prev_word_boundary(mixed, 9), 3);
+        assert_eq!(prev_word_boundary(mixed, 3), 0);
+    }
+
+    #[test]
+    fn word_range_at_selects_identifiers_punctuation_whitespace_and_cjk() {
+        let s = "foo_bar(baz) 世界\nnext";
+        assert_eq!(&s[word_range_at(s, 0)], "foo_bar");
+        assert_eq!(&s[word_range_at(s, 4)], "foo_bar");
+        assert_eq!(&s[word_range_at(s, 7)], "(");
+        assert_eq!(&s[word_range_at(s, 9)], "baz");
+        assert_eq!(&s[word_range_at(s, 12)], " ");
+        let cjk_pos = "foo_bar(baz) ".len();
+        assert_eq!(&s[word_range_at(s, cjk_pos)], "世界");
+        assert_eq!(&s[word_range_at(s, cjk_pos + 3)], "世界");
+        // Clicking right at the newline selects the word preceding it on that line
+        let nl_pos = "foo_bar(baz) 世界".len();
+        assert_eq!(&s[word_range_at(s, nl_pos)], "世界");
+        // End of string selects last word
+        assert_eq!(&s[word_range_at(s, s.len())], "next");
+        assert_eq!(word_range_at("", 0), 0..0);
+    }
+
+    #[test]
+    fn line_start_and_end_handle_single_and_multiline_utf8() {
+        let s = "alpha\n你好 world\nomega";
+        let line2_start = "alpha\n".len();
+        let line2_mid = "alpha\n你".len();
+        let line2_end = "alpha\n你好 world".len();
+        let line3_start = line2_end + 1;
+
+        assert_eq!(line_start_at(s, 0), 0);
+        assert_eq!(line_start_at(s, 3), 0);
+        assert_eq!(line_end_at(s, 0), 5);
+        assert_eq!(line_end_at(s, 5), 5);
+
+        assert_eq!(line_start_at(s, line2_start), line2_start);
+        assert_eq!(line_start_at(s, line2_mid), line2_start);
+        assert_eq!(line_end_at(s, line2_mid), line2_end);
+        assert_eq!(line_start_at(s, line2_mid + 1), line2_start); // mid-char safe
+
+        assert_eq!(line_start_at(s, line3_start), line3_start);
+        assert_eq!(line_end_at(s, line3_start), s.len());
+        assert_eq!(line_end_at(s, s.len()), s.len());
+    }
 }

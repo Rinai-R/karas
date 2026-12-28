@@ -107,7 +107,7 @@ fn main() {
             let init_border = if init_gap > 0.0 { 1.0 } else { 0.0 };
             let tl_pos = Point::new(
                 px(init_gap + init_border + 14.0),
-                px(init_gap + init_border + 15.0),
+                px(init_gap + init_border + 14.5),
             );
 
             let bounds = Bounds::centered(None, size(px(1440.0), px(900.0)), cx);

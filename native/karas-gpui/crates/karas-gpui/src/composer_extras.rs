@@ -1,7 +1,8 @@
-//! Composer slash-command popover, per-pane draft & prompt history memory,
-//! and attachment strip with local image thumbnails.
+//! Composer slash-command popover, `@` file mention autocomplete, prompt queue strip,
+//! per-pane draft & prompt history memory, and attachment strip with local image thumbnails.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -434,6 +435,392 @@ pub fn render_attachment_strip(
     )
 }
 
+#[derive(Debug, Clone)]
+pub struct QueuedPrompt {
+    pub id: String,
+    pub text: String,
+    pub attachments: Vec<PendingAttachment>,
+}
+
+/// Renders calm compact queued-prompt chips above the composer (`Queued (N)` + excerpt +
+/// `Send now` ghost action + `×` cancel).
+pub fn render_prompt_queue_strip(
+    queue: &[QueuedPrompt],
+    th: KarasTheme,
+    lang: Lang,
+    on_send_now: Arc<dyn Fn(usize) + 'static>,
+    on_remove: Arc<dyn Fn(usize) + 'static>,
+) -> Option<AnyElement> {
+    if queue.is_empty() {
+        return None;
+    }
+
+    let header_label = if lang == Lang::Zh {
+        format!("排队中 ({})", queue.len())
+    } else {
+        format!("Queued ({})", queue.len())
+    };
+
+    let mut rows = Vec::with_capacity(queue.len());
+    for (idx, item) in queue.iter().enumerate() {
+        let send_cb = on_send_now.clone();
+        let rm_cb = on_remove.clone();
+        let single_line: String = item
+            .text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let excerpt = if !single_line.is_empty() {
+            single_line
+        } else if !item.attachments.is_empty() {
+            if lang == Lang::Zh {
+                format!("{} 个附件", item.attachments.len())
+            } else if item.attachments.len() == 1 {
+                item.attachments[0].name.clone()
+            } else {
+                format!("{} attachments", item.attachments.len())
+            }
+        } else {
+            tr(lang, "(empty prompt)", "(空消息)").to_string()
+        };
+        let att_count = item.attachments.len();
+
+        rows.push(
+            div()
+                .id(SharedString::from(format!("queued-prompt-{}-{}", item.id, idx)))
+                .w_full()
+                .px(px(8.0))
+                .py(px(4.5))
+                .rounded(px(7.0))
+                .bg(with_alpha(th.muted, 0.55))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .text_size(px(11.5))
+                                .text_color(th.fg_secondary)
+                                .child(excerpt),
+                        )
+                        .when(att_count > 0 && !item.text.trim().is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .px(px(5.0))
+                                    .py(px(1.0))
+                                    .rounded(px(5.0))
+                                    .bg(with_alpha(th.border, 0.45))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(3.0))
+                                    .child(svg_icon("icons/paperclip.svg", 10.0, th.muted_fg))
+                                    .child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .font_family("JetBrainsMono Nerd Font Mono")
+                                            .text_color(th.muted_fg)
+                                            .child(att_count.to_string()),
+                                    ),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.0))
+                        .flex_shrink_0()
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("queued-send-{idx}")))
+                                .px(px(7.0))
+                                .py(px(2.5))
+                                .rounded(px(5.0))
+                                .cursor(CursorStyle::PointingHand)
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(th.muted_fg)
+                                .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    send_cb(idx);
+                                })
+                                .child(tr(lang, "Send now", "立即发送")),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("queued-rm-{idx}")))
+                                .size(px(20.0))
+                                .rounded(px(5.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor(CursorStyle::PointingHand)
+                                .opacity(0.65)
+                                .hover(move |s| s.opacity(1.0).bg(th.hover))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    rm_cb(idx);
+                                })
+                                .child(svg_icon("icons/x.svg", 11.0, th.muted_fg)),
+                        ),
+                )
+                .into_any_element(),
+        );
+    }
+
+    Some(
+        div()
+            .id("composer-prompt-queue-strip")
+            .w_full()
+            .mb(px(6.0))
+            .px(px(10.0))
+            .py(px(7.0))
+            .rounded(px(10.0))
+            .bg(with_alpha(th.card, 0.85))
+            .border_1()
+            .border_color(with_alpha(th.divider, 0.9))
+            .flex()
+            .flex_col()
+            .gap(px(5.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.5))
+                    .child(svg_icon("icons/clock.svg", 11.5, th.muted_fg))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(th.muted_fg)
+                            .child(header_label),
+                    ),
+            )
+            .children(rows)
+            .into_any_element(),
+    )
+}
+
+/// Detects a trailing `@query` token at the end of `input` preceded by start-of-string or
+/// whitespace, with no whitespace after `@`. Returns `(at_byte_index, query)`.
+pub fn extract_at_mention_query(input: &str) -> Option<(usize, &str)> {
+    if input.is_empty() {
+        return None;
+    }
+    if input.chars().last().is_some_and(char::is_whitespace) {
+        return None;
+    }
+    let token_start = input
+        .rfind(char::is_whitespace)
+        .map(|idx| idx + input[idx..].chars().next().map_or(1, char::len_utf8))
+        .unwrap_or(0);
+    let token = &input[token_start..];
+    let query = token.strip_prefix('@')?;
+    Some((token_start, query))
+}
+
+const MENTION_MAX_DEPTH: usize = 4;
+const MENTION_MAX_VISITED: usize = 600;
+
+fn is_skipped_mention_dir(name: &str) -> bool {
+    matches!(name, ".git" | "target" | "node_modules" | "dist")
+}
+
+fn mention_match_rank(rel_lower: &str, query_lower: &str) -> Option<u8> {
+    if query_lower.is_empty() {
+        return Some(0);
+    }
+    let file_name = rel_lower.rsplit('/').next().unwrap_or(rel_lower);
+    if file_name == query_lower {
+        Some(0)
+    } else if file_name.starts_with(query_lower) {
+        Some(1)
+    } else if file_name.contains(query_lower) {
+        Some(2)
+    } else if rel_lower.starts_with(query_lower) {
+        Some(3)
+    } else if rel_lower.contains(query_lower) {
+        Some(4)
+    } else {
+        None
+    }
+}
+
+/// Fast bounded workspace walk (up to depth 4, max 600 visited entries, skipping
+/// `.git`/`target`/`node_modules`/`dist`) with case-insensitive substring scoring.
+pub fn matching_workspace_files(cwd: &str, query: &str, limit: usize) -> Vec<String> {
+    if cwd.trim().is_empty() || limit == 0 {
+        return Vec::new();
+    }
+    let root = Path::new(cwd);
+    if !root.is_dir() {
+        return Vec::new();
+    }
+
+    let q_lower = query.trim().to_ascii_lowercase();
+    let mut queue: VecDeque<(PathBuf, usize)> = VecDeque::new();
+    queue.push_back((root.to_path_buf(), 0));
+
+    let mut visited = 0usize;
+    let mut scored: Vec<(u8, usize, String)> = Vec::new();
+
+    while let Some((dir, depth)) = queue.pop_front() {
+        if visited >= MENTION_MAX_VISITED || depth >= MENTION_MAX_DEPTH {
+            continue;
+        }
+        let Ok(read_dir) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut entries: Vec<fs::DirEntry> = read_dir.filter_map(|e| e.ok()).collect();
+        entries.sort_by_key(|e| e.file_name());
+
+        for entry in entries {
+            if visited >= MENTION_MAX_VISITED {
+                break;
+            }
+            visited += 1;
+
+            let file_name = entry.file_name();
+            let name_str = file_name.to_string_lossy();
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() {
+                continue;
+            }
+            if ft.is_dir() {
+                if is_skipped_mention_dir(&name_str) {
+                    continue;
+                }
+                let child_depth = depth + 1;
+                if child_depth < MENTION_MAX_DEPTH {
+                    queue.push_back((entry.path(), child_depth));
+                }
+            } else if ft.is_file() {
+                if name_str == ".DS_Store" {
+                    continue;
+                }
+                let path = entry.path();
+                let Ok(rel_path) = path.strip_prefix(root) else {
+                    continue;
+                };
+                let rel = rel_path.to_string_lossy().replace('\\', "/");
+                let rel_lower = rel.to_ascii_lowercase();
+                if let Some(rank) = mention_match_rank(&rel_lower, &q_lower) {
+                    let depth_hint = if q_lower.is_empty() {
+                        rel.matches('/').count()
+                    } else {
+                        rel.len()
+                    };
+                    scored.push((rank, depth_hint, rel));
+                }
+            }
+        }
+    }
+
+    scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
+    scored.into_iter().take(limit).map(|(_, _, rel)| rel).collect()
+}
+
+/// Renders a compact floating Alma `@` file-mention autocomplete popover above the composer.
+pub fn render_file_mention_popover(
+    matches: &[String],
+    selected_idx: usize,
+    th: KarasTheme,
+    on_pick: Arc<dyn Fn(String) + 'static>,
+) -> AnyElement {
+    let clamped_selected = if matches.is_empty() {
+        0
+    } else {
+        selected_idx.min(matches.len() - 1)
+    };
+    let mut rows = Vec::with_capacity(matches.len());
+    for (idx, rel_path) in matches.iter().enumerate() {
+        let is_selected = idx == clamped_selected;
+        let pick = on_pick.clone();
+        let picked_path = rel_path.clone();
+        rows.push(
+            div()
+                .id(SharedString::from(format!("file-mention-{idx}")))
+                .h(px(28.0))
+                .px(px(9.0))
+                .rounded(px(6.0))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .cursor(CursorStyle::PointingHand)
+                .bg(if is_selected {
+                    th.selected
+                } else {
+                    hsla(0.0, 0.0, 0.0, 0.0)
+                })
+                .hover(move |s| {
+                    s.bg(if is_selected {
+                        th.selected
+                    } else {
+                        th.hover
+                    })
+                })
+                .on_click(move |_, _, _| pick(picked_path.clone()))
+                .child(svg_icon(
+                    "icons/file-text.svg",
+                    13.0,
+                    if is_selected { th.fg } else { th.muted_fg },
+                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .text_size(px(12.0))
+                        .font_weight(if is_selected {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .text_color(if is_selected { th.fg } else { th.fg_secondary })
+                        .child(rel_path.clone()),
+                )
+                .into_any_element(),
+        );
+    }
+
+    div()
+        .id("composer-file-mention-popover")
+        .w(px(380.0))
+        .max_h(px(210.0))
+        .overflow_y_scroll()
+        .mb(px(6.0))
+        .p(px(4.0))
+        .rounded(px(10.0))
+        .bg(th.popover)
+        .border_1()
+        .border_color(with_alpha(th.border, 0.85))
+        .shadow_lg()
+        .flex()
+        .flex_col()
+        .gap(px(1.0))
+        .children(rows)
+        .into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -541,5 +928,109 @@ mod tests {
         }
         assert_eq!(count, 50);
         assert_eq!(oldest, "msg-10");
+    }
+
+    #[test]
+    fn extract_at_mention_query_detects_trailing_tokens() {
+        assert_eq!(extract_at_mention_query(""), None);
+        assert_eq!(extract_at_mention_query("hello"), None);
+        assert_eq!(extract_at_mention_query("@"), Some((0, "")));
+        assert_eq!(extract_at_mention_query("@main"), Some((0, "main")));
+        assert_eq!(
+            extract_at_mention_query("inspect @src/chat_view.rs"),
+            Some((8, "src/chat_view.rs"))
+        );
+        assert_eq!(extract_at_mention_query("hello @"), Some((6, "")));
+        assert_eq!(extract_at_mention_query("line1\n@foo"), Some((6, "foo")));
+        assert_eq!(extract_at_mention_query("tab\t@bar.rs"), Some((4, "bar.rs")));
+        assert_eq!(extract_at_mention_query("@first @second"), Some((7, "second")));
+
+        // Non-mention emails or completed tokens with trailing space must not match.
+        assert_eq!(extract_at_mention_query("user@example.com"), None);
+        assert_eq!(extract_at_mention_query("contact user@example.com"), None);
+        assert_eq!(extract_at_mention_query("check @src/main.rs "), None);
+        assert_eq!(extract_at_mention_query("check @src/main.rs next"), None);
+        assert_eq!(extract_at_mention_query("check @src/main.rs\n"), None);
+
+        // UTF-8 byte index accuracy.
+        let utf8 = "查看 @src/lib.rs";
+        let (pos, q) = extract_at_mention_query(utf8).expect("should detect utf8 mention");
+        assert_eq!(&utf8[pos..], "@src/lib.rs");
+        assert_eq!(q, "src/lib.rs");
+    }
+
+    #[test]
+    fn matching_workspace_files_filters_skips_ranks_and_bounds_depth() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "karas_mention_test_{}_{}",
+            std::process::id(),
+            stamp
+        ));
+        let _ = fs::remove_dir_all(&root);
+
+        let write_file = |rel: &str| {
+            let p = root.join(rel);
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(p, "test").unwrap();
+        };
+
+        write_file("README.md");
+        write_file("src/chat.rs");
+        write_file("src/chat_view.rs");
+        write_file("src/nested/my_chat_helper.rs");
+        write_file("a/b/c/depth4.rs");
+        write_file("a/b/c/d/depth5_hidden.rs");
+        write_file(".git/config");
+        write_file("target/debug/chat.rs");
+        write_file("node_modules/pkg/chat.js");
+        write_file("dist/chat.bundle.js");
+
+        let root_str = root.to_string_lossy().to_string();
+
+        // Case-insensitive substring ranking: exact/prefix filename matches first; ignored dirs excluded.
+        let chat_matches = matching_workspace_files(&root_str, "CHAT", 8);
+        assert_eq!(
+            chat_matches,
+            vec![
+                "src/chat.rs",
+                "src/chat_view.rs",
+                "src/nested/my_chat_helper.rs",
+            ]
+        );
+
+        // Respects limit.
+        let limited = matching_workspace_files(&root_str, "chat", 2);
+        assert_eq!(limited.len(), 2);
+        assert_eq!(limited[0], "src/chat.rs");
+
+        // Depth 4 is included; depth 5 is excluded.
+        assert_eq!(
+            matching_workspace_files(&root_str, "depth4", 8),
+            vec!["a/b/c/depth4.rs"]
+        );
+        assert!(matching_workspace_files(&root_str, "depth5", 8).is_empty());
+
+        // Empty query returns shallow files first and excludes skipped dirs.
+        let all = matching_workspace_files(&root_str, "", 8);
+        assert_eq!(all.first().map(String::as_str), Some("README.md"));
+        assert!(!all.iter().any(|p| {
+            p.starts_with(".git/")
+                || p.starts_with("target/")
+                || p.starts_with("node_modules/")
+                || p.starts_with("dist/")
+        }));
+
+        // Edge cases: empty or nonexistent cwd, zero limit.
+        assert!(matching_workspace_files("", "chat", 8).is_empty());
+        assert!(matching_workspace_files(&root_str, "chat", 0).is_empty());
+        assert!(matching_workspace_files("/nonexistent_karas_dir_xyz", "chat", 8).is_empty());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

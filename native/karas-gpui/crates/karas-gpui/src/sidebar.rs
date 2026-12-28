@@ -34,9 +34,13 @@ pub struct SidebarCallbacks {
     pub on_select_bot: Arc<dyn Fn(String) + 'static>,
     pub on_edit_bot: Arc<dyn Fn(String) + 'static>,
     pub on_new_bot: Arc<dyn Fn() + 'static>,
+    pub on_new_bot_worker: Arc<dyn Fn(String) + 'static>,
     pub on_select_pane: Arc<dyn Fn(String) + 'static>,
     pub on_toggle_pin_pane: Arc<dyn Fn(String) + 'static>,
     pub on_toggle_mute_pane: Arc<dyn Fn(String) + 'static>,
+    pub on_reveal_pane_folder: Arc<dyn Fn(String) + 'static>,
+    pub on_copy_pane_cwd: Arc<dyn Fn(String) + 'static>,
+    pub on_open_pane_context: Arc<dyn Fn(String, f32, f32) + 'static>,
     pub on_close_pane: Arc<dyn Fn(String) + 'static>,
     pub on_new_chat: Arc<dyn Fn(String) + 'static>,
     pub on_open_settings: Arc<dyn Fn() + 'static>,
@@ -60,6 +64,8 @@ pub struct SidebarViewData<'a> {
     pub more_menu_open: bool,
     pub unread_only: bool,
     pub group_by_workspace: bool,
+    pub cmd_held: bool,
+    pub context_menu: Option<(&'a str, f32, f32)>,
     pub pinned_panes: &'a HashSet<String>,
     pub muted_panes: &'a HashSet<String>,
     pub unread_panes: &'a HashSet<String>,
@@ -627,8 +633,18 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 let bot_id = bot.id.clone();
                 let bot_id_edit = bot.id.clone();
                 let bot_id_exp = bot.id.clone();
+                let bot_id_worker = bot.id.clone();
                 let grp_name = SharedString::from(format!("sb-bot-grp-{}", bot.id));
+                let grp_worker = grp_name.clone();
+                let grp_edit = grp_name.clone();
                 let is_active = data.active_bot_id == Some(bot.id.as_str());
+                let home_working = data
+                    .partition
+                    .home_pane_by_bot
+                    .get(&bot.id)
+                    .and_then(|pid| pane_map.get(pid.as_str()))
+                    .map(|p| pane_is_working(p))
+                    .unwrap_or(false);
                 let workers = data
                     .partition
                     .worker_panes_by_bot
@@ -639,11 +655,12 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 let on_sel_bot = data.cb.on_select_bot.clone();
                 let on_edit_bot = data.cb.on_edit_bot.clone();
                 let on_exp_bot = data.cb.on_toggle_bot_expand.clone();
+                let on_new_worker = data.cb.on_new_bot_worker.clone();
 
                 scroll_children.push(
                     div()
                         .id(SharedString::from(format!("sb-bot-{}", bot.id)))
-                        .group(grp_name.clone())
+                        .group(grp_name)
                         .mx(px(8.0))
                         .h(px(32.0))
                         .px(px(8.0))
@@ -680,31 +697,31 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 .whitespace_nowrap()
                                 .child(bot.name.clone()),
                         )
-                        .when(!workers.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .id(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
-                                    .size(px(20.0))
-                                    .rounded(px(5.0))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .hover(move |s| s.bg(th.hover))
-                                    .on_click(move |_, _, cx| {
-                                        cx.stop_propagation();
-                                        on_exp_bot(bot_id_exp.clone());
-                                    })
-                                    .child(svg_icon(
-                                        if expanded {
-                                            "icons/chevron-down.svg"
-                                        } else {
-                                            "icons/chevron-right.svg"
-                                        },
-                                        11.0,
-                                        with_alpha(th.muted_fg, 0.65),
-                                    )),
-                            )
+                        .when(home_working, |d| {
+                            d.child(spinning_svg(
+                                SharedString::from(format!("sb-bot-spin-{}", bot.id)),
+                                "icons/loader.svg",
+                                11.5,
+                                with_alpha(th.muted_fg, 0.72),
+                            ))
                         })
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("sb-bot-neww-{}", bot.id)))
+                                .size(px(20.0))
+                                .rounded(px(5.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .opacity(0.0)
+                                .group_hover(grp_worker, |s| s.opacity(0.78))
+                                .hover(move |s| s.opacity(1.0).bg(th.hover))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    on_new_worker(bot_id_worker.clone());
+                                })
+                                .child(svg_icon("icons/plus.svg", 11.5, th.muted_fg)),
+                        )
                         .child(
                             div()
                                 .id(SharedString::from(format!("sb-bot-edit-{}", bot.id)))
@@ -714,7 +731,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 .items_center()
                                 .justify_center()
                                 .opacity(0.0)
-                                .group_hover(grp_name, move |s| s.opacity(0.78))
+                                .group_hover(grp_edit, |s| s.opacity(0.78))
                                 .hover(move |s| s.opacity(1.0).bg(th.hover))
                                 .on_click(move |_, _, cx| {
                                     cx.stop_propagation();
@@ -722,6 +739,38 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 })
                                 .child(svg_icon("icons/pencil.svg", 11.5, th.muted_fg)),
                         )
+                        .when(!workers.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .id(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
+                                    .px(px(4.0))
+                                    .h(px(20.0))
+                                    .rounded(px(5.0))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(3.0))
+                                    .hover(move |s| s.bg(th.hover))
+                                    .on_click(move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        on_exp_bot(bot_id_exp.clone());
+                                    })
+                                    .child(
+                                        div()
+                                            .text_size(px(10.5))
+                                            .text_color(with_alpha(th.muted_fg, 0.65))
+                                            .child(format!("{}", workers.len())),
+                                    )
+                                    .child(svg_icon(
+                                        if expanded {
+                                            "icons/chevron-down.svg"
+                                        } else {
+                                            "icons/chevron-right.svg"
+                                        },
+                                        10.5,
+                                        with_alpha(th.muted_fg, 0.65),
+                                    )),
+                            )
+                        })
                         .into_any_element(),
                 );
 
@@ -752,6 +801,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                     muted: data.muted_panes.contains(&wp.id),
                                     unread: !is_w_active && data.unread_panes.contains(&wp.id),
                                     has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
+                                    jump_num: None,
                                 },
                                 now_ms,
                                 lang,
@@ -759,6 +809,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 data.cb.on_select_pane.clone(),
                                 data.cb.on_toggle_pin_pane.clone(),
                                 data.cb.on_toggle_mute_pane.clone(),
+                                data.cb.on_open_pane_context.clone(),
                                 data.cb.on_close_pane.clone(),
                             ));
                         }
@@ -923,6 +974,17 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             || pane.address.to_lowercase().contains(&q)
     };
 
+    let jump_map: HashMap<&str, usize> = if data.cmd_held {
+        ordered_quick_jump_panes(data.snapshot, data.partition)
+            .into_iter()
+            .take(9)
+            .enumerate()
+            .map(|(i, p)| (p.id.as_str(), i + 1))
+            .collect()
+    } else {
+        HashMap::new()
+    };
+
     let make_flags = |pane: &HerdrPane| -> PaneRowFlags {
         let is_active = data.active_pane_id == Some(pane.id.as_str());
         PaneRowFlags {
@@ -937,6 +999,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             muted: data.muted_panes.contains(&pane.id),
             unread: !is_active && data.unread_panes.contains(&pane.id),
             has_draft: !is_active && data.draft_panes.contains(&pane.id),
+            jump_num: jump_map.get(pane.id.as_str()).copied(),
         }
     };
 
@@ -974,6 +1037,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 data.cb.on_select_pane.clone(),
                 data.cb.on_toggle_pin_pane.clone(),
                 data.cb.on_toggle_mute_pane.clone(),
+                data.cb.on_open_pane_context.clone(),
                 data.cb.on_close_pane.clone(),
             ));
         }
@@ -1002,6 +1066,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 data.cb.on_select_pane.clone(),
                 data.cb.on_toggle_pin_pane.clone(),
                 data.cb.on_toggle_mute_pane.clone(),
+                data.cb.on_open_pane_context.clone(),
                 data.cb.on_close_pane.clone(),
             ));
         }
@@ -1043,6 +1108,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     data.cb.on_select_pane.clone(),
                     data.cb.on_toggle_pin_pane.clone(),
                     data.cb.on_toggle_mute_pane.clone(),
+                    data.cb.on_open_pane_context.clone(),
                     data.cb.on_close_pane.clone(),
                 ));
             }
@@ -1094,6 +1160,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     data.cb.on_select_pane.clone(),
                     data.cb.on_toggle_pin_pane.clone(),
                     data.cb.on_toggle_mute_pane.clone(),
+                    data.cb.on_open_pane_context.clone(),
                     data.cb.on_close_pane.clone(),
                 ));
             }
@@ -1127,6 +1194,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         data.cb.on_select_pane.clone(),
                         data.cb.on_toggle_pin_pane.clone(),
                         data.cb.on_toggle_mute_pane.clone(),
+                        data.cb.on_open_pane_context.clone(),
                         data.cb.on_close_pane.clone(),
                     ));
                 }
@@ -1218,6 +1286,129 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             cx.stop_propagation();
             on_start_resize();
         });
+    // Right-click context menu popover for a sidebar pane row (Alma `hds_menu` parity).
+    let context_popover = data.context_menu.and_then(|(ctx_pid, cx_pos, cy_pos)| {
+        let pane = pane_map.get(ctx_pid)?;
+        let pid_pin = pane.id.clone();
+        let pid_mute = pane.id.clone();
+        let pid_close = pane.id.clone();
+        let cwd_reveal = pane.cwd.clone();
+        let cwd_copy = pane.cwd.clone();
+        let is_pinned = data.pinned_panes.contains(&pane.id);
+        let is_muted = data.muted_panes.contains(&pane.id);
+        let on_pin = data.cb.on_toggle_pin_pane.clone();
+        let on_mute = data.cb.on_toggle_mute_pane.clone();
+        let on_reveal = data.cb.on_reveal_pane_folder.clone();
+        let on_copy = data.cb.on_copy_pane_cwd.clone();
+        let on_close = data.cb.on_close_pane.clone();
+
+        let left = (cx_pos - 12.0).clamp(8.0, (width - 196.0).max(8.0));
+        let top = (cy_pos - 8.0).clamp(48.0, 560.0);
+        let card = div()
+            .id("sb-ctx-popover")
+            .w(px(190.0))
+            .p(px(5.0))
+            .rounded(px(10.0))
+            .bg(th.popover)
+            .border_1()
+            .border_color(with_alpha(th.border, 0.85))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap(px(1.0))
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(
+                popover_menu_row(
+                    "sb-ctx-pin",
+                    "icons/pin.svg",
+                    if is_pinned {
+                        tr(lang, "Unpin", "取消置顶")
+                    } else {
+                        tr(lang, "Pin to top", "置顶会话")
+                    },
+                    is_pinned,
+                    th,
+                )
+                .on_click(move |_, _, _| on_pin(pid_pin.clone())),
+            )
+            .child(
+                popover_menu_row(
+                    "sb-ctx-mute",
+                    "icons/bell-off.svg",
+                    if is_muted {
+                        tr(lang, "Unmute notifications", "取消静音")
+                    } else {
+                        tr(lang, "Mute notifications", "静音通知")
+                    },
+                    is_muted,
+                    th,
+                )
+                .on_click(move |_, _, _| on_mute(pid_mute.clone())),
+            )
+            .when(!cwd_reveal.is_empty(), |d| {
+                d.child(
+                    div()
+                        .h(px(1.0))
+                        .my(px(3.0))
+                        .mx(px(4.0))
+                        .bg(with_alpha(th.divider, 0.65)),
+                )
+                .child(
+                    popover_menu_row(
+                        "sb-ctx-reveal",
+                        "icons/external-link.svg",
+                        tr(lang, "Reveal in Finder", "在访达中显示"),
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_reveal(cwd_reveal.clone())),
+                )
+                .child(
+                    popover_menu_row(
+                        "sb-ctx-copy",
+                        "icons/copy.svg",
+                        tr(lang, "Copy folder path", "复制工作目录"),
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_copy(cwd_copy.clone())),
+                )
+            })
+            .child(
+                div()
+                    .h(px(1.0))
+                    .my(px(3.0))
+                    .mx(px(4.0))
+                    .bg(with_alpha(th.divider, 0.65)),
+            )
+            .child(
+                div()
+                    .id("sb-ctx-close")
+                    .h(px(28.0))
+                    .px(px(8.0))
+                    .rounded(px(6.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(7.0))
+                    .cursor(CursorStyle::PointingHand)
+                    .hover(move |s| s.bg(with_alpha(th.danger, 0.14)))
+                    .on_click(move |_, _, _| on_close(pid_close.clone()))
+                    .child(svg_icon("icons/x.svg", 13.0, th.danger))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(th.danger)
+                            .child(tr(lang, "Close session", "关闭会话")),
+                    ),
+            );
+        Some(
+            div()
+                .absolute()
+                .left(px(left))
+                .top(px(top))
+                .child(popover_entrance("sb-ctx-pop-anim", card)),
+        )
+    });
 
     div()
         .relative()
@@ -1242,6 +1433,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         )
         .child(footer)
         .children(more_popover)
+        .children(context_popover)
         .child(resize_handle)
 }
 
@@ -1261,6 +1453,7 @@ struct PaneRowFlags {
     muted: bool,
     unread: bool,
     has_draft: bool,
+    jump_num: Option<usize>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1274,11 +1467,13 @@ fn render_pane_row(
     on_select: Arc<dyn Fn(String) + 'static>,
     on_toggle_pin: Arc<dyn Fn(String) + 'static>,
     on_toggle_mute: Arc<dyn Fn(String) + 'static>,
+    on_open_context: Arc<dyn Fn(String, f32, f32) + 'static>,
     on_close: Arc<dyn Fn(String) + 'static>,
 ) -> AnyElement {
     let pid = pane.id.clone();
     let pid_pin = pane.id.clone();
     let pid_mute = pane.id.clone();
+    let pid_ctx = pane.id.clone();
     let pid_close = pane.id.clone();
     let grp_name = SharedString::from(format!("sb-row-grp-{}", pane.id));
     let grp_trailing = grp_name.clone();
@@ -1299,7 +1494,22 @@ fn render_pane_row(
         with_alpha(th.fg, 0.74)
     };
 
-    let trailing: AnyElement = match kind {
+    let trailing: AnyElement = if let Some(num) = flags.jump_num {
+        div()
+            .px(px(5.0))
+            .py(px(1.0))
+            .rounded(px(4.5))
+            .bg(with_alpha(th.primary, 0.16))
+            .border_1()
+            .border_color(with_alpha(th.primary, 0.40))
+            .text_size(px(10.5))
+            .font_family("JetBrainsMono Nerd Font Mono")
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(th.primary)
+            .child(format!("⌘{num}"))
+            .into_any_element()
+    } else {
+        match kind {
         PaneRowKind::NeedsYou => {
             let label = if pane.blocked_kind.eq_ignore_ascii_case("approval")
                 || pane.blocked_kind.eq_ignore_ascii_case("question")
@@ -1349,8 +1559,8 @@ fn render_pane_row(
                 )
                 .into_any_element()
         }
+        }
     };
-
     let color_mark = flags.active || kind == PaneRowKind::NeedsYou;
 
     div()
@@ -1380,6 +1590,14 @@ fn render_pane_row(
             hsla(0.0, 0.0, 0.0, 0.0)
         })
         .hover(move |s| s.bg(th.hover))
+        .on_mouse_down(MouseButton::Right, move |ev, _, cx| {
+            cx.stop_propagation();
+            on_open_context(
+                pid_ctx.clone(),
+                f32::from(ev.position.x),
+                f32::from(ev.position.y),
+            );
+        })
         .on_click(move |_, _, _| on_select(pid.clone()))
         .child(render_agent_mark(agent, color_mark, 14.5, th))
         .child(

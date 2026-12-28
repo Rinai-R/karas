@@ -2,6 +2,7 @@
 //! Displays live `git status --porcelain` + unified `git diff` with colored `+/-` hunks
 //! and a workspace file browser with quick text preview / reveal-in-Finder.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -33,6 +34,8 @@ pub struct GitChangeEntry {
 pub struct FileEntry {
     pub name: String,
     pub path: PathBuf,
+    pub rel_path: String,
+    pub depth: usize,
     pub is_dir: bool,
     #[allow(dead_code)]
     pub size: u64,
@@ -44,14 +47,90 @@ pub struct InspectorSnapshot {
     pub branch: String,
     pub changes: Vec<GitChangeEntry>,
     pub files: Vec<FileEntry>,
+    #[allow(dead_code)]
+    pub expanded_dirs: HashSet<PathBuf>,
     pub selected_path: Option<String>,
     pub preview_lines: Vec<String>,
     pub preview_is_diff: bool,
 }
 
-pub fn load_inspector_snapshot(cwd: &str, selected_path: Option<&str>, tab: InspectorTab) -> InspectorSnapshot {
+const MAX_TREE_DEPTH: usize = 6;
+const MAX_TREE_ENTRIES: usize = 400;
+
+fn should_skip_tree_entry(name: &str) -> bool {
+    matches!(
+        name,
+        ".git" | "node_modules" | "target" | ".DS_Store" | "dist"
+    )
+}
+
+fn collect_workspace_tree(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    expanded_dirs: &HashSet<PathBuf>,
+    out: &mut Vec<FileEntry>,
+) {
+    if depth > MAX_TREE_DEPTH || out.len() >= MAX_TREE_ENTRIES {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<FileEntry> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if should_skip_tree_entry(&name) {
+                return None;
+            }
+            let path = e.path();
+            let meta = e.metadata().ok()?;
+            let rel_path = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            Some(FileEntry {
+                name,
+                path,
+                rel_path,
+                depth,
+                is_dir: meta.is_dir(),
+                size: meta.len(),
+            })
+        })
+        .collect();
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    for entry in entries {
+        if out.len() >= MAX_TREE_ENTRIES {
+            break;
+        }
+        let recurse =
+            entry.is_dir && depth < MAX_TREE_DEPTH && expanded_dirs.contains(&entry.path);
+        let child_dir = entry.path.clone();
+        out.push(entry);
+        if recurse {
+            collect_workspace_tree(root, &child_dir, depth + 1, expanded_dirs, out);
+        }
+    }
+}
+
+pub fn load_inspector_snapshot(
+    cwd: &str,
+    selected_path: Option<&str>,
+    tab: InspectorTab,
+    expanded_dirs: &HashSet<PathBuf>,
+) -> InspectorSnapshot {
     let mut snap = InspectorSnapshot {
         cwd: cwd.to_string(),
+        expanded_dirs: expanded_dirs.clone(),
         selected_path: selected_path.map(str::to_string),
         ..Default::default()
     };
@@ -117,35 +196,15 @@ pub fn load_inspector_snapshot(cwd: &str, selected_path: Option<&str>, tab: Insp
         }
     }
 
-    // 2. Collect top-level workspace files (skipping .git / node_modules / target).
-    if let Ok(rd) = std::fs::read_dir(root) {
-        let mut entries: Vec<FileEntry> = rd
-            .flatten()
-            .filter_map(|e| {
-                let name = e.file_name().to_string_lossy().to_string();
-                if matches!(name.as_str(), ".git" | "node_modules" | "target" | ".DS_Store") {
-                    return None;
-                }
-                let meta = e.metadata().ok()?;
-                Some(FileEntry {
-                    name,
-                    path: e.path(),
-                    is_dir: meta.is_dir(),
-                    size: meta.len(),
-                })
-            })
-            .collect();
-        entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
-        entries.truncate(120);
-        snap.files = entries;
-    }
+    // 2. Recursively collect workspace file tree honoring expanded directories (up to depth 6).
+    collect_workspace_tree(root, root, 0, expanded_dirs, &mut snap.files);
 
     // 3. Load preview (diff or file excerpt) for selected path.
     let target = selected_path.map(str::to_string).or_else(|| {
         if tab == InspectorTab::Changes {
             snap.changes.first().map(|c| c.path.clone())
         } else {
-            snap.files.iter().find(|f| !f.is_dir).map(|f| f.name.clone())
+            snap.files.iter().find(|f| !f.is_dir).map(|f| f.rel_path.clone())
         }
     });
     if let Some(rel) = target {
@@ -188,18 +247,23 @@ pub fn load_inspector_snapshot(cwd: &str, selected_path: Option<&str>, tab: Insp
     snap
 }
 
-pub fn render_files_panel<FSelect, FTab, FRefresh, FClose>(
+pub fn render_files_panel<FSelect, FToggleDir, FCopyPath, FTab, FRefresh, FClose>(
     snap: &InspectorSnapshot,
     tab: InspectorTab,
+    expanded_dirs: &HashSet<PathBuf>,
     lang: Lang,
     th: KarasTheme,
     on_select_path: FSelect,
+    on_toggle_dir: FToggleDir,
+    on_copy_path: FCopyPath,
     on_switch_tab: FTab,
     on_refresh: FRefresh,
     on_close: FClose,
 ) -> Div
 where
     FSelect: Fn(String) + Clone + 'static,
+    FToggleDir: Fn(PathBuf) + Clone + 'static,
+    FCopyPath: Fn(String) + Clone + 'static,
     FTab: Fn(InspectorTab) + Clone + 'static,
     FRefresh: Fn() + 'static,
     FClose: Fn() + 'static,
@@ -384,35 +448,67 @@ where
                 );
             } else {
                 for (idx, f) in snap.files.iter().enumerate() {
-                    let selected = snap.selected_path.as_deref() == Some(f.name.as_str());
-                    let name_clone = f.name.clone();
-                    let full_str = f.path.to_string_lossy().to_string();
+                    let selected =
+                        !f.is_dir && snap.selected_path.as_deref() == Some(f.rel_path.as_str());
                     let is_dir = f.is_dir;
-                    let cb = on_select_path.clone();
+                    let is_expanded = is_dir && expanded_dirs.contains(&f.path);
+                    let dir_path = f.path.clone();
+                    let rel_clone = f.rel_path.clone();
+                    let select_cb = on_select_path.clone();
+                    let toggle_cb = on_toggle_dir.clone();
+                    let indent_px = 8.0 + (f.depth as f32) * 14.0;
                     list_items.push(
                         div()
                             .id(SharedString::from(format!("ws-file-{idx}")))
-                            .px(px(10.0))
+                            .pl(px(indent_px))
+                            .pr(px(10.0))
                             .py(px(5.0))
                             .mx(px(6.0))
                             .rounded(px(6.0))
                             .flex()
                             .items_center()
-                            .gap(px(7.0))
+                            .gap(px(5.0))
                             .cursor(CursorStyle::PointingHand)
-                            .bg(if selected { th.selected } else { gpui::hsla(0.0, 0.0, 0.0, 0.0) })
+                            .bg(if selected {
+                                th.selected
+                            } else {
+                                gpui::hsla(0.0, 0.0, 0.0, 0.0)
+                            })
                             .hover(move |s| s.bg(th.hover))
                             .on_click(move |_, _, _| {
                                 if is_dir {
-                                    open_external_path(&full_str);
+                                    toggle_cb(dir_path.clone());
                                 } else {
-                                    cb(name_clone.clone());
+                                    select_cb(rel_clone.clone());
                                 }
                             })
+                            .child(if is_dir {
+                                div()
+                                    .w(px(12.0))
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(svg_icon(
+                                        if is_expanded {
+                                            "icons/chevron-down.svg"
+                                        } else {
+                                            "icons/chevron-right.svg"
+                                        },
+                                        11.0,
+                                        th.muted_fg,
+                                    ))
+                            } else {
+                                div().w(px(12.0)).flex_shrink_0()
+                            })
                             .child(svg_icon(
-                                if f.is_dir { "icons/folder.svg" } else { "icons/file-text.svg" },
+                                if is_dir {
+                                    "icons/folder.svg"
+                                } else {
+                                    "icons/file-text.svg"
+                                },
                                 13.0,
-                                if f.is_dir { th.primary } else { th.muted_fg },
+                                if is_dir { th.primary } else { th.muted_fg },
                             ))
                             .child(
                                 div()
@@ -436,13 +532,13 @@ where
         .selected_path
         .clone()
         .unwrap_or_else(|| tr(lang, "Preview", "预览").to_string());
-    let full_selected = snap
-        .selected_path
-        .as_ref()
-        .map(|rel| Path::new(&snap.cwd).join(rel).to_string_lossy().to_string());
+    let selected_actions = snap.selected_path.as_ref().map(|rel| {
+        let full = Path::new(&snap.cwd).join(rel).to_string_lossy().to_string();
+        (rel.clone(), full)
+    });
 
     let mut preview_rows: Vec<AnyElement> = Vec::with_capacity(snap.preview_lines.len());
-    for line in &snap.preview_lines {
+    for (idx, line) in snap.preview_lines.iter().enumerate() {
         let (bg, fg) = if snap.preview_is_diff {
             if line.starts_with('+') && !line.starts_with("+++") {
                 (Some(with_alpha(th.success, 0.14)), th.success)
@@ -457,13 +553,32 @@ where
             (None, th.fg)
         };
         let mut row = div()
-            .px(px(10.0))
+            .flex()
+            .items_start()
+            .px(px(6.0))
             .py(px(1.0))
             .text_size(px(11.0))
             .font_family("JetBrainsMono Nerd Font Mono")
-            .text_color(fg)
-            .whitespace_nowrap()
-            .child(if line.is_empty() { " ".to_string() } else { line.clone() });
+            .child(
+                div()
+                    .w(px(30.0))
+                    .flex_shrink_0()
+                    .pr(px(8.0))
+                    .text_right()
+                    .text_size(px(10.0))
+                    .text_color(with_alpha(th.muted_fg, 0.6))
+                    .child(format!("{}", idx + 1)),
+            )
+            .child(
+                div()
+                    .text_color(fg)
+                    .whitespace_nowrap()
+                    .child(if line.is_empty() {
+                        " ".to_string()
+                    } else {
+                        line.clone()
+                    }),
+            );
         if let Some(b) = bg {
             row = row.bg(b);
         }
@@ -501,8 +616,11 @@ where
                 .border_b_1()
                 .border_color(th.divider)
                 .bg(th.muted)
+                .gap(px(6.0))
                 .child(
                     div()
+                        .flex_1()
+                        .min_w_0()
                         .text_size(px(11.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(th.fg)
@@ -511,19 +629,44 @@ where
                         .whitespace_nowrap()
                         .child(preview_title),
                 )
-                .when_some(full_selected, |d, full| {
+                .when_some(selected_actions, |d, (rel, full)| {
+                    let copy_cb = on_copy_path.clone();
                     d.child(
                         div()
-                            .id("insp-open-ext")
-                            .px(px(6.0))
-                            .py(px(2.0))
-                            .rounded(px(4.0))
-                            .cursor(CursorStyle::PointingHand)
-                            .text_size(px(10.5))
-                            .text_color(th.muted_fg)
-                            .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                            .on_click(move |_, _, _| open_external_path(&full))
-                            .child(tr(lang, "Open", "打开")),
+                            .flex()
+                            .items_center()
+                            .flex_shrink_0()
+                            .gap(px(4.0))
+                            .child(
+                                div()
+                                    .id("insp-copy-path")
+                                    .px(px(5.0))
+                                    .py(px(2.0))
+                                    .rounded(px(4.0))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(3.0))
+                                    .cursor(CursorStyle::PointingHand)
+                                    .text_size(px(10.5))
+                                    .text_color(th.muted_fg)
+                                    .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                                    .on_click(move |_, _, _| copy_cb(rel.clone()))
+                                    .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
+                                    .child(tr(lang, "Copy", "复制")),
+                            )
+                            .child(
+                                div()
+                                    .id("insp-open-ext")
+                                    .px(px(6.0))
+                                    .py(px(2.0))
+                                    .rounded(px(4.0))
+                                    .cursor(CursorStyle::PointingHand)
+                                    .text_size(px(10.5))
+                                    .text_color(th.muted_fg)
+                                    .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                                    .on_click(move |_, _, _| open_external_path(&full))
+                                    .child(tr(lang, "Open", "打开")),
+                            ),
                     )
                 }),
         )
@@ -537,4 +680,142 @@ where
                 .bg(th.code_bg)
                 .children(preview_rows),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn make_temp_workspace(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "karas_files_panel_{tag}_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn nested_directory_expansion_skips_ignored_and_respects_expanded_dirs() {
+        let root = make_temp_workspace("nested");
+        std::fs::create_dir_all(root.join(".git/objects")).unwrap();
+        std::fs::create_dir_all(root.join("target/debug")).unwrap();
+        std::fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        std::fs::create_dir_all(root.join("dist")).unwrap();
+        std::fs::create_dir_all(root.join("src/nested")).unwrap();
+        std::fs::create_dir_all(root.join("alpha")).unwrap();
+        std::fs::write(root.join(".DS_Store"), b"junk").unwrap();
+        std::fs::write(root.join("README.md"), b"# Karas\nline 2\n").unwrap();
+        std::fs::write(root.join("alpha/a.txt"), b"a").unwrap();
+        std::fs::write(root.join("src/lib.rs"), b"pub fn hi() {}\n").unwrap();
+        std::fs::write(root.join("src/nested/deep.rs"), b"// deep\n").unwrap();
+
+        // 1. Collapsed by default: only top-level non-ignored entries appear, dirs first.
+        let empty_expanded = HashSet::new();
+        let snap = load_inspector_snapshot(
+            root.to_str().unwrap(),
+            None,
+            InspectorTab::Files,
+            &empty_expanded,
+        );
+        let rels: Vec<(&str, usize, bool)> = snap
+            .files
+            .iter()
+            .map(|f| (f.rel_path.as_str(), f.depth, f.is_dir))
+            .collect();
+        assert_eq!(
+            rels,
+            vec![
+                ("alpha", 0, true),
+                ("src", 0, true),
+                ("README.md", 0, false),
+            ]
+        );
+
+        // 2. Expand only `src` (not `alpha`, not `src/nested`): children of `src` appear at depth 1.
+        let mut expanded = HashSet::new();
+        expanded.insert(root.join("src"));
+        let snap = load_inspector_snapshot(
+            root.to_str().unwrap(),
+            Some("src/lib.rs"),
+            InspectorTab::Files,
+            &expanded,
+        );
+        let rels: Vec<(&str, usize, bool)> = snap
+            .files
+            .iter()
+            .map(|f| (f.rel_path.as_str(), f.depth, f.is_dir))
+            .collect();
+        assert_eq!(
+            rels,
+            vec![
+                ("alpha", 0, true),
+                ("src", 0, true),
+                ("src/nested", 1, true),
+                ("src/lib.rs", 1, false),
+                ("README.md", 0, false),
+            ]
+        );
+        assert_eq!(snap.selected_path.as_deref(), Some("src/lib.rs"));
+        assert_eq!(snap.preview_lines, vec!["pub fn hi() {}"]);
+
+        // 3. Also expand `src/nested`: depth 2 file appears cleanly.
+        expanded.insert(root.join("src/nested"));
+        let snap = load_inspector_snapshot(
+            root.to_str().unwrap(),
+            Some("src/nested/deep.rs"),
+            InspectorTab::Files,
+            &expanded,
+        );
+        let rels: Vec<(&str, usize, bool)> = snap
+            .files
+            .iter()
+            .map(|f| (f.rel_path.as_str(), f.depth, f.is_dir))
+            .collect();
+        assert_eq!(
+            rels,
+            vec![
+                ("alpha", 0, true),
+                ("src", 0, true),
+                ("src/nested", 1, true),
+                ("src/nested/deep.rs", 2, false),
+                ("src/lib.rs", 1, false),
+                ("README.md", 0, false),
+            ]
+        );
+        assert_eq!(snap.preview_lines, vec!["// deep"]);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nested_directory_expansion_respects_max_depth_cap() {
+        let root = make_temp_workspace("depth");
+        let mut cur = root.clone();
+        let mut expanded = HashSet::new();
+        for level in 0..=8 {
+            cur = cur.join(format!("d{level}"));
+            std::fs::create_dir_all(&cur).unwrap();
+            expanded.insert(cur.clone());
+        }
+        std::fs::write(cur.join("leaf.txt"), b"leaf").unwrap();
+
+        let snap = load_inspector_snapshot(
+            root.to_str().unwrap(),
+            None,
+            InspectorTab::Files,
+            &expanded,
+        );
+        let max_seen_depth = snap.files.iter().map(|f| f.depth).max().unwrap_or(0);
+        assert_eq!(max_seen_depth, MAX_TREE_DEPTH);
+        assert!(!snap.files.iter().any(|f| f.name == "leaf.txt"));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

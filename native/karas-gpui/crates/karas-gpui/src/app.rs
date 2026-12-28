@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnimationExt, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
-    MouseButton, MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
+    ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
 };
 use karas_core::activity::{ActivityTracker, NotificationEvent};
 use karas_core::config::{
@@ -40,11 +40,16 @@ use crate::chat_view::{
     render_chat_body, render_chat_header,
 };
 use crate::components::{InputEvent, KarasTextInput};
-use crate::composer_extras::{ComposerMemory, matching_slash_commands};
+use crate::composer_extras::{
+    ComposerMemory, QueuedPrompt, extract_at_mention_query, matching_slash_commands,
+    matching_workspace_files,
+};
 use crate::files_panel::{
     InspectorSnapshot, InspectorTab, load_inspector_snapshot, render_files_panel,
 };
-use crate::macos_chrome::{pick_local_file, post_desktop_notification, set_dock_badge};
+use crate::macos_chrome::{
+    open_external_path, pick_local_file, post_desktop_notification, set_dock_badge,
+};
 use crate::motion::HDS_SPRING;
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
@@ -113,6 +118,8 @@ pub struct KarasApp {
     sidebar_open: bool,
     search_open: bool,
     more_menu_open: bool,
+    sidebar_context_menu: Option<(String, f32, f32)>,
+    cmd_held: bool,
     unread_only: bool,
     resizing_sidebar: bool,
     selected_workspace: Option<String>,
@@ -122,8 +129,14 @@ pub struct KarasApp {
     nav_back: Vec<String>,
     nav_fwd: Vec<String>,
     slash_idx: usize,
+    file_mention_idx: usize,
+    chat_find_open: bool,
+    chat_find_idx: usize,
+    copied_msg_id: Option<String>,
+    queued_prompts: HashMap<String, Vec<QueuedPrompt>>,
     inspector_open: bool,
     inspector_tab: InspectorTab,
+    inspector_expanded_dirs: HashSet<PathBuf>,
     inspector_snap: InspectorSnapshot,
     openui_form_state: HashMap<String, BTreeMap<String, serde_json::Value>>,
     submitted_openui: HashSet<String>,
@@ -149,12 +162,12 @@ pub struct KarasApp {
     terminal_view: Entity<GhosttyTerminalView>,
     composer_input: Entity<KarasTextInput>,
     search_input: Entity<KarasTextInput>,
+    chat_find_input: Entity<KarasTextInput>,
     model_search_input: Entity<KarasTextInput>,
     jsonc_input: Entity<KarasTextInput>,
     bot_name_input: Entity<KarasTextInput>,
     bot_prompt_input: Entity<KarasTextInput>,
     new_chat_cwd_input: Entity<KarasTextInput>,
-
     demo_rich: bool,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
@@ -251,23 +264,42 @@ impl KarasApp {
             inp.apply_theme(&theme);
             inp
         });
+        let chat_find_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(
+                cx,
+                tr(lang, "Find in conversation…", "在会话中查找…"),
+                false,
+                true,
+            );
+            inp.font_size = 12.0;
+            inp.apply_theme(&theme);
+            inp
+        });
 
-        // Subscribe to Composer submission, live slash-command updates, clipboard image/file paste,
-        // prompt history recall, and Tab completion.
+        // Subscribe to Composer submission, live slash-command & @-file mention updates,
+        // clipboard image/file paste, prompt history recall, and Tab completion.
         let sub_comp = cx.subscribe(&composer_input, |this, _, ev, cx| match ev {
             InputEvent::Submitted(_) => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let matches = matching_slash_commands(&raw);
-                if !matches.is_empty() {
-                    let idx = this.slash_idx.min(matches.len() - 1);
-                    let cmd = matches[idx].cmd;
+                let slash = matching_slash_commands(&raw);
+                if !slash.is_empty() {
+                    let idx = this.slash_idx.min(slash.len() - 1);
+                    let cmd = slash[idx].cmd;
                     this.execute_slash_command(cmd, cx);
-                } else {
-                    this.send_composer(cx);
+                    return;
                 }
+                let mentions = this.active_file_mentions(&raw);
+                if !mentions.is_empty() {
+                    let idx = this.file_mention_idx.min(mentions.len() - 1);
+                    let picked = mentions[idx].clone();
+                    this.insert_file_mention(&picked, cx);
+                    return;
+                }
+                this.send_composer(cx);
             }
             InputEvent::Changed(_) => {
                 this.slash_idx = 0;
+                this.file_mention_idx = 0;
                 cx.notify();
             }
             InputEvent::PastedImage { format, bytes } => {
@@ -278,15 +310,27 @@ impl KarasApp {
             }
             InputEvent::HistoryPrev => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let matches = matching_slash_commands(&raw);
-                if !matches.is_empty() {
+                let slash = matching_slash_commands(&raw);
+                if !slash.is_empty() {
                     this.slash_idx = if this.slash_idx == 0 {
-                        matches.len() - 1
+                        slash.len() - 1
                     } else {
                         this.slash_idx - 1
                     };
                     cx.notify();
-                } else if let Some(pid) = this.active_pane_id.clone()
+                    return;
+                }
+                let mentions = this.active_file_mentions(&raw);
+                if !mentions.is_empty() {
+                    this.file_mention_idx = if this.file_mention_idx == 0 {
+                        mentions.len() - 1
+                    } else {
+                        this.file_mention_idx - 1
+                    };
+                    cx.notify();
+                    return;
+                }
+                if let Some(pid) = this.active_pane_id.clone()
                     && let Some(prev) = this.composer_mem.history_prev(&pid, &raw)
                 {
                     this.composer_input.update(cx, |inp, cx| inp.set_text(prev, cx));
@@ -294,11 +338,19 @@ impl KarasApp {
             }
             InputEvent::HistoryNext => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let matches = matching_slash_commands(&raw);
-                if !matches.is_empty() {
-                    this.slash_idx = (this.slash_idx + 1) % matches.len();
+                let slash = matching_slash_commands(&raw);
+                if !slash.is_empty() {
+                    this.slash_idx = (this.slash_idx + 1) % slash.len();
                     cx.notify();
-                } else if let Some(pid) = this.active_pane_id.clone()
+                    return;
+                }
+                let mentions = this.active_file_mentions(&raw);
+                if !mentions.is_empty() {
+                    this.file_mention_idx = (this.file_mention_idx + 1) % mentions.len();
+                    cx.notify();
+                    return;
+                }
+                if let Some(pid) = this.active_pane_id.clone()
                     && let Some(next) = this.composer_mem.history_next(&pid)
                 {
                     this.composer_input.update(cx, |inp, cx| inp.set_text(next, cx));
@@ -306,13 +358,20 @@ impl KarasApp {
             }
             InputEvent::TabComplete => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let matches = matching_slash_commands(&raw);
-                if !matches.is_empty() {
-                    let idx = this.slash_idx.min(matches.len() - 1);
-                    let cmd = matches[idx].cmd.to_string();
+                let slash = matching_slash_commands(&raw);
+                if !slash.is_empty() {
+                    let idx = this.slash_idx.min(slash.len() - 1);
+                    let cmd = slash[idx].cmd.to_string();
                     this.composer_input.update(cx, |inp, cx| inp.set_text(cmd, cx));
                     this.slash_idx = 0;
                     cx.notify();
+                    return;
+                }
+                let mentions = this.active_file_mentions(&raw);
+                if !mentions.is_empty() {
+                    let idx = this.file_mention_idx.min(mentions.len() - 1);
+                    let picked = mentions[idx].clone();
+                    this.insert_file_mention(&picked, cx);
                 }
             }
         });
@@ -321,6 +380,17 @@ impl KarasApp {
                 cx.notify();
             }
         });
+        let sub_find = cx.subscribe(&chat_find_input, |this, _, ev, cx| match ev {
+            InputEvent::Changed(_) => {
+                this.chat_find_idx = 0;
+                cx.notify();
+            }
+            InputEvent::Submitted(_) => {
+                this.chat_find_idx = this.chat_find_idx.saturating_add(1);
+                cx.notify();
+            }
+            _ => {}
+        });
         let sub_msearch = cx.subscribe(&model_search_input, |_, _, ev, cx| {
             if matches!(ev, InputEvent::Changed(_)) {
                 cx.notify();
@@ -328,8 +398,8 @@ impl KarasApp {
         });
         sub_comp.detach();
         sub_search.detach();
+        sub_find.detach();
         sub_msearch.detach();
-
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -361,6 +431,8 @@ impl KarasApp {
             sidebar_open: true,
             search_open: false,
             more_menu_open: false,
+            sidebar_context_menu: None,
+            cmd_held: false,
             unread_only: false,
             resizing_sidebar: false,
             selected_workspace: None,
@@ -370,8 +442,14 @@ impl KarasApp {
             nav_back: Vec::new(),
             nav_fwd: Vec::new(),
             slash_idx: 0,
+            file_mention_idx: 0,
+            chat_find_open: false,
+            chat_find_idx: 0,
+            copied_msg_id: None,
+            queued_prompts: HashMap::new(),
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,
+            inspector_expanded_dirs: HashSet::new(),
             inspector_snap: InspectorSnapshot::default(),
             openui_form_state: HashMap::new(),
             submitted_openui: HashSet::new(),
@@ -394,6 +472,7 @@ impl KarasApp {
             terminal_view,
             composer_input,
             search_input,
+            chat_find_input,
             model_search_input,
             jsonc_input,
             bot_name_input,
@@ -1775,7 +1854,7 @@ flowchart LR
         let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
         let border = if pane_gap > 0.0 { 1.0 } else { 0.0 };
         let tl_x = pane_gap + border + 14.0;
-        let tl_y = pane_gap + border + 15.0;
+        let tl_y = pane_gap + border + 14.5;
         window.set_traffic_light_position(gpui::point(gpui::px(tl_x), gpui::px(tl_y)));
     }
 
@@ -1821,6 +1900,7 @@ flowchart LR
             i.apply_theme(&th);
         });
         self.search_input.update(cx, |i, _| i.apply_theme(&th));
+        self.chat_find_input.update(cx, |i, _| i.apply_theme(&th));
         self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
         self.jsonc_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
@@ -1963,6 +2043,31 @@ flowchart LR
         } else if self.active_pane_id.is_none() && self.active_bot_id.is_none() {
             self.active_pane_id = self.snapshot.panes.first().map(|p| p.id.clone());
         }
+        // Auto-flush next queued prompt for any pane that just became idle!
+        let ready_panes: Vec<(String, String)> = self
+            .snapshot
+            .panes
+            .iter()
+            .filter(|p| {
+                p.status != "working"
+                    && p.status != "running"
+                    && !pane_needs_attention(p)
+                    && self
+                        .queued_prompts
+                        .get(&p.id)
+                        .map(|q| !q.is_empty())
+                        .unwrap_or(false)
+            })
+            .map(|p| (p.id.clone(), p.address.clone()))
+            .collect();
+        for (pid, addr) in ready_panes {
+            if let Some(q) = self.queued_prompts.get_mut(&pid)
+                && !q.is_empty()
+            {
+                let next = q.remove(0);
+                self.dispatch_payload(&addr, next.text, next.attachments, cx);
+            }
+        }
     }
 
     fn is_scroll_near_bottom(&self) -> bool {
@@ -2056,9 +2161,13 @@ flowchart LR
             .or_else(|| self.snapshot.workspaces.first().map(|w| w.folder.clone()))
             .unwrap_or_default();
         let sel = self.inspector_snap.selected_path.clone();
-        self.inspector_snap = load_inspector_snapshot(&cwd, sel.as_deref(), self.inspector_tab);
+        self.inspector_snap = load_inspector_snapshot(
+            &cwd,
+            sel.as_deref(),
+            self.inspector_tab,
+            &self.inspector_expanded_dirs,
+        );
     }
-
     fn select_pane(&mut self, pane_id: String, cx: &mut Context<Self>) {
         if self.active_pane_id.as_deref() == Some(pane_id.as_str()) {
             self.activity.mark_read(&pane_id);
@@ -2298,38 +2407,59 @@ flowchart LR
         cx.notify();
     }
 
-    fn send_composer(&mut self, cx: &mut Context<Self>) {
-        let raw_text = self.composer_input.read(cx).text().trim().to_string();
-        if raw_text.is_empty() && self.attachments.is_empty() {
-            return;
-        }
-        let Some(pane) = self.active_pane().cloned() else {
-            return;
+    fn active_file_mentions(&self, input: &str) -> Vec<String> {
+        let Some((_, query)) = extract_at_mention_query(input) else {
+            return Vec::new();
         };
-        if !raw_text.is_empty() {
-            self.composer_mem.push_history(&pane.id, raw_text.clone());
+        let cwd = self
+            .active_pane()
+            .map(|p| p.cwd.as_str())
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.snapshot.workspaces.first().map(|w| w.folder.as_str()))
+            .unwrap_or("");
+        if cwd.is_empty() {
+            return Vec::new();
         }
+        matching_workspace_files(cwd, query, 8)
+    }
+
+    fn insert_file_mention(&mut self, rel_path: &str, cx: &mut Context<Self>) {
+        let cur = self.composer_input.read(cx).text().to_string();
+        let next = if let Some((at_idx, _)) = extract_at_mention_query(&cur) {
+            format!("{}@{rel_path} ", &cur[..at_idx])
+        } else {
+            format!("{cur}@{rel_path} ")
+        };
+        self.composer_input.update(cx, |inp, cx| inp.set_text(next, cx));
+        self.file_mention_idx = 0;
+        cx.notify();
+    }
+
+    fn dispatch_payload(
+        &mut self,
+        addr: &str,
+        raw_text: String,
+        attachments: Vec<PendingAttachment>,
+        cx: &mut Context<Self>,
+    ) {
         let mut parts = Vec::new();
-        for att in &self.attachments {
+        for att in &attachments {
             parts.push(format!("@{}", att.path));
         }
         if !raw_text.is_empty() {
             parts.push(raw_text);
         }
         let payload = parts.join("\n");
+        if payload.trim().is_empty() {
+            return;
+        }
         let client = self.herdr.clone();
-        let addr = pane.address.clone();
-
-        self.attachments.clear();
-        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
-        self.slash_idx = 0;
-        self.scroll_chat_to_bottom();
-
+        let addr_owned = addr.to_string();
         if let Some(client) = client {
             cx.spawn(async move |this, cx| {
                 let res = cx
                     .background_executor()
-                    .spawn(async move { client.send_text(&addr, &payload) })
+                    .spawn(async move { client.send_text(&addr_owned, &payload) })
                     .await;
                 let _ = this.update(cx, |app, cx| {
                     if let Err(err) = res {
@@ -2342,9 +2472,92 @@ flowchart LR
             })
             .detach();
         }
+    }
+
+    fn send_composer(&mut self, cx: &mut Context<Self>) {
+        let raw_text = self.composer_input.read(cx).text().trim().to_string();
+        if raw_text.is_empty() && self.attachments.is_empty() {
+            return;
+        }
+        let Some(pane) = self.active_pane().cloned() else {
+            return;
+        };
+        if !raw_text.is_empty() {
+            self.composer_mem.push_history(&pane.id, raw_text.clone());
+        }
+        let atts = std::mem::take(&mut self.attachments);
+        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
+        self.slash_idx = 0;
+        self.file_mention_idx = 0;
+        self.scroll_chat_to_bottom();
+
+        if pane.status == "working" || pane.status == "running" {
+            self.queued_prompts
+                .entry(pane.id.clone())
+                .or_default()
+                .push(QueuedPrompt {
+                    id: format!("q-{}", uuid::Uuid::new_v4()),
+                    text: raw_text,
+                    attachments: atts,
+                });
+            cx.notify();
+            return;
+        }
+
+        self.dispatch_payload(&pane.address, raw_text, atts, cx);
         cx.notify();
     }
 
+    fn launch_bot_session(&mut self, bot_id: String, home: bool, cx: &mut Context<Self>) {
+        let cwd = self
+            .snapshot
+            .workspaces
+            .first()
+            .map(|w| w.folder.clone())
+            .unwrap_or_else(|| {
+                dirs::home_dir()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "/".to_string())
+            });
+        if let Some(client) = self.herdr.clone() {
+            cx.spawn(async move |this, cx| {
+                let created = cx
+                    .background_executor()
+                    .spawn(async move { client.run_agent(&cwd, "omp", None, None, None) })
+                    .await;
+                if let Ok(addr) = created {
+                    let _ = this.update(cx, |app, cx| {
+                        app.workspace.sessions.push(KarasProfileSession {
+                            id: format!("s-{}", uuid::Uuid::new_v4()),
+                            title: if home { "Home" } else { "Worker" }.to_string(),
+                            workspace: String::new(),
+                            owner: bot_id.clone(),
+                            home,
+                            agent: "omp".to_string(),
+                            model: String::new(),
+                            effort: String::new(),
+                            base_prompt: String::new(),
+                            archived: false,
+                            dock_of: String::new(),
+                            address: addr.clone(),
+                            created: chrono::Utc::now().timestamp_millis(),
+                            source: "karas-gpui".to_string(),
+                            local_only: false,
+                        });
+                        if !home {
+                            app.expanded_bots.insert(bot_id);
+                        }
+                        if let Ok(mt) = save_workspace(&app.workspace) {
+                            app.workspace_mtime = mt;
+                        }
+                        app.active_pane_id = Some(addr);
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
+    }
     fn send_slash_command(&mut self, cmd: String, cx: &mut Context<Self>) {
         let Some(pane) = self.active_pane().cloned() else {
             return;
@@ -2414,10 +2627,22 @@ flowchart LR
                 cx.stop_propagation();
                 return;
             }
-            if self.model_menu_open || self.effort_menu_open || self.more_menu_open {
+            if self.chat_find_open {
+                self.chat_find_open = false;
+                self.chat_find_input.update(cx, |i, cx| i.clear(cx));
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
+            if self.model_menu_open
+                || self.effort_menu_open
+                || self.more_menu_open
+                || self.sidebar_context_menu.is_some()
+            {
                 self.model_menu_open = false;
                 self.effort_menu_open = false;
                 self.more_menu_open = false;
+                self.sidebar_context_menu = None;
                 cx.notify();
                 cx.stop_propagation();
                 return;
@@ -2456,6 +2681,21 @@ flowchart LR
                     } else {
                         self.search_input.update(cx, |i, cx| i.clear(cx));
                     }
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "f" => {
+                    self.chat_find_open = true;
+                    self.chat_find_idx = 0;
+                    let fh = self.chat_find_input.read(cx).focus_handle(cx);
+                    window.focus(&fh, cx);
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "p" => {
+                    self.inspector_open = true;
+                    self.inspector_tab = InspectorTab::Files;
+                    self.refresh_inspector();
                     cx.notify();
                     cx.stop_propagation();
                 }
@@ -2672,6 +2912,12 @@ impl Render for KarasApp {
                     a.active_modal = ActiveModal::BotEditor;
                     cx.notify();
                 }),
+                on_new_bot_worker: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |bid| {
+                        defer_app(&acx, &e, move |a, cx| a.launch_bot_session(bid, false, cx));
+                    })
+                },
                 on_select_pane: {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |pid| defer_app(&acx, &e, move |a, cx| a.select_pane(pid, cx)))
@@ -2721,6 +2967,7 @@ impl Render for KarasApp {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |pid| {
                         defer_app(&acx, &e, move |a, cx| {
+                            a.sidebar_context_menu = None;
                             a.activity.toggle_pin(&pid);
                             cx.notify();
                         });
@@ -2730,7 +2977,39 @@ impl Render for KarasApp {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |pid| {
                         defer_app(&acx, &e, move |a, cx| {
+                            a.sidebar_context_menu = None;
                             a.activity.toggle_mute(&pid);
+                            cx.notify();
+                        });
+                    })
+                },
+                on_reveal_pane_folder: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |cwd| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.sidebar_context_menu = None;
+                            open_external_path(&cwd);
+                            cx.notify();
+                        });
+                    })
+                },
+                on_copy_pane_cwd: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |cwd| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.sidebar_context_menu = None;
+                            cx.write_to_clipboard(ClipboardItem::new_string(cwd));
+                            a.status_banner = Some(tr(a.lang, "Copied folder path", "已复制目录路径").to_string());
+                            cx.notify();
+                        });
+                    })
+                },
+                on_open_pane_context: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |pid, x, y| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.more_menu_open = false;
+                            a.sidebar_context_menu = Some((pid, x, y));
                             cx.notify();
                         });
                     })
@@ -2769,6 +3048,11 @@ impl Render for KarasApp {
                 more_menu_open: self.more_menu_open,
                 unread_only: self.unread_only,
                 group_by_workspace: self.activity.group_by_workspace(),
+                cmd_held: self.cmd_held,
+                context_menu: self
+                    .sidebar_context_menu
+                    .as_ref()
+                    .map(|(id, x, y)| (id.as_str(), *x, *y)),
                 pinned_panes: &pinned_set,
                 muted_panes: self.activity.muted_set(),
                 unread_panes: self.activity.unread_set(),
@@ -2790,6 +3074,7 @@ impl Render for KarasApp {
             surface: self.surface,
             inspector_open: self.inspector_open,
             dirty_count: self.inspector_snap.changes.len(),
+            scrolled: f32::from(self.chat_scroll_handle.offset().y) < -10.0,
             can_go_back: !self.nav_back.is_empty(),
             can_go_forward: !self.nav_fwd.is_empty(),
             theme: th,
@@ -2824,8 +3109,20 @@ impl Render for KarasApp {
                 .into_any_element(),
             ActiveSurface::Chat | ActiveSurface::Split => {
                 let m_query = self.model_search_input.read(cx).text().to_string();
+                let find_q = self.chat_find_input.read(cx).text().to_string();
                 let composer_txt = self.composer_input.read(cx).text().to_string();
                 let slash_matches = matching_slash_commands(&composer_txt);
+                let file_mentions = if slash_matches.is_empty() {
+                    self.active_file_mentions(&composer_txt)
+                } else {
+                    Vec::new()
+                };
+                let active_queue: &[QueuedPrompt] = self
+                    .active_pane_id
+                    .as_deref()
+                    .and_then(|pid| self.queued_prompts.get(pid))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
                 let cb = ChatBodyCallbacks {
                     on_toggle_group: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -2981,55 +3278,7 @@ impl Render for KarasApp {
                     on_start_bot_home: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |bid| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                let cwd = a
-                                    .snapshot
-                                    .workspaces
-                                    .first()
-                                    .map(|w| w.folder.clone())
-                                    .unwrap_or_else(|| {
-                                        dirs::home_dir()
-                                            .map(|p| p.to_string_lossy().to_string())
-                                            .unwrap_or_else(|| "/".to_string())
-                                    });
-                                if let Some(client) = a.herdr.clone() {
-                                    cx.spawn(async move |this, cx| {
-                                        let created = cx
-                                            .background_executor()
-                                            .spawn(async move {
-                                                client.run_agent(&cwd, "omp", None, None, None)
-                                            })
-                                            .await;
-                                        if let Ok(addr) = created {
-                                            let _ = this.update(cx, |app, cx| {
-                                                app.workspace.sessions.push(KarasProfileSession {
-                                                    id: format!("s-{}", uuid::Uuid::new_v4()),
-                                                    title: "Home".to_string(),
-                                                    workspace: String::new(),
-                                                    owner: bid.clone(),
-                                                    home: true,
-                                                    agent: "omp".to_string(),
-                                                    model: String::new(),
-                                                    effort: String::new(),
-                                                    base_prompt: String::new(),
-                                                    archived: false,
-                                                    dock_of: String::new(),
-                                                    address: addr.clone(),
-                                                    created: chrono::Utc::now().timestamp_millis(),
-                                                    source: "karas-gpui".to_string(),
-                                                    local_only: false,
-                                                });
-                                                if let Ok(mt) = save_workspace(&app.workspace) {
-                                                    app.workspace_mtime = mt;
-                                                }
-                                                app.active_pane_id = Some(addr);
-                                                cx.notify();
-                                            });
-                                        }
-                                    })
-                                    .detach();
-                                }
-                            });
+                            defer_app(&acx, &e, move |a, cx| a.launch_bot_session(bid, true, cx));
                         })
                     },
                     on_new_chat_cta: cb_app(|a, cx| {
@@ -3114,6 +3363,77 @@ impl Render for KarasApp {
                             defer_app(&acx, &e, move |a, cx| a.execute_slash_command(cmd, cx));
                         })
                     },
+                    on_find_prev: cb_app(|a, cx| {
+                        a.chat_find_idx = a.chat_find_idx.saturating_sub(1);
+                        cx.notify();
+                    }),
+                    on_find_next: cb_app(|a, cx| {
+                        a.chat_find_idx = a.chat_find_idx.saturating_add(1);
+                        cx.notify();
+                    }),
+                    on_find_close: cb_app(|a, cx| {
+                        a.chat_find_open = false;
+                        a.chat_find_input.update(cx, |i, cx| i.clear(cx));
+                        cx.notify();
+                    }),
+                    on_copy_message: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |msg_id, raw| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(raw));
+                                let id_check = msg_id.clone();
+                                a.copied_msg_id = Some(msg_id);
+                                cx.spawn(async move |this, cx| {
+                                    cx.background_executor()
+                                        .timer(Duration::from_millis(1600))
+                                        .await;
+                                    let _ = this.update(cx, |app, cx| {
+                                        if app.copied_msg_id.as_deref() == Some(id_check.as_str()) {
+                                            app.copied_msg_id = None;
+                                            cx.notify();
+                                        }
+                                    });
+                                })
+                                .detach();
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_send_queued_now: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |idx| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                if let Some(pane) = a.active_pane().cloned()
+                                    && let Some(q) = a.queued_prompts.get_mut(&pane.id)
+                                    && idx < q.len()
+                                {
+                                    let item = q.remove(idx);
+                                    a.dispatch_payload(&pane.address, item.text, item.attachments, cx);
+                                    cx.notify();
+                                }
+                            });
+                        })
+                    },
+                    on_remove_queued: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |idx| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                if let Some(pid) = a.active_pane_id.clone()
+                                    && let Some(q) = a.queued_prompts.get_mut(&pid)
+                                    && idx < q.len()
+                                {
+                                    q.remove(idx);
+                                    cx.notify();
+                                }
+                            });
+                        })
+                    },
+                    on_pick_file_mention: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |path| {
+                            defer_app(&acx, &e, move |a, cx| a.insert_file_mention(&path, cx));
+                        })
+                    },
                 };
 
                 let chat_el = render_chat_body(ChatBodyProps {
@@ -3139,11 +3459,18 @@ impl Render for KarasApp {
                     effort_menu_open: self.effort_menu_open,
                     slash_matches: &slash_matches,
                     slash_selected_idx: self.slash_idx,
+                    find_open: self.chat_find_open,
+                    find_input: self.chat_find_input.clone(),
+                    find_query: &find_q,
+                    find_active_idx: self.chat_find_idx,
+                    copied_msg_id: self.copied_msg_id.as_deref(),
+                    queued_prompts: active_queue,
+                    file_mentions: &file_mentions,
+                    file_mention_idx: self.file_mention_idx,
                     attachments: &self.attachments,
                     status_banner: self.status_banner.as_deref(),
                     cb,
                 });
-
                 if self.surface == ActiveSurface::Split {
                     div()
                         .flex_1()
@@ -3174,15 +3501,34 @@ impl Render for KarasApp {
             let (e2, a2) = (e.clone(), acx.clone());
             let (e3, a3) = (e.clone(), acx.clone());
             let (e4, a4) = (e.clone(), acx.clone());
+            let (e5, a5) = (e.clone(), acx.clone());
+            let (e6, a6) = (e.clone(), acx.clone());
             render_files_panel(
                 &self.inspector_snap,
                 self.inspector_tab,
+                &self.inspector_expanded_dirs,
                 lang,
                 th,
                 move |path| {
                     defer_app(&a1, &e1, move |a, cx| {
                         a.inspector_snap.selected_path = Some(path);
                         a.refresh_inspector();
+                        cx.notify();
+                    });
+                },
+                move |dir_path| {
+                    defer_app(&a5, &e5, move |a, cx| {
+                        if !a.inspector_expanded_dirs.remove(&dir_path) {
+                            a.inspector_expanded_dirs.insert(dir_path);
+                        }
+                        a.refresh_inspector();
+                        cx.notify();
+                    });
+                },
+                move |rel_path| {
+                    defer_app(&a6, &e6, move |a, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(rel_path));
+                        a.status_banner = Some(tr(a.lang, "Copied path", "已复制路径").to_string());
                         cx.notify();
                     });
                 },
@@ -3749,11 +4095,22 @@ impl Render for KarasApp {
             .bg(if pane_gap > 0.0 { th.bg } else { canvas_bg })
             .text_color(th.fg)
             .on_key_down(cx.listener(Self::on_global_key_down))
+            .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
+                let held = ev.modifiers.platform
+                    && !ev.modifiers.control
+                    && !ev.modifiers.alt
+                    && !ev.modifiers.shift;
+                if this.cmd_held != held {
+                    this.cmd_held = held;
+                    cx.notify();
+                }
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if this.more_menu_open {
+                    if this.more_menu_open || this.sidebar_context_menu.is_some() {
                         this.more_menu_open = false;
+                        this.sidebar_context_menu = None;
                         cx.notify();
                     }
                 }),

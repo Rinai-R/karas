@@ -100,6 +100,30 @@ static RE_CODEX_PATCH_FILE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^\*\*\* (?:Update|Add|Delete) File:\s*(.+?)\s*$").expect("valid regex")
 });
 
+static RE_SYSTEM_ENVELOPES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?is)<system-notice\b[^>]*>.*?</system-notice>|<system-reminder\b[^>]*>.*?</system-reminder>|<hc(?:\s[^>]*)?>.*?</hc>|<goal_context\b[^>]*>.*?</goal_context>|<todo_context\b[^>]*>.*?</todo_context>|<!--.*?-->",
+    )
+    .expect("valid regex")
+});
+
+static RE_EXCESS_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\r?\n(?:[ \t]*\r?\n){2,}").expect("valid regex")
+});
+
+/// Removes internal agent/harness XML envelopes (`<system-notice>`, `<system-reminder>`,
+/// `<hc>`, `<goal_context>`, `<todo_context>`, and HTML comments `<!-- ... -->`) across
+/// newlines case-insensitively and collapses excess blank lines.
+pub fn strip_system_envelopes(raw: &str) -> String {
+    let stripped = if raw.contains('<') {
+        RE_SYSTEM_ENVELOPES.replace_all(raw, "")
+    } else {
+        std::borrow::Cow::Borrowed(raw)
+    };
+    let collapsed = RE_EXCESS_BLANKS.replace_all(stripped.as_ref(), "\n\n");
+    collapsed.trim().to_string()
+}
+
 /// Walks upward from `dir` looking for `.git/HEAD` (including worktree/submodule
 /// `gitdir:` pointer files) and returns the checked-out branch name, or `""`
 /// when detached or outside a Git repository.
@@ -792,13 +816,13 @@ fn parse_pi_records(
             "custom_message" => {
                 if e.get("display").and_then(Value::as_bool) == Some(true) {
                     let (text, images) = extract_pi_text_and_images(e.get("content"));
-                    let trimmed = text.trim();
-                    if !trimmed.is_empty() || !images.is_empty() {
+                    let cleaned = strip_system_envelopes(&text);
+                    if !cleaned.is_empty() || !images.is_empty() {
                         items.push(ChatItem {
                             id,
                             time,
                             kind: ChatItemKind::User {
-                                text: trimmed.to_string(),
+                                text: cleaned,
                                 images,
                             },
                         });
@@ -813,13 +837,13 @@ fn parse_pi_records(
                 match role {
                     "user" => {
                         let (text, images) = extract_pi_text_and_images(m.get("content"));
-                        let trimmed = text.trim();
-                        if !trimmed.is_empty() || !images.is_empty() {
+                        let cleaned = strip_system_envelopes(&text);
+                        if !cleaned.is_empty() || !images.is_empty() {
                             items.push(ChatItem {
                                 id,
                                 time,
                                 kind: ChatItemKind::User {
-                                    text: trimmed.to_string(),
+                                    text: cleaned,
                                     images,
                                 },
                             });
@@ -1512,13 +1536,13 @@ fn parse_claude_records(
 
         if !user_texts.is_empty() || !user_images.is_empty() {
             let joined = user_texts.join("\n");
-            let trimmed = joined.trim();
-            if !trimmed.is_empty() || !user_images.is_empty() {
+            let cleaned = strip_system_envelopes(&joined);
+            if !cleaned.is_empty() || !user_images.is_empty() {
                 items.push(ChatItem {
                     id: uuid,
                     time,
                     kind: ChatItemKind::User {
-                        text: trimmed.to_string(),
+                        text: cleaned,
                         images: user_images,
                     },
                 });
@@ -1675,18 +1699,19 @@ fn parse_codex_records(
                         let text = extract_codex_text(&blocks);
                         let trimmed = text.trim();
                         if role == "user" {
-                            if trimmed.starts_with("# AGENTS.md instructions")
-                                || trimmed.starts_with("<environment_context>")
+                            let cleaned = strip_system_envelopes(trimmed);
+                            if cleaned.starts_with("# AGENTS.md instructions")
+                                || cleaned.starts_with("<environment_context>")
                             {
                                 continue;
                             }
                             let images = extract_codex_images(&blocks);
-                            if !trimmed.is_empty() || !images.is_empty() {
+                            if !cleaned.is_empty() || !images.is_empty() {
                                 items.push(ChatItem {
                                     id: item_id,
                                     time,
                                     kind: ChatItemKind::User {
-                                        text: trimmed.to_string(),
+                                        text: cleaned,
                                         images,
                                     },
                                 });
@@ -2665,5 +2690,101 @@ mod tests {
 
         let _ = fs::remove_dir_all(&fake_home);
         let _ = fs::remove_dir_all(&fake_tmp);
+    }
+
+    #[test]
+    fn strip_system_envelopes_removes_harness_tags_and_preserves_user_text() {
+        let pure = "<system-notice>\nBackground job finished\n</system-notice>\n\n<system-reminder>Today: 2026-12-28</system-reminder>\n<!-- hidden steer\nmultiline -->";
+        assert_eq!(strip_system_envelopes(pure), "");
+
+        let mixed = "<SYSTEM-NOTICE id=\"1\">internal</SYSTEM-NOTICE>\n\n<hc mode=\"auto\">\ncontext\n</hc>\n\nHello world\n\n\n\n<goal_context>secret</goal_context>\n<todo_context>items</todo_context>\nSecond paragraph<!-- steer -->";
+        assert_eq!(
+            strip_system_envelopes(mixed),
+            "Hello world\n\nSecond paragraph"
+        );
+
+        // Regular text without harness envelopes stays intact
+        assert_eq!(
+            strip_system_envelopes("Keep <code>x < y</code> intact"),
+            "Keep <code>x < y</code> intact"
+        );
+        // Tags that merely share a prefix with <hc> are not stripped
+        assert_eq!(
+            strip_system_envelopes("<hcenter>keep</hcenter>"),
+            "<hcenter>keep</hcenter>"
+        );
+    }
+
+    #[test]
+    fn parse_transcript_skips_pure_system_notice_turns_and_cleans_mixed_turns() {
+        let dir = temp_dir("envelopes");
+        let file = dir.join("sess-envelopes.jsonl");
+        let jsonl = [
+            r#"{"type":"session","version":3,"id":"sess-env","timestamp":"2026-12-28T01:00:00Z","cwd":"/tmp/demo"}"#,
+            // Pure system-notice user turn -> must be skipped completely
+            r#"{"type":"message","id":"u1","timestamp":"2026-12-28T01:00:01Z","message":{"role":"user","content":[{"type":"text","text":"<system-notice>Job bg_1 completed</system-notice>\n<!-- continue -->"}]}}"#,
+            // Mixed system-notice + real user prompt -> must preserve only real user text
+            r#"{"type":"message","id":"u2","timestamp":"2026-12-28T01:00:02Z","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\nDate info\n</system-reminder>\nPlease fix the sidebar\n<todo_context>1. item</todo_context>"}]}}"#,
+            // Pure system-notice custom_message -> skipped
+            r#"{"type":"custom_message","id":"u3","display":true,"timestamp":"2026-12-28T01:00:03Z","content":"<hc>hidden</hc>"}"#,
+            // Pure system-notice WITH image -> preserved because image is non-empty
+            r#"{"type":"message","id":"u4","timestamp":"2026-12-28T01:00:04Z","message":{"role":"user","content":[{"type":"text","text":"<system-notice>attached</system-notice>"},{"type":"image","data":"AAAA","mimeType":"image/png"}]}}"#,
+        ]
+        .join("\n");
+        fs::write(&file, jsonl).unwrap();
+
+        let snap = parse_transcript_file(&file, "omp", 120).unwrap();
+        let users: Vec<(&str, usize)> = snap
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ChatItemKind::User { text, images } => Some((text.as_str(), images.len())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(users, vec![("Please fix the sidebar", 0), ("", 1)]);
+
+        // Also verify Claude format skips pure envelope turns and cleans mixed turns
+        let claude_file = dir.join("claude-env.jsonl");
+        let claude_jsonl = [
+            r#"{"type":"user","uuid":"c1","sessionId":"cl-env","timestamp":"2026-12-28T02:00:00Z","message":{"role":"user","content":[{"type":"text","text":"<system-notice>pure notice</system-notice>"}]}}"#,
+            r#"{"type":"user","uuid":"c2","sessionId":"cl-env","timestamp":"2026-12-28T02:00:01Z","message":{"role":"user","content":[{"type":"text","text":"<system-notice>note</system-notice>\nReal Claude prompt"}]}}"#,
+        ]
+        .join("\n");
+        fs::write(&claude_file, claude_jsonl).unwrap();
+
+        let claude_snap = parse_transcript_file(&claude_file, "", 120).unwrap();
+        let claude_users: Vec<&str> = claude_snap
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ChatItemKind::User { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(claude_users, vec!["Real Claude prompt"]);
+
+        // Also verify Codex format skips pure envelope turns and cleans mixed turns
+        let codex_file = dir.join("rollout-2026-12-28-codex-env.jsonl");
+        let codex_jsonl = [
+            r#"{"type":"session_meta","timestamp":"2026-12-28T03:00:00Z","payload":{"id":"codex-env","cwd":"/tmp"}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-28T03:00:01Z","payload":{"type":"message","id":"m1","role":"user","content":[{"type":"input_text","text":"<system-reminder>internal</system-reminder>"}]}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-28T03:00:02Z","payload":{"type":"message","id":"m2","role":"user","content":[{"type":"input_text","text":"<goal_context>g</goal_context>\nReal Codex prompt"}]}}"#,
+        ]
+        .join("\n");
+        fs::write(&codex_file, codex_jsonl).unwrap();
+
+        let codex_snap = parse_transcript_file(&codex_file, "", 120).unwrap();
+        let codex_users: Vec<&str> = codex_snap
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ChatItemKind::User { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(codex_users, vec!["Real Codex prompt"]);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

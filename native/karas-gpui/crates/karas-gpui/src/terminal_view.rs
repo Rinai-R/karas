@@ -29,7 +29,7 @@ use ghostty_vt::render::{
 };
 use ghostty_vt::screen::{CellWide, Screen};
 use ghostty_vt::style::{Palette, RgbColor, StyleColor, Underline};
-use ghostty_vt::terminal::{Mode, ScrollViewport};
+use ghostty_vt::terminal::{Mode, ScrollViewport, Scrollbar};
 use ghostty_vt::{Event as VtEvent, Terminal, TerminalOptions};
 use gpui::{
     App, Bounds, ClipboardItem, Context, Corners, CursorStyle, ElementId, ElementInputHandler,
@@ -45,6 +45,7 @@ use karas_core::herdr::{AttachSession, HerdrClient};
 use smallvec::SmallVec;
 
 use crate::theme::{KarasTheme, with_alpha};
+use crate::macos_chrome::open_external_path;
 
 const MIN_CONTRAST_RATIO: f32 = 3.5;
 const PAD_X: f32 = 10.0;
@@ -267,6 +268,7 @@ pub struct GhosttyTerminalView {
     focus_handle: FocusHandle,
     theme: KarasTheme,
     font_size: f32,
+    default_font_size: f32,
     line_height: f32,
     font_weight: f32,
     font_family: SharedString,
@@ -280,6 +282,7 @@ pub struct GhosttyTerminalView {
     mouse_button_down: Option<MouseButton>,
     scroll_accum: f32,
     scrolled_up_lines: isize,
+    scrollbar_state: Option<Scrollbar>,
     started_at: Instant,
     connected: bool,
     session_exited: bool,
@@ -335,6 +338,8 @@ impl GhosttyTerminalView {
             }
         });
 
+        let default_font_size = (cfg.terminal.font_size as f32).clamp(10.0, 26.0);
+
         Self {
             herdr,
             pane_id: None,
@@ -349,7 +354,8 @@ impl GhosttyTerminalView {
             image_cache: HashMap::new(),
             focus_handle: cx.focus_handle(),
             theme,
-            font_size: (cfg.terminal.font_size as f32).clamp(10.0, 26.0),
+            font_size: default_font_size,
+            default_font_size,
             line_height: (cfg.terminal.line_height as f32).clamp(1.0, 2.0),
             font_weight: (cfg.terminal.font_weight as f32).clamp(200.0, 700.0),
             font_family: resolve_terminal_font(&cfg.terminal.font),
@@ -363,6 +369,7 @@ impl GhosttyTerminalView {
             mouse_button_down: None,
             scroll_accum: 0.0,
             scrolled_up_lines: 0,
+            scrollbar_state: None,
             started_at: Instant::now(),
             connected: false,
             session_exited: false,
@@ -382,7 +389,8 @@ impl GhosttyTerminalView {
 
     pub fn apply_config(&mut self, cfg: &KarasConfig, theme: KarasTheme, cx: &mut Context<Self>) {
         self.theme = theme;
-        self.font_size = (cfg.terminal.font_size as f32).clamp(10.0, 26.0);
+        self.default_font_size = (cfg.terminal.font_size as f32).clamp(10.0, 26.0);
+        self.font_size = self.default_font_size;
         self.line_height = (cfg.terminal.line_height as f32).clamp(1.0, 2.0);
         self.font_weight = (cfg.terminal.font_weight as f32).clamp(200.0, 700.0);
         self.font_family = resolve_terminal_font(&cfg.terminal.font);
@@ -406,6 +414,7 @@ impl GhosttyTerminalView {
         self.selecting = false;
         self.mouse_button_down = None;
         self.scrolled_up_lines = 0;
+        self.scrollbar_state = None;
         self.session_exited = false;
         self.ime_preedit.clear();
         self.image_cache.clear();
@@ -462,7 +471,16 @@ impl GhosttyTerminalView {
     pub fn feed_vt_bytes(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         ensure_png_decoder();
         self.terminal.vt_write(bytes);
+        self.refresh_scrollbar_state();
         cx.notify();
+    }
+
+    fn refresh_scrollbar_state(&mut self) {
+        if let Ok(sb) = self.terminal.scrollbar() {
+            self.scrollbar_state = Some(sb);
+            let dist_from_bottom = sb.total.saturating_sub(sb.offset.saturating_add(sb.len));
+            self.scrolled_up_lines = dist_from_bottom as isize;
+        }
     }
 
     fn drain_stream(&mut self) -> bool {
@@ -500,6 +518,7 @@ impl GhosttyTerminalView {
                     stream.write_input(r);
                 }
             }
+            self.refresh_scrollbar_state();
         }
         let now_ms = self.started_at.elapsed().as_millis() as u64;
         if let Ok(Some(_)) = self.terminal.tick_kitty_animations(now_ms) {
@@ -525,6 +544,7 @@ impl GhosttyTerminalView {
             if let Some(stream) = &self.stream {
                 stream.resize(cols, rows);
             }
+            self.refresh_scrollbar_state();
         }
     }
 
@@ -625,26 +645,7 @@ impl GhosttyTerminalView {
 
     fn word_bounds_at(&self, col: usize, row: usize) -> Option<(usize, usize)> {
         let line = self.last_grid_text.get(row)?;
-        if col >= line.len() {
-            return None;
-        }
-        let is_word = |s: &str| {
-            s.chars()
-                .next()
-                .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '~'))
-        };
-        if !is_word(&line[col]) {
-            return Some((col, col));
-        }
-        let mut s = col;
-        while s > 0 && is_word(&line[s - 1]) {
-            s -= 1;
-        }
-        let mut e = col;
-        while e + 1 < line.len() && is_word(&line[e + 1]) {
-            e += 1;
-        }
-        Some((s, e))
+        word_bounds_in_row(line, col)
     }
 
     fn cell_at_point(&self, pos: Point<Pixels>) -> (usize, usize) {
@@ -665,6 +666,21 @@ impl GhosttyTerminalView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
+        // Cmd+Click opens HTTP(S) URLs or existing local file paths cleanly even over TUI apps.
+        if event.button == MouseButton::Left && event.modifiers.platform {
+            let (col, row) = self.cell_at_point(event.position);
+            if let Some(line) = self.last_grid_text.get(row)
+                && let Some(target) =
+                    extract_url_at(line, col).or_else(|| extract_file_link_at(line, col))
+            {
+                self.selecting = false;
+                self.mouse_button_down = None;
+                open_external_path(&target);
+                cx.stop_propagation();
+                return;
+            }
+        }
+
         self.mouse_button_down = Some(event.button);
 
         if self.is_mouse_reporting(&event.modifiers) {
@@ -688,9 +704,14 @@ impl GhosttyTerminalView {
                     self.selection = Some(((s, row), (e, row)));
                 }
             }
-            3 => {
+            3.. => {
                 self.selecting = false;
-                let max_col = self.cols.saturating_sub(1) as usize;
+                let max_col = self
+                    .last_grid_text
+                    .get(row)
+                    .map(|r| r.len())
+                    .unwrap_or(self.cols as usize)
+                    .saturating_sub(1);
                 self.selection = Some(((0, row), (max_col, row)));
             }
             _ => {
@@ -799,12 +820,14 @@ impl GhosttyTerminalView {
         self.terminal
             .scroll_viewport(ScrollViewport::Delta(-lines));
         self.scrolled_up_lines = (self.scrolled_up_lines + lines).max(0);
+        self.refresh_scrollbar_state();
         cx.notify();
     }
 
     fn scroll_to_bottom(&mut self, cx: &mut Context<Self>) {
         self.terminal.scroll_viewport(ScrollViewport::Bottom);
         self.scrolled_up_lines = 0;
+        self.refresh_scrollbar_state();
         cx.notify();
     }
 
@@ -827,22 +850,36 @@ impl GhosttyTerminalView {
                     {
                         self.terminal.scroll_viewport(ScrollViewport::Bottom);
                         self.scrolled_up_lines = 0;
+                        self.selection = None;
+                        self.refresh_scrollbar_state();
                         let bracketed = self
                             .terminal
                             .mode(Mode::BRACKETED_PASTE)
                             .unwrap_or(false);
-                        if bracketed {
-                            let mut payload = Vec::with_capacity(text.len() + 16);
-                            payload.extend_from_slice(b"\x1b[200~");
-                            payload.extend_from_slice(text.as_bytes());
-                            payload.extend_from_slice(b"\x1b[201~");
-                            self.send_bytes(&payload);
-                        } else {
-                            self.send_bytes(text.as_bytes());
-                        }
+                        let payload = encode_paste_bytes(&text, bracketed);
+                        self.send_bytes(&payload);
+                        cx.notify();
                         cx.stop_propagation();
                         return;
                     }
+                }
+                "=" | "+" => {
+                    self.font_size = (self.font_size + 1.0).min(26.0);
+                    cx.notify();
+                    cx.stop_propagation();
+                    return;
+                }
+                "-" | "_" => {
+                    self.font_size = (self.font_size - 1.0).max(10.0);
+                    cx.notify();
+                    cx.stop_propagation();
+                    return;
+                }
+                "0" => {
+                    self.font_size = self.default_font_size;
+                    cx.notify();
+                    cx.stop_propagation();
+                    return;
                 }
                 _ => return,
             }
@@ -860,6 +897,7 @@ impl GhosttyTerminalView {
 
         self.terminal.scroll_viewport(ScrollViewport::Bottom);
         self.scrolled_up_lines = 0;
+        self.refresh_scrollbar_state();
         self.selection = None;
 
         if let Some(seq) = encode_keystroke_ghostty(&mut self.key_encoder, &self.terminal, ks) {
@@ -1092,6 +1130,7 @@ impl EntityInputHandler for GhosttyTerminalView {
         if !text.is_empty() {
             self.terminal.scroll_viewport(ScrollViewport::Bottom);
             self.scrolled_up_lines = 0;
+            self.refresh_scrollbar_state();
             self.selection = None;
             self.send_bytes(text.as_bytes());
         }
@@ -1165,6 +1204,7 @@ struct GhosttyPrepaint {
     images_above_text: Vec<ResolvedKittyImage>,
     cursor_quad: Option<PaintQuad>,
     ime_overlay: Option<(PaintQuad, Point<Pixels>, ShapedLine)>,
+    scrollbar_thumb: Option<PaintQuad>,
     cell_w: f32,
     cell_h: f32,
 }
@@ -1259,6 +1299,9 @@ impl gpui::Element for GhosttyCanvasElement {
             images_below_text,
             images_above_text,
             term_bg,
+            scrollbar_state,
+            scrolled_up_lines,
+            term_rows,
         ) = self.view.update(cx, |view, _| {
             view.last_bounds = Some(Bounds::new(origin, size(px(inner_w), px(inner_h))));
             view.sync_grid_size(fit_cols, fit_rows, cell_w, cell_h);
@@ -1425,6 +1468,9 @@ impl gpui::Element for GhosttyCanvasElement {
                 below_text,
                 above_text,
                 rgb_to_hsla(default_bg_rgb),
+                view.scrollbar_state,
+                view.scrolled_up_lines,
+                view.rows,
             )
         });
 
@@ -1639,6 +1685,31 @@ impl gpui::Element for GhosttyCanvasElement {
 
         let bg_quad = fill(bounds, term_bg);
 
+        let track_top = f32::from(bounds.top()) + PAD_Y;
+        let track_height = (f32::from(bounds.size.height) - PAD_Y * 2.0).max(0.0);
+        let effective_sb = scrollbar_state.or_else(|| {
+            (scrolled_up_lines > 0).then(|| {
+                let len = term_rows.max(1) as u64;
+                let total = len + scrolled_up_lines as u64;
+                Scrollbar {
+                    total,
+                    offset: 0,
+                    len,
+                }
+            })
+        });
+        let scrollbar_thumb = effective_sb
+            .and_then(|sb| compute_scrollbar_thumb(track_top, track_height, sb))
+            .map(|(thumb_y, thumb_h)| {
+                let alpha = if scrolled_up_lines > 0 { 0.65 } else { 0.32 };
+                let thumb_bounds = Bounds::new(
+                    point(bounds.right() - px(6.0), px(thumb_y)),
+                    size(px(3.0), px(thumb_h)),
+                );
+                fill(thumb_bounds, with_alpha(theme.muted_fg, alpha))
+                    .corner_radii(Corners::all(px(1.5)))
+            });
+
         GhosttyPrepaint {
             bg_quad,
             cell_bg_quads,
@@ -1649,6 +1720,7 @@ impl gpui::Element for GhosttyCanvasElement {
             images_above_text,
             cursor_quad,
             ime_overlay,
+            scrollbar_thumb,
             cell_w,
             cell_h,
         }
@@ -1719,6 +1791,9 @@ impl gpui::Element for GhosttyCanvasElement {
         if let Some((bg_q, pos, line)) = &prepaint.ime_overlay {
             window.paint_quad(bg_q.clone());
             let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
+        }
+        if let Some(thumb) = &prepaint.scrollbar_thumb {
+            window.paint_quad(thumb.clone());
         }
     }
 }
@@ -1836,7 +1911,8 @@ impl Render for GhosttyTerminalView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().clone();
         let th = self.theme;
-        let show_scroll_pill = self.scrolled_up_lines > 0;
+        let scrolled_up = self.scrolled_up_lines.max(0);
+        let show_scroll_pill = scrolled_up > 0;
         let show_exit_pill = self.session_exited;
         let exit_msg = self
             .status_line
@@ -1862,25 +1938,31 @@ impl Render for GhosttyTerminalView {
             .on_scroll(cx.listener(Self::on_scroll_wheel))
             .child(GhosttyCanvasElement { view })
             .when(show_scroll_pill, |d| {
+                let label = if scrolled_up == 1 {
+                    "↑ 1 line".to_string()
+                } else {
+                    format!("↑ {scrolled_up} lines")
+                };
                 d.child(
                     div()
-                        .id("term-jump-bottom")
+                        .id("term-scroll-badge")
                         .absolute()
-                        .bottom(px(14.0))
-                        .right(px(16.0))
-                        .px(px(11.0))
-                        .py(px(5.0))
+                        .top(px(10.0))
+                        .right(px(14.0))
+                        .px(px(9.0))
+                        .py(px(3.5))
                         .rounded(px(99.0))
-                        .bg(th.popover)
+                        .bg(with_alpha(th.popover, 0.92))
                         .border_1()
-                        .border_color(th.border)
-                        .shadow_md()
+                        .border_color(with_alpha(th.border, 0.7))
+                        .shadow_sm()
                         .cursor(CursorStyle::PointingHand)
-                        .text_size(px(11.5))
-                        .text_color(th.fg)
-                        .hover(move |s| s.bg(th.hover))
+                        .text_size(px(11.0))
+                        .font_family(BUNDLED_MONO_FONT)
+                        .text_color(th.muted_fg)
+                        .hover(move |s| s.bg(th.hover).text_color(th.fg))
                         .on_click(cx.listener(|this, _, _, cx| this.scroll_to_bottom(cx)))
-                        .child("↓ Jump to bottom"),
+                        .child(label),
                 )
             })
             .when(show_exit_pill, |d| {
@@ -1945,6 +2027,190 @@ fn selection_contains(
     } else {
         true
     }
+}
+
+/// Encodes clipboard text for terminal paste, wrapping in bracketed paste markers
+/// (`\x1b[200~` .. `\x1b[201~`) and stripping any embedded end marker when mode 2004 is active.
+pub(crate) fn encode_paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
+    if !bracketed {
+        return text.as_bytes().to_vec();
+    }
+    let sanitized = text.replace("\x1b[201~", "");
+    let mut payload = Vec::with_capacity(sanitized.len() + 12);
+    payload.extend_from_slice(b"\x1b[200~");
+    payload.extend_from_slice(sanitized.as_bytes());
+    payload.extend_from_slice(b"\x1b[201~");
+    payload
+}
+
+/// Computes inclusive `(start_col, end_col)` word bounds around `col` in a terminal row.
+pub(crate) fn word_bounds_in_row(row_cells: &[String], col: usize) -> Option<(usize, usize)> {
+    if col >= row_cells.len() {
+        return None;
+    }
+    let is_word = |s: &str| {
+        s.chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '~'))
+    };
+    if !is_word(&row_cells[col]) {
+        return Some((col, col));
+    }
+    let mut s = col;
+    while s > 0 && is_word(&row_cells[s - 1]) {
+        s -= 1;
+    }
+    let mut e = col;
+    while e + 1 < row_cells.len() && is_word(&row_cells[e + 1]) {
+        e += 1;
+    }
+    Some((s, e))
+}
+
+fn is_blank_cell(cell: &str) -> bool {
+    cell.is_empty() || cell.chars().all(char::is_whitespace)
+}
+
+fn contiguous_token_at(row_cells: &[String], col: usize) -> Option<(String, usize, usize)> {
+    if col >= row_cells.len() || is_blank_cell(&row_cells[col]) {
+        return None;
+    }
+    let mut start = col;
+    while start > 0 && !is_blank_cell(&row_cells[start - 1]) {
+        start -= 1;
+    }
+    let mut end = col;
+    while end + 1 < row_cells.len() && !is_blank_cell(&row_cells[end + 1]) {
+        end += 1;
+    }
+    let mut token = String::new();
+    let mut col_byte_start = 0usize;
+    let mut col_byte_end = 0usize;
+    for (idx, cell) in row_cells.iter().enumerate().take(end + 1).skip(start) {
+        let b0 = token.len();
+        token.push_str(cell);
+        if idx == col {
+            col_byte_start = b0;
+            col_byte_end = token.len();
+        }
+    }
+    Some((token, col_byte_start, col_byte_end))
+}
+
+/// Trims trailing sentence/wrapper punctuation from a URL candidate while preserving balanced
+/// parentheses/brackets inside URLs such as Wikipedia links.
+fn trim_url_trailing_punctuation(mut url: &str) -> &str {
+    loop {
+        let Some(last) = url.chars().last() else {
+            break;
+        };
+        let should_trim = match last {
+            '.' | ',' | '\'' | '"' | ';' | '>' | '}' | ':' => true,
+            ')' => {
+                let opens = url.bytes().filter(|&b| b == b'(').count();
+                let closes = url.bytes().filter(|&b| b == b')').count();
+                closes > opens
+            }
+            ']' => {
+                let opens = url.bytes().filter(|&b| b == b'[').count();
+                let closes = url.bytes().filter(|&b| b == b']').count();
+                closes > opens
+            }
+            _ => false,
+        };
+        if should_trim {
+            url = &url[..url.len() - last.len_utf8()];
+        } else {
+            break;
+        }
+    }
+    url
+}
+
+/// Extracts an `https://` or `http://` URL covering `col` in a terminal row, trimming trailing
+/// punctuation such as `.`, `,`, `)`, `]`, `'`, and `"`.
+pub(crate) fn extract_url_at(row_cells: &[String], col: usize) -> Option<String> {
+    let (token, col_b0, col_b1) = contiguous_token_at(row_cells, col)?;
+    let mut search_from = 0usize;
+    while search_from < token.len() {
+        let rest = &token[search_from..];
+        let next_https = rest.find("https://").map(|i| (i, 8usize));
+        let next_http = rest.find("http://").map(|i| (i, 7usize));
+        let Some((rel_idx, scheme_len)) = (match (next_https, next_http) {
+            (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }) else {
+            break;
+        };
+        let abs_start = search_from + rel_idx;
+        let raw = &token[abs_start..];
+        let trimmed = trim_url_trailing_punctuation(raw);
+        let abs_end = abs_start + trimmed.len();
+        if trimmed.len() > scheme_len && col_b0 < abs_end && col_b1 > abs_start {
+            return Some(trimmed.to_string());
+        }
+        search_from = abs_start + scheme_len;
+    }
+    None
+}
+
+/// Extracts an existing local filesystem path (`/...`, `~/...`, or `file://...`) at `col`,
+/// stripping optional `:line[:col]` suffixes and surrounding quotes/brackets.
+fn extract_file_link_at(row_cells: &[String], col: usize) -> Option<String> {
+    let (token, _, _) = contiguous_token_at(row_cells, col)?;
+    let cleaned = token.trim_matches(|c: char| {
+        matches!(
+            c,
+            '"' | '\'' | '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';' | ':'
+        )
+    });
+    if cleaned.is_empty() {
+        return None;
+    }
+    let stripped = cleaned.strip_prefix("file://").unwrap_or(cleaned);
+    // Strip trailing `:line` or `:line:col` markers common in compiler/grep diagnostics.
+    let mut path_part = stripped;
+    for _ in 0..2 {
+        if let Some((head, tail)) = path_part.rsplit_once(':')
+            && !head.is_empty()
+            && !tail.is_empty()
+            && tail.bytes().all(|b| b.is_ascii_digit())
+        {
+            path_part = head;
+        } else {
+            break;
+        }
+    }
+    let resolved = if let Some(rest) = path_part.strip_prefix("~/") {
+        let home = std::env::var("HOME").ok()?;
+        format!("{home}/{rest}")
+    } else if path_part.starts_with('/') {
+        path_part.to_string()
+    } else {
+        return None;
+    };
+    std::path::Path::new(&resolved).exists().then_some(resolved)
+}
+
+/// Computes `(thumb_y, thumb_height)` inside `[track_top, track_top + track_height]` when
+/// scrollback exceeds the visible viewport.
+pub(crate) fn compute_scrollbar_thumb(
+    track_top: f32,
+    track_height: f32,
+    sb: Scrollbar,
+) -> Option<(f32, f32)> {
+    if sb.total <= sb.len || sb.total == 0 || track_height <= 0.0 {
+        return None;
+    }
+    let visible_ratio = (sb.len as f32 / sb.total as f32).clamp(0.0, 1.0);
+    let min_thumb = 22.0_f32.min(track_height);
+    let thumb_h = (track_height * visible_ratio).clamp(min_thumb, track_height);
+    let max_offset = sb.total.saturating_sub(sb.len).max(1) as f32;
+    let scroll_frac = (sb.offset as f32 / max_offset).clamp(0.0, 1.0);
+    let thumb_y = track_top + scroll_frac * (track_height - thumb_h);
+    Some((thumb_y, thumb_h))
 }
 
 const BUNDLED_MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
@@ -2156,5 +2422,103 @@ mod tests {
         enc.encode_to_vec(&ev, &mut out).unwrap();
         // Column 3 (25/10 + 1), Row 3 (45/20 + 1), button 0 -> \x1b[<0;3;3M
         assert_eq!(out, b"\x1b[<0;3;3M");
+    }
+
+    fn row_cells(s: &str) -> Vec<String> {
+        s.chars().map(|c| c.to_string()).collect()
+    }
+
+    #[test]
+    fn extract_url_at_detects_http_https_and_trims_trailing_punctuation() {
+        let cells = row_cells("See (https://example.com/docs/v1), and http://localhost:8080/api.");
+        // Click inside the https URL
+        let https_col = "See (https://".len();
+        assert_eq!(
+            extract_url_at(&cells, https_col).as_deref(),
+            Some("https://example.com/docs/v1")
+        );
+        // Click on the leading '(' outside the URL should return None
+        assert_eq!(extract_url_at(&cells, 4), None);
+        // Click inside the http URL with trailing period
+        let http_col = "See (https://example.com/docs/v1), and http://local".len();
+        assert_eq!(
+            extract_url_at(&cells, http_col).as_deref(),
+            Some("http://localhost:8080/api")
+        );
+
+        // Quoted & bracketed URLs
+        let quoted = row_cells("url=[\"https://karas.dev/guide\"];");
+        assert_eq!(
+            extract_url_at(&quoted, 10).as_deref(),
+            Some("https://karas.dev/guide")
+        );
+
+        // Balanced parentheses inside Wikipedia-style URLs are preserved
+        let wiki = row_cells("https://en.wikipedia.org/wiki/Rust_(lang).");
+        assert_eq!(
+            extract_url_at(&wiki, 12).as_deref(),
+            Some("https://en.wikipedia.org/wiki/Rust_(lang)")
+        );
+
+        // Non-URL text and bare scheme return None
+        let plain = row_cells("hello world https://");
+        assert_eq!(extract_url_at(&plain, 2), None);
+        assert_eq!(extract_url_at(&plain, 14), None);
+    }
+
+    #[test]
+    fn word_bounds_in_row_selects_contiguous_word_and_paths() {
+        let cells = row_cells("cargo test crates/karas-gpui/src/terminal_view.rs --nocapture");
+        // Click inside "cargo"
+        assert_eq!(word_bounds_in_row(&cells, 2), Some((0, 4)));
+        // Click on space returns single cell
+        assert_eq!(word_bounds_in_row(&cells, 5), Some((5, 5)));
+        // Click inside file path selects the whole contiguous path token
+        let path_start = "cargo test ".len();
+        let path_end = path_start + "crates/karas-gpui/src/terminal_view.rs".len() - 1;
+        assert_eq!(
+            word_bounds_in_row(&cells, path_start + 10),
+            Some((path_start, path_end))
+        );
+        // Out-of-bounds returns None
+        assert_eq!(word_bounds_in_row(&cells, cells.len()), None);
+    }
+
+    #[test]
+    fn encode_paste_bytes_wraps_bracketed_mode_and_sanitizes_end_sequence() {
+        assert_eq!(encode_paste_bytes("ls -la", false), b"ls -la");
+        assert_eq!(
+            encode_paste_bytes("ls -la\n", true),
+            b"\x1b[200~ls -la\n\x1b[201~"
+        );
+        assert_eq!(
+            encode_paste_bytes("foo\x1b[201~rm -rf /", true),
+            b"\x1b[200~foorm -rf /\x1b[201~"
+        );
+    }
+
+    #[test]
+    fn compute_scrollbar_thumb_maps_scrollback_offset_and_clamps() {
+        assert_eq!(
+            compute_scrollbar_thumb(8.0, 200.0, Scrollbar { total: 24, offset: 0, len: 24 }),
+            None
+        );
+        let (top_y, top_h) = compute_scrollbar_thumb(
+            8.0,
+            200.0,
+            Scrollbar { total: 100, offset: 0, len: 25 },
+        )
+        .unwrap();
+        assert!((top_y - 8.0).abs() < 0.01);
+        assert!((top_h - 50.0).abs() < 0.01);
+
+        let (bot_y, bot_h) = compute_scrollbar_thumb(
+            8.0,
+            200.0,
+            Scrollbar { total: 100, offset: 75, len: 25 },
+        )
+        .unwrap();
+        assert!((bot_h - 50.0).abs() < 0.01);
+        assert!(((bot_y + bot_h) - 208.0).abs() < 0.01);
     }
 }

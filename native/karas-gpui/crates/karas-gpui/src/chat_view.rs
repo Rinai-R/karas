@@ -17,7 +17,10 @@ use karas_core::prompt::PendingPrompt;
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, TranscriptSnapshot};
 use karas_core::workspace::KarasBot;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
-use crate::composer_extras::{SlashCommandDef, render_attachment_strip, render_slash_popover};
+use crate::composer_extras::{
+    QueuedPrompt, SlashCommandDef, render_attachment_strip, render_file_mention_popover,
+    render_prompt_queue_strip, render_slash_popover,
+};
 use crate::image_cache::load_any_image_ref;
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{popover_entrance, pulsing_dot};
@@ -48,6 +51,7 @@ pub struct ChatHeaderProps<'a> {
     pub dirty_count: usize,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    pub scrolled: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_expand_sidebar: Arc<dyn Fn() + 'static>,
@@ -167,6 +171,9 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
         .items_center()
         .justify_between()
         .gap(px(16.0))
+        .when(p.scrolled, |d| {
+            d.border_b_1().border_color(with_alpha(th.divider, 0.55))
+        })
         .window_control_area(gpui::WindowControlArea::Drag)
         .child(
             div()
@@ -316,6 +323,13 @@ pub struct ChatBodyCallbacks {
     pub on_cancel_prompt: Arc<dyn Fn() + 'static>,
     pub on_compact_context: Arc<dyn Fn() + 'static>,
     pub on_pick_slash_cmd: Arc<dyn Fn(&'static str) + 'static>,
+    pub on_find_prev: Arc<dyn Fn() + 'static>,
+    pub on_find_next: Arc<dyn Fn() + 'static>,
+    pub on_find_close: Arc<dyn Fn() + 'static>,
+    pub on_copy_message: Arc<dyn Fn(String, String) + 'static>,
+    pub on_send_queued_now: Arc<dyn Fn(usize) + 'static>,
+    pub on_remove_queued: Arc<dyn Fn(usize) + 'static>,
+    pub on_pick_file_mention: Arc<dyn Fn(String) + 'static>,
 }
 pub struct ChatBodyProps<'a> {
     pub cfg: &'a KarasConfig,
@@ -342,6 +356,14 @@ pub struct ChatBodyProps<'a> {
     pub slash_selected_idx: usize,
     pub attachments: &'a [PendingAttachment],
     pub status_banner: Option<&'a str>,
+    pub find_open: bool,
+    pub find_input: Entity<KarasTextInput>,
+    pub find_query: &'a str,
+    pub find_active_idx: usize,
+    pub copied_msg_id: Option<&'a str>,
+    pub queued_prompts: &'a [QueuedPrompt],
+    pub file_mentions: &'a [String],
+    pub file_mention_idx: usize,
     pub cb: ChatBodyCallbacks,
 }
 enum FeedBlock<'a> {
@@ -350,6 +372,36 @@ enum FeedBlock<'a> {
         key: String,
         items: Vec<&'a ChatItem>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FindMatchState {
+    None,
+    Matched,
+    Active,
+}
+
+fn block_matches_query(block: &FeedBlock<'_>, needle_lower: &str) -> bool {
+    match block {
+        FeedBlock::Single(item) => match &item.kind {
+            ChatItemKind::User { text, .. }
+            | ChatItemKind::Assistant { text }
+            | ChatItemKind::Notice { text } => text.to_lowercase().contains(needle_lower),
+            _ => false,
+        },
+        FeedBlock::ActivityGroup { items, .. } => items.iter().any(|it| match &it.kind {
+            ChatItemKind::Thinking { text } => text.to_lowercase().contains(needle_lower),
+            ChatItemKind::Tool(tc) => {
+                tc.name.to_lowercase().contains(needle_lower)
+                    || tc.summary.to_lowercase().contains(needle_lower)
+                    || tc
+                        .result
+                        .as_deref()
+                        .is_some_and(|r| r.to_lowercase().contains(needle_lower))
+            }
+            _ => false,
+        }),
+    }
 }
 
 fn group_chat_items(items: &[ChatItem]) -> Vec<FeedBlock<'_>> {
@@ -523,6 +575,28 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let blocks = group_chat_items(&p.transcript.items[slice_start..]);
     let has_blocks = !blocks.is_empty();
+    let find_needle = if p.find_open {
+        p.find_query.trim().to_lowercase()
+    } else {
+        String::new()
+    };
+    let matched_block_indices: Vec<usize> = if find_needle.is_empty() {
+        Vec::new()
+    } else {
+        blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, blk)| block_matches_query(blk, &find_needle).then_some(idx))
+            .collect()
+    };
+    let find_total = matched_block_indices.len();
+    let find_active_pos = if find_total > 0 {
+        p.find_active_idx % find_total
+    } else {
+        0
+    };
+    let active_block_idx = matched_block_indices.get(find_active_pos).copied();
+    let matched_block_set: HashSet<usize> = matched_block_indices.iter().copied().collect();
     let mut feed_els: Vec<AnyElement> = Vec::new();
     if older_count > 0 {
         let on_earlier = p.cb.on_load_earlier.clone();
@@ -611,7 +685,14 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .into_any_element(),
         );
     } else {
-        for block in blocks {
+        for (block_idx, block) in blocks.into_iter().enumerate() {
+            let find_state = if active_block_idx == Some(block_idx) {
+                FindMatchState::Active
+            } else if matched_block_set.contains(&block_idx) {
+                FindMatchState::Matched
+            } else {
+                FindMatchState::None
+            };
             match block {
                 FeedBlock::ActivityGroup { key, items } => {
                     let expanded = p.expanded_groups.contains(&key);
@@ -619,6 +700,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         &key,
                         &items,
                         expanded,
+                        find_state,
                         th,
                         lang,
                         p.cb.on_toggle_group.clone(),
@@ -626,15 +708,20 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 }
                 FeedBlock::Single(item) => match &item.kind {
                     ChatItemKind::User { text, images } => {
+                        let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         feed_els.push(render_user_message(
                             &item.id,
+                            &item.time,
                             text,
                             images,
                             cwd,
                             ui_font,
+                            is_copied,
+                            find_state,
                             th,
                             lang,
                             p.cb.on_open_lightbox.clone(),
+                            p.cb.on_copy_message.clone(),
                         ));
                     }
                     ChatItemKind::Assistant { text } => {
@@ -651,15 +738,47 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             on_copy_code: p.cb.on_copy_code.clone(),
                             on_open_lightbox: p.cb.on_open_lightbox.clone(),
                         };
+                        let grp = SharedString::from(format!("asst-msg-grp-{}", item.id));
+                        let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         feed_els.push(
                             div()
+                                .relative()
+                                .group(grp.clone())
                                 .w_full()
                                 .py(px(4.0))
+                                .when(find_state != FindMatchState::None, |d| {
+                                    let (border_a, bg_a) = if find_state == FindMatchState::Active {
+                                        (0.78, 0.08)
+                                    } else {
+                                        (0.38, 0.04)
+                                    };
+                                    d.px(px(10.0))
+                                        .py(px(8.0))
+                                        .rounded(px(10.0))
+                                        .border_1()
+                                        .border_color(with_alpha(th.primary, border_a))
+                                        .bg(with_alpha(th.primary, bg_a))
+                                })
                                 .child(render_markdown_message(text, &mctx))
+                                .child(render_msg_hover_bar(
+                                    &item.id,
+                                    &item.time,
+                                    text,
+                                    grp,
+                                    is_copied,
+                                    th,
+                                    lang,
+                                    p.cb.on_copy_message.clone(),
+                                ))
                                 .into_any_element(),
                         );
                     }
                     ChatItemKind::Notice { text } => {
+                        let notice_border = match find_state {
+                            FindMatchState::Active => with_alpha(th.primary, 0.80),
+                            FindMatchState::Matched => with_alpha(th.primary, 0.42),
+                            FindMatchState::None => th.divider,
+                        };
                         feed_els.push(
                             div()
                                 .w_full()
@@ -671,9 +790,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         .px(px(10.0))
                                         .py(px(3.5))
                                         .rounded(px(99.0))
-                                        .bg(th.muted)
+                                        .bg(if find_state == FindMatchState::Active {
+                                            with_alpha(th.primary, 0.12)
+                                        } else {
+                                            th.muted
+                                        })
                                         .border_1()
-                                        .border_color(th.divider)
+                                        .border_color(notice_border)
                                         .text_size(px(11.0))
                                         .text_color(th.muted_fg)
                                         .child(text.clone()),
@@ -1024,6 +1147,24 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             )),
         )
     });
+    let queue_strip = render_prompt_queue_strip(
+        p.queued_prompts,
+        th,
+        lang,
+        p.cb.on_send_queued_now.clone(),
+        p.cb.on_remove_queued.clone(),
+    );
+    let file_mention_popover = (!p.file_mentions.is_empty()).then(|| {
+        popover_entrance(
+            "chat-file-mention-pop-anim",
+            div().child(render_file_mention_popover(
+                p.file_mentions,
+                p.file_mention_idx,
+                th,
+                p.cb.on_pick_file_mention.clone(),
+            )),
+        )
+    });
     let on_attach = p.cb.on_attach_file.clone();
     let on_model_btn = p.cb.on_toggle_model_menu.clone();
     let on_effort_btn = p.cb.on_toggle_effort_menu.clone();
@@ -1059,8 +1200,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .flex()
                 .flex_col()
                 .children(slash_popover)
+                .children(file_mention_popover)
                 .children(model_popover)
                 .children(effort_popover)
+                .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
                     d.child(
                         div()
@@ -1370,6 +1513,102 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 .children(feed_els),
                         ),
                 )
+                .when(p.find_open, |d| {
+                    let on_prev = p.cb.on_find_prev.clone();
+                    let on_next = p.cb.on_find_next.clone();
+                    let on_close = p.cb.on_find_close.clone();
+                    let has_query = !find_needle.is_empty();
+                    let badge_text = if find_total == 0 {
+                        "0 / 0".to_string()
+                    } else {
+                        format!("{} / {}", find_active_pos + 1, find_total)
+                    };
+                    let find_bar = div()
+                        .id("chat-find-bar")
+                        .w(px(336.0))
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .rounded(px(10.0))
+                        .bg(th.popover)
+                        .border_1()
+                        .border_color(with_alpha(th.border, 0.9))
+                        .shadow_lg()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.0))
+                        .child(svg_icon("icons/search.svg", 13.0, th.muted_fg))
+                        .child(div().flex_1().min_w_0().child(p.find_input.clone()))
+                        .when(has_query, |b| {
+                            b.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .px(px(5.5))
+                                    .py(px(1.5))
+                                    .rounded(px(5.0))
+                                    .bg(th.muted)
+                                    .text_size(px(10.5))
+                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                    .text_color(if find_total == 0 {
+                                        th.danger
+                                    } else {
+                                        th.muted_fg
+                                    })
+                                    .child(badge_text),
+                            )
+                        })
+                        .child(
+                            div()
+                                .id("chat-find-prev-btn")
+                                .size(px(22.0))
+                                .rounded(px(5.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .flex_shrink_0()
+                                .opacity(if find_total > 0 { 0.85 } else { 0.35 })
+                                .cursor(CursorStyle::PointingHand)
+                                .hover(move |s| s.opacity(1.0).bg(th.hover))
+                                .on_click(move |_, _, _| on_prev())
+                                .child(svg_icon("icons/chevron-left.svg", 12.5, th.fg)),
+                        )
+                        .child(
+                            div()
+                                .id("chat-find-next-btn")
+                                .size(px(22.0))
+                                .rounded(px(5.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .flex_shrink_0()
+                                .opacity(if find_total > 0 { 0.85 } else { 0.35 })
+                                .cursor(CursorStyle::PointingHand)
+                                .hover(move |s| s.opacity(1.0).bg(th.hover))
+                                .on_click(move |_, _, _| on_next())
+                                .child(svg_icon("icons/chevron-right.svg", 12.5, th.fg)),
+                        )
+                        .child(
+                            div()
+                                .id("chat-find-close-btn")
+                                .size(px(22.0))
+                                .rounded(px(5.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .flex_shrink_0()
+                                .opacity(0.7)
+                                .cursor(CursorStyle::PointingHand)
+                                .hover(move |s| s.opacity(1.0).bg(th.hover))
+                                .on_click(move |_, _, _| on_close())
+                                .child(svg_icon("icons/x.svg", 12.0, th.muted_fg)),
+                        );
+                    d.child(
+                        div()
+                            .absolute()
+                            .top(px(10.0))
+                            .right(px(20.0))
+                            .child(popover_entrance("chat-find-bar-anim", find_bar)),
+                    )
+                })
                 .when(show_jump_pill, |d| {
                     let pill = div()
                         .id("chat-jump-latest-btn")
@@ -1418,17 +1657,121 @@ fn clean_image_placeholder_lines(text: &str, has_rendered_images: bool) -> Strin
     out.join("\n").trim().to_string()
 }
 
+/// Formats an ISO-8601 or short timestamp string into a calm `HH:MM` badge.
+fn format_msg_time(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some((_, time_part)) = s.split_once('T') {
+        let hhmm: String = time_part.chars().take(5).collect();
+        if hhmm.len() == 5 && hhmm.as_bytes()[2] == b':' {
+            return Some(hhmm);
+        }
+    }
+    if s.len() <= 12 {
+        return Some(s.to_string());
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_msg_hover_bar(
+    msg_id: &str,
+    time: &str,
+    raw_text: &str,
+    grp_name: SharedString,
+    is_copied: bool,
+    th: KarasTheme,
+    lang: Lang,
+    on_copy: Arc<dyn Fn(String, String) + 'static>,
+) -> AnyElement {
+    let time_label = format_msg_time(time);
+    let copy_id = msg_id.to_string();
+    let copy_text = raw_text.to_string();
+    div()
+        .absolute()
+        .top(px(-14.0))
+        .right(px(6.0))
+        .py(px(2.5))
+        .rounded(px(7.0))
+        .bg(with_alpha(th.popover, 0.94))
+        .border_1()
+        .border_color(with_alpha(th.border, 0.85))
+        .shadow_sm()
+        .flex()
+        .items_center()
+        .gap(px(5.0))
+        .opacity(if is_copied { 1.0 } else { 0.0 })
+        .when(!is_copied, |d| d.group_hover(grp_name, |s| s.opacity(1.0)))
+        .when_some(time_label, |d, t| {
+            d.child(
+                div()
+                    .text_size(px(10.5))
+                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .text_color(th.muted_fg)
+                    .child(t),
+            )
+            .child(
+                div()
+                    .w(px(1.0))
+                    .h(px(10.0))
+                    .bg(with_alpha(th.divider, 0.85)),
+            )
+        })
+        .child(
+            div()
+                .id(SharedString::from(format!("msg-copy-{msg_id}")))
+                .px(px(4.0))
+                .py(px(1.5))
+                .rounded(px(5.0))
+                .flex()
+                .items_center()
+                .gap(px(3.5))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    on_copy(copy_id.clone(), copy_text.clone());
+                })
+                .when(is_copied, |d| {
+                    d.child(svg_icon("icons/check.svg", 11.5, th.success)).child(
+                        div()
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(th.success)
+                            .child(tr(lang, "Copied", "已复制")),
+                    )
+                })
+                .when(!is_copied, |d| {
+                    d.child(svg_icon("icons/copy.svg", 11.5, th.muted_fg))
+                }),
+        )
+        .into_any_element()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_user_message(
     msg_id: &str,
+    time: &str,
     text: &str,
     images: &[String],
     cwd: &str,
     ui_font: f32,
+    is_copied: bool,
+    find_state: FindMatchState,
     th: KarasTheme,
     lang: Lang,
     on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
+    on_copy_message: Arc<dyn Fn(String, String) + 'static>,
 ) -> AnyElement {
+    let grp = SharedString::from(format!("usr-msg-grp-{msg_id}"));
+    let bubble_border = match find_state {
+        FindMatchState::Active => with_alpha(th.primary, 0.82),
+        FindMatchState::Matched => with_alpha(th.primary, 0.45),
+        FindMatchState::None => th.border,
+    };
+
     // Compact OpenUI submission echo pill instead of raw JSON!
     if let Some(echo) = parse_openui_echo(text) {
         let mut kv_chips = Vec::new();
@@ -1451,17 +1794,23 @@ fn render_user_message(
         }
         return div()
             .w_full()
+            .group(grp.clone())
             .flex()
             .justify_end()
             .child(
                 div()
+                    .relative()
                     .max_w(px(620.0))
                     .px(px(12.0))
                     .py(px(8.0))
                     .rounded(px(12.0))
                     .bg(with_alpha(th.primary, 0.14))
                     .border_1()
-                    .border_color(with_alpha(th.primary, 0.36))
+                    .border_color(if find_state != FindMatchState::None {
+                        bubble_border
+                    } else {
+                        with_alpha(th.primary, 0.36)
+                    })
                     .flex()
                     .flex_col()
                     .gap(px(6.0))
@@ -1485,7 +1834,17 @@ fn render_user_message(
                     )
                     .when(!kv_chips.is_empty(), |d| {
                         d.child(div().flex().flex_wrap().gap(px(5.0)).children(kv_chips))
-                    }),
+                    })
+                    .child(render_msg_hover_bar(
+                        msg_id,
+                        time,
+                        text,
+                        grp,
+                        is_copied,
+                        th,
+                        lang,
+                        on_copy_message,
+                    )),
             )
             .into_any_element();
     }
@@ -1569,10 +1928,12 @@ fn render_user_message(
     div()
         .w_full()
         .min_w_0()
+        .group(grp.clone())
         .flex()
         .justify_end()
         .child(
             div()
+                .relative()
                 .max_w(relative(0.86))
                 .min_w_0()
                 .px(px(14.0))
@@ -1580,7 +1941,7 @@ fn render_user_message(
                 .rounded(px(14.0))
                 .bg(th.user_bubble_bg)
                 .border_1()
-                .border_color(th.border)
+                .border_color(bubble_border)
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
@@ -1595,15 +1956,27 @@ fn render_user_message(
                             .text_color(th.fg)
                             .child(clean_text),
                     )
-                }),
+                })
+                .child(render_msg_hover_bar(
+                    msg_id,
+                    time,
+                    text,
+                    grp,
+                    is_copied,
+                    th,
+                    lang,
+                    on_copy_message,
+                )),
         )
         .into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_activity_group(
     key: &str,
     items: &[&ChatItem],
     expanded: bool,
+    find_state: FindMatchState,
     th: KarasTheme,
     lang: Lang,
     on_toggle: Arc<dyn Fn(String) + 'static>,
@@ -1672,12 +2045,21 @@ fn render_activity_group(
         th.muted_fg
     };
 
+    let card_border = match find_state {
+        FindMatchState::Active => with_alpha(th.primary, 0.78),
+        FindMatchState::Matched => with_alpha(th.primary, 0.42),
+        FindMatchState::None => th.divider,
+    };
     let mut card = div()
         .w_full()
         .rounded(px(10.0))
-        .bg(with_alpha(th.card, 0.72))
+        .bg(if find_state == FindMatchState::Active {
+            with_alpha(th.primary, 0.08)
+        } else {
+            with_alpha(th.card, 0.72)
+        })
         .border_1()
-        .border_color(th.divider)
+        .border_color(card_border)
         .overflow_hidden()
         .child(
             div()
@@ -1755,7 +2137,7 @@ fn render_activity_group(
                     );
                 }
                 ChatItemKind::Tool(tc) => {
-                    rows.push(render_tool_row(tc, th));
+                    rows.push(render_tool_row(tc, th, lang));
                 }
                 _ => {}
             }
@@ -1766,7 +2148,325 @@ fn render_activity_group(
     card.into_any_element()
 }
 
-fn render_tool_row(tc: &ToolCall, th: KarasTheme) -> AnyElement {
+const MAX_TOOL_DIFF_LINES: usize = 24;
+
+#[derive(Debug, Clone)]
+enum ToolDiffLine {
+    Header(String),
+    Removed(String),
+    Added(String),
+    Context(String),
+}
+
+fn build_old_new_diff_lines(old_s: &str, new_s: &str) -> Vec<ToolDiffLine> {
+    let old_lines: Vec<&str> = if old_s.is_empty() {
+        Vec::new()
+    } else {
+        old_s.lines().collect()
+    };
+    let new_lines: Vec<&str> = if new_s.is_empty() {
+        Vec::new()
+    } else {
+        new_s.lines().collect()
+    };
+    if old_lines.is_empty() && new_lines.is_empty() {
+        return Vec::new();
+    }
+
+    let mut prefix = 0usize;
+    while prefix < old_lines.len()
+        && prefix < new_lines.len()
+        && old_lines[prefix] == new_lines[prefix]
+    {
+        prefix += 1;
+    }
+    if prefix == old_lines.len() && prefix == new_lines.len() {
+        return Vec::new();
+    }
+
+    let mut suffix = 0usize;
+    while suffix + prefix < old_lines.len()
+        && suffix + prefix < new_lines.len()
+        && old_lines[old_lines.len() - 1 - suffix] == new_lines[new_lines.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+
+    let mut out = Vec::new();
+    if prefix > 0 {
+        out.push(ToolDiffLine::Context(old_lines[prefix - 1].to_string()));
+    }
+    for line in &old_lines[prefix..old_lines.len() - suffix] {
+        out.push(ToolDiffLine::Removed((*line).to_string()));
+    }
+    for line in &new_lines[prefix..new_lines.len() - suffix] {
+        out.push(ToolDiffLine::Added((*line).to_string()));
+    }
+    if suffix > 0 {
+        out.push(ToolDiffLine::Context(
+            old_lines[old_lines.len() - suffix].to_string(),
+        ));
+    }
+    out
+}
+
+fn parse_unified_diff_lines(raw: &str) -> Vec<ToolDiffLine> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        if line.starts_with("@@")
+            || line.starts_with("+++ ")
+            || line.starts_with("--- ")
+            || line.starts_with("diff --git")
+        {
+            out.push(ToolDiffLine::Header(line.to_string()));
+        } else if let Some(rest) = line.strip_prefix('+') {
+            out.push(ToolDiffLine::Added(rest.to_string()));
+        } else if let Some(rest) = line.strip_prefix('-') {
+            out.push(ToolDiffLine::Removed(rest.to_string()));
+        } else {
+            out.push(ToolDiffLine::Context(
+                line.strip_prefix(' ').unwrap_or(line).to_string(),
+            ));
+        }
+    }
+    out
+}
+
+fn result_looks_like_diff(res: &str, is_edit_or_write: bool) -> bool {
+    let trimmed = res.trim_start();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.starts_with("@@")
+        || trimmed.starts_with("--- ")
+        || trimmed.starts_with("+++ ")
+        || trimmed.starts_with("diff --git")
+    {
+        return true;
+    }
+    if trimmed.starts_with('+') || trimmed.starts_with('-') {
+        if is_edit_or_write {
+            return true;
+        }
+        let mut has_add = false;
+        let mut has_rem = false;
+        for l in trimmed.lines().take(24) {
+            if l.starts_with("@@") {
+                return true;
+            }
+            if l.starts_with('+') && !l.starts_with("+++") {
+                has_add = true;
+            } else if l.starts_with('-') && !l.starts_with("---") {
+                has_rem = true;
+            }
+        }
+        return has_add && has_rem;
+    }
+    false
+}
+
+fn extract_tool_diff(tc: &ToolCall) -> (Vec<ToolDiffLine>, usize, bool) {
+    let is_edit_or_write = tc.name.eq_ignore_ascii_case("edit")
+        || tc.name.eq_ignore_ascii_case("write")
+        || tc.name.eq_ignore_ascii_case("multiedit");
+
+    let mut lines: Vec<ToolDiffLine> = Vec::new();
+    let mut from_result = false;
+
+    if is_edit_or_write {
+        let old_s = tc
+            .input
+            .get("old_string")
+            .or_else(|| tc.input.get("old_text"))
+            .or_else(|| tc.input.get("oldText"))
+            .and_then(|v| v.as_str());
+        let new_s = tc
+            .input
+            .get("new_string")
+            .or_else(|| tc.input.get("new_text"))
+            .or_else(|| tc.input.get("newText"))
+            .and_then(|v| v.as_str());
+        if old_s.is_some() || new_s.is_some() {
+            lines = build_old_new_diff_lines(old_s.unwrap_or(""), new_s.unwrap_or(""));
+        } else if tc.name.eq_ignore_ascii_case("multiedit")
+            && let Some(arr) = tc.input.get("edits").and_then(|v| v.as_array())
+        {
+            for item in arr {
+                let os = item
+                    .get("old_string")
+                    .or_else(|| item.get("old_text"))
+                    .or_else(|| item.get("oldText"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let ns = item
+                    .get("new_string")
+                    .or_else(|| item.get("new_text"))
+                    .or_else(|| item.get("newText"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                lines.extend(build_old_new_diff_lines(os, ns));
+            }
+        } else if let Some(patch) = tc
+            .input
+            .get("patch")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+        {
+            lines = parse_unified_diff_lines(patch);
+        } else if tc.name.eq_ignore_ascii_case("write")
+            && let Some(content) = tc
+                .input
+                .get("content")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+        {
+            lines = content
+                .lines()
+                .map(|l| ToolDiffLine::Added(l.to_string()))
+                .collect();
+        }
+    }
+
+    if lines.is_empty()
+        && let Some(res) = tc.result.as_deref()
+        && result_looks_like_diff(res, is_edit_or_write)
+    {
+        lines = parse_unified_diff_lines(res);
+        from_result = true;
+    }
+
+    let overflow = lines.len().saturating_sub(MAX_TOOL_DIFF_LINES);
+    lines.truncate(MAX_TOOL_DIFF_LINES);
+    (lines, overflow, from_result)
+}
+
+fn render_tool_diff_block(
+    lines: &[ToolDiffLine],
+    overflow: usize,
+    th: KarasTheme,
+    lang: Lang,
+) -> AnyElement {
+    let del_bg = with_alpha(th.danger, if th.dark { 0.16 } else { 0.11 });
+    let add_bg = with_alpha(th.success, if th.dark { 0.16 } else { 0.11 });
+    let hdr_bg = with_alpha(th.primary, 0.10);
+
+    let mut rows = Vec::with_capacity(lines.len() + usize::from(overflow > 0));
+    for line in lines {
+        let row = match line {
+            ToolDiffLine::Header(text) => div()
+                .w_full()
+                .px(px(8.0))
+                .py(px(1.5))
+                .bg(hdr_bg)
+                .font_family("JetBrainsMono Nerd Font Mono")
+                .text_size(px(10.5))
+                .text_color(with_alpha(th.primary, 0.92))
+                .child(text.clone()),
+            ToolDiffLine::Removed(text) => div()
+                .w_full()
+                .px(px(8.0))
+                .py(px(1.0))
+                .bg(del_bg)
+                .flex()
+                .items_start()
+                .gap(px(6.0))
+                .font_family("JetBrainsMono Nerd Font Mono")
+                .text_size(px(11.0))
+                .child(
+                    div()
+                        .w(px(10.0))
+                        .flex_shrink_0()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(th.danger)
+                        .child("-"),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(with_alpha(th.danger, 0.95))
+                        .child(text.clone()),
+                ),
+            ToolDiffLine::Added(text) => div()
+                .w_full()
+                .px(px(8.0))
+                .py(px(1.0))
+                .bg(add_bg)
+                .flex()
+                .items_start()
+                .gap(px(6.0))
+                .font_family("JetBrainsMono Nerd Font Mono")
+                .text_size(px(11.0))
+                .child(
+                    div()
+                        .w(px(10.0))
+                        .flex_shrink_0()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(th.success)
+                        .child("+"),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(with_alpha(th.success, 0.95))
+                        .child(text.clone()),
+                ),
+            ToolDiffLine::Context(text) => div()
+                .w_full()
+                .px(px(8.0))
+                .py(px(1.0))
+                .flex()
+                .items_start()
+                .gap(px(6.0))
+                .font_family("JetBrainsMono Nerd Font Mono")
+                .text_size(px(11.0))
+                .child(div().w(px(10.0)).flex_shrink_0().text_color(th.muted_fg).child(" "))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(th.muted_fg)
+                        .child(text.clone()),
+                ),
+        };
+        rows.push(row.into_any_element());
+    }
+
+    if overflow > 0 {
+        let more_label = if lang == Lang::Zh {
+            format!("… 还有 {overflow} 行")
+        } else {
+            format!("… {overflow} more lines")
+        };
+        rows.push(
+            div()
+                .w_full()
+                .px(px(8.0))
+                .py(px(2.5))
+                .font_family("JetBrainsMono Nerd Font Mono")
+                .text_size(px(10.5))
+                .text_color(th.muted_fg)
+                .child(more_label)
+                .into_any_element(),
+        );
+    }
+
+    div()
+        .w_full()
+        .py(px(3.0))
+        .rounded(px(6.0))
+        .bg(th.code_bg)
+        .border_1()
+        .border_color(with_alpha(th.code_border, 0.7))
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .children(rows)
+        .into_any_element()
+}
+
+fn render_tool_row(tc: &ToolCall, th: KarasTheme, lang: Lang) -> AnyElement {
     let badge_col = if tc.is_error {
         th.danger
     } else if !tc.done {
@@ -1781,6 +2481,11 @@ fn render_tool_row(tc: &ToolCall, th: KarasTheme) -> AnyElement {
     } else {
         "✓"
     };
+    let (diff_lines, diff_overflow, diff_from_result) = extract_tool_diff(tc);
+    let has_diff = !diff_lines.is_empty();
+    let show_plain_result = (!has_diff || (tc.is_error && !diff_from_result))
+        .then(|| tc.result.as_deref().filter(|r| !r.trim().is_empty()))
+        .flatten();
 
     div()
         .px(px(12.0))
@@ -1847,22 +2552,22 @@ fn render_tool_row(tc: &ToolCall, th: KarasTheme) -> AnyElement {
                     )
                 }),
         )
-        .when_some(
-            tc.result.as_deref().filter(|r| !r.trim().is_empty()),
-            |d, res| {
-                let excerpt: String = res.lines().take(6).collect::<Vec<_>>().join("\n");
-                d.child(
-                    div()
-                        .p(px(7.0))
-                        .rounded(px(6.0))
-                        .bg(th.code_bg)
-                        .text_size(px(11.0))
-                        .font_family("JetBrainsMono Nerd Font Mono")
-                        .text_color(if tc.is_error { th.danger } else { th.muted_fg })
-                        .child(excerpt),
-                )
-            },
-        )
+        .when(has_diff, |d| {
+            d.child(render_tool_diff_block(&diff_lines, diff_overflow, th, lang))
+        })
+        .when_some(show_plain_result, |d, res| {
+            let excerpt: String = res.lines().take(6).collect::<Vec<_>>().join("\n");
+            d.child(
+                div()
+                    .p(px(7.0))
+                    .rounded(px(6.0))
+                    .bg(th.code_bg)
+                    .text_size(px(11.0))
+                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .text_color(if tc.is_error { th.danger } else { th.muted_fg })
+                    .child(excerpt),
+            )
+        })
         .into_any_element()
 }
 
@@ -2151,4 +2856,98 @@ fn render_pending_prompt_card(
             )
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_msg_time_extracts_hhmm_or_short_label() {
+        assert_eq!(format_msg_time(""), None);
+        assert_eq!(format_msg_time("   "), None);
+        assert_eq!(
+            format_msg_time("2026-12-27T09:42:18Z"),
+            Some("09:42".to_string())
+        );
+        assert_eq!(
+            format_msg_time("2026-12-27T18:05:00.123+08:00"),
+            Some("18:05".to_string())
+        );
+        assert_eq!(format_msg_time("14:30"), Some("14:30".to_string()));
+    }
+
+    #[test]
+    fn extract_tool_diff_handles_edit_write_and_unified_result() {
+        let edit_tc = ToolCall {
+            id: "t1".into(),
+            name: "Edit".into(),
+            summary: "src/main.rs".into(),
+            input: serde_json::json!({
+                "old_string": "fn main() {\n    old();\n}",
+                "new_string": "fn main() {\n    new_a();\n    new_b();\n}"
+            }),
+            result: Some("ok".into()),
+            is_error: false,
+            done: true,
+            diff_added: 2,
+            diff_removed: 1,
+        };
+        let (lines, overflow, from_result) = extract_tool_diff(&edit_tc);
+        assert_eq!(overflow, 0);
+        assert!(!from_result);
+        assert!(
+            lines
+                .iter()
+                .any(|l| matches!(l, ToolDiffLine::Removed(s) if s.contains("old()")))
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| matches!(l, ToolDiffLine::Added(s) if s.contains("new_a()")))
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| matches!(l, ToolDiffLine::Added(s) if s.contains("new_b()")))
+        );
+
+        let alt_keys_tc = ToolCall {
+            id: "t2".into(),
+            name: "Edit".into(),
+            summary: "lib.rs".into(),
+            input: serde_json::json!({
+                "old_text": "before",
+                "new_text": "after"
+            }),
+            result: None,
+            is_error: false,
+            done: true,
+            diff_added: 1,
+            diff_removed: 1,
+        };
+        let (lines2, _, _) = extract_tool_diff(&alt_keys_tc);
+        assert!(matches!(
+            lines2.as_slice(),
+            [ToolDiffLine::Removed(a), ToolDiffLine::Added(b)] if a == "before" && b == "after"
+        ));
+
+        let result_diff_tc = ToolCall {
+            id: "t3".into(),
+            name: "Edit".into(),
+            summary: "patch".into(),
+            input: serde_json::json!({}),
+            result: Some("@@ -1,2 +1,2 @@\n-old line\n+new line".into()),
+            is_error: false,
+            done: true,
+            diff_added: 1,
+            diff_removed: 1,
+        };
+        let (lines3, _, from_res3) = extract_tool_diff(&result_diff_tc);
+        assert!(from_res3);
+        assert_eq!(lines3.len(), 3);
+        assert!(matches!(lines3[0], ToolDiffLine::Header(_)));
+        assert!(matches!(lines3[1], ToolDiffLine::Removed(_)));
+        assert!(matches!(lines3[2], ToolDiffLine::Added(_)));
+    }
 }
