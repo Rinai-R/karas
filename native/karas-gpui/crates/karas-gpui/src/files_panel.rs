@@ -14,7 +14,7 @@ use karas_core::i18n::{Lang, tr};
 
 use crate::components::svg_icon;
 use crate::macos_chrome::open_external_path;
-use crate::motion::{SegmentedItem, rotating_chevron, segmented_pill_control};
+use crate::motion::{SegmentedItem, rotating_chevron, segmented_pill_control, tooltip_view};
 use crate::theme::{KarasTheme, with_alpha};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InspectorTab {
@@ -298,11 +298,19 @@ where
                     id: "insp-tab-changes",
                     icon: None,
                     label: Some(SharedString::from(tr(lang, "Changes", "变更"))),
+                    tooltip: Some((
+                        SharedString::from(tr(lang, "Git changes & diffs", "Git 变更与差异")),
+                        None,
+                    )),
                 },
                 SegmentedItem {
                     id: "insp-tab-files",
                     icon: None,
                     label: Some(SharedString::from(tr(lang, "Files", "文件"))),
+                    tooltip: Some((
+                        SharedString::from(tr(lang, "Workspace file tree", "工作区文件树")),
+                        Some("⌘P"),
+                    )),
                 },
             ],
             if tab == InspectorTab::Changes { 0 } else { 1 },
@@ -327,6 +335,7 @@ where
                         .cursor(CursorStyle::PointingHand)
                         .hover(move |s| s.bg(th.hover))
                         .active(|s| s.opacity(0.68))
+                        .tooltip(tooltip_view(tr(lang, "Refresh", "刷新"), None, th))
                         .on_click(move |_, _, _| on_refresh())
                         .child(svg_icon("icons/refresh-cw.svg", 14.0, th.muted_fg)),
                 )
@@ -341,6 +350,11 @@ where
                         .cursor(CursorStyle::PointingHand)
                         .hover(move |s| s.bg(th.hover))
                         .active(|s| s.opacity(0.68))
+                        .tooltip(tooltip_view(
+                            tr(lang, "Close inspector", "关闭侧栏面板"),
+                            Some("⌘⇧I"),
+                            th,
+                        ))
                         .on_click(move |_, _, _| on_close())
                         .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
                 ),

@@ -37,7 +37,7 @@ use karas_core::workspace::{
 
 use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps, PendingAttachment,
-    render_chat_body, render_chat_header,
+    chat_find_match_scroll_index, render_chat_body, render_chat_header,
 };
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{
@@ -54,8 +54,10 @@ use crate::markdown::{active_chat_selection_text, clear_chat_selection};
 use crate::motion::HDS_SPRING;
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
-    BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsPage,
-    render_bot_editor_modal, render_new_chat_modal, render_settings_modal,
+    BotEditorProps, CommandPaletteProps, NewChatModalProps, PaletteAction, PaletteItem,
+    SettingsModalCallbacks, SettingsModalProps, SettingsPage, filter_palette_items,
+    render_bot_editor_modal, render_command_palette_modal, render_new_chat_modal,
+    render_settings_modal,
 };
 use crate::sidebar::{
     SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, pane_needs_attention,
@@ -84,6 +86,7 @@ enum ActiveModal {
     Settings,
     BotEditor,
     NewChat,
+    CommandPalette,
 }
 
 pub struct KarasApp {
@@ -109,6 +112,7 @@ pub struct KarasApp {
     transcript: TranscriptSnapshot,
     transcript_key: (Option<PathBuf>, u64),
     chat_scroll_handle: gpui::ScrollHandle,
+    sidebar_scroll_handle: gpui::ScrollHandle,
     chat_pinned_bottom: bool,
     chat_visible_limit: usize,
     pending_prompt: Option<PendingPrompt>,
@@ -132,12 +136,14 @@ pub struct KarasApp {
     bots_collapsed: bool,
     expanded_bots: HashSet<String>,
     expanded_groups: HashSet<String>,
+    expanded_tools: HashSet<String>,
     nav_back: Vec<String>,
     nav_fwd: Vec<String>,
     slash_idx: usize,
     file_mention_idx: usize,
     chat_find_open: bool,
     chat_find_idx: usize,
+    palette_idx: usize,
     copied_msg_id: Option<String>,
     queued_prompts: HashMap<String, Vec<QueuedPrompt>>,
     inspector_open: bool,
@@ -169,6 +175,7 @@ pub struct KarasApp {
     composer_input: Entity<KarasTextInput>,
     search_input: Entity<KarasTextInput>,
     chat_find_input: Entity<KarasTextInput>,
+    palette_input: Entity<KarasTextInput>,
     model_search_input: Entity<KarasTextInput>,
     jsonc_input: Entity<KarasTextInput>,
     bot_name_input: Entity<KarasTextInput>,
@@ -281,7 +288,17 @@ impl KarasApp {
             inp.apply_theme(&theme);
             inp
         });
-
+        let palette_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(
+                cx,
+                tr(lang, "Jump to session, bot, theme, or action…", "快速跳转会话、机器人、主题或命令…"),
+                false,
+                true,
+            );
+            inp.font_size = 13.0;
+            inp.apply_theme(&theme);
+            inp
+        });
         // Subscribe to Composer submission, live slash-command & @-file mention updates,
         // clipboard image/file paste, prompt history recall, and Tab completion.
         let sub_comp = cx.subscribe(&composer_input, |this, _, ev, cx| match ev {
@@ -389,11 +406,48 @@ impl KarasApp {
         let sub_find = cx.subscribe(&chat_find_input, |this, _, ev, cx| match ev {
             InputEvent::Changed(_) => {
                 this.chat_find_idx = 0;
+                this.scroll_to_active_chat_find_match(cx);
                 cx.notify();
             }
             InputEvent::Submitted(_) => {
                 this.chat_find_idx = this.chat_find_idx.saturating_add(1);
+                this.scroll_to_active_chat_find_match(cx);
                 cx.notify();
+            }
+            _ => {}
+        });
+        let sub_palette = cx.subscribe(&palette_input, |this, _, ev, cx| match ev {
+            InputEvent::Changed(_) => {
+                this.palette_idx = 0;
+                cx.notify();
+            }
+            InputEvent::HistoryPrev => {
+                let q = this.palette_input.read(cx).text().to_string();
+                let all = this.build_palette_items();
+                let count = filter_palette_items(&all, &q).len();
+                if count > 0 {
+                    this.palette_idx = (this.palette_idx + count - 1) % count;
+                    cx.notify();
+                }
+            }
+            InputEvent::HistoryNext => {
+                let q = this.palette_input.read(cx).text().to_string();
+                let all = this.build_palette_items();
+                let count = filter_palette_items(&all, &q).len();
+                if count > 0 {
+                    this.palette_idx = (this.palette_idx + 1) % count;
+                    cx.notify();
+                }
+            }
+            InputEvent::Submitted(_) => {
+                let q = this.palette_input.read(cx).text().to_string();
+                let all = this.build_palette_items();
+                let filtered = filter_palette_items(&all, &q);
+                if let Some(item) = filtered.get(this.palette_idx % filtered.len().max(1)) {
+                    let action = item.action.clone();
+                    this.active_modal = ActiveModal::None;
+                    this.execute_palette_action_no_win(action, cx);
+                }
             }
             _ => {}
         });
@@ -405,6 +459,7 @@ impl KarasApp {
         sub_comp.detach();
         sub_search.detach();
         sub_find.detach();
+        sub_palette.detach();
         sub_msearch.detach();
         let mut app = Self {
             focus_handle: cx.focus_handle(),
@@ -427,6 +482,7 @@ impl KarasApp {
             transcript: TranscriptSnapshot::default(),
             transcript_key: (None, 0),
             chat_scroll_handle: gpui::ScrollHandle::new(),
+            sidebar_scroll_handle: gpui::ScrollHandle::new(),
             chat_pinned_bottom: true,
             chat_visible_limit: 80,
             pending_prompt: None,
@@ -450,12 +506,14 @@ impl KarasApp {
             bots_collapsed: false,
             expanded_bots: HashSet::new(),
             expanded_groups: HashSet::new(),
+            expanded_tools: HashSet::new(),
             nav_back: Vec::new(),
             nav_fwd: Vec::new(),
             slash_idx: 0,
             file_mention_idx: 0,
             chat_find_open: false,
             chat_find_idx: 0,
+            palette_idx: 0,
             copied_msg_id: None,
             queued_prompts: HashMap::new(),
             inspector_open: false,
@@ -484,6 +542,7 @@ impl KarasApp {
             composer_input,
             search_input,
             chat_find_input,
+            palette_input,
             model_search_input,
             jsonc_input,
             bot_name_input,
@@ -528,8 +587,14 @@ impl KarasApp {
         {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
+                    let is_active_working = this
+                        .read_with(cx, |app, _| {
+                            app.active_pane()
+                                .is_some_and(|p| p.status == "working" || p.status == "running")
+                        })
+                        .unwrap_or(false);
                     cx.background_executor()
-                        .timer(Duration::from_millis(900))
+                        .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }))
                         .await;
                     let (client_opt, active_id) = this
                         .read_with(cx, |app, _| (app.herdr.clone(), app.active_pane_id.clone()))
@@ -1912,6 +1977,7 @@ flowchart LR
         });
         self.search_input.update(cx, |i, _| i.apply_theme(&th));
         self.chat_find_input.update(cx, |i, _| i.apply_theme(&th));
+        self.palette_input.update(cx, |i, _| i.apply_theme(&th));
         self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
         self.jsonc_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
@@ -2650,6 +2716,12 @@ flowchart LR
                 cx.stop_propagation();
                 return;
             }
+            if self.terminal_view.read(cx).is_find_open() {
+                self.terminal_view
+                    .update(cx, |tv, cx| tv.close_find(window, cx));
+                cx.stop_propagation();
+                return;
+            }
             if self.chat_find_open {
                 self.chat_find_open = false;
                 self.chat_find_input.update(cx, |i, cx| i.clear(cx));
@@ -2677,27 +2749,84 @@ flowchart LR
                 return;
             }
         }
+        // Command Palette keyboard navigation (Up/Down even if focus is outside text field).
+        if self.active_modal == ActiveModal::CommandPalette {
+            match ks.key.as_str() {
+                "up" => {
+                    let q = self.palette_input.read(cx).text().to_string();
+                    let all = self.build_palette_items();
+                    let count = filter_palette_items(&all, &q).len();
+                    if count > 0 {
+                        self.palette_idx = (self.palette_idx + count - 1) % count;
+                        cx.notify();
+                    }
+                    cx.stop_propagation();
+                    return;
+                }
+                "down" => {
+                    let q = self.palette_input.read(cx).text().to_string();
+                    let all = self.build_palette_items();
+                    let count = filter_palette_items(&all, &q).len();
+                    if count > 0 {
+                        self.palette_idx = (self.palette_idx + 1) % count;
+                        cx.notify();
+                    }
+                    cx.stop_propagation();
+                    return;
+                }
+                _ => {}
+            }
+        }
         if ks.modifiers.platform {
             match ks.key.as_str() {
                 "c" if !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt => {
-                    let any_input_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.search_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.chat_find_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.model_search_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.jsonc_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.bot_name_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.bot_prompt_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.new_chat_cwd_input.read(cx).focus_handle(cx).is_focused(window)
-                        || self.terminal_view.read(cx).focus_handle(cx).is_focused(window);
+                    let any_input_focused = self.any_text_surface_focused(window, cx);
                     if !any_input_focused
                         && let Some(sel_txt) = active_chat_selection_text()
                         && !sel_txt.is_empty()
                     {
                         cx.write_to_clipboard(ClipboardItem::new_string(sel_txt));
-                        self.status_banner = Some(tr(self.lang, "Copied selection", "已复制选中内容").to_string());
+                        self.status_banner =
+                            Some(tr(self.lang, "Copied selection", "已复制选中内容").to_string());
                         cx.notify();
                         cx.stop_propagation();
                     }
+                }
+                "v" if !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt => {
+                    if self.active_modal == ActiveModal::None
+                        && self.lightbox_item.is_none()
+                        && matches!(self.surface, ActiveSurface::Chat | ActiveSurface::Split)
+                        && !self.any_text_surface_focused(window, cx)
+                    {
+                        let fh = self.composer_input.read(cx).focus_handle(cx);
+                        window.focus(&fh, cx);
+                        if let Some(clip) = cx.read_from_clipboard().and_then(|c| c.text())
+                            && !clip.is_empty()
+                        {
+                            self.composer_input.update(cx, |inp, cx| {
+                                let mut next = inp.text().to_string();
+                                next.push_str(&clip);
+                                inp.set_text(next, cx);
+                            });
+                            cx.stop_propagation();
+                        }
+                    }
+                }
+                "p" if ks.modifiers.shift => {
+                    self.open_command_palette(window, cx);
+                    cx.stop_propagation();
+                }
+                "u" if ks.modifiers.shift => {
+                    self.jump_next_attention_pane(cx);
+                    cx.stop_propagation();
+                }
+                "up" if ks.modifiers.alt => {
+                    self.step_session(-1, cx);
+                    cx.stop_propagation();
+                }
+                "down" if ks.modifiers.alt => {
+                    self.step_session(1, cx);
+                    cx.stop_propagation();
                 }
                 "," if ks.modifiers.shift => {
                     self.open_settings(SettingsPage::Config, cx);
@@ -2734,11 +2863,24 @@ flowchart LR
                     cx.stop_propagation();
                 }
                 "f" => {
-                    self.chat_find_open = true;
-                    self.chat_find_idx = 0;
-                    let fh = self.chat_find_input.read(cx).focus_handle(cx);
-                    window.focus(&fh, cx);
-                    cx.notify();
+                    let term_focused = self
+                        .terminal_view
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window);
+                    if self.surface == ActiveSurface::Terminal
+                        || (self.surface == ActiveSurface::Split && term_focused)
+                    {
+                        self.terminal_view
+                            .update(cx, |tv, cx| tv.open_find(window, cx));
+                    } else {
+                        self.chat_find_open = true;
+                        self.chat_find_idx = 0;
+                        let fh = self.chat_find_input.read(cx).focus_handle(cx);
+                        window.focus(&fh, cx);
+                        self.scroll_to_active_chat_find_match(cx);
+                        cx.notify();
+                    }
                     cx.stop_propagation();
                 }
                 "p" => {
@@ -2757,19 +2899,7 @@ flowchart LR
                     cx.stop_propagation();
                 }
                 "n" => {
-                    let cwd = self
-                        .active_pane()
-                        .map(|p| p.cwd.clone())
-                        .or_else(|| self.snapshot.workspaces.first().map(|w| w.folder.clone()))
-                        .unwrap_or_else(|| {
-                            dirs::home_dir()
-                                .map(|p| p.to_string_lossy().to_string())
-                                .unwrap_or_else(|| "/".to_string())
-                        });
-                    self.new_chat_cwd_input
-                        .update(cx, |i, cx| i.set_text(cwd, cx));
-                    self.active_modal = ActiveModal::NewChat;
-                    cx.notify();
+                    self.open_new_chat_modal(cx);
                     cx.stop_propagation();
                 }
                 "t" if ks.modifiers.shift => {
@@ -2810,6 +2940,397 @@ flowchart LR
                     }
                 }
                 _ => {}
+            }
+            return;
+        }
+        // Alma Type-to-Focus (`hdc_typefocus.go`): typing printable text anywhere in Chat/Split
+        // automatically focuses the composer and inserts the character instead of dropping it.
+        if !ks.modifiers.control
+            && !ks.modifiers.alt
+            && self.active_modal == ActiveModal::None
+            && self.lightbox_item.is_none()
+            && matches!(self.surface, ActiveSurface::Chat | ActiveSurface::Split)
+            && !self.any_text_surface_focused(window, cx)
+            && let Some(ch) = ks.key_char.as_deref()
+            && !ch.is_empty()
+            && !ch.chars().all(|c| c.is_control())
+        {
+            let ch_owned = ch.to_string();
+            let fh = self.composer_input.read(cx).focus_handle(cx);
+            window.focus(&fh, cx);
+            self.composer_input.update(cx, |inp, cx| {
+                let mut next = inp.text().to_string();
+                next.push_str(&ch_owned);
+                inp.set_text(next, cx);
+            });
+            cx.stop_propagation();
+        }
+    }
+
+    fn any_text_surface_focused(&self, window: &Window, cx: &Context<Self>) -> bool {
+        self.composer_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.search_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.chat_find_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.palette_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.model_search_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.jsonc_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.bot_name_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.bot_prompt_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.new_chat_cwd_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.terminal_view.read(cx).focus_handle(cx).is_focused(window)
+    }
+
+    fn scroll_to_active_chat_find_match(&mut self, cx: &Context<Self>) {
+        let q = self.chat_find_input.read(cx).text().to_string();
+        if let Some(ix) = chat_find_match_scroll_index(
+            &self.transcript.items,
+            self.transcript.total_items,
+            self.chat_visible_limit,
+            &q,
+            self.chat_find_idx,
+        ) {
+            self.chat_pinned_bottom = false;
+            self.chat_scroll_handle.scroll_to_item(ix);
+        }
+    }
+
+    /// Smooth 120fps ease-out-cubic glide back to the bottom of the chat stream.
+    fn smooth_scroll_chat_to_bottom(&mut self, cx: &mut Context<Self>) {
+        let handle = self.chat_scroll_handle.clone();
+        let start_y = f32::from(handle.offset().y);
+        let target_y = -f32::from(handle.max_offset().y);
+        self.chat_pinned_bottom = true;
+        if (target_y - start_y).abs() < 6.0 {
+            handle.scroll_to_bottom();
+            cx.notify();
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let steps = 16u32;
+            for step in 1..=steps {
+                let t = step as f32 / steps as f32;
+                let eased = 1.0 - (1.0 - t).powi(3);
+                let ok = this.update(cx, |app, cx| {
+                    if !app.chat_pinned_bottom {
+                        return false;
+                    }
+                    let end_y = -f32::from(app.chat_scroll_handle.max_offset().y);
+                    let y = start_y + (end_y - start_y) * eased;
+                    app.chat_scroll_handle
+                        .set_offset(gpui::point(gpui::px(0.0), gpui::px(y)));
+                    if step == steps {
+                        app.chat_scroll_handle.scroll_to_bottom();
+                    }
+                    cx.notify();
+                    true
+                });
+                if !matches!(ok, Ok(true)) {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(14))
+                    .await;
+            }
+        })
+        .detach();
+    }
+
+    fn open_new_chat_modal(&mut self, cx: &mut Context<Self>) {
+        let cwd = self
+            .active_pane()
+            .map(|p| p.cwd.clone())
+            .or_else(|| self.snapshot.workspaces.first().map(|w| w.folder.clone()))
+            .unwrap_or_else(|| {
+                dirs::home_dir()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "/".to_string())
+            });
+        self.new_chat_cwd_input
+            .update(cx, |i, cx| i.set_text(cwd, cx));
+        self.active_modal = ActiveModal::NewChat;
+        cx.notify();
+    }
+
+    fn open_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_modal == ActiveModal::CommandPalette {
+            self.active_modal = ActiveModal::None;
+            cx.notify();
+            return;
+        }
+        self.active_modal = ActiveModal::CommandPalette;
+        self.palette_idx = 0;
+        self.palette_input.update(cx, |i, cx| i.clear(cx));
+        let fh = self.palette_input.read(cx).focus_handle(cx);
+        window.focus(&fh, cx);
+        cx.notify();
+    }
+
+    fn step_session(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let ordered = ordered_quick_jump_panes(&self.snapshot, &self.partition);
+        if ordered.is_empty() {
+            return;
+        }
+        let cur = self
+            .active_pane_id
+            .as_deref()
+            .and_then(|aid| ordered.iter().position(|p| p.id == aid))
+            .unwrap_or(0);
+        let next = ((cur as isize + delta).rem_euclid(ordered.len() as isize)) as usize;
+        let pid = ordered[next].id.clone();
+        self.select_pane(pid, cx);
+    }
+
+    fn jump_next_attention_pane(&mut self, cx: &mut Context<Self>) {
+        let ordered = ordered_quick_jump_panes(&self.snapshot, &self.partition);
+        let unread = self.activity.unread_set();
+        let candidate = ordered
+            .iter()
+            .find(|p| {
+                self.active_pane_id.as_deref() != Some(p.id.as_str())
+                    && (pane_needs_attention(p) || unread.contains(&p.id))
+            })
+            .or_else(|| {
+                ordered
+                    .iter()
+                    .find(|p| pane_needs_attention(p) || unread.contains(&p.id))
+            })
+            .map(|p| p.id.clone());
+        if let Some(pid) = candidate {
+            self.select_pane(pid, cx);
+        }
+    }
+
+    fn build_palette_items(&self) -> Vec<PaletteItem> {
+        let lang = self.lang;
+        let mut out = Vec::new();
+        let cat_sessions = tr(lang, "Sessions", "会话");
+        let cat_bots = tr(lang, "Bots", "机器人");
+        let cat_actions = tr(lang, "Actions", "常用命令");
+        let cat_themes = tr(lang, "Themes", "主题切换");
+
+        for (idx, p) in ordered_quick_jump_panes(&self.snapshot, &self.partition)
+            .into_iter()
+            .enumerate()
+        {
+            let kb = match idx {
+                0 => Some("⌘1"),
+                1 => Some("⌘2"),
+                2 => Some("⌘3"),
+                3 => Some("⌘4"),
+                4 => Some("⌘5"),
+                5 => Some("⌘6"),
+                6 => Some("⌘7"),
+                7 => Some("⌘8"),
+                8 => Some("⌘9"),
+                _ => None,
+            };
+            out.push(PaletteItem {
+                id: format!("pane-{}", p.id),
+                category: cat_sessions,
+                title: p.conversation_title(),
+                subtitle: if !p.workspace_label.is_empty() {
+                    p.workspace_label.clone()
+                } else {
+                    p.display_agent().to_string()
+                },
+                shortcut: kb,
+                icon: "icons/message-square.svg",
+                action: PaletteAction::SelectPane(p.id.clone()),
+            });
+        }
+
+        for bot in &self.workspace.bots {
+            out.push(PaletteItem {
+                id: format!("bot-{}", bot.id),
+                category: cat_bots,
+                title: bot.name.clone(),
+                subtitle: tr(lang, "Bot", "机器人").to_string(),
+                shortcut: None,
+                icon: "icons/sparkles.svg",
+                action: PaletteAction::SelectBot(bot.id.clone()),
+            });
+        }
+
+        let actions = [
+            ("act-new", tr(lang, "New Session", "新建会话"), Some("⌘N"), "icons/square-pen.svg", PaletteAction::OpenNewChat),
+            ("act-split", tr(lang, "Split Chat & Terminal", "分屏对照视图"), Some("⌘\\"), "icons/columns-2.svg", PaletteAction::SwitchSurface(ActiveSurface::Split)),
+            ("act-term", tr(lang, "Switch to Ghostty Terminal", "切换到 Ghostty 终端"), Some("⌘⇧T"), "icons/terminal.svg", PaletteAction::SwitchSurface(ActiveSurface::Terminal)),
+            ("act-chat", tr(lang, "Switch to Chat View", "切换到对话视图"), None, "icons/message-square.svg", PaletteAction::SwitchSurface(ActiveSurface::Chat)),
+            ("act-insp", tr(lang, "Toggle Files & Changes Inspector", "切换文件与变更面板"), Some("⌘⇧I"), "icons/panel-right.svg", PaletteAction::ToggleInspector),
+            ("act-files", tr(lang, "Open Workspace File Tree", "打开工作区文件树"), Some("⌘P"), "icons/folder.svg", PaletteAction::OpenFilesTree),
+            ("act-sb", tr(lang, "Toggle Sidebar", "收起/展开侧边栏"), Some("⌘B"), "icons/panel-left.svg", PaletteAction::ToggleSidebar),
+            ("act-find", tr(lang, "Find in Conversation / Terminal", "在对话或终端中查找"), Some("⌘F"), "icons/search.svg", PaletteAction::OpenFind),
+            ("act-attn", tr(lang, "Jump to Next Unread / Needs You", "跳至下一条待处理会话"), Some("⌘⇧U"), "icons/bell-off.svg", PaletteAction::JumpNextAttention),
+            ("act-compact", tr(lang, "Compact Context (/compact)", "压缩上下文 (/compact)"), None, "icons/sparkles.svg", PaletteAction::CompactContext),
+            ("act-set", tr(lang, "Open Settings", "打开设置"), Some("⌘,"), "icons/settings.svg", PaletteAction::OpenSettings),
+            ("act-cfg", tr(lang, "Edit settings.jsonc", "编辑 settings.jsonc"), Some("⌘⇧,"), "icons/file-text.svg", PaletteAction::OpenSettingsConfig),
+        ];
+        for (id, title, shortcut, icon, action) in actions {
+            out.push(PaletteItem {
+                id: id.to_string(),
+                category: cat_actions,
+                title: title.to_string(),
+                subtitle: String::new(),
+                shortcut,
+                icon,
+                action,
+            });
+        }
+
+        for preset in karas_core::config::THEME_PRESETS {
+            out.push(PaletteItem {
+                id: format!("theme-{}", preset.id),
+                category: cat_themes,
+                title: format!("{} · {}", tr(lang, "Theme", "主题"), preset.name),
+                subtitle: if preset.light { "Light" } else { "Dark" }.to_string(),
+                shortcut: None,
+                icon: "icons/sparkles.svg",
+                action: PaletteAction::ApplyTheme(preset.id.to_string()),
+            });
+        }
+        out
+    }
+
+    fn execute_palette_action(
+        &mut self,
+        action: PaletteAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.active_modal = ActiveModal::None;
+        match action {
+            PaletteAction::SelectPane(pid) => self.select_pane(pid, cx),
+            PaletteAction::SelectBot(bid) => {
+                self.active_bot_id = Some(bid.clone());
+                if let Some(hid) = self.partition.home_pane_by_bot.get(&bid).cloned() {
+                    self.select_pane(hid, cx);
+                } else {
+                    self.active_pane_id = None;
+                    cx.notify();
+                }
+            }
+            PaletteAction::SwitchSurface(surf) => self.switch_surface(surf, window, cx),
+            PaletteAction::ToggleSidebar => {
+                self.sidebar_open = !self.sidebar_open;
+                cx.notify();
+            }
+            PaletteAction::ToggleInspector => {
+                self.inspector_open = !self.inspector_open;
+                if self.inspector_open {
+                    self.refresh_inspector();
+                }
+                cx.notify();
+            }
+            PaletteAction::OpenFilesTree => {
+                self.inspector_open = true;
+                self.inspector_tab = InspectorTab::Files;
+                self.refresh_inspector();
+                cx.notify();
+            }
+            PaletteAction::OpenSettings => self.open_settings(SettingsPage::Home, cx),
+            PaletteAction::OpenSettingsConfig => self.open_settings(SettingsPage::Config, cx),
+            PaletteAction::OpenNewChat => self.open_new_chat_modal(cx),
+            PaletteAction::OpenFind => {
+                if self.surface == ActiveSurface::Terminal {
+                    self.terminal_view
+                        .update(cx, |tv, cx| tv.open_find(window, cx));
+                } else {
+                    self.chat_find_open = true;
+                    self.chat_find_idx = 0;
+                    let fh = self.chat_find_input.read(cx).focus_handle(cx);
+                    window.focus(&fh, cx);
+                    cx.notify();
+                }
+            }
+            PaletteAction::CompactContext => {
+                let ag = self
+                    .active_pane()
+                    .map(|p| p.display_agent().to_string())
+                    .unwrap_or_else(|| "omp".to_string());
+                if let Some(cmd) = compact_command(&ag) {
+                    self.send_slash_command(cmd.to_string(), cx);
+                }
+            }
+            PaletteAction::JumpNextAttention => self.jump_next_attention_pane(cx),
+            PaletteAction::ApplyTheme(tid) => {
+                self.mutate_config(window, cx, |c| {
+                    c.theme = tid.clone();
+                    if tid == "paper" {
+                        c.appearance = "light".to_string();
+                    } else if c.appearance == "light" {
+                        c.appearance = "dark".to_string();
+                    }
+                });
+            }
+        }
+    }
+
+    fn execute_palette_action_no_win(&mut self, action: PaletteAction, cx: &mut Context<Self>) {
+        match action {
+            PaletteAction::SelectPane(pid) => self.select_pane(pid, cx),
+            PaletteAction::SelectBot(bid) => {
+                self.active_bot_id = Some(bid.clone());
+                if let Some(hid) = self.partition.home_pane_by_bot.get(&bid).cloned() {
+                    self.select_pane(hid, cx);
+                } else {
+                    self.active_pane_id = None;
+                    cx.notify();
+                }
+            }
+            PaletteAction::SwitchSurface(surf) => {
+                self.surface = surf;
+                if matches!(surf, ActiveSurface::Terminal | ActiveSurface::Split) {
+                    let addr = self.active_pane().map(|p| p.address.clone());
+                    self.terminal_view
+                        .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+                }
+                cx.notify();
+            }
+            PaletteAction::ToggleSidebar => {
+                self.sidebar_open = !self.sidebar_open;
+                cx.notify();
+            }
+            PaletteAction::ToggleInspector => {
+                self.inspector_open = !self.inspector_open;
+                if self.inspector_open {
+                    self.refresh_inspector();
+                }
+                cx.notify();
+            }
+            PaletteAction::OpenFilesTree => {
+                self.inspector_open = true;
+                self.inspector_tab = InspectorTab::Files;
+                self.refresh_inspector();
+                cx.notify();
+            }
+            PaletteAction::OpenSettings => self.open_settings(SettingsPage::Home, cx),
+            PaletteAction::OpenSettingsConfig => self.open_settings(SettingsPage::Config, cx),
+            PaletteAction::OpenNewChat => self.open_new_chat_modal(cx),
+            PaletteAction::OpenFind => {
+                self.chat_find_open = true;
+                self.chat_find_idx = 0;
+                cx.notify();
+            }
+            PaletteAction::CompactContext => {
+                let ag = self
+                    .active_pane()
+                    .map(|p| p.display_agent().to_string())
+                    .unwrap_or_else(|| "omp".to_string());
+                if let Some(cmd) = compact_command(&ag) {
+                    self.send_slash_command(cmd.to_string(), cx);
+                }
+            }
+            PaletteAction::JumpNextAttention => self.jump_next_attention_pane(cx),
+            PaletteAction::ApplyTheme(tid) => {
+                self.cfg.theme = tid.clone();
+                if tid == "paper" {
+                    self.cfg.appearance = "light".to_string();
+                } else if self.cfg.appearance == "light" {
+                    self.cfg.appearance = "dark".to_string();
+                }
+                let _ = save_config_struct(&self.cfg, Some(&self.cfg_raw));
+                self.theme = KarasTheme::resolve(&self.cfg, gpui::WindowAppearance::Dark);
+                cx.notify();
             }
         }
     }
@@ -3108,6 +3629,7 @@ impl Render for KarasApp {
                 draft_panes: &draft_set,
                 bots_collapsed: self.bots_collapsed,
                 expanded_bots: &self.expanded_bots,
+                scroll_handle: self.sidebar_scroll_handle.clone(),
                 cb,
             })
         };
@@ -3356,8 +3878,7 @@ impl Render for KarasApp {
                         cx.notify();
                     }),
                     on_jump_to_latest: cb_app(|a, cx| {
-                        a.scroll_chat_to_bottom();
-                        cx.notify();
+                        a.smooth_scroll_chat_to_bottom(cx);
                     }),
                     on_feed_scroll: cb_app(|a, cx| {
                         let was_pinned = a.chat_pinned_bottom;
@@ -3414,10 +3935,12 @@ impl Render for KarasApp {
                     },
                     on_find_prev: cb_app(|a, cx| {
                         a.chat_find_idx = a.chat_find_idx.saturating_sub(1);
+                        a.scroll_to_active_chat_find_match(cx);
                         cx.notify();
                     }),
                     on_find_next: cb_app(|a, cx| {
                         a.chat_find_idx = a.chat_find_idx.saturating_add(1);
+                        a.scroll_to_active_chat_find_match(cx);
                         cx.notify();
                     }),
                     on_find_close: cb_app(|a, cx| {
@@ -3445,6 +3968,90 @@ impl Render for KarasApp {
                                 })
                                 .detach();
                                 cx.notify();
+                            });
+                        })
+                    },
+                    on_quote_message: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |raw| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                let excerpt: String = raw
+                                    .lines()
+                                    .take(4)
+                                    .map(|l| format!("> {l}"))
+                                    .collect::<Vec<_>>()
+                                    .join("\n");
+                                a.composer_input.update(cx, |inp, cx| {
+                                    let cur = inp.text().to_string();
+                                    let next = if cur.trim().is_empty() {
+                                        format!("{excerpt}\n\n")
+                                    } else {
+                                        format!("{excerpt}\n\n{cur}")
+                                    };
+                                    inp.set_text(next, cx);
+                                });
+                                let fh = a.composer_input.read(cx).focus_handle(cx);
+                                win.focus(&fh, cx);
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_resend_message: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |raw| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.composer_input
+                                    .update(cx, |inp, cx| inp.set_text(raw, cx));
+                                let fh = a.composer_input.read(cx).focus_handle(cx);
+                                win.focus(&fh, cx);
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_toggle_tool: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |tkey| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                if !a.expanded_tools.remove(&tkey) {
+                                    a.expanded_tools.insert(tkey);
+                                }
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_wheel_up: cb_app(|a, cx| {
+                        if a.chat_pinned_bottom {
+                            a.chat_pinned_bottom = false;
+                            cx.notify();
+                        }
+                    }),
+                    on_drop_paths: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |paths| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                let mut added = 0usize;
+                                for path in paths {
+                                    if a.attachments.len() >= 6 {
+                                        break;
+                                    }
+                                    let name = path
+                                        .file_name()
+                                        .map(|n| n.to_string_lossy().to_string())
+                                        .unwrap_or_else(|| "file".to_string());
+                                    a.attachments.push(PendingAttachment {
+                                        name,
+                                        path: path.to_string_lossy().to_string(),
+                                    });
+                                    added += 1;
+                                }
+                                if added > 0 {
+                                    a.status_banner = Some(if a.lang == Lang::Zh {
+                                        format!("已添加 {added} 个拖入附件")
+                                    } else {
+                                        format!("Attached {added} dropped file(s)")
+                                    });
+                                    cx.notify();
+                                }
                             });
                         })
                     },
@@ -3513,6 +4120,7 @@ impl Render for KarasApp {
                     visible_limit: self.chat_visible_limit,
                     pending_prompt: self.pending_prompt.as_ref(),
                     expanded_groups: &self.expanded_groups,
+                    expanded_tools: &self.expanded_tools,
                     openui_form_state: &self.openui_form_state,
                     submitted_openui: &self.submitted_openui,
                     composer_input: self.composer_input.clone(),
@@ -4088,6 +4696,28 @@ impl Render for KarasApp {
                     cx.notify();
                 }),
             })),
+            ActiveModal::CommandPalette => {
+                let pq = self.palette_input.read(cx).text().to_string();
+                let all_items = self.build_palette_items();
+                let filtered = filter_palette_items(&all_items, &pq);
+                let (e_p, a_p) = (e.clone(), acx.clone());
+                Some(render_command_palette_modal(CommandPaletteProps {
+                    input: self.palette_input.clone(),
+                    items: &filtered,
+                    selected_idx: self.palette_idx,
+                    theme: th,
+                    lang,
+                    on_close: cb_app(|a, cx| {
+                        a.active_modal = ActiveModal::None;
+                        cx.notify();
+                    }),
+                    on_pick: Arc::new(move |act| {
+                        defer_win(&a_p, wh, &e_p, move |a, win, cx| {
+                            a.execute_palette_action(act, win, cx);
+                        });
+                    }),
+                }))
+            }
         };
 
         let lightbox_el = self.lightbox_item.as_ref().map(|item| {

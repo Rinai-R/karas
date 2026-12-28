@@ -19,7 +19,10 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::workspace::{BotPartition, KarasBot};
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
 use crate::image_cache::load_data_url_image;
-use crate::motion::{popover_entrance, rise_in, rotating_chevron, spinning_svg};
+use crate::motion::{
+    popover_entrance, render_overlay_scrollbar, rise_in, rotating_chevron, spinning_svg,
+    tooltip_view,
+};
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 pub struct SidebarCallbacks {
     pub on_collapse: Arc<dyn Fn() + 'static>,
@@ -72,6 +75,7 @@ pub struct SidebarViewData<'a> {
     pub draft_panes: &'a HashSet<String>,
     pub bots_collapsed: bool,
     pub expanded_bots: &'a HashSet<String>,
+    pub scroll_handle: gpui::ScrollHandle,
     pub cb: SidebarCallbacks,
 }
 
@@ -370,11 +374,16 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let header = div()
         .h(px(44.0))
         .pl(px(78.0))
-        .pr(px(10.0))
+        .pr(px(9.25))
         .flex()
         .items_center()
         .justify_end()
         .window_control_area(gpui::WindowControlArea::Drag)
+        .on_mouse_down(MouseButton::Left, |ev, window, _| {
+            if ev.click_count == 2 {
+                window.titlebar_double_click();
+            }
+        })
         .child(
             div()
                 .flex()
@@ -382,14 +391,29 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .gap(px(2.0))
                 .child(
                     sidebar_icon_btn("sb-collapse-btn", "icons/panel-left.svg", false, th)
+                        .tooltip(tooltip_view(
+                            tr(lang, "Toggle sidebar", "收起侧边栏"),
+                            Some("⌘B"),
+                            th,
+                        ))
                         .on_click(move |_, _, _| on_collapse()),
                 )
                 .child(
                     sidebar_icon_btn("sb-search-btn", "icons/search.svg", data.search_open, th)
+                        .tooltip(tooltip_view(
+                            tr(lang, "Search sessions", "搜索会话"),
+                            Some("⌘K"),
+                            th,
+                        ))
                         .on_click(move |_, _, _| on_search()),
                 )
                 .child(
                     sidebar_icon_btn("sb-new-chat-btn", "icons/square-pen.svg", false, th)
+                        .tooltip(tooltip_view(
+                            tr(lang, "New session", "新建会话"),
+                            Some("⌘N"),
+                            th,
+                        ))
                         .on_click({
                             let cwd = default_cwd.clone();
                             move |_, _, _| on_new_top(cwd.clone())
@@ -576,7 +600,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     scroll_children.push(
         div()
             .pl(px(16.0))
-            .pr(px(12.0))
+            .pr(px(10.25))
             .pt(px(6.0))
             .pb(px(4.0))
             .flex()
@@ -614,6 +638,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(th.hover))
                     .active(|s| s.opacity(0.68))
+                    .tooltip(tooltip_view(tr(lang, "New bot", "新建机器人"), None, th))
                     .on_click(move |_, _, _| on_new_bot())
                     .child(svg_icon(
                         "icons/plus.svg",
@@ -697,7 +722,15 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         .hover(move |s| s.bg(th.hover))
                         .active(|s| s.opacity(0.74))
                         .on_click(move |_, _, _| on_sel_bot(bot_id.clone()))
-                        .child(render_bot_avatar(bot, 19.0, th))
+                        .child(
+                            div()
+                                .w(px(20.0))
+                                .flex_shrink_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(render_bot_avatar(bot, 18.0, th)),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -846,7 +879,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     scroll_children.push(
         div()
             .pl(px(16.0))
-            .pr(px(12.0))
+            .pr(px(10.25))
             .pt(px(14.0))
             .pb(px(4.0))
             .flex()
@@ -888,6 +921,11 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(th.hover))
                     .active(|s| s.opacity(0.68))
+                    .tooltip(tooltip_view(
+                        tr(lang, "New session", "新建会话"),
+                        Some("⌘N"),
+                        th,
+                    ))
                     .on_click(move |_, _, _| on_new_chats(default_cwd.clone()))
                     .child(svg_icon(
                         "icons/plus.svg",
@@ -1258,10 +1296,12 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .gap(px(2.0))
                 .child(
                     sidebar_icon_btn("sb-settings-btn", "icons/settings.svg", false, th)
+                        .tooltip(tooltip_view(tr(lang, "Settings", "设置"), Some("⌘,"), th))
                         .on_click(move |_, _, _| on_settings()),
                 )
                 .child(
                     sidebar_icon_btn("sb-more-btn", "icons/more-horizontal.svg", data.more_menu_open, th)
+                        .tooltip(tooltip_view(tr(lang, "More actions", "更多选项"), None, th))
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
                             on_more();
@@ -1279,6 +1319,16 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .gap(px(5.0))
                 .cursor(CursorStyle::PointingHand)
                 .hover(move |s| s.bg(th.hover))
+                .active(|s| s.opacity(0.70))
+                .tooltip(tooltip_view(
+                    if data.snapshot.online {
+                        tr(lang, "herdr-core connected · Click to refresh", "herdr-core 已连接 · 点击刷新")
+                    } else {
+                        tr(lang, "herdr-core offline · Click to reconnect", "herdr-core 未连接 · 点击重连")
+                    },
+                    None,
+                    th,
+                ))
                 .on_click(move |_, _, _| on_reconnect())
                 .child(status_dot(
                     if data.snapshot.online {
@@ -1448,12 +1498,22 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .children(search_bar)
         .child(
             div()
-                .id("sb-main-scroll")
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .pb(px(12.0))
-                .overflow_y_scroll()
-                .children(scroll_children),
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .id("sb-main-scroll")
+                        .track_scroll(&data.scroll_handle)
+                        .flex_1()
+                        .min_h_0()
+                        .pb(px(12.0))
+                        .overflow_y_scroll()
+                        .children(scroll_children),
+                )
+                .children(render_overlay_scrollbar(&data.scroll_handle, th)),
         )
         .child(footer)
         .children(more_popover)
@@ -1624,7 +1684,15 @@ fn render_pane_row(
             );
         })
         .on_click(move |_, _, _| on_select(pid.clone()))
-        .child(render_agent_mark(agent, color_mark, 14.5, th))
+        .child(
+            div()
+                .w(px(20.0))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(render_agent_mark(agent, color_mark, 14.5, th)),
+        )
         .child(
             div()
                 .flex_1()

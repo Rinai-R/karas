@@ -1867,3 +1867,330 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         ));
     modal_backdrop_fade("new-chat-backdrop-fade", backdrop)
 }
+
+// =========================================================================
+// Command Palette / Quick Switcher Modal (Cmd+Shift+P)
+// =========================================================================
+
+#[derive(Debug, Clone)]
+pub enum PaletteAction {
+    SelectPane(String),
+    SelectBot(String),
+    SwitchSurface(crate::chat_view::ActiveSurface),
+    ToggleSidebar,
+    ToggleInspector,
+    OpenFilesTree,
+    OpenSettings,
+    OpenSettingsConfig,
+    OpenNewChat,
+    OpenFind,
+    CompactContext,
+    JumpNextAttention,
+    ApplyTheme(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct PaletteItem {
+    pub id: String,
+    pub category: &'static str,
+    pub title: String,
+    pub subtitle: String,
+    pub shortcut: Option<&'static str>,
+    pub icon: &'static str,
+    pub action: PaletteAction,
+}
+
+/// Case-insensitive fuzzy-prefix & substring matcher returning filtered items in relevance order.
+pub fn filter_palette_items<'a>(items: &'a [PaletteItem], query: &str) -> Vec<&'a PaletteItem> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return items.iter().take(24).collect();
+    }
+    let mut scored: Vec<(u8, usize, &'a PaletteItem)> = Vec::new();
+    for (idx, it) in items.iter().enumerate() {
+        let tl = it.title.to_lowercase();
+        let sl = it.subtitle.to_lowercase();
+        let cl = it.category.to_lowercase();
+        let rank = if tl.starts_with(&q) {
+            0
+        } else if tl.contains(&q) {
+            1
+        } else if sl.contains(&q) || cl.contains(&q) {
+            2
+        } else {
+            // Ordered subsequence fuzzy match across title.
+            let mut qi = q.chars().peekable();
+            for c in tl.chars() {
+                if qi.peek() == Some(&c) {
+                    qi.next();
+                }
+            }
+            if qi.peek().is_none() {
+                3
+            } else {
+                continue;
+            }
+        };
+        scored.push((rank, idx, it));
+    }
+    scored.sort_by_key(|(rank, idx, _)| (*rank, *idx));
+    scored.into_iter().take(24).map(|(_, _, it)| it).collect()
+}
+
+pub struct CommandPaletteProps<'a> {
+    pub input: Entity<KarasTextInput>,
+    pub items: &'a [&'a PaletteItem],
+    pub selected_idx: usize,
+    pub theme: KarasTheme,
+    pub lang: Lang,
+    pub on_close: Arc<dyn Fn() + 'static>,
+    pub on_pick: Arc<dyn Fn(PaletteAction) + 'static>,
+}
+
+pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
+    let th = p.theme;
+    let lang = p.lang;
+    let on_close_bg = p.on_close.clone();
+    let sel_clamped = if p.items.is_empty() {
+        0
+    } else {
+        p.selected_idx % p.items.len()
+    };
+
+    let mut rows: Vec<AnyElement> = Vec::new();
+    if p.items.is_empty() {
+        rows.push(
+            div()
+                .px(px(14.0))
+                .py(px(20.0))
+                .text_size(px(12.5))
+                .text_color(th.muted_fg)
+                .text_center()
+                .child(tr(lang, "No matching commands or sessions", "无匹配的命令或会话"))
+                .into_any_element(),
+        );
+    } else {
+        let mut last_cat = "";
+        for (idx, item) in p.items.iter().enumerate() {
+            if item.category != last_cat {
+                last_cat = item.category;
+                rows.push(
+                    div()
+                        .px(px(10.0))
+                        .pt(px(if idx == 0 { 4.0 } else { 9.0 }))
+                        .pb(px(3.0))
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(with_alpha(th.muted_fg, 0.72))
+                        .child(item.category)
+                        .into_any_element(),
+                );
+            }
+            let active = idx == sel_clamped;
+            let act = item.action.clone();
+            let cb = p.on_pick.clone();
+            rows.push(
+                div()
+                    .id(SharedString::from(format!("pal-item-{idx}-{}", item.id)))
+                    .h(px(34.0))
+                    .px(px(10.0))
+                    .rounded(px(8.0))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(10.0))
+                    .cursor(CursorStyle::PointingHand)
+                    .bg(if active {
+                        th.selected
+                    } else {
+                        hsla(0.0, 0.0, 0.0, 0.0)
+                    })
+                    .hover(move |s| s.bg(th.hover))
+                    .active(|s| s.opacity(0.74))
+                    .on_click(move |_, _, _| cb(act.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(9.0))
+                            .child(svg_icon(
+                                item.icon,
+                                13.5,
+                                if active { th.fg } else { th.muted_fg },
+                            ))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_shrink(1.0)
+                                    .text_size(px(12.5))
+                                    .font_weight(if active {
+                                        FontWeight::MEDIUM
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(if active {
+                                        th.fg
+                                    } else {
+                                        with_alpha(th.fg, 0.86)
+                                    })
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .whitespace_nowrap()
+                                    .child(item.title.clone()),
+                            )
+                            .when(!item.subtitle.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .min_w_0()
+                                        .flex_shrink(1.0)
+                                        .text_size(px(11.0))
+                                        .text_color(with_alpha(th.muted_fg, 0.68))
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .whitespace_nowrap()
+                                        .child(item.subtitle.clone()),
+                                )
+                            }),
+                    )
+                    .when_some(item.shortcut, |d, kb| {
+                        d.child(
+                            div()
+                                .flex_shrink_0()
+                                .px(px(5.5))
+                                .py(px(1.5))
+                                .rounded(px(4.5))
+                                .bg(with_alpha(th.fg, if th.dark { 0.08 } else { 0.06 }))
+                                .text_size(px(10.0))
+                                .font_family("JetBrainsMono Nerd Font Mono")
+                                .text_color(th.muted_fg)
+                                .child(kb),
+                        )
+                    })
+                    .into_any_element(),
+            );
+        }
+    }
+
+    let card = div()
+        .id("command-palette-card")
+        .w(px(540.0))
+        .max_h(px(440.0))
+        .rounded(px(14.0))
+        .bg(th.popover)
+        .border_1()
+        .border_color(with_alpha(th.border, 0.95))
+        .shadow_lg()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .px(px(14.0))
+                .py(px(11.0))
+                .border_b_1()
+                .border_color(with_alpha(th.divider, 0.80))
+                .flex()
+                .items_center()
+                .gap(px(9.0))
+                .child(svg_icon("icons/search.svg", 14.5, th.muted_fg))
+                .child(div().flex_1().min_w_0().child(p.input.clone()))
+                .child(
+                    div()
+                        .px(px(5.5))
+                        .py(px(1.5))
+                        .rounded(px(4.5))
+                        .bg(with_alpha(th.fg, if th.dark { 0.08 } else { 0.06 }))
+                        .text_size(px(10.0))
+                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .text_color(th.muted_fg)
+                        .child("Esc"),
+                ),
+        )
+        .child(
+            div()
+                .id("palette-list-scroll")
+                .flex_1()
+                .min_h_0()
+                .p(px(6.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(1.0))
+                .children(rows),
+        )
+        .child(
+            div()
+                .px(px(12.0))
+                .py(px(7.0))
+                .border_t_1()
+                .border_color(with_alpha(th.divider, 0.70))
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(px(10.5))
+                .text_color(with_alpha(th.muted_fg, 0.65))
+                .child(tr(lang, "↑↓ Navigate · ↵ Run · Esc Close", "↑↓ 选择 · ↵ 执行 · Esc 关闭"))
+                .child("⌘⇧P"),
+        );
+
+    let backdrop = div()
+        .id("command-palette-bg")
+        .absolute()
+        .inset_0()
+        .bg(hsla(0.0, 0.0, 0.0, 0.44))
+        .pt(px(86.0))
+        .flex()
+        .items_start()
+        .justify_center()
+        .on_click(move |_, _, _| on_close_bg())
+        .child(modal_card_glide("command-palette-glide", card));
+
+    modal_backdrop_fade("command-palette-backdrop", backdrop)
+}
+
+#[cfg(test)]
+mod palette_tests {
+    use super::*;
+
+    #[test]
+    fn filter_palette_items_ranks_prefix_over_substring_and_fuzzy() {
+        let items = vec![
+            PaletteItem {
+                id: "1".into(),
+                category: "Actions",
+                title: "Open Settings".into(),
+                subtitle: "preferences".into(),
+                shortcut: Some("⌘,"),
+                icon: "icons/settings.svg",
+                action: PaletteAction::OpenSettings,
+            },
+            PaletteItem {
+                id: "2".into(),
+                category: "Actions",
+                title: "Split View".into(),
+                subtitle: "chat terminal".into(),
+                shortcut: Some("⌘\\"),
+                icon: "icons/columns-2.svg",
+                action: PaletteAction::SwitchSurface(crate::chat_view::ActiveSurface::Split),
+            },
+            PaletteItem {
+                id: "3".into(),
+                category: "Themes",
+                title: "Paper Light".into(),
+                subtitle: "theme".into(),
+                shortcut: None,
+                icon: "icons/sparkles.svg",
+                action: PaletteAction::ApplyTheme("paper".into()),
+            },
+        ];
+        let res = filter_palette_items(&items, "sp");
+        assert_eq!(res.len(), 1);
+        assert_eq!(res[0].id, "2");
+
+        let fuzzy = filter_palette_items(&items, "pl");
+        assert!(fuzzy.iter().any(|it| it.id == "3"));
+    }
+}

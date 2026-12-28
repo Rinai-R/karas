@@ -44,9 +44,10 @@ use karas_core::config::KarasConfig;
 use karas_core::herdr::{AttachSession, HerdrClient};
 use smallvec::SmallVec;
 
-use crate::theme::{KarasTheme, with_alpha};
+use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::macos_chrome::open_external_path;
-
+use crate::motion::{popover_entrance, tooltip_view};
+use crate::theme::{KarasTheme, with_alpha};
 const MIN_CONTRAST_RATIO: f32 = 3.5;
 const PAD_X: f32 = 10.0;
 const PAD_Y: f32 = 8.0;
@@ -289,6 +290,9 @@ pub struct GhosttyTerminalView {
     status_line: Option<String>,
     ime_preedit: String,
     last_grid_text: Vec<Vec<String>>,
+    find_open: bool,
+    find_idx: usize,
+    find_input: Entity<KarasTextInput>,
     _pump_task: gpui::Task<()>,
 }
 
@@ -339,6 +343,23 @@ impl GhosttyTerminalView {
         });
 
         let default_font_size = (cfg.terminal.font_size as f32).clamp(10.0, 26.0);
+        let find_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "Find in terminal…", false, true);
+            inp.font_size = 12.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+        cx.subscribe(&find_input, |this, _, ev: &InputEvent, cx| match ev {
+            InputEvent::Changed(_) => {
+                this.find_idx = 0;
+                cx.notify();
+            }
+            InputEvent::Submitted(_) => {
+                this.find_next(cx);
+            }
+            _ => {}
+        })
+        .detach();
 
         Self {
             herdr,
@@ -376,8 +397,47 @@ impl GhosttyTerminalView {
             status_line: None,
             ime_preedit: String::new(),
             last_grid_text: Vec::new(),
+            find_open: false,
+            find_idx: 0,
+            find_input,
             _pump_task: pump_task,
         }
+    }
+
+    pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find_open = true;
+        self.find_idx = 0;
+        let fh = self.find_input.read(cx).focus_handle(cx);
+        window.focus(&fh, cx);
+        cx.notify();
+    }
+
+    pub fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find_open {
+            self.find_open = false;
+            self.find_idx = 0;
+            self.find_input.update(cx, |i, cx| i.clear(cx));
+            window.focus(&self.focus_handle, cx);
+            cx.notify();
+        }
+    }
+
+    pub fn is_find_open(&self) -> bool {
+        self.find_open
+    }
+
+    pub fn find_next(&mut self, cx: &mut Context<Self>) {
+        self.find_idx = self.find_idx.saturating_add(1);
+        cx.notify();
+    }
+
+    pub fn find_prev(&mut self, cx: &mut Context<Self>) {
+        let q = self.find_input.read(cx).text().to_string();
+        let total = find_terminal_grid_matches(&self.last_grid_text, &q).len();
+        if total > 0 {
+            self.find_idx = (self.find_idx + total - 1) % total;
+        }
+        cx.notify();
     }
 
     fn apply_terminal_palette(terminal: &mut Terminal, theme: KarasTheme) {
@@ -393,6 +453,7 @@ impl GhosttyTerminalView {
         self.font_size = self.default_font_size;
         self.line_height = (cfg.terminal.line_height as f32).clamp(1.0, 2.0);
         self.font_weight = (cfg.terminal.font_weight as f32).clamp(200.0, 700.0);
+        self.find_input.update(cx, |i, _| i.apply_theme(&theme));
         self.font_family = resolve_terminal_font(&cfg.terminal.font);
         Self::apply_terminal_palette(&mut self.terminal, theme);
         cx.notify();
@@ -1302,7 +1363,9 @@ impl gpui::Element for GhosttyCanvasElement {
             scrollbar_state,
             scrolled_up_lines,
             term_rows,
-        ) = self.view.update(cx, |view, _| {
+            find_matches,
+            find_active_idx,
+        ) = self.view.update(cx, |view, cx| {
             view.last_bounds = Some(Bounds::new(origin, size(px(inner_w), px(inner_h))));
             view.sync_grid_size(fit_cols, fit_rows, cell_w, cell_h);
             let _ = view.drain_stream();
@@ -1461,6 +1524,17 @@ impl gpui::Element for GhosttyCanvasElement {
                 }
             }
             view.last_grid_text = plain_grid;
+            let find_matches = if view.find_open {
+                let q = view.find_input.read(cx).text().to_string();
+                find_terminal_grid_matches(&view.last_grid_text, &q)
+            } else {
+                Vec::new()
+            };
+            let find_active_idx = if find_matches.is_empty() {
+                0
+            } else {
+                view.find_idx % find_matches.len()
+            };
             (
                 grid_rows,
                 cursor_out,
@@ -1471,6 +1545,8 @@ impl gpui::Element for GhosttyCanvasElement {
                 view.scrollbar_state,
                 view.scrolled_up_lines,
                 view.rows,
+                find_matches,
+                find_active_idx,
             )
         });
 
@@ -1501,6 +1577,24 @@ impl gpui::Element for GhosttyCanvasElement {
                 c += 1;
             }
 
+            // 1b. Paint Terminal Cmd+F search match highlights on Metal GPU.
+            for (m_idx, &(mr, mc0, mc1)) in find_matches.iter().enumerate() {
+                if mr == r_idx && mc1 > mc0 {
+                    let is_active = m_idx == find_active_idx;
+                    let hl_col = if is_active {
+                        with_alpha(theme.warning, if theme.dark { 0.58 } else { 0.48 })
+                    } else {
+                        with_alpha(theme.warning, if theme.dark { 0.26 } else { 0.22 })
+                    };
+                    cell_bg_quads.push(fill(
+                        Bounds::new(
+                            point(origin.x + px(mc0 as f32 * cell_w), row_y),
+                            size(px((mc1 - mc0) as f32 * cell_w), px(cell_h)),
+                        ),
+                        hl_col,
+                    ));
+                }
+            }
             // 2. Render Double / Dotted / Dashed custom underline geometry quads (SGR 4:2, 4:4, 4:5).
             let mut ucol = 0usize;
             while ucol < row.len() {
@@ -1965,6 +2059,100 @@ impl Render for GhosttyTerminalView {
                         .child(label),
                 )
             })
+            .when(self.find_open, |d| {
+                let q = self.find_input.read(cx).text().to_string();
+                let matches = find_terminal_grid_matches(&self.last_grid_text, &q);
+                let total = matches.len();
+                let active_pos = if total > 0 { self.find_idx % total } else { 0 };
+                let has_q = !q.trim().is_empty();
+                let badge = if total == 0 {
+                    "0 / 0".to_string()
+                } else {
+                    format!("{} / {}", active_pos + 1, total)
+                };
+                let bar = div()
+                    .id("term-find-bar")
+                    .w(px(310.0))
+                    .px(px(10.0))
+                    .py(px(6.0))
+                    .rounded(px(10.0))
+                    .bg(th.popover)
+                    .border_1()
+                    .border_color(with_alpha(th.border, 0.90))
+                    .shadow_lg()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.0))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(svg_icon("icons/search.svg", 13.0, th.muted_fg))
+                    .child(div().flex_1().min_w_0().child(self.find_input.clone()))
+                    .when(has_q, |b| {
+                        b.child(
+                            div()
+                                .flex_shrink_0()
+                                .px(px(5.5))
+                                .py(px(1.5))
+                                .rounded(px(5.0))
+                                .bg(th.muted)
+                                .text_size(px(10.5))
+                                .font_family(BUNDLED_MONO_FONT)
+                                .text_color(if total == 0 { th.danger } else { th.fg })
+                                .child(badge),
+                        )
+                    })
+                    .child(
+                        div()
+                            .id("term-find-prev")
+                            .size(px(22.0))
+                            .rounded(px(5.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor(CursorStyle::PointingHand)
+                            .hover(move |s| s.bg(th.hover))
+                            .active(|s| s.opacity(0.68))
+                            .tooltip(tooltip_view("Previous match", None, th))
+                            .on_click(cx.listener(|this, _, _, cx| this.find_prev(cx)))
+                            .child(svg_icon("icons/chevron-left.svg", 12.0, th.muted_fg)),
+                    )
+                    .child(
+                        div()
+                            .id("term-find-next")
+                            .size(px(22.0))
+                            .rounded(px(5.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor(CursorStyle::PointingHand)
+                            .hover(move |s| s.bg(th.hover))
+                            .active(|s| s.opacity(0.68))
+                            .tooltip(tooltip_view("Next match", Some("↵"), th))
+                            .on_click(cx.listener(|this, _, _, cx| this.find_next(cx)))
+                            .child(svg_icon("icons/chevron-right.svg", 12.0, th.muted_fg)),
+                    )
+                    .child(
+                        div()
+                            .id("term-find-close")
+                            .size(px(22.0))
+                            .rounded(px(5.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor(CursorStyle::PointingHand)
+                            .hover(move |s| s.bg(th.hover))
+                            .active(|s| s.opacity(0.68))
+                            .tooltip(tooltip_view("Close", Some("Esc"), th))
+                            .on_click(cx.listener(|this, _, window, cx| this.close_find(window, cx)))
+                            .child(svg_icon("icons/x.svg", 12.0, th.muted_fg)),
+                    );
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(10.0))
+                        .right(px(14.0))
+                        .child(popover_entrance("term-find-anim", bar)),
+                )
+            })
             .when(show_exit_pill, |d| {
                 d.child(
                     div()
@@ -2027,6 +2215,51 @@ fn selection_contains(
     } else {
         true
     }
+}
+
+/// Case-insensitive substring search across the terminal viewport grid.
+/// Returns `(row, start_col, end_col_exclusive)` tuples for Metal GPU cell highlight quads.
+pub(crate) fn find_terminal_grid_matches(
+    grid: &[Vec<String>],
+    query: &str,
+) -> Vec<(usize, usize, usize)> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let needle_chars: Vec<char> = needle.chars().collect();
+    let nlen = needle_chars.len();
+    let mut out = Vec::new();
+    for (r_idx, row) in grid.iter().enumerate() {
+        // Flatten cells into (col_idx, lower_char) pairs so multi-width/empty cells map cleanly.
+        let mut flat: Vec<(usize, char)> = Vec::with_capacity(row.len());
+        for (c_idx, cell) in row.iter().enumerate() {
+            if cell.is_empty() {
+                flat.push((c_idx, ' '));
+            } else {
+                for ch in cell.chars() {
+                    for lc in ch.to_lowercase() {
+                        flat.push((c_idx, lc));
+                    }
+                }
+            }
+        }
+        if flat.len() < nlen {
+            continue;
+        }
+        let mut i = 0usize;
+        while i + nlen <= flat.len() {
+            if (0..nlen).all(|k| flat[i + k].1 == needle_chars[k]) {
+                let c0 = flat[i].0;
+                let c1 = flat[i + nlen - 1].0 + 1;
+                out.push((r_idx, c0, c1));
+                i += nlen;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 /// Encodes clipboard text for terminal paste, wrapping in bracketed paste markers
@@ -2520,5 +2753,22 @@ mod tests {
         .unwrap();
         assert!((bot_h - 50.0).abs() < 0.01);
         assert!(((bot_y + bot_h) - 208.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn find_terminal_grid_matches_finds_case_insensitive_columns() {
+        let grid = vec![
+            vec!["h", "e", "l", "l", "o", " ", "K", "a", "r", "a", "s"]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+            vec!["k", "a", "r", "a", "s", "!", " ", "K", "A", "R", "A", "S"]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+        ];
+        let m = find_terminal_grid_matches(&grid, "karas");
+        assert_eq!(m, vec![(0, 6, 11), (1, 0, 5), (1, 7, 12)]);
+        assert!(find_terminal_grid_matches(&grid, "   ").is_empty());
     }
 }
