@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 
 use karas_core::herdr::{
     FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
@@ -32,9 +33,10 @@ struct State {
 #[derive(Default)]
 struct Screen {
     size: (u16, u16),
+    resized_at: Option<Instant>,
     /// Everything the program printed.
     output: Vec<u8>,
-    /// What the core makes of that at another size, until the program draws it anew.
+    /// What the core shows of that at another size, followed by the new width.
     reflowed: Option<Vec<u8>>,
     typed: Vec<u8>,
     focused: bool,
@@ -204,6 +206,14 @@ impl FakeCore {
         self.0.lock().screens[address].size
     }
 
+    /// The terminal's width, and since when.
+    pub fn resized(&self, address: &str) -> Option<(u16, Instant)> {
+        let state = self.0.lock();
+        let screen = &state.screens[address];
+        Some((screen.size.0, screen.resized_at?))
+    }
+
+    /// From now on the core shows this and the new width after a resize.
     pub fn reflow_as(&self, address: &str, output: &str) {
         self.0.lock().screens.get_mut(address).unwrap().reflowed = Some(output.into());
     }
@@ -277,9 +287,16 @@ impl FakeCore {
                         let new = (u16::from_le_bytes([p[0], p[1]]), u16::from_le_bytes([p[2], p[3]]));
                         if new != screen.size {
                             screen.size = new;
+                            screen.resized_at = Some(Instant::now());
                             screen.show(FRAME_RESIZE, &size(new.0, new.1));
                             let mut repaint = b"\x1b[2J\x1b[3J\x1b[H".to_vec();
-                            repaint.extend_from_slice(screen.reflowed.as_ref().unwrap_or(&screen.output));
+                            match &screen.reflowed {
+                                Some(shown) => {
+                                    repaint.extend_from_slice(shown);
+                                    repaint.extend_from_slice(new.0.to_string().as_bytes());
+                                }
+                                None => repaint.extend_from_slice(&screen.output),
+                            }
                             screen.show(FRAME_DATA, &repaint);
                         }
                     }
