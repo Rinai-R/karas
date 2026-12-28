@@ -10,9 +10,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent, Window, div,
-    prelude::*,
+    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton,
+    MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
 };
+use karas_core::activity::{ActivityTracker, NotificationEvent};
 use karas_core::config::{
     KarasConfig, VersionRow, inspect_config, load_config_checked, load_version_history,
     record_version, save_config_struct, save_config_text, settings_path,
@@ -39,17 +40,19 @@ use crate::chat_view::{
     render_chat_body, render_chat_header,
 };
 use crate::components::{InputEvent, KarasTextInput};
+use crate::composer_extras::{ComposerMemory, matching_slash_commands};
 use crate::files_panel::{
     InspectorSnapshot, InspectorTab, load_inspector_snapshot, render_files_panel,
 };
-use crate::macos_chrome::pick_local_file;
+use crate::macos_chrome::{pick_local_file, post_desktop_notification, set_dock_badge};
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
     BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsTab,
     render_bot_editor_modal, render_new_chat_modal, render_settings_modal,
 };
 use crate::sidebar::{
-    SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, render_sidebar,
+    SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, pane_needs_attention,
+    render_sidebar,
 };
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
@@ -64,6 +67,7 @@ pub struct LaunchOptions {
     pub prompt_suite_dir: Option<PathBuf>,
     pub sidebar_inbox_dir: Option<PathBuf>,
     pub flagship_suite_dir: Option<PathBuf>,
+    pub wave2_suite_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,16 +106,23 @@ pub struct KarasApp {
     pending_prompt: Option<PendingPrompt>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
+    activity: ActivityTracker,
+    composer_mem: ComposerMemory,
     sidebar_open: bool,
     search_open: bool,
+    more_menu_open: bool,
+    unread_only: bool,
+    resizing_sidebar: bool,
     selected_workspace: Option<String>,
     bots_collapsed: bool,
     expanded_bots: HashSet<String>,
     expanded_groups: HashSet<String>,
+    nav_back: Vec<String>,
+    nav_fwd: Vec<String>,
+    slash_idx: usize,
     inspector_open: bool,
     inspector_tab: InspectorTab,
     inspector_snap: InspectorSnapshot,
-
     openui_form_state: HashMap<String, BTreeMap<String, serde_json::Value>>,
     submitted_openui: HashSet<String>,
 
@@ -236,10 +247,69 @@ impl KarasApp {
             inp
         });
 
-        // Subscribe to Composer Enter submission and search changes.
+        // Subscribe to Composer submission, live slash-command updates, clipboard image/file paste,
+        // prompt history recall, and Tab completion.
         let sub_comp = cx.subscribe(&composer_input, |this, _, ev, cx| match ev {
-            InputEvent::Submitted(_) => this.send_composer(cx),
-            InputEvent::Changed(_) => {}
+            InputEvent::Submitted(_) => {
+                let raw = this.composer_input.read(cx).text().to_string();
+                let matches = matching_slash_commands(&raw);
+                if !matches.is_empty() {
+                    let idx = this.slash_idx.min(matches.len() - 1);
+                    let cmd = matches[idx].cmd;
+                    this.execute_slash_command(cmd, cx);
+                } else {
+                    this.send_composer(cx);
+                }
+            }
+            InputEvent::Changed(_) => {
+                this.slash_idx = 0;
+                cx.notify();
+            }
+            InputEvent::PastedImage { format, bytes } => {
+                this.handle_pasted_image(format, bytes, cx);
+            }
+            InputEvent::PastedFiles(paths) => {
+                this.handle_pasted_files(paths, cx);
+            }
+            InputEvent::HistoryPrev => {
+                let raw = this.composer_input.read(cx).text().to_string();
+                let matches = matching_slash_commands(&raw);
+                if !matches.is_empty() {
+                    this.slash_idx = if this.slash_idx == 0 {
+                        matches.len() - 1
+                    } else {
+                        this.slash_idx - 1
+                    };
+                    cx.notify();
+                } else if let Some(pid) = this.active_pane_id.clone()
+                    && let Some(prev) = this.composer_mem.history_prev(&pid, &raw)
+                {
+                    this.composer_input.update(cx, |inp, cx| inp.set_text(prev, cx));
+                }
+            }
+            InputEvent::HistoryNext => {
+                let raw = this.composer_input.read(cx).text().to_string();
+                let matches = matching_slash_commands(&raw);
+                if !matches.is_empty() {
+                    this.slash_idx = (this.slash_idx + 1) % matches.len();
+                    cx.notify();
+                } else if let Some(pid) = this.active_pane_id.clone()
+                    && let Some(next) = this.composer_mem.history_next(&pid)
+                {
+                    this.composer_input.update(cx, |inp, cx| inp.set_text(next, cx));
+                }
+            }
+            InputEvent::TabComplete => {
+                let raw = this.composer_input.read(cx).text().to_string();
+                let matches = matching_slash_commands(&raw);
+                if !matches.is_empty() {
+                    let idx = this.slash_idx.min(matches.len() - 1);
+                    let cmd = matches[idx].cmd.to_string();
+                    this.composer_input.update(cx, |inp, cx| inp.set_text(cmd, cx));
+                    this.slash_idx = 0;
+                    cx.notify();
+                }
+            }
         });
         let sub_search = cx.subscribe(&search_input, |_, _, ev, cx| {
             if matches!(ev, InputEvent::Changed(_)) {
@@ -281,12 +351,20 @@ impl KarasApp {
             pending_prompt: None,
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
+            activity: ActivityTracker::load(),
+            composer_mem: ComposerMemory::default(),
             sidebar_open: true,
             search_open: false,
+            more_menu_open: false,
+            unread_only: false,
+            resizing_sidebar: false,
             selected_workspace: None,
             bots_collapsed: false,
             expanded_bots: HashSet::new(),
             expanded_groups: HashSet::new(),
+            nav_back: Vec::new(),
+            nav_fwd: Vec::new(),
+            slash_idx: 0,
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,
             inspector_snap: InspectorSnapshot::default(),
@@ -347,6 +425,7 @@ impl KarasApp {
             && opts.prompt_suite_dir.is_none()
             && opts.sidebar_inbox_dir.is_none()
             && opts.flagship_suite_dir.is_none()
+            && opts.wave2_suite_dir.is_none()
         {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
@@ -996,6 +1075,201 @@ impl KarasApp {
             app._bg_tasks.push(suite_task);
         }
 
+        if let Some(out_dir) = opts.wave2_suite_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+                let snap_frame = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
+                    #[cfg(feature = "screenshot-capture")]
+                    if let Ok(Ok(img)) = cx.update(|window, cx| {
+                        window.refresh();
+                        let _ = window.draw(cx);
+                        window.render_to_image()
+                    }) {
+                        let _ = img.save(dir.join(name));
+                        eprintln!("[wave2-suite] captured {name} ({}x{})", img.width(), img.height());
+                    }
+                    #[cfg(not(feature = "screenshot-capture"))]
+                    let _ = (name, cx, dir);
+                };
+
+                // Prepare a temporary sample PNG for realistic pasted image thumbnail chip!
+                let sample_png_path = std::env::temp_dir().join("karas-wave2-clip.png");
+                {
+                    let mut im = image::RgbaImage::new(64, 64);
+                    for y in 0..64u32 {
+                        for x in 0..64u32 {
+                            let r = (70 + x * 2) as u8;
+                            let g = (110 + y * 2) as u8;
+                            let b = 235u8;
+                            im.put_pixel(x, y, image::Rgba([r, g, b, 255]));
+                        }
+                    }
+                    let _ = image::DynamicImage::ImageRgba8(im).save(&sample_png_path);
+                }
+
+                // 1. Split View (Chat + Ghostty Terminal side-by-side) + Pinned/Unread/Muted/Draft + HistoryNav
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.cfg.pane_gap = 0;
+                    app.recompute_theme(window, cx);
+                    app.seed_rich_media_stress();
+                    let now_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(1766800500000);
+                    let cwd = std::env::current_dir()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|_| "/Users/rinai/project".to_string());
+                    app.snapshot = HerdrSnapshot {
+                        online: true,
+                        host_name: "This computer".to_string(),
+                        workspaces: vec![
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-karas".to_string(),
+                                label: "karas".to_string(),
+                                folder: format!("{cwd}/karas"),
+                            },
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-herdr".to_string(),
+                                label: "herdr".to_string(),
+                                folder: format!("{cwd}/herdr"),
+                            },
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-web".to_string(),
+                                label: "website".to_string(),
+                                folder: format!("{cwd}/website"),
+                            },
+                        ],
+                        panes: vec![
+                            HerdrPane {
+                                id: "t6".to_string(),
+                                address: "t6".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "GPUI Metal Pipeline".to_string(),
+                                status: "working".to_string(),
+                                last_active_ms: now_ms - 60_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t9".to_string(),
+                                address: "t9".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "claude".to_string(),
+                                title: "Relay backoff".to_string(),
+                                status: "blocked".to_string(),
+                                blocked_kind: "approval".to_string(),
+                                last_active_ms: now_ms - 30_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t201".to_string(),
+                                address: "t201".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "claude".to_string(),
+                                title: "Hosts list refactor".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 1_800_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t202".to_string(),
+                                address: "t202".to_string(),
+                                workspace_id: "ws-herdr".to_string(),
+                                workspace_label: "herdr".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "0.6 release notes".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 4_200_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t203".to_string(),
+                                address: "t203".to_string(),
+                                workspace_id: "ws-web".to_string(),
+                                workspace_label: "website".to_string(),
+                                cwd,
+                                agent: "codex".to_string(),
+                                title: "Flaky deploy check".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 100_000_000,
+                                ..Default::default()
+                            },
+                        ],
+                        installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                    };
+                    app.recompute_partition();
+                    let tmp_state = std::env::temp_dir().join("karas-wave2-ui-state.json");
+                    let _ = std::fs::remove_file(&tmp_state);
+                    app.activity = ActivityTracker::load_from(tmp_state);
+                    app.activity.toggle_pin("t6");
+                    app.activity.toggle_mute("t203");
+                    app.activity.mark_unread("t201");
+                    app.composer_mem
+                        .save_draft("t202", "Draft: check changelog".to_string(), vec![]);
+                    app.nav_back = vec!["t201".to_string()];
+                    app.active_pane_id = Some("t6".to_string());
+                    app.surface = ActiveSurface::Split;
+                    let stream = build_terminal_fidelity_stress_stream();
+                    app.terminal_view
+                        .update(cx, |tv, cx| tv.feed_vt_bytes(&stream, cx));
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                snap_frame("01-split-chat-terminal.png", cx, &out_dir);
+
+                // 2. Slash Command Popover + Pasted Image Thumbnail Chip in Chat view
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.surface = ActiveSurface::Chat;
+                    app.attachments = vec![PendingAttachment {
+                        name: "screenshot-clip.png".to_string(),
+                        path: sample_png_path.to_string_lossy().to_string(),
+                    }];
+                    app.composer_input
+                        .update(cx, |inp, cx| inp.set_text("/".to_string(), cx));
+                    app.slash_idx = 2;
+                    cx.notify();
+                });
+                wait_frame(350).await;
+                snap_frame("02-slash-popover-and-image-chip.png", cx, &out_dir);
+
+                // 3. Sidebar More Popover open
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.composer_input.update(cx, |inp, cx| inp.clear(cx));
+                    app.attachments.clear();
+                    app.more_menu_open = true;
+                    cx.notify();
+                });
+                wait_frame(300).await;
+                snap_frame("03-sidebar-more-popover.png", cx, &out_dir);
+
+                // 4. Split View in Light Mode
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.more_menu_open = false;
+                    app.surface = ActiveSurface::Split;
+                    app.cfg.appearance = "light".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(400).await;
+                snap_frame("04-split-light-mode.png", cx, &out_dir);
+
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
         app
     }
 
@@ -1456,6 +1730,31 @@ flowchart LR
     }
 
     fn apply_herdr_snapshot(&mut self, snap: HerdrSnapshot, cx: &mut Context<Self>) {
+        let events = self
+            .activity
+            .ingest_snapshot(&snap, self.active_pane_id.as_deref());
+        let needs_count = snap.panes.iter().filter(|p| pane_needs_attention(p)).count();
+        set_dock_badge(needs_count);
+        for ev in events {
+            match ev {
+                NotificationEvent::NeedsAttention { title, kind, .. } => {
+                    let sub = if kind.eq_ignore_ascii_case("approval") {
+                        tr(self.lang, "Approval needed", "等待审批")
+                    } else {
+                        tr(self.lang, "Needs your input", "等待你的回复")
+                    };
+                    post_desktop_notification("Karas", sub, &title);
+                }
+                NotificationEvent::Finished { title, .. } => {
+                    post_desktop_notification(
+                        "Karas",
+                        tr(self.lang, "Agent finished", "任务已完成"),
+                        &title,
+                    );
+                }
+            }
+        }
+
         self.snapshot = snap;
         self.recompute_partition();
         if let Some(cur) = &self.active_pane_id
@@ -1463,7 +1762,7 @@ flowchart LR
         {
             self.active_pane_id = self.snapshot.panes.first().map(|p| p.id.clone());
             self.transcript_key = (None, 0);
-            if self.surface == ActiveSurface::Terminal {
+            if matches!(self.surface, ActiveSurface::Terminal | ActiveSurface::Split) {
                 let addr = self.active_pane().map(|p| p.address.clone());
                 self.terminal_view
                     .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
@@ -1568,10 +1867,70 @@ flowchart LR
     }
 
     fn select_pane(&mut self, pane_id: String, cx: &mut Context<Self>) {
+        if self.active_pane_id.as_deref() == Some(pane_id.as_str()) {
+            self.activity.mark_read(&pane_id);
+            cx.notify();
+            return;
+        }
+        if let Some(prev) = self.active_pane_id.clone() {
+            self.nav_back.push(prev);
+            if self.nav_back.len() > 40 {
+                self.nav_back.remove(0);
+            }
+            self.nav_fwd.clear();
+        }
+        self.select_pane_internal(pane_id, cx);
+    }
+
+    fn go_back(&mut self, cx: &mut Context<Self>) {
+        while let Some(target) = self.nav_back.pop() {
+            if self.snapshot.panes.iter().any(|p| p.id == target)
+                && self.active_pane_id.as_deref() != Some(target.as_str())
+            {
+                if let Some(cur) = self.active_pane_id.clone() {
+                    self.nav_fwd.push(cur);
+                }
+                self.select_pane_internal(target, cx);
+                return;
+            }
+        }
+    }
+
+    fn go_forward(&mut self, cx: &mut Context<Self>) {
+        while let Some(target) = self.nav_fwd.pop() {
+            if self.snapshot.panes.iter().any(|p| p.id == target)
+                && self.active_pane_id.as_deref() != Some(target.as_str())
+            {
+                if let Some(cur) = self.active_pane_id.clone() {
+                    self.nav_back.push(cur);
+                }
+                self.select_pane_internal(target, cx);
+                return;
+            }
+        }
+    }
+
+    fn select_pane_internal(&mut self, pane_id: String, cx: &mut Context<Self>) {
+        if let Some(prev_id) = self.active_pane_id.clone()
+            && prev_id != pane_id
+        {
+            let draft_text = self.composer_input.read(cx).text().to_string();
+            let draft_atts = std::mem::take(&mut self.attachments);
+            self.composer_mem
+                .save_draft(&prev_id, draft_text, draft_atts);
+        }
+        let restored = self.composer_mem.take_draft(&pane_id);
+        self.attachments = restored.attachments;
+        self.composer_input
+            .update(cx, |inp, cx| inp.set_text(restored.text, cx));
+        self.slash_idx = 0;
+        self.activity.mark_read(&pane_id);
+
         self.active_pane_id = Some(pane_id);
         self.active_bot_id = None;
         self.model_menu_open = false;
         self.effort_menu_open = false;
+        self.more_menu_open = false;
         self.chat_visible_limit = 80;
         self.chat_pinned_bottom = true;
         self.transcript_key = (None, 0);
@@ -1580,7 +1939,7 @@ flowchart LR
         }
         self.scroll_chat_to_bottom();
         self.ensure_active_models_loaded(cx);
-        if self.surface == ActiveSurface::Terminal {
+        if matches!(self.surface, ActiveSurface::Terminal | ActiveSurface::Split) {
             let addr = self.active_pane().map(|p| p.address.clone());
             self.terminal_view
                 .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
@@ -1591,7 +1950,6 @@ flowchart LR
         }
         cx.notify();
     }
-
     fn select_bot(&mut self, bot_id: String, cx: &mut Context<Self>) {
         self.active_bot_id = Some(bot_id.clone());
         self.model_menu_open = false;
@@ -1620,13 +1978,133 @@ flowchart LR
 
     fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {
         self.surface = surface;
-        if surface == ActiveSurface::Terminal {
+        if matches!(surface, ActiveSurface::Terminal | ActiveSurface::Split) {
             let addr = self.active_pane().map(|p| p.address.clone());
             self.terminal_view.update(cx, |tv, cx| {
                 tv.attach_pane(addr.as_deref(), cx);
             });
-            let fh = self.terminal_view.read(cx).focus_handle(cx);
-            window.focus(&fh, cx);
+            if surface == ActiveSurface::Terminal {
+                let fh = self.terminal_view.read(cx).focus_handle(cx);
+                window.focus(&fh, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn handle_pasted_image(&mut self, format: &str, bytes: &[u8], cx: &mut Context<Self>) {
+        if bytes.is_empty() {
+            return;
+        }
+        let ext = if format.is_empty() { "png" } else { format };
+        let fname = format!("clipboard-{}.{ext}", &uuid::Uuid::new_v4().to_string()[..8]);
+        let local_path = std::env::temp_dir().join(&fname);
+        if std::fs::write(&local_path, bytes).is_err() {
+            return;
+        }
+        let attach_path = if let (Some(c), Some(p)) = (self.herdr.clone(), self.active_pane().cloned())
+            && let Ok(remote) = c.put_file(&p.address, &fname, bytes)
+        {
+            remote
+        } else {
+            local_path.to_string_lossy().to_string()
+        };
+        self.attachments.push(PendingAttachment {
+            name: fname,
+            path: attach_path,
+        });
+        self.status_banner = Some(tr(self.lang, "Attached clipboard image", "已粘贴剪贴板图片").to_string());
+        cx.notify();
+    }
+
+    fn handle_pasted_files(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        for local_path in paths {
+            let name = local_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "file".to_string());
+            let attach_path = if let (Some(c), Some(p)) = (self.herdr.clone(), self.active_pane().cloned())
+                && let Ok(bytes) = std::fs::read(local_path)
+                && let Ok(remote) = c.put_file(&p.address, &name, &bytes)
+            {
+                remote
+            } else {
+                local_path.to_string_lossy().to_string()
+            };
+            self.attachments.push(PendingAttachment {
+                name,
+                path: attach_path,
+            });
+        }
+        cx.notify();
+    }
+
+    fn execute_slash_command(&mut self, cmd: &str, cx: &mut Context<Self>) {
+        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
+        self.slash_idx = 0;
+        match cmd {
+            "/split" => {
+                self.surface = if self.surface == ActiveSurface::Split {
+                    ActiveSurface::Chat
+                } else {
+                    let addr = self.active_pane().map(|p| p.address.clone());
+                    self.terminal_view
+                        .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+                    ActiveSurface::Split
+                };
+            }
+            "/terminal" => {
+                self.surface = if self.surface == ActiveSurface::Terminal {
+                    ActiveSurface::Chat
+                } else {
+                    let addr = self.active_pane().map(|p| p.address.clone());
+                    self.terminal_view
+                        .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+                    ActiveSurface::Terminal
+                };
+            }
+            "/files" => {
+                self.inspector_open = !self.inspector_open;
+                if self.inspector_open {
+                    self.refresh_inspector();
+                }
+            }
+            "/settings" => {
+                self.active_modal = ActiveModal::Settings;
+                self.settings_tab = SettingsTab::Visual;
+                self.jsonc_error = None;
+                let raw = self.cfg_raw.clone();
+                self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+            }
+            "/new" => {
+                let cwd = self
+                    .active_pane()
+                    .map(|p| p.cwd.clone())
+                    .unwrap_or_else(|| "/".to_string());
+                self.new_chat_cwd_input
+                    .update(cx, |i, cx| i.set_text(cwd, cx));
+                self.active_modal = ActiveModal::NewChat;
+            }
+            "/model" => {
+                self.model_menu_open = true;
+                self.effort_menu_open = false;
+                self.ensure_active_models_loaded(cx);
+            }
+            "/effort" => {
+                self.effort_menu_open = true;
+                self.model_menu_open = false;
+            }
+            "/compact" => {
+                let ag = self
+                    .active_pane()
+                    .map(|p| p.display_agent().to_string())
+                    .unwrap_or_else(|| "omp".to_string());
+                if let Some(c) = compact_command(&ag) {
+                    self.send_slash_command(c.to_string(), cx);
+                }
+            }
+            other => {
+                self.send_slash_command(other.to_string(), cx);
+            }
         }
         cx.notify();
     }
@@ -1639,6 +2117,9 @@ flowchart LR
         let Some(pane) = self.active_pane().cloned() else {
             return;
         };
+        if !raw_text.is_empty() {
+            self.composer_mem.push_history(&pane.id, raw_text.clone());
+        }
         let mut parts = Vec::new();
         for att in &self.attachments {
             parts.push(format!("@{}", att.path));
@@ -1652,6 +2133,7 @@ flowchart LR
 
         self.attachments.clear();
         self.composer_input.update(cx, |inp, cx| inp.clear(cx));
+        self.slash_idx = 0;
         self.scroll_chat_to_bottom();
 
         if let Some(client) = client {
@@ -1743,9 +2225,10 @@ flowchart LR
                 cx.stop_propagation();
                 return;
             }
-            if self.model_menu_open || self.effort_menu_open {
+            if self.model_menu_open || self.effort_menu_open || self.more_menu_open {
                 self.model_menu_open = false;
                 self.effort_menu_open = false;
+                self.more_menu_open = false;
                 cx.notify();
                 cx.stop_propagation();
                 return;
@@ -1817,6 +2300,23 @@ flowchart LR
                     self.switch_surface(next, window, cx);
                     cx.stop_propagation();
                 }
+                "\\" => {
+                    let next = if self.surface == ActiveSurface::Split {
+                        ActiveSurface::Chat
+                    } else {
+                        ActiveSurface::Split
+                    };
+                    self.switch_surface(next, window, cx);
+                    cx.stop_propagation();
+                }
+                "[" => {
+                    self.go_back(cx);
+                    cx.stop_propagation();
+                }
+                "]" => {
+                    self.go_forward(cx);
+                    cx.stop_propagation();
+                }
                 "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
                     if let Ok(idx) = ks.key.parse::<usize>() {
                         let target_id = ordered_quick_jump_panes(&self.snapshot, &self.partition)
@@ -1882,6 +2382,8 @@ impl Render for KarasApp {
         };
 
         // ---- Sidebar ----
+        let pinned_set = self.activity.pinned_set();
+        let draft_set = self.composer_mem.draft_pane_ids();
         let sidebar_el = self.sidebar_open.then(|| {
             let search_q = self.search_input.read(cx).text().to_string();
             let cb = SidebarCallbacks {
@@ -1894,6 +2396,26 @@ impl Render for KarasApp {
                     if !a.search_open {
                         a.search_input.update(cx, |i, cx| i.clear(cx));
                     }
+                    cx.notify();
+                }),
+                on_toggle_more_menu: cb_app(|a, cx| {
+                    a.more_menu_open = !a.more_menu_open;
+                    cx.notify();
+                }),
+                on_toggle_unread_only: cb_app(|a, cx| {
+                    a.unread_only = !a.unread_only;
+                    a.more_menu_open = false;
+                    cx.notify();
+                }),
+                on_toggle_group_by_workspace: cb_app(|a, cx| {
+                    let next = !a.activity.group_by_workspace();
+                    a.activity.set_group_by_workspace(next);
+                    a.more_menu_open = false;
+                    cx.notify();
+                }),
+                on_mark_all_read: cb_app(|a, cx| {
+                    a.activity.mark_all_read();
+                    a.more_menu_open = false;
                     cx.notify();
                 }),
                 on_select_workspace: {
@@ -2008,7 +2530,26 @@ impl Render for KarasApp {
                     a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
                     cx.notify();
                 }),
+                on_toggle_pin_pane: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |pid| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.activity.toggle_pin(&pid);
+                            cx.notify();
+                        });
+                    })
+                },
+                on_toggle_mute_pane: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |pid| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.activity.toggle_mute(&pid);
+                            cx.notify();
+                        });
+                    })
+                },
                 on_reconnect_herdr: cb_app(|a, cx| {
+                    a.more_menu_open = false;
                     a.herdr = HerdrClient::connect_default();
                     let h = a.herdr.clone();
                     a.terminal_view.update(cx, |tv, _| tv.set_herdr(h));
@@ -2017,6 +2558,10 @@ impl Render for KarasApp {
                     {
                         a.apply_herdr_snapshot(snap, cx);
                     }
+                    cx.notify();
+                }),
+                on_start_resize: cb_app(|a, cx| {
+                    a.resizing_sidebar = true;
                     cx.notify();
                 }),
             };
@@ -2034,6 +2579,13 @@ impl Render for KarasApp {
                 search_open: self.search_open,
                 search_query: &search_q,
                 search_input: self.search_input.clone(),
+                more_menu_open: self.more_menu_open,
+                unread_only: self.unread_only,
+                group_by_workspace: self.activity.group_by_workspace(),
+                pinned_panes: &pinned_set,
+                muted_panes: self.activity.muted_set(),
+                unread_panes: self.activity.unread_set(),
+                draft_panes: &draft_set,
                 bots_collapsed: self.bots_collapsed,
                 expanded_bots: &self.expanded_bots,
                 cb,
@@ -2052,12 +2604,16 @@ impl Render for KarasApp {
             surface: self.surface,
             inspector_open: self.inspector_open,
             dirty_count: self.inspector_snap.changes.len(),
+            can_go_back: !self.nav_back.is_empty(),
+            can_go_forward: !self.nav_fwd.is_empty(),
             theme: th,
             lang,
             on_expand_sidebar: cb_app(|a, cx| {
                 a.sidebar_open = true;
                 cx.notify();
             }),
+            on_nav_back: cb_app(|a, cx| a.go_back(cx)),
+            on_nav_forward: cb_app(|a, cx| a.go_forward(cx)),
             on_switch_surface: {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |surf| {
@@ -2072,7 +2628,6 @@ impl Render for KarasApp {
                 cx.notify();
             }),
         });
-
         // ---- Main Surface: Chat OR True Ghostty Terminal ----
         let main_surface: gpui::AnyElement = match self.surface {
             ActiveSurface::Terminal => div()
@@ -2081,8 +2636,10 @@ impl Render for KarasApp {
                 .w_full()
                 .child(self.terminal_view.clone())
                 .into_any_element(),
-            ActiveSurface::Chat => {
+            ActiveSurface::Chat | ActiveSurface::Split => {
                 let m_query = self.model_search_input.read(cx).text().to_string();
+                let composer_txt = self.composer_input.read(cx).text().to_string();
+                let slash_matches = matching_slash_commands(&composer_txt);
                 let cb = ChatBodyCallbacks {
                     on_toggle_group: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -2365,9 +2922,15 @@ impl Render for KarasApp {
                             a.send_slash_command(cmd.to_string(), cx);
                         }
                     }),
+                    on_pick_slash_cmd: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |cmd| {
+                            defer_app(&acx, &e, move |a, cx| a.execute_slash_command(cmd, cx));
+                        })
+                    },
                 };
 
-                render_chat_body(ChatBodyProps {
+                let chat_el = render_chat_body(ChatBodyProps {
                     cfg: &self.cfg,
                     theme: th,
                     lang,
@@ -2388,11 +2951,34 @@ impl Render for KarasApp {
                     model_search_query: &m_query,
                     model_menu_open: self.model_menu_open,
                     effort_menu_open: self.effort_menu_open,
+                    slash_matches: &slash_matches,
+                    slash_selected_idx: self.slash_idx,
                     attachments: &self.attachments,
                     status_banner: self.status_banner.as_deref(),
                     cb,
-                })
-                .into_any_element()
+                });
+
+                if self.surface == ActiveSurface::Split {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .flex()
+                        .flex_row()
+                        .child(chat_el)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .border_l_1()
+                                .border_color(crate::theme::with_alpha(th.divider, 0.55))
+                                .child(self.terminal_view.clone()),
+                        )
+                        .into_any_element()
+                } else {
+                    chat_el.into_any_element()
+                }
             }
         };
 
@@ -2901,8 +3487,35 @@ impl Render for KarasApp {
             .flex_row()
             .bg(if pane_gap > 0.0 { th.bg } else { canvas_bg })
             .text_color(th.fg)
-            .on_key_down(cx.listener(Self::on_global_key_down));
-
+            .on_key_down(cx.listener(Self::on_global_key_down))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if this.more_menu_open {
+                        this.more_menu_open = false;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+                if this.resizing_sidebar {
+                    let new_w = (f32::from(ev.position.x).round() as u32).clamp(200, 420);
+                    if this.cfg.sidebar.width != new_w {
+                        this.cfg.sidebar.width = new_w;
+                        cx.notify();
+                    }
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, window, cx| {
+                    if this.resizing_sidebar {
+                        this.resizing_sidebar = false;
+                        let w = this.cfg.sidebar.width;
+                        this.mutate_config(window, cx, |c| c.sidebar.width = w);
+                    }
+                }),
+            );
         if !self.cfg.ui.font.trim().is_empty() {
             root = root.font_family(self.cfg.ui.font.clone());
         }

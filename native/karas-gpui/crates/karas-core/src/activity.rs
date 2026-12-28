@@ -1,0 +1,455 @@
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::config::{karas_config_dir, write_file_atomic};
+use crate::herdr::{HerdrPane, HerdrSnapshot};
+
+/// Persisted UI preferences for pane organization and notification muting.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UiPrefsState {
+    pub pinned_panes: Vec<String>,
+    pub muted_panes: HashSet<String>,
+    pub group_by_workspace: bool,
+}
+
+/// High-level notification emitted when a tracked pane transitions state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotificationEvent {
+    NeedsAttention {
+        pane_id: String,
+        title: String,
+        kind: String,
+    },
+    Finished {
+        pane_id: String,
+        title: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PaneActivityState {
+    status: String,
+    blocked: bool,
+}
+
+/// Resolves the UI preferences state file (`~/.config/karas/ui-state.json`).
+pub fn ui_state_path() -> PathBuf {
+    karas_config_dir().join("ui-state.json")
+}
+
+/// Tracks pane pin/mute/grouping preferences, unread badges, and status transitions.
+#[derive(Debug, Clone)]
+pub struct ActivityTracker {
+    path: PathBuf,
+    prefs: UiPrefsState,
+    initialized: bool,
+    prior_states: HashMap<String, PaneActivityState>,
+    unread: HashSet<String>,
+}
+
+impl ActivityTracker {
+    pub fn load() -> Self {
+        Self::load_from(ui_state_path())
+    }
+
+    pub fn load_from(path: PathBuf) -> Self {
+        let prefs = fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<UiPrefsState>(&raw).ok())
+            .unwrap_or_default();
+        Self {
+            path,
+            prefs,
+            initialized: false,
+            prior_states: HashMap::new(),
+            unread: HashSet::new(),
+        }
+    }
+
+    pub fn save(&self) {
+        let Ok(mut body) = serde_json::to_string_pretty(&self.prefs) else {
+            return;
+        };
+        body.push('\n');
+        let Some(file_name) = self.path.file_name().and_then(|n| n.to_str()) else {
+            return;
+        };
+        let dir = match self.path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        let _ = write_file_atomic(dir, file_name, body.as_bytes());
+    }
+
+    pub fn is_pinned(&self, pane_id: &str) -> bool {
+        self.prefs.pinned_panes.iter().any(|id| id == pane_id)
+    }
+
+    pub fn toggle_pin(&mut self, pane_id: &str) {
+        if let Some(pos) = self.prefs.pinned_panes.iter().position(|id| id == pane_id) {
+            self.prefs.pinned_panes.remove(pos);
+        } else {
+            self.prefs.pinned_panes.push(pane_id.to_string());
+        }
+        self.save();
+    }
+
+    pub fn is_muted(&self, pane_id: &str) -> bool {
+        self.prefs.muted_panes.contains(pane_id)
+    }
+
+    pub fn toggle_mute(&mut self, pane_id: &str) {
+        if !self.prefs.muted_panes.remove(pane_id) {
+            self.prefs.muted_panes.insert(pane_id.to_string());
+        }
+        self.save();
+    }
+
+    pub fn group_by_workspace(&self) -> bool {
+        self.prefs.group_by_workspace
+    }
+
+    pub fn set_group_by_workspace(&mut self, v: bool) {
+        self.prefs.group_by_workspace = v;
+        self.save();
+    }
+
+    pub fn is_unread(&self, pane_id: &str) -> bool {
+        self.unread.contains(pane_id)
+    }
+
+    pub fn unread_count(&self) -> usize {
+        self.unread.len()
+    }
+
+    pub fn mark_read(&mut self, pane_id: &str) {
+        self.unread.remove(pane_id);
+    }
+
+    pub fn mark_unread(&mut self, pane_id: &str) {
+        self.unread.insert(pane_id.to_string());
+    }
+
+    pub fn pinned_set(&self) -> HashSet<String> {
+        self.prefs.pinned_panes.iter().cloned().collect()
+    }
+
+    pub fn muted_set(&self) -> &HashSet<String> {
+        &self.prefs.muted_panes
+    }
+
+    pub fn unread_set(&self) -> &HashSet<String> {
+        &self.unread
+    }
+    pub fn mark_all_read(&mut self) {
+        self.unread.clear();
+    }
+
+    pub fn ingest_snapshot(
+        &mut self,
+        snapshot: &HerdrSnapshot,
+        active_pane_id: Option<&str>,
+    ) -> Vec<NotificationEvent> {
+        let mut events = Vec::new();
+        let mut next_states = HashMap::with_capacity(snapshot.panes.len());
+
+        if !self.initialized {
+            self.initialized = true;
+            for pane in &snapshot.panes {
+                next_states.insert(pane.id.clone(), snapshot_state(pane));
+            }
+            self.prior_states = next_states;
+            self.unread.clear();
+            if let Some(active) = active_pane_id {
+                self.unread.remove(active);
+            }
+            return events;
+        }
+
+        for pane in &snapshot.panes {
+            let current = snapshot_state(pane);
+            let prev = self.prior_states.get(&pane.id);
+            let was_blocked = prev.is_some_and(|s| s.blocked);
+            let was_working = prev.is_some_and(|s| is_working(&s.status));
+            let is_active = active_pane_id == Some(pane.id.as_str());
+
+            if !was_blocked && current.blocked {
+                if !is_active {
+                    self.unread.insert(pane.id.clone());
+                }
+                if !self.is_muted(&pane.id) {
+                    let kind = blocked_kind_label(pane);
+                    events.push(NotificationEvent::NeedsAttention {
+                        pane_id: pane.id.clone(),
+                        title: pane_title(pane),
+                        kind,
+                    });
+                }
+            } else if !current.blocked && was_working && is_settled(&current.status) {
+                if !is_active {
+                    self.unread.insert(pane.id.clone());
+                }
+                if !self.is_muted(&pane.id) {
+                    events.push(NotificationEvent::Finished {
+                        pane_id: pane.id.clone(),
+                        title: pane_title(pane),
+                    });
+                }
+            }
+
+            next_states.insert(pane.id.clone(), current);
+        }
+
+        self.prior_states = next_states;
+        self.unread.retain(|id| self.prior_states.contains_key(id));
+        if let Some(active) = active_pane_id {
+            self.unread.remove(active);
+        }
+
+        events
+    }
+}
+
+fn snapshot_state(pane: &HerdrPane) -> PaneActivityState {
+    let blocked = is_blocked(pane);
+    PaneActivityState {
+        status: pane.status.clone(),
+        blocked,
+    }
+}
+
+fn is_blocked(pane: &HerdrPane) -> bool {
+    !pane.blocked_kind.is_empty() || pane.status == "blocked" || pane.status == "waiting"
+}
+
+fn is_working(status: &str) -> bool {
+    matches!(status, "working" | "running")
+}
+
+fn is_settled(status: &str) -> bool {
+    matches!(status, "idle" | "done" | "")
+}
+
+fn blocked_kind_label(pane: &HerdrPane) -> String {
+    let trimmed = pane.blocked_kind.trim();
+    if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else if pane.status == "waiting" {
+        "waiting".to_string()
+    } else {
+        "blocked".to_string()
+    }
+}
+
+fn pane_title(pane: &HerdrPane) -> String {
+    let title = pane.conversation_title();
+    if !title.is_empty() {
+        title
+    } else {
+        pane.id.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    fn make_pane(id: &str, title: &str, status: &str, blocked_kind: &str) -> HerdrPane {
+        HerdrPane {
+            id: id.to_string(),
+            title: title.to_string(),
+            status: status.to_string(),
+            blocked_kind: blocked_kind.to_string(),
+            ..HerdrPane::default()
+        }
+    }
+
+    fn make_snapshot(panes: Vec<HerdrPane>) -> HerdrSnapshot {
+        HerdrSnapshot {
+            online: true,
+            panes,
+            ..HerdrSnapshot::default()
+        }
+    }
+
+    fn temp_state_path(label: &str) -> PathBuf {
+        std::env::temp_dir()
+            .join(format!("karas-activity-{label}-{}", Uuid::new_v4()))
+            .join("ui-state.json")
+    }
+
+    #[test]
+    fn initial_snapshot_is_silent() {
+        let mut tracker = ActivityTracker::load_from(temp_state_path("initial"));
+        let snap = make_snapshot(vec![
+            make_pane("p1", "Build", "working", ""),
+            make_pane("p2", "Review", "blocked", "permission"),
+            make_pane("p3", "Idle", "done", ""),
+        ]);
+
+        let events = tracker.ingest_snapshot(&snap, Some("p1"));
+        assert!(events.is_empty());
+        assert_eq!(tracker.unread_count(), 0);
+        assert!(!tracker.is_unread("p1"));
+        assert!(!tracker.is_unread("p2"));
+        assert!(!tracker.is_unread("p3"));
+    }
+
+    #[test]
+    fn working_to_done_marks_unread_and_emits_finished() {
+        let mut tracker = ActivityTracker::load_from(temp_state_path("finished"));
+        let s1 = make_snapshot(vec![
+            make_pane("p1", "Active", "idle", ""),
+            make_pane("p2", "Refactor", "working", ""),
+        ]);
+        assert!(tracker.ingest_snapshot(&s1, Some("p1")).is_empty());
+
+        let s2 = make_snapshot(vec![
+            make_pane("p1", "Active", "idle", ""),
+            make_pane("p2", "Refactor", "done", ""),
+        ]);
+        let events = tracker.ingest_snapshot(&s2, Some("p1"));
+        assert_eq!(
+            events,
+            vec![NotificationEvent::Finished {
+                pane_id: "p2".to_string(),
+                title: "Refactor".to_string(),
+            }]
+        );
+        assert!(tracker.is_unread("p2"));
+        assert_eq!(tracker.unread_count(), 1);
+
+        // Pruning removed pane clears its unread flag.
+        let s3 = make_snapshot(vec![make_pane("p1", "Active", "idle", "")]);
+        assert!(tracker.ingest_snapshot(&s3, Some("p1")).is_empty());
+        assert!(!tracker.is_unread("p2"));
+        assert_eq!(tracker.unread_count(), 0);
+    }
+
+    #[test]
+    fn blocked_transition_marks_unread_and_emits_needs_attention() {
+        let mut tracker = ActivityTracker::load_from(temp_state_path("blocked"));
+        let s1 = make_snapshot(vec![
+            make_pane("p1", "Active", "idle", ""),
+            make_pane("p2", "Deploy", "working", ""),
+        ]);
+        assert!(tracker.ingest_snapshot(&s1, Some("p1")).is_empty());
+
+        let s2 = make_snapshot(vec![
+            make_pane("p1", "Active", "idle", ""),
+            make_pane("p2", "Deploy", "blocked", "approval"),
+        ]);
+        let events = tracker.ingest_snapshot(&s2, Some("p1"));
+        assert_eq!(
+            events,
+            vec![NotificationEvent::NeedsAttention {
+                pane_id: "p2".to_string(),
+                title: "Deploy".to_string(),
+                kind: "approval".to_string(),
+            }]
+        );
+        assert!(tracker.is_unread("p2"));
+
+        // Staying blocked on subsequent snapshot does not re-notify.
+        let events_again = tracker.ingest_snapshot(&s2, Some("p1"));
+        assert!(events_again.is_empty());
+    }
+
+    #[test]
+    fn muted_pane_suppresses_notifications_but_tracks_unread() {
+        let path = temp_state_path("muted");
+        let mut tracker = ActivityTracker::load_from(path.clone());
+        tracker.toggle_mute("p2");
+
+        let s1 = make_snapshot(vec![
+            make_pane("p1", "Active", "idle", ""),
+            make_pane("p2", "Noisy", "running", ""),
+        ]);
+        assert!(tracker.ingest_snapshot(&s1, Some("p1")).is_empty());
+
+        let s2 = make_snapshot(vec![
+            make_pane("p1", "Active", "idle", ""),
+            make_pane("p2", "Noisy", "idle", ""),
+        ]);
+        let events = tracker.ingest_snapshot(&s2, Some("p1"));
+        assert!(events.is_empty());
+        assert!(tracker.is_unread("p2"));
+
+        let s3 = make_snapshot(vec![
+            make_pane("p1", "Active", "idle", ""),
+            make_pane("p2", "Noisy", "waiting", ""),
+        ]);
+        let events2 = tracker.ingest_snapshot(&s3, Some("p1"));
+        assert!(events2.is_empty());
+        assert!(tracker.is_unread("p2"));
+
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn active_pane_is_auto_read() {
+        let mut tracker = ActivityTracker::load_from(temp_state_path("active"));
+        let s1 = make_snapshot(vec![
+            make_pane("p1", "One", "working", ""),
+            make_pane("p2", "Two", "working", ""),
+        ]);
+        assert!(tracker.ingest_snapshot(&s1, Some("p1")).is_empty());
+
+        // p1 is active when it finishes -> not marked unread; p2 is inactive -> marked unread.
+        let s2 = make_snapshot(vec![
+            make_pane("p1", "One", "done", ""),
+            make_pane("p2", "Two", "done", ""),
+        ]);
+        let _ = tracker.ingest_snapshot(&s2, Some("p1"));
+        assert!(!tracker.is_unread("p1"));
+        assert!(tracker.is_unread("p2"));
+        assert_eq!(tracker.unread_count(), 1);
+
+        // Switching active pane to p2 automatically clears its unread state.
+        let _ = tracker.ingest_snapshot(&s2, Some("p2"));
+        assert!(!tracker.is_unread("p2"));
+        assert_eq!(tracker.unread_count(), 0);
+    }
+
+    #[test]
+    fn pin_mute_and_grouping_persist_roundtrip() {
+        let path = temp_state_path("roundtrip");
+        {
+            let mut tracker = ActivityTracker::load_from(path.clone());
+            assert!(!tracker.is_pinned("p1"));
+            assert!(!tracker.is_muted("p2"));
+            assert!(!tracker.group_by_workspace());
+
+            tracker.toggle_pin("p1");
+            tracker.toggle_pin("p3");
+            tracker.toggle_mute("p2");
+            tracker.set_group_by_workspace(true);
+        }
+
+        let mut reloaded = ActivityTracker::load_from(path.clone());
+        assert!(reloaded.is_pinned("p1"));
+        assert!(reloaded.is_pinned("p3"));
+        assert!(!reloaded.is_pinned("p2"));
+        assert!(reloaded.is_muted("p2"));
+        assert!(!reloaded.is_muted("p1"));
+        assert!(reloaded.group_by_workspace());
+
+        // Toggle off and verify persistence again.
+        reloaded.toggle_pin("p1");
+        reloaded.toggle_mute("p2");
+        reloaded.set_group_by_workspace(false);
+
+        let reloaded_again = ActivityTracker::load_from(path.clone());
+        assert!(!reloaded_again.is_pinned("p1"));
+        assert!(reloaded_again.is_pinned("p3"));
+        assert!(!reloaded_again.is_muted("p2"));
+        assert!(!reloaded_again.group_by_workspace());
+
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+}

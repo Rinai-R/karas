@@ -17,6 +17,7 @@ use karas_core::prompt::PendingPrompt;
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, TranscriptSnapshot};
 use karas_core::workspace::KarasBot;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
+use crate::composer_extras::{SlashCommandDef, render_attachment_strip, render_slash_popover};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{render_agent_mark, render_bot_avatar};
@@ -26,6 +27,7 @@ use crate::theme::{KarasTheme, with_alpha};
 pub enum ActiveSurface {
     #[default]
     Chat,
+    Split,
     Terminal,
 }
 
@@ -42,9 +44,13 @@ pub struct ChatHeaderProps<'a> {
     pub surface: ActiveSurface,
     pub inspector_open: bool,
     pub dirty_count: usize,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_expand_sidebar: Arc<dyn Fn() + 'static>,
+    pub on_nav_back: Arc<dyn Fn() + 'static>,
+    pub on_nav_forward: Arc<dyn Fn() + 'static>,
     pub on_switch_surface: Arc<dyn Fn(ActiveSurface) + 'static>,
     pub on_toggle_inspector: Arc<dyn Fn() + 'static>,
 }
@@ -95,11 +101,35 @@ fn header_icon_btn(
         })
 }
 
+fn history_nav_btn(
+    id: &'static str,
+    icon: &'static str,
+    enabled: bool,
+    th: KarasTheme,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(24.0))
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .opacity(if enabled { 0.65 } else { 0.22 })
+        .when(enabled, |d| {
+            d.cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.opacity(1.0).bg(th.hover))
+        })
+        .child(svg_icon(icon, 13.5, th.fg))
+}
+
 pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
     let on_expand = p.on_expand_sidebar.clone();
+    let on_back = p.on_nav_back.clone();
+    let on_fwd = p.on_nav_forward.clone();
     let on_surf_chat = p.on_switch_surface.clone();
+    let on_surf_split = p.on_switch_surface.clone();
     let on_surf_term = p.on_switch_surface.clone();
     let on_insp = p.on_toggle_inspector.clone();
 
@@ -129,7 +159,7 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
 
     div()
         .h(px(44.0))
-        .pl(px(if p.sidebar_open { 20.0 } else { 80.0 }))
+        .pl(px(if p.sidebar_open { 14.0 } else { 80.0 }))
         .pr(px(14.0))
         .flex()
         .items_center()
@@ -147,10 +177,30 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                 .when(!p.sidebar_open, |d| {
                     d.child(
                         header_icon_btn("hdr-expand-sb", "icons/panel-left.svg", false, false, th)
-                            .mr(px(4.0))
+                            .mr(px(2.0))
                             .on_click(move |_, _, _| on_expand()),
                     )
                 })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(1.0))
+                        .mr(px(4.0))
+                        .flex_shrink_0()
+                        .child(
+                            history_nav_btn("hdr-nav-back", "icons/chevron-left.svg", p.can_go_back, th)
+                                .when(p.can_go_back, |d| {
+                                    d.on_click(move |_, _, _| on_back())
+                                }),
+                        )
+                        .child(
+                            history_nav_btn("hdr-nav-fwd", "icons/chevron-right.svg", p.can_go_forward, th)
+                                .when(p.can_go_forward, |d| {
+                                    d.on_click(move |_, _, _| on_fwd())
+                                }),
+                        ),
+                )
                 .when(!folder_name.is_empty(), |d| {
                     d.child(
                         div()
@@ -193,6 +243,16 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         th,
                     )
                     .on_click(move |_, _, _| on_surf_chat(ActiveSurface::Chat)),
+                )
+                .child(
+                    header_icon_btn(
+                        "hdr-mode-split",
+                        "icons/columns-2.svg",
+                        p.surface == ActiveSurface::Split,
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_surf_split(ActiveSurface::Split)),
                 )
                 .child(
                     header_icon_btn(
@@ -253,8 +313,8 @@ pub struct ChatBodyCallbacks {
     pub on_submit_prompt: Arc<dyn Fn() + 'static>,
     pub on_cancel_prompt: Arc<dyn Fn() + 'static>,
     pub on_compact_context: Arc<dyn Fn() + 'static>,
+    pub on_pick_slash_cmd: Arc<dyn Fn(&'static str) + 'static>,
 }
-
 pub struct ChatBodyProps<'a> {
     pub cfg: &'a KarasConfig,
     pub theme: KarasTheme,
@@ -276,11 +336,12 @@ pub struct ChatBodyProps<'a> {
     pub model_search_query: &'a str,
     pub model_menu_open: bool,
     pub effort_menu_open: bool,
+    pub slash_matches: &'a [&'static SlashCommandDef],
+    pub slash_selected_idx: usize,
     pub attachments: &'a [PendingAttachment],
     pub status_banner: Option<&'a str>,
     pub cb: ChatBodyCallbacks,
 }
-
 enum FeedBlock<'a> {
     Single(&'a ChatItem),
     ActivityGroup {
@@ -935,41 +996,20 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .children(pills)
     });
 
-    let att_strip = (!p.attachments.is_empty()).then(|| {
-        let mut chips = Vec::new();
-        for (idx, att) in p.attachments.iter().enumerate() {
-            let cb = p.cb.on_remove_attachment.clone();
-            chips.push(
-                div()
-                    .px(px(8.0))
-                    .py(px(3.5))
-                    .rounded(px(7.0))
-                    .bg(th.muted)
-                    .border_1()
-                    .border_color(th.border)
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(svg_icon("icons/paperclip.svg", 11.5, th.muted_fg))
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(th.fg)
-                            .child(att.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("att-rm-{idx}")))
-                            .cursor(CursorStyle::PointingHand)
-                            .on_click(move |_, _, _| cb(idx))
-                            .child(svg_icon("icons/x.svg", 11.0, th.muted_fg)),
-                    )
-                    .into_any_element(),
-            );
-        }
-        div().flex().flex_wrap().gap(px(6.0)).pb(px(8.0)).children(chips)
+    let att_strip = render_attachment_strip(
+        p.attachments,
+        th,
+        p.cb.on_remove_attachment.clone(),
+    );
+    let slash_popover = (!p.slash_matches.is_empty()).then(|| {
+        render_slash_popover(
+            p.slash_matches,
+            p.slash_selected_idx,
+            th,
+            lang,
+            p.cb.on_pick_slash_cmd.clone(),
+        )
     });
-
     let on_attach = p.cb.on_attach_file.clone();
     let on_model_btn = p.cb.on_toggle_model_menu.clone();
     let on_effort_btn = p.cb.on_toggle_effort_menu.clone();
@@ -1004,6 +1044,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .relative()
                 .flex()
                 .flex_col()
+                .children(slash_popover)
                 .children(model_popover)
                 .children(effort_popover)
                 .when_some(p.status_banner, |d, msg| {

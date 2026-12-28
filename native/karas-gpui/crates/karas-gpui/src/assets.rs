@@ -78,6 +78,8 @@ impl AssetSource for KarasAssets {
             "loader",
             "globe",
             "trash-2",
+            "pin",
+            "columns-2",
         )
     }
 

@@ -1,17 +1,17 @@
 //! Native GPUI Karas Sidebar — Alma-inspired serenity with Karas `Bots` + `Chats` modules:
 //! - Frameless top bar (macOS traffic-light clearance + 3 uniform 28x28 ghost icon buttons)
-//! - Clean host row (no Alma/Herdr mode switcher)
+//! - Clean host row + interactive Alma `More` popover (New session, Mark all read, Unread only, Group by status/workspace, Reconnect, Settings)
 //! - Module 1: `Bots` (flat 32px rows, crisp circular avatars, nested workers, hover-only edit)
-//! - Module 2: `Chats` (wrapping workspace filter chips + `Needs you` / `Working` / `Settled` flat rows, hover-only close)
-//! - Minimal borderless footer
+//! - Module 2: `Chats` (wrapping workspace filter chips + `Pinned` / `Needs you` / `Working` / `Settled` flat rows, unread bold+dot, muted bell, draft pencil, hover Pin/Mute/Close actions)
+//! - Smooth drag-to-resize right edge handle + minimal borderless footer
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, FontWeight, Hsla, ImageSource, SharedString, div, hsla,
-    img, prelude::*, px,
+    AnyElement, CursorStyle, Div, Entity, FontWeight, Hsla, ImageSource, MouseButton, SharedString,
+    div, hsla, img, prelude::*, px,
 };
 use karas_core::config::KarasConfig;
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
@@ -25,6 +25,10 @@ use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 pub struct SidebarCallbacks {
     pub on_collapse: Arc<dyn Fn() + 'static>,
     pub on_toggle_search: Arc<dyn Fn() + 'static>,
+    pub on_toggle_more_menu: Arc<dyn Fn() + 'static>,
+    pub on_toggle_unread_only: Arc<dyn Fn() + 'static>,
+    pub on_toggle_group_by_workspace: Arc<dyn Fn() + 'static>,
+    pub on_mark_all_read: Arc<dyn Fn() + 'static>,
     pub on_select_workspace: Arc<dyn Fn(Option<String>) + 'static>,
     pub on_toggle_bots_section: Arc<dyn Fn() + 'static>,
     pub on_toggle_bot_expand: Arc<dyn Fn(String) + 'static>,
@@ -32,10 +36,13 @@ pub struct SidebarCallbacks {
     pub on_edit_bot: Arc<dyn Fn(String) + 'static>,
     pub on_new_bot: Arc<dyn Fn() + 'static>,
     pub on_select_pane: Arc<dyn Fn(String) + 'static>,
+    pub on_toggle_pin_pane: Arc<dyn Fn(String) + 'static>,
+    pub on_toggle_mute_pane: Arc<dyn Fn(String) + 'static>,
     pub on_close_pane: Arc<dyn Fn(String) + 'static>,
     pub on_new_chat: Arc<dyn Fn(String) + 'static>,
     pub on_open_settings: Arc<dyn Fn() + 'static>,
     pub on_reconnect_herdr: Arc<dyn Fn() + 'static>,
+    pub on_start_resize: Arc<dyn Fn() + 'static>,
 }
 
 pub struct SidebarViewData<'a> {
@@ -51,6 +58,13 @@ pub struct SidebarViewData<'a> {
     pub search_open: bool,
     pub search_query: &'a str,
     pub search_input: Entity<KarasTextInput>,
+    pub more_menu_open: bool,
+    pub unread_only: bool,
+    pub group_by_workspace: bool,
+    pub pinned_panes: &'a HashSet<String>,
+    pub muted_panes: &'a HashSet<String>,
+    pub unread_panes: &'a HashSet<String>,
+    pub draft_panes: &'a HashSet<String>,
     pub bots_collapsed: bool,
     pub expanded_bots: &'a HashSet<String>,
     pub cb: SidebarCallbacks,
@@ -183,7 +197,7 @@ fn sidebar_icon_btn(
         ))
 }
 
-/// Quiet Alma-style sub-group label (`Needs you`, `Working`, `Settled`) inside `Chats`.
+/// Quiet Alma-style sub-group label (`Pinned`, `Needs you`, `Working`, `Settled`) inside `Chats`.
 fn status_sublabel(label: impl Into<SharedString>, top_pad: f32, th: KarasTheme) -> AnyElement {
     div()
         .px(px(14.0))
@@ -265,10 +279,45 @@ pub fn render_agent_mark(agent: &str, active: bool, size_px: f32, th: KarasTheme
     agent_mark(agent, size_px, active, color).into_any_element()
 }
 
+fn popover_menu_row(
+    id: &'static str,
+    icon: &'static str,
+    label: &'static str,
+    checked: bool,
+    th: KarasTheme,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(28.0))
+        .px(px(8.0))
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.0))
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(th.hover))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(7.0))
+                .child(svg_icon(icon, 13.0, th.muted_fg))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(th.fg)
+                        .whitespace_nowrap()
+                        .child(label),
+                ),
+        )
+        .when(checked, |d| d.child(svg_icon("icons/check.svg", 12.0, th.primary)))
+}
+
 pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let th = data.theme;
     let lang = data.lang;
-    let width = (data.cfg.sidebar.width as f32).clamp(210.0, 420.0);
+    let width = (data.cfg.sidebar.width as f32).clamp(200.0, 420.0);
     let bg = th.sidebar_fill(data.cfg);
     let q = data.search_query.trim().to_lowercase();
     let now_ms = SystemTime::now()
@@ -287,8 +336,16 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let on_collapse = data.cb.on_collapse.clone();
     let on_new_top = data.cb.on_new_chat.clone();
     let on_new_chats = data.cb.on_new_chat.clone();
+    let on_new_menu = data.cb.on_new_chat.clone();
     let on_reconnect = data.cb.on_reconnect_herdr.clone();
+    let on_reconnect_menu = data.cb.on_reconnect_herdr.clone();
     let on_settings = data.cb.on_open_settings.clone();
+    let on_settings_menu = data.cb.on_open_settings.clone();
+    let on_more = data.cb.on_toggle_more_menu.clone();
+    let on_unread_only = data.cb.on_toggle_unread_only.clone();
+    let on_group_toggle = data.cb.on_toggle_group_by_workspace.clone();
+    let on_mark_all = data.cb.on_mark_all_read.clone();
+    let on_start_resize = data.cb.on_start_resize.clone();
 
     let default_cwd = data
         .selected_workspace
@@ -334,7 +391,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 ),
         );
 
-    // ---- 2. QUIET HOST BAR (no Alma/Herdr switcher) ----
+    // ---- 2. QUIET HOST BAR (no Alma/Herdr switcher) + Alma `More` Popover ----
     let host_title = if !data.snapshot.online {
         tr(lang, "Offline", "未连接").to_string()
     } else if data.snapshot.host_name.is_empty() {
@@ -342,7 +399,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     } else {
         data.snapshot.host_name.clone()
     };
-    let on_settings_top = on_settings.clone();
     let host_bar = div()
         .px(px(12.0))
         .pt(px(2.0))
@@ -386,14 +442,124 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .items_center()
                 .justify_center()
                 .cursor(CursorStyle::PointingHand)
+                .bg(if data.more_menu_open {
+                    th.selected
+                } else {
+                    hsla(0.0, 0.0, 0.0, 0.0)
+                })
                 .hover(move |s| s.bg(th.hover))
-                .on_click(move |_, _, _| on_settings_top())
+                .on_click(move |_, _, _| on_more())
                 .child(svg_icon(
                     "icons/more-horizontal.svg",
                     14.0,
-                    with_alpha(th.muted_fg, 0.75),
+                    if data.more_menu_open {
+                        th.fg
+                    } else {
+                        with_alpha(th.muted_fg, 0.75)
+                    },
                 )),
         );
+
+    let more_popover = data.more_menu_open.then(|| {
+        let cwd_menu = default_cwd.clone();
+        let has_unread = !data.unread_panes.is_empty();
+        div()
+            .id("sb-more-popover")
+            .absolute()
+            .top(px(76.0))
+            .right(px(10.0))
+            .w(px(194.0))
+            .p(px(5.0))
+            .rounded(px(10.0))
+            .bg(th.popover)
+            .border_1()
+            .border_color(with_alpha(th.border, 0.85))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap(px(1.0))
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(
+                popover_menu_row(
+                    "sb-pop-new",
+                    "icons/plus.svg",
+                    tr(lang, "New session…", "新建会话…"),
+                    false,
+                    th,
+                )
+                .on_click(move |_, _, _| on_new_menu(cwd_menu.clone())),
+            )
+            .when(has_unread, |d| {
+                d.child(
+                    popover_menu_row(
+                        "sb-pop-mark-read",
+                        "icons/check-circle.svg",
+                        tr(lang, "Mark all read", "全部标为已读"),
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_mark_all()),
+                )
+            })
+            .child(
+                div()
+                    .h(px(1.0))
+                    .my(px(3.0))
+                    .mx(px(4.0))
+                    .bg(with_alpha(th.divider, 0.65)),
+            )
+            .child(
+                popover_menu_row(
+                    "sb-pop-unread",
+                    "icons/sparkles.svg",
+                    tr(lang, "Unread only", "仅看未读"),
+                    data.unread_only,
+                    th,
+                )
+                .on_click(move |_, _, _| on_unread_only()),
+            )
+            .child(
+                popover_menu_row(
+                    "sb-pop-group",
+                    "icons/folder.svg",
+                    if data.group_by_workspace {
+                        tr(lang, "Group by status", "按状态分组")
+                    } else {
+                        tr(lang, "Group by workspace", "按工作区分组")
+                    },
+                    data.group_by_workspace,
+                    th,
+                )
+                .on_click(move |_, _, _| on_group_toggle()),
+            )
+            .child(
+                div()
+                    .h(px(1.0))
+                    .my(px(3.0))
+                    .mx(px(4.0))
+                    .bg(with_alpha(th.divider, 0.65)),
+            )
+            .child(
+                popover_menu_row(
+                    "sb-pop-reconnect",
+                    "icons/refresh-cw.svg",
+                    tr(lang, "Reconnect", "重新连接"),
+                    false,
+                    th,
+                )
+                .on_click(move |_, _, _| on_reconnect_menu()),
+            )
+            .child(
+                popover_menu_row(
+                    "sb-pop-settings",
+                    "icons/settings.svg",
+                    tr(lang, "Settings…", "设置…"),
+                    false,
+                    th,
+                )
+                .on_click(move |_, _, _| on_settings_menu()),
+            )
+    });
 
     // Optional live search filter bar (recessed borderless pill).
     let search_bar = data.search_open.then(|| {
@@ -645,14 +811,21 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                             scroll_children.push(render_pane_row(
                                 wp,
                                 kind,
-                                is_w_active,
-                                true,
-                                show_addr,
+                                PaneRowFlags {
+                                    active: is_w_active,
+                                    indented: true,
+                                    show_address_tag: show_addr,
+                                    pinned: data.pinned_panes.contains(&wp.id),
+                                    muted: data.muted_panes.contains(&wp.id),
+                                    unread: !is_w_active && data.unread_panes.contains(&wp.id),
+                                    has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
+                                },
                                 now_ms,
-                                bg,
                                 lang,
                                 th,
                                 data.cb.on_select_pane.clone(),
+                                data.cb.on_toggle_pin_pane.clone(),
+                                data.cb.on_toggle_mute_pane.clone(),
                                 data.cb.on_close_pane.clone(),
                             ));
                         }
@@ -663,7 +836,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     }
 
     // =========================================================================
-    // MODULE 2: CHATS (Workspace filter chips + Needs you / Working / Settled)
+    // MODULE 2: CHATS (Workspace filter chips + Pinned / Needs you / Working / Settled)
     // =========================================================================
     scroll_children.push(
         div()
@@ -675,10 +848,28 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             .justify_between()
             .child(
                 div()
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(with_alpha(th.muted_fg, 0.80))
-                    .child(tr(lang, "Chats", "会话")),
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(with_alpha(th.muted_fg, 0.80))
+                            .child(tr(lang, "Chats", "会话")),
+                    )
+                    .when(data.unread_only, |d| {
+                        d.child(
+                            div()
+                                .px(px(5.0))
+                                .py(px(1.0))
+                                .rounded(px(4.0))
+                                .bg(th.selected)
+                                .text_size(px(10.0))
+                                .text_color(th.fg)
+                                .child(tr(lang, "Unread", "未读")),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -775,10 +966,17 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         scroll_children.push(chip_row.into_any_element());
     }
 
-    // Shared filter predicate for panes (workspace filter + live search query).
+    // Shared filter predicate for panes (workspace filter + unread filter + live search query).
     let pane_matches = |pane: &HerdrPane| -> bool {
         if let Some(ws_sel) = data.selected_workspace
             && workspace_label_for_pane(pane) != ws_sel
+        {
+            return false;
+        }
+        if data.unread_only
+            && data.active_pane_id != Some(pane.id.as_str())
+            && !pane_needs_attention(pane)
+            && !data.unread_panes.contains(&pane.id)
         {
             return false;
         }
@@ -792,145 +990,227 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             || pane.address.to_lowercase().contains(&q)
     };
 
-    // Partition visible unassigned panes into Alma's 3 calm tiers: Needs you / Working / Settled.
-    let mut needs_you: Vec<&HerdrPane> = data
-        .snapshot
-        .panes
-        .iter()
-        .filter(|p| pane_needs_attention(p) && pane_matches(p))
-        .collect();
-    needs_you.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
-    let needs_ids: HashSet<&str> = needs_you.iter().map(|p| p.id.as_str()).collect();
+    let make_flags = |pane: &HerdrPane| -> PaneRowFlags {
+        let is_active = data.active_pane_id == Some(pane.id.as_str());
+        PaneRowFlags {
+            active: is_active,
+            indented: false,
+            show_address_tag: title_counts
+                .get(&pane.conversation_title())
+                .copied()
+                .unwrap_or(0)
+                > 1,
+            pinned: data.pinned_panes.contains(&pane.id),
+            muted: data.muted_panes.contains(&pane.id),
+            unread: !is_active && data.unread_panes.contains(&pane.id),
+            has_draft: !is_active && data.draft_panes.contains(&pane.id),
+        }
+    };
 
-    let mut working: Vec<&HerdrPane> = data
+    // Pinned section (always visible at top of Chats; blocked pinned panes still also show in Needs you).
+    let mut pinned_list: Vec<&HerdrPane> = data
         .snapshot
         .panes
         .iter()
         .filter(|p| {
             !data.partition.owned_panes.contains(&p.id)
-                && !needs_ids.contains(p.id.as_str())
-                && pane_is_working(p)
+                && data.pinned_panes.contains(&p.id)
                 && pane_matches(p)
         })
         .collect();
-    working.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+    pinned_list.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+    let pinned_ids: HashSet<&str> = pinned_list.iter().map(|p| p.id.as_str()).collect();
 
-    let mut settled_by_ws: BTreeMap<String, Vec<&HerdrPane>> = BTreeMap::new();
-    let mut settled_count = 0usize;
-    for pane in &data.snapshot.panes {
-        if data.partition.owned_panes.contains(&pane.id)
-            || needs_ids.contains(pane.id.as_str())
-            || pane_is_working(pane)
-            || !pane_matches(pane)
-        {
-            continue;
+    if !pinned_list.is_empty() {
+        scroll_children.push(status_sublabel(tr(lang, "Pinned", "已置顶"), 6.0, th));
+        for pane in &pinned_list {
+            let kind = if pane_needs_attention(pane) {
+                PaneRowKind::NeedsYou
+            } else if pane_is_working(pane) {
+                PaneRowKind::Working
+            } else {
+                PaneRowKind::Settled
+            };
+            scroll_children.push(render_pane_row(
+                pane,
+                kind,
+                make_flags(pane),
+                now_ms,
+                lang,
+                th,
+                data.cb.on_select_pane.clone(),
+                data.cb.on_toggle_pin_pane.clone(),
+                data.cb.on_toggle_mute_pane.clone(),
+                data.cb.on_close_pane.clone(),
+            ));
         }
-        settled_count += 1;
-        settled_by_ws
-            .entry(workspace_label_for_pane(pane))
-            .or_default()
-            .push(pane);
     }
+
+    // Needs you (always prioritized at top after Pinned, matching Alma).
+    let mut needs_you: Vec<&HerdrPane> = data
+        .snapshot
+        .panes
+        .iter()
+        .filter(|p| pane_needs_attention(p) && !pinned_ids.contains(p.id.as_str()) && pane_matches(p))
+        .collect();
+    needs_you.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+    let needs_ids: HashSet<&str> = needs_you.iter().map(|p| p.id.as_str()).collect();
 
     if !needs_you.is_empty() {
         scroll_children.push(status_sublabel(tr(lang, "Needs you", "待处理"), 6.0, th));
         for pane in &needs_you {
-            let is_active = data.active_pane_id == Some(pane.id.as_str());
-            let show_addr = title_counts
-                .get(&pane.conversation_title())
-                .copied()
-                .unwrap_or(0)
-                > 1;
             scroll_children.push(render_pane_row(
                 pane,
                 PaneRowKind::NeedsYou,
-                is_active,
-                false,
-                show_addr,
+                make_flags(pane),
                 now_ms,
-                bg,
                 lang,
                 th,
                 data.cb.on_select_pane.clone(),
+                data.cb.on_toggle_pin_pane.clone(),
+                data.cb.on_toggle_mute_pane.clone(),
                 data.cb.on_close_pane.clone(),
             ));
         }
     }
 
-    if !working.is_empty() {
-        scroll_children.push(status_sublabel(tr(lang, "Working", "运行中"), 10.0, th));
-        for pane in &working {
-            let is_active = data.active_pane_id == Some(pane.id.as_str());
-            let show_addr = title_counts
-                .get(&pane.conversation_title())
-                .copied()
-                .unwrap_or(0)
-                > 1;
-            scroll_children.push(render_pane_row(
-                pane,
-                PaneRowKind::Working,
-                is_active,
-                false,
-                show_addr,
-                now_ms,
-                bg,
-                lang,
-                th,
-                data.cb.on_select_pane.clone(),
-                data.cb.on_close_pane.clone(),
-            ));
-        }
-    }
-
-    if settled_count > 0 {
-        scroll_children.push(status_sublabel(tr(lang, "Settled", "已完成"), 10.0, th));
-        let show_ws_sublabels = data.selected_workspace.is_none() && ws_order.len() > 1;
-        for (ws_label, mut panes) in settled_by_ws {
-            panes.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
-            if show_ws_sublabels {
-                scroll_children.push(
-                    div()
-                        .px(px(14.0))
-                        .pt(px(5.0))
-                        .pb(px(2.0))
-                        .text_size(px(11.0))
-                        .text_color(with_alpha(th.muted_fg, 0.52))
-                        .child(ws_label)
-                        .into_any_element(),
-                );
+    let mut rendered_rest = 0usize;
+    if data.group_by_workspace {
+        let mut by_ws: BTreeMap<String, Vec<&HerdrPane>> = BTreeMap::new();
+        for pane in &data.snapshot.panes {
+            if data.partition.owned_panes.contains(&pane.id)
+                || pinned_ids.contains(pane.id.as_str())
+                || needs_ids.contains(pane.id.as_str())
+                || !pane_matches(pane)
+            {
+                continue;
             }
+            rendered_rest += 1;
+            by_ws
+                .entry(workspace_label_for_pane(pane))
+                .or_default()
+                .push(pane);
+        }
+        for (ws_label, mut panes) in by_ws {
+            panes.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+            scroll_children.push(status_sublabel(ws_label, 10.0, th));
             for pane in panes {
-                let is_active = data.active_pane_id == Some(pane.id.as_str());
-                let show_addr = title_counts
-                    .get(&pane.conversation_title())
-                    .copied()
-                    .unwrap_or(0)
-                    > 1;
+                let kind = if pane_is_working(pane) {
+                    PaneRowKind::Working
+                } else {
+                    PaneRowKind::Settled
+                };
                 scroll_children.push(render_pane_row(
                     pane,
-                    PaneRowKind::Settled,
-                    is_active,
-                    false,
-                    show_addr,
+                    kind,
+                    make_flags(pane),
                     now_ms,
-                    bg,
                     lang,
                     th,
                     data.cb.on_select_pane.clone(),
+                    data.cb.on_toggle_pin_pane.clone(),
+                    data.cb.on_toggle_mute_pane.clone(),
                     data.cb.on_close_pane.clone(),
                 ));
             }
         }
+    } else {
+        let mut working: Vec<&HerdrPane> = data
+            .snapshot
+            .panes
+            .iter()
+            .filter(|p| {
+                !data.partition.owned_panes.contains(&p.id)
+                    && !pinned_ids.contains(p.id.as_str())
+                    && !needs_ids.contains(p.id.as_str())
+                    && pane_is_working(p)
+                    && pane_matches(p)
+            })
+            .collect();
+        working.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+
+        let mut settled_by_ws: BTreeMap<String, Vec<&HerdrPane>> = BTreeMap::new();
+        let mut settled_count = 0usize;
+        for pane in &data.snapshot.panes {
+            if data.partition.owned_panes.contains(&pane.id)
+                || pinned_ids.contains(pane.id.as_str())
+                || needs_ids.contains(pane.id.as_str())
+                || pane_is_working(pane)
+                || !pane_matches(pane)
+            {
+                continue;
+            }
+            settled_count += 1;
+            settled_by_ws
+                .entry(workspace_label_for_pane(pane))
+                .or_default()
+                .push(pane);
+        }
+        rendered_rest = working.len() + settled_count;
+
+        if !working.is_empty() {
+            scroll_children.push(status_sublabel(tr(lang, "Working", "运行中"), 10.0, th));
+            for pane in &working {
+                scroll_children.push(render_pane_row(
+                    pane,
+                    PaneRowKind::Working,
+                    make_flags(pane),
+                    now_ms,
+                    lang,
+                    th,
+                    data.cb.on_select_pane.clone(),
+                    data.cb.on_toggle_pin_pane.clone(),
+                    data.cb.on_toggle_mute_pane.clone(),
+                    data.cb.on_close_pane.clone(),
+                ));
+            }
+        }
+
+        if settled_count > 0 {
+            scroll_children.push(status_sublabel(tr(lang, "Settled", "已完成"), 10.0, th));
+            let show_ws_sublabels = data.selected_workspace.is_none() && ws_order.len() > 1;
+            for (ws_label, mut panes) in settled_by_ws {
+                panes.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+                if show_ws_sublabels {
+                    scroll_children.push(
+                        div()
+                            .px(px(14.0))
+                            .pt(px(5.0))
+                            .pb(px(2.0))
+                            .text_size(px(11.0))
+                            .text_color(with_alpha(th.muted_fg, 0.52))
+                            .child(ws_label)
+                            .into_any_element(),
+                    );
+                }
+                for pane in panes {
+                    scroll_children.push(render_pane_row(
+                        pane,
+                        PaneRowKind::Settled,
+                        make_flags(pane),
+                        now_ms,
+                        lang,
+                        th,
+                        data.cb.on_select_pane.clone(),
+                        data.cb.on_toggle_pin_pane.clone(),
+                        data.cb.on_toggle_mute_pane.clone(),
+                        data.cb.on_close_pane.clone(),
+                    ));
+                }
+            }
+        }
     }
 
-    if needs_you.is_empty() && working.is_empty() && settled_count == 0 {
+    if pinned_list.is_empty() && needs_you.is_empty() && rendered_rest == 0 {
         scroll_children.push(
             div()
                 .px(px(14.0))
                 .py(px(14.0))
                 .text_size(px(12.0))
                 .text_color(with_alpha(th.muted_fg, 0.68))
-                .child(if data.snapshot.online {
+                .child(if data.unread_only {
+                    tr(lang, "All caught up", "已全部阅读")
+                } else if data.snapshot.online {
                     tr(lang, "No conversations yet", "暂无会话")
                 } else {
                     tr(lang, "herdr isn't running", "herdr 未运行")
@@ -972,7 +1252,23 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 ),
         );
 
+    // Subtle 5px interactive drag-to-resize edge strip along sidebar's right border.
+    let resize_handle = div()
+        .id("sb-resize-handle")
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .right(px(-2.0))
+        .w(px(5.0))
+        .cursor(CursorStyle::ResizeLeftRight)
+        .hover(move |s| s.bg(with_alpha(th.primary, 0.35)))
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            cx.stop_propagation();
+            on_start_resize();
+        });
+
     div()
+        .relative()
         .w(px(width))
         .h_full()
         .flex_shrink_0()
@@ -994,6 +1290,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .children(scroll_children),
         )
         .child(footer)
+        .children(more_popover)
+        .child(resize_handle)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1003,31 +1301,44 @@ enum PaneRowKind {
     Settled,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct PaneRowFlags {
+    active: bool,
+    indented: bool,
+    show_address_tag: bool,
+    pinned: bool,
+    muted: bool,
+    unread: bool,
+    has_draft: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_pane_row(
     pane: &HerdrPane,
     kind: PaneRowKind,
-    active: bool,
-    indented: bool,
-    show_address_tag: bool,
+    flags: PaneRowFlags,
     now_ms: i64,
-    _sidebar_bg: Hsla,
     lang: Lang,
     th: KarasTheme,
     on_select: Arc<dyn Fn(String) + 'static>,
+    on_toggle_pin: Arc<dyn Fn(String) + 'static>,
+    on_toggle_mute: Arc<dyn Fn(String) + 'static>,
     on_close: Arc<dyn Fn(String) + 'static>,
 ) -> AnyElement {
     let pid = pane.id.clone();
+    let pid_pin = pane.id.clone();
+    let pid_mute = pane.id.clone();
     let pid_close = pane.id.clone();
     let grp_name = SharedString::from(format!("sb-row-grp-{}", pane.id));
     let grp_trailing = grp_name.clone();
-    let grp_close = grp_name.clone();
+    let grp_actions = grp_name.clone();
     let agent = pane.display_agent();
     let title = pane.conversation_title();
-    let addr_suffix = (show_address_tag && !pane.address.is_empty()).then(|| pane.address.clone());
-    let is_dim = kind == PaneRowKind::Working && !active;
+    let addr_suffix =
+        (flags.show_address_tag && !pane.address.is_empty()).then(|| pane.address.clone());
+    let is_dim = kind == PaneRowKind::Working && !flags.active;
 
-    let title_color = if active {
+    let title_color = if flags.active || flags.unread {
         th.fg
     } else if kind == PaneRowKind::NeedsYou {
         with_alpha(th.fg, 0.90)
@@ -1072,16 +1383,23 @@ fn render_pane_row(
         PaneRowKind::Settled => {
             let rel = format_relative_time(pane.last_active_ms, now_ms, lang);
             div()
+                .flex()
+                .items_center()
+                .gap(px(5.0))
                 .flex_shrink_0()
-                .text_size(px(11.0))
-                .text_color(with_alpha(th.muted_fg, 0.55))
-                .whitespace_nowrap()
-                .child(rel)
+                .when(flags.unread, |d| d.child(status_dot(th.primary, 6.0)))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(with_alpha(th.muted_fg, 0.55))
+                        .whitespace_nowrap()
+                        .child(rel),
+                )
                 .into_any_element()
         }
     };
 
-    let color_mark = active || kind == PaneRowKind::NeedsYou;
+    let color_mark = flags.active || kind == PaneRowKind::NeedsYou;
 
     div()
         .id(SharedString::from(format!(
@@ -1096,7 +1414,7 @@ fn render_pane_row(
         .group(grp_name)
         .relative()
         .mx(px(8.0))
-        .ml(px(if indented { 22.0 } else { 8.0 }))
+        .ml(px(if flags.indented { 22.0 } else { 8.0 }))
         .h(px(32.0))
         .px(px(8.0))
         .rounded(px(8.0))
@@ -1104,7 +1422,7 @@ fn render_pane_row(
         .items_center()
         .gap(px(8.0))
         .cursor(CursorStyle::PointingHand)
-        .bg(if active {
+        .bg(if flags.active {
             th.selected
         } else {
             hsla(0.0, 0.0, 0.0, 0.0)
@@ -1125,7 +1443,9 @@ fn render_pane_row(
                         .min_w_0()
                         .flex_shrink(1.0)
                         .text_size(px(13.0))
-                        .font_weight(if active {
+                        .font_weight(if flags.unread {
+                            FontWeight::SEMIBOLD
+                        } else if flags.active {
                             FontWeight::MEDIUM
                         } else {
                             FontWeight::NORMAL
@@ -1136,6 +1456,20 @@ fn render_pane_row(
                         .whitespace_nowrap()
                         .child(title),
                 )
+                .when(flags.muted, |d| {
+                    d.child(svg_icon(
+                        "icons/bell-off.svg",
+                        10.5,
+                        with_alpha(th.muted_fg, 0.45),
+                    ))
+                })
+                .when(flags.has_draft, |d| {
+                    d.child(svg_icon(
+                        "icons/pencil.svg",
+                        10.5,
+                        with_alpha(th.muted_fg, 0.65),
+                    ))
+                })
                 .when_some(addr_suffix, |d, addr| {
                     d.child(
                         div()
@@ -1155,22 +1489,70 @@ fn render_pane_row(
         )
         .child(
             div()
-                .id(SharedString::from(format!("sb-pane-x-{}", pane.id)))
                 .absolute()
-                .right(px(6.0))
-                .size(px(20.0))
-                .rounded(px(5.0))
+                .right(px(5.0))
                 .flex()
                 .items_center()
-                .justify_center()
+                .gap(px(1.0))
                 .opacity(0.0)
-                .group_hover(grp_close, |s| s.opacity(0.85))
-                .hover(move |s| s.opacity(1.0).bg(th.hover))
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    on_close(pid_close.clone());
-                })
-                .child(svg_icon("icons/x.svg", 11.5, th.muted_fg)),
+                .group_hover(grp_actions, |s| s.opacity(1.0))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("sb-pane-pin-{}", pane.id)))
+                        .size(px(20.0))
+                        .rounded(px(5.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            on_toggle_pin(pid_pin.clone());
+                        })
+                        .child(svg_icon(
+                            "icons/pin.svg",
+                            11.0,
+                            if flags.pinned { th.primary } else { th.muted_fg },
+                        )),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("sb-pane-mute-{}", pane.id)))
+                        .size(px(20.0))
+                        .rounded(px(5.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            on_toggle_mute(pid_mute.clone());
+                        })
+                        .child(svg_icon(
+                            "icons/bell-off.svg",
+                            11.0,
+                            if flags.muted {
+                                terracotta_dot(th)
+                            } else {
+                                th.muted_fg
+                            },
+                        )),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("sb-pane-x-{}", pane.id)))
+                        .size(px(20.0))
+                        .rounded(px(5.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            on_close(pid_close.clone());
+                        })
+                        .child(svg_icon("icons/x.svg", 11.5, th.muted_fg)),
+                ),
         )
         .into_any_element()
 }

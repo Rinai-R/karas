@@ -2,6 +2,7 @@ mod app;
 mod assets;
 mod chat_view;
 mod components;
+mod composer_extras;
 mod files_panel;
 mod image_cache;
 mod macos_chrome;
@@ -67,6 +68,11 @@ fn parse_launch_options() -> LaunchOptions {
             "--flagship-suite" => {
                 if let Some(dir) = args.next() {
                     opts.flagship_suite_dir = Some(PathBuf::from(dir));
+                }
+            }
+            "--wave2-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.wave2_suite_dir = Some(PathBuf::from(dir));
                 }
             }
             "--demo-rich" => {

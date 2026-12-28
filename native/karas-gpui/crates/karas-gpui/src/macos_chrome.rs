@@ -1,7 +1,8 @@
 //! macOS native platform polish:
-//! - Application Dock icon (Karas feather PNG)
+//! - Application Dock icon (Karas feather PNG) & Dock unread badge (NSDockTile)
 //! - Transparent-alpha menu bar status item (NSStatusBar + NSImage template)
 //! - Native file picker dialog (NSOpenPanel) for Bot avatars and composer attachments
+//! - Desktop notifications via non-blocking `osascript`
 //! - Window screenshot capture via macOS `screencapture` / CGWindowID for real Metal GPU verification
 
 #[cfg(target_os = "macos")]
@@ -86,6 +87,69 @@ mod imp {
         let _ = std::process::Command::new("open").arg(path).spawn();
     }
 
+    pub fn set_dock_badge(count: usize) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let app = NSApplication::sharedApplication(mtm);
+        let tile = app.dockTile();
+        if count > 0 {
+            let label = NSString::from_str(&count.to_string());
+            tile.setBadgeLabel(Some(&label));
+        } else {
+            tile.setBadgeLabel(None);
+        }
+    }
+
+    pub(super) fn escape_applescript_string(input: &str) -> String {
+        let mut out = String::with_capacity(input.len());
+        let mut chars = input.chars().peekable();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                '\r' => {
+                    if chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    out.push(' ');
+                }
+                '\n' => out.push(' '),
+                _ => out.push(ch),
+            }
+        }
+        out
+    }
+
+    pub fn post_desktop_notification(title: &str, subtitle: &str, body: &str) {
+        use std::process::{Command, Stdio};
+
+        let escaped_body = escape_applescript_string(body);
+        let escaped_title = escape_applescript_string(title);
+        let script = if subtitle.trim().is_empty() {
+            format!("display notification \"{escaped_body}\" with title \"{escaped_title}\"")
+        } else {
+            let escaped_subtitle = escape_applescript_string(subtitle);
+            format!(
+                "display notification \"{escaped_body}\" with title \"{escaped_title}\" subtitle \"{escaped_subtitle}\""
+            )
+        };
+
+        // Spawn on a detached thread so `osascript` never blocks the UI thread
+        // and the child process is cleanly reaped.
+        let _ = std::thread::Builder::new()
+            .name("karas-notify".into())
+            .spawn(move || {
+                let _ = Command::new("osascript")
+                    .arg("-e")
+                    .arg(&script)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            });
+    }
+
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -96,6 +160,24 @@ mod imp {
         vec![]
     }
     pub fn open_external_path(_path: &str) {}
+    pub fn set_dock_badge(_count: usize) {}
+    pub fn post_desktop_notification(_title: &str, _subtitle: &str, _body: &str) {}
 }
 
-pub use imp::{install_dock_and_tray_icons, open_external_path, pick_local_file};
+pub use imp::{
+    install_dock_and_tray_icons, open_external_path, pick_local_file,
+    post_desktop_notification, set_dock_badge,
+};
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::imp::escape_applescript_string;
+
+    #[test]
+    fn escapes_applescript_quotes_backslashes_and_newlines() {
+        assert_eq!(
+            escape_applescript_string("hello \"world\"\nline\\two\r\nthree\rfour"),
+            "hello \\\"world\\\" line\\\\two three four"
+        );
+    }
+}

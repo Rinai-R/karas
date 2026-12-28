@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
+    App, Bounds, ClipboardEntry, ClipboardItem, Context, CursorStyle, ElementId,
+    ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla, KeyBinding,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
     ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div,
@@ -30,6 +31,7 @@ actions!(
         InputCopy,
         InputSubmit,
         InputNewline,
+        InputTab,
     ]
 );
 
@@ -51,6 +53,7 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("cmd-x", InputCut, Some("KarasInput")),
         KeyBinding::new("enter", InputSubmit, Some("KarasInput")),
         KeyBinding::new("shift-enter", InputNewline, Some("KarasInput")),
+        KeyBinding::new("tab", InputTab, Some("KarasInput")),
     ]);
 }
 
@@ -59,6 +62,14 @@ pub fn register_input_keybindings(cx: &mut App) {
 pub enum InputEvent {
     Changed(String),
     Submitted(String),
+    PastedImage {
+        format: String,
+        bytes: Vec<u8>,
+    },
+    PastedFiles(Vec<std::path::PathBuf>),
+    HistoryPrev,
+    HistoryNext,
+    TabComplete,
 }
 
 /// Reusable GPUI native text input supporting single-line and multiline editing,
@@ -309,6 +320,11 @@ impl KarasTextInput {
     }
 
     fn on_up(&mut self, _: &InputUp, window: &mut Window, cx: &mut Context<Self>) {
+        let on_first_line = !self.content[..self.selected_range.start].contains('\n');
+        if on_first_line && (self.content.starts_with('/') || !self.content.contains('\n')) {
+            cx.emit(InputEvent::HistoryPrev);
+            return;
+        }
         if !self.multiline {
             self.move_to(0, window, cx);
             return;
@@ -332,6 +348,11 @@ impl KarasTextInput {
     }
 
     fn on_down(&mut self, _: &InputDown, window: &mut Window, cx: &mut Context<Self>) {
+        let on_last_line = !self.content[self.selected_range.end..].contains('\n');
+        if on_last_line && (self.content.starts_with('/') || !self.content.contains('\n')) {
+            cx.emit(InputEvent::HistoryNext);
+            return;
+        }
         if !self.multiline {
             self.move_to(self.content.len(), window, cx);
             return;
@@ -407,7 +428,28 @@ impl KarasTextInput {
     }
 
     fn on_paste(&mut self, _: &InputPaste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        for entry in item.entries() {
+            if let ClipboardEntry::Image(img) = entry {
+                cx.emit(InputEvent::PastedImage {
+                    format: img.format.extension().to_string(),
+                    bytes: img.bytes.clone(),
+                });
+                return;
+            }
+        }
+        for entry in item.entries() {
+            if let ClipboardEntry::ExternalPaths(ep) = entry {
+                let paths = ep.paths().to_vec();
+                if !paths.is_empty() {
+                    cx.emit(InputEvent::PastedFiles(paths));
+                    return;
+                }
+            }
+        }
+        if let Some(text) = item.text() {
             let clean = if self.multiline {
                 text.replace("\r\n", "\n")
             } else {
@@ -434,6 +476,10 @@ impl KarasTextInput {
         } else {
             cx.emit(InputEvent::Submitted(self.content.clone()));
         }
+    }
+
+    fn on_tab(&mut self, _: &InputTab, _window: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(InputEvent::TabComplete);
     }
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -875,6 +921,7 @@ impl Render for KarasTextInput {
             .on_action(cx.listener(Self::on_paste))
             .on_action(cx.listener(Self::on_submit))
             .on_action(cx.listener(Self::on_newline))
+            .on_action(cx.listener(Self::on_tab))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
