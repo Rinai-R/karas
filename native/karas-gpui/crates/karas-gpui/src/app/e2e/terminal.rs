@@ -102,3 +102,33 @@ fn going_between_terminal_and_conversation_stays_in_the_session() {
         t.until("both", |t| t.sees("chat-feed-scroll") && screen(t)[0] == "top line");
     });
 }
+
+#[test]
+fn a_card_is_answered_above_the_terminal() {
+    let ask = |core: &FakeCore| {
+        with_screen(core);
+        core.say("t1", "Hello.\n\n```openui\nname = Input(\"name\", \"Your name\")\nform = Form(\"who\", [name], \"Send\")\nroot = Card(\"Who are you?\", [form])\n```\n");
+    };
+    e2e(ask, |t| {
+        show_terminal(t);
+        let (dock, terminal) = (t.bounds("card-dock"), t.bounds("ghostty-terminal-root"));
+        assert!(dock.bottom() <= terminal.top() + px(1.0) && terminal.size.height > px(200.0));
+        t.run(300);
+        t.shot("asked");
+        t.click("oui-field-name");
+        t.type_text("Rin");
+        let send = t.all("oui-btn-").remove(0);
+        t.click(&send);
+        t.until("the answer", |t| t.core.calls("terminal.send").len() == 1);
+        let sent = t.core.calls("terminal.send")[0]["text"].as_str().unwrap().to_string();
+        assert!(sent.starts_with("OpenUI ") && sent.contains("\"name\":\"Rin\""), "{sent}");
+        t.until("the card to go", |t| !t.sees("card-dock"));
+        // The keyboard is the program's again, and nothing of the form went to it.
+        t.type_text("ok");
+        t.until("the keys", |t| t.core.typed("t1") == "ok");
+
+        t.core.reply("t1", "```openui\nroot = Card(\"Done\", [Text(\"All good.\")])\n```");
+        t.click("card-dock-close");
+        t.until("the card to go", |t| !t.sees("card-dock"));
+    });
+}

@@ -18,8 +18,8 @@ pub trait Key: InteractiveElement + ParentElement + Sized {
         let name = id.to_string();
         let mark = gpui::canvas(
             move |bounds, window, _| {
-                let place = Place { bounds, visible: bounds.intersect(&window.content_mask().bounds) };
-                PLACES.with_borrow_mut(|places| places.insert(name, place));
+                let visible = bounds.intersect(&window.content_mask().bounds);
+                PLACES.with_borrow_mut(|places| places.insert(name, visible));
             },
             |_, (), _, _| {},
         );
@@ -30,16 +30,9 @@ pub trait Key: InteractiveElement + ParentElement + Sized {
 impl<E: InteractiveElement + ParentElement> Key for E {}
 
 #[cfg(test)]
-#[derive(Debug, Clone, Copy)]
-pub struct Place {
-    pub bounds: gpui::Bounds<gpui::Pixels>,
-    /// The part not cut off by what it scrolls in.
-    pub visible: gpui::Bounds<gpui::Pixels>,
-}
-
-#[cfg(test)]
 thread_local! {
-    /// Everything drawn in the last frame.
-    pub static PLACES: std::cell::RefCell<std::collections::BTreeMap<String, Place>> =
-        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+    /// Where everything was drawn in the last frame, without what is cut off by a scrolled parent.
+    pub static PLACES: std::cell::RefCell<
+        std::collections::BTreeMap<String, gpui::Bounds<gpui::Pixels>>,
+    > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
 }

@@ -38,7 +38,8 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "sidebar": { "width": 266 },
   "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 },
   "paneGap": 8, // 0, 4, 8, 12
-  "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" } // hold, toggle
+  "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
+  "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true }
 }
 ```
 
@@ -47,12 +48,21 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
 | `KARAS_CONFIG_HOME`  | Keep settings, bots and workspaces in another directory                              |
 | `HC_TERMINAL_SOCKET` | `herdr-core` socket. The default is `~/.local/state/herdr-core/default/default.sock` |
 
-## Workspaces from the command line
+## Skills
 
-Sessions and scripts can arrange the sidebar with the app's own binary:
+Agents started from Karas (omp, Claude Code, Codex and pi) are told which built-in skills are on and read one when they need it. Nothing is written to their own skill folders. A change applies to sessions started afterwards. Codex isn't told if its `config.toml` sets `developer_instructions`, which Karas would replace.
+
+- `openui`: cards, tables, charts and forms in a reply. In the terminal view they appear above the terminal.
+- `diagrams`: Mermaid, SVG, formulas and pictures in a reply
+- `workspace`: arrange the sidebar
+- `topic`: group chats of several agents
+
+Sessions and scripts can use the app's own binary too:
 
 ```bash
+dist/Karas.app/Contents/MacOS/Karas skill
 dist/Karas.app/Contents/MacOS/Karas workspace help
+dist/Karas.app/Contents/MacOS/Karas topic help
 ```
 
 ## Layout

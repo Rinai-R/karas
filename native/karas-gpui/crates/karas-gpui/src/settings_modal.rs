@@ -94,6 +94,7 @@ pub enum SettingsPage {
     Layout,
     Chat,
     Font(FontSlot),
+    Skills,
     Dictation,
     Shortcuts,
     Config,
@@ -166,6 +167,7 @@ fn page_title(page: SettingsPage, lang: Lang) -> &'static str {
         SettingsPage::Font(FontSlot::Ui) => tr(lang, "Interface font", "界面字体"),
         SettingsPage::Font(FontSlot::Chat) => tr(lang, "Conversation font", "对话字体"),
         SettingsPage::Font(FontSlot::Terminal) => tr(lang, "Terminal font", "终端字体"),
+        SettingsPage::Skills => tr(lang, "Skills", "技能"),
         SettingsPage::Dictation => tr(lang, "Dictation", "语音听写"),
         SettingsPage::Shortcuts => tr(lang, "Keyboard shortcuts", "快捷键"),
         SettingsPage::Config => "settings.jsonc",
@@ -449,6 +451,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         SettingsPage::Layout => render_layout_page(&p),
         SettingsPage::Chat => render_chat_page(&p),
         SettingsPage::Font(slot) => render_font_page(&p, slot),
+        SettingsPage::Skills => render_skills_page(&p),
         SettingsPage::Dictation => render_dictation_page(&p),
         SettingsPage::Shortcuts => render_shortcuts_page(&p),
         SettingsPage::Config => render_config_page(&p),
@@ -702,6 +705,17 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         let cb = p.cb.on_navigate.clone();
         Arc::new(move || cb(SettingsPage::Chat, 1.0))
     };
+    let s = &cfg.skills;
+    let skills_on = [s.openui, s.diagrams, s.workspace, s.topic].into_iter().filter(|on| *on).count();
+    let skills_detail = match (skills_on, lang) {
+        (0, _) => tr(lang, "Off", "已关闭").to_string(),
+        (n, Lang::Zh) => format!("已开启 {n} 项"),
+        (n, _) => format!("{n} on"),
+    };
+    let nav_skills = {
+        let cb = p.cb.on_navigate.clone();
+        Arc::new(move || cb(SettingsPage::Skills, 1.0))
+    };
 
     let group2 = settings_group(th)
         .child(nav_row(
@@ -724,6 +738,17 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
                 .text_color(th.muted_fg)
                 .child(chat_detail),
             nav_chat,
+        ))
+        .child(row_sep(th))
+        .child(nav_row(
+            "set-nav-skills",
+            th,
+            tr(lang, "Skills", "技能"),
+            div()
+                .text_size(px(12.5))
+                .text_color(th.muted_fg)
+                .child(skills_detail),
+            nav_skills,
         ))
         .child(row_sep(th))
         .child(nav_row(
@@ -1176,6 +1201,54 @@ fn render_chat_page(p: &SettingsModalProps<'_>) -> Div {
         .child(text)
         .child(group_title(th, tr(lang, "Unfolded by default", "默认展开")))
         .child(expand)
+}
+
+fn render_skills_page(p: &SettingsModalProps<'_>) -> Div {
+    let (th, lang, on) = (p.theme, p.lang, &p.cfg.skills);
+    let list = settings_group(th)
+        .child(switch_row(
+            "set-skill-openui",
+            th,
+            tr(lang, "Cards and forms", "卡片与表单"),
+            Some(tr(lang, "OpenUI: tables, charts, forms to fill in", "OpenUI：表格、图表、可填写的表单")),
+            on.openui,
+            p.edit(|c| c.skills.openui = !c.skills.openui),
+        ))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-skill-diagrams",
+            th,
+            tr(lang, "Diagrams and formulas", "图示与公式"),
+            Some("Mermaid · SVG · LaTeX"),
+            on.diagrams,
+            p.edit(|c| c.skills.diagrams = !c.skills.diagrams),
+        ))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-skill-workspace",
+            th,
+            tr(lang, "Workspaces", "工作区"),
+            Some(tr(lang, "Arrange the sidebar and start sessions", "整理侧边栏、启动会话")),
+            on.workspace,
+            p.edit(|c| c.skills.workspace = !c.skills.workspace),
+        ))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-skill-topic",
+            th,
+            tr(lang, "Topics", "话题"),
+            Some(tr(lang, "Start and join group chats", "发起和加入多人讨论")),
+            on.topic,
+            p.edit(|c| c.skills.topic = !c.skills.topic),
+        ));
+    page_container()
+        .child(group_title(th, tr(lang, "What agents know about Karas", "让智能体知道 Karas 能做什么")))
+        .child(list)
+        .child(div().px(px(4.0)).text_size(px(11.5)).text_color(th.muted_fg).child(tr(
+            lang,
+            "Applies to sessions started from Karas from now on. omp, Claude Code, Codex and pi are told.",
+            "对之后从 Karas 新开的会话生效，支持 omp、Claude Code、Codex 和 pi。",
+        )))
 }
 
 /// Fixed-pitch families go by their names: measuring every installed font takes seconds. One that

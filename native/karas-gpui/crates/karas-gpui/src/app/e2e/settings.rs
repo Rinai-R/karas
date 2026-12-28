@@ -112,3 +112,29 @@ fn edits_of_the_file_apply_and_a_broken_file_is_told() {
         t.until("the warning to go", |t| !t.sees("ext-cfg-error-banner"));
     });
 }
+
+#[test]
+fn a_skill_that_is_off_is_kept_from_new_sessions() {
+    e2e(one_session, |t| {
+        let told = |t: &mut E2e| {
+            let before = t.core.calls("terminal.run").len();
+            t.keys("cmd-n");
+            t.bounds("new-chat-card");
+            t.keys("enter");
+            t.until("the new session", |t| t.core.calls("terminal.run").len() > before);
+            t.until("the picker to go", |t| !t.sees("new-chat-card"));
+            t.core.calls("terminal.run").pop().unwrap()["argv"].to_string()
+        };
+        let all = told(t);
+        assert!(all.contains("- openui:") && all.contains("- diagrams:"), "{all}");
+
+        open(t, "set-nav-skills");
+        t.shot("skills");
+        t.click("set-skill-openui");
+        t.until("the choice to be saved", |t| saved(t).contains("\"openui\": false"));
+        t.keys("escape");
+        t.until("the settings to go", |t| !t.sees("settings-modal-backdrop"));
+        let fewer = told(t);
+        assert!(!fewer.contains("- openui:") && fewer.contains("- diagrams:"), "{fewer}");
+    });
+}

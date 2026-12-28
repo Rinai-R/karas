@@ -11,7 +11,7 @@ use serde_json::json;
 use crate::herdr::{AgentStart, HerdrClient, HerdrSnapshot};
 use crate::workspace::{KarasWorkspace, arrange_workspaces, load_workspace, update_workspace};
 
-const HELP: &str = "\
+pub(crate) const HELP: &str = "\
 Create and arrange the workspaces in the Karas sidebar.
 
 Usage: Karas workspace <command>
@@ -32,16 +32,6 @@ Usage: Karas workspace <command>
 pub(crate) fn own_command() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(format!("'{}'", exe.to_string_lossy().replace('\'', "'\\''")))
-}
-
-/// What an agent started by Karas is told about its commands.
-pub fn agent_note() -> Option<String> {
-    let karas = own_command()?;
-    Some(format!(
-        "You run inside Karas, whose sidebar groups sessions into workspaces. When the user asks \
-         to create or arrange workspaces, or to start sessions in one, use `{karas} workspace`; \
-         for topics, its group chats of agents, use `{karas} topic`. Run either with `help` first."
-    ))
 }
 
 /// Runs the command with the arguments after `workspace` and returns what it prints.

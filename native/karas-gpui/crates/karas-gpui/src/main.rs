@@ -103,6 +103,7 @@ fn main() {
     let command = match args.first().map(String::as_str) {
         Some("workspace") => Some(karas_core::workspace_cli::run(&args[1..])),
         Some("topic") => Some(karas_core::topic_cli::run(&args[1..])),
+        Some("skill") => Some(karas_core::skills::run(&args[1..])),
         _ => None,
     };
     match command {

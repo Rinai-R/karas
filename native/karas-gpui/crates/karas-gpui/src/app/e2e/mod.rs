@@ -186,9 +186,8 @@ impl E2e {
 
     /// Where the element with this id is, if any of it can be seen.
     fn find(&self, id: &str) -> Option<Bounds<Pixels>> {
-        let place = PLACES.with_borrow(|places| places.get(id).copied())?;
-        let seen = place.visible.size;
-        (seen.width > px(1.0) && seen.height > px(1.0)).then_some(place.visible)
+        let seen = PLACES.with_borrow(|places| places.get(id).copied())?;
+        (seen.size.width > px(1.0) && seen.size.height > px(1.0)).then_some(seen)
     }
 
     fn sees(&self, id: &str) -> bool {
@@ -263,14 +262,6 @@ impl E2e {
         self.hover(id);
         let center = self.bounds(id).center();
         self.click_at(center);
-    }
-
-    #[track_caller]
-    fn right_click(&mut self, id: &str) {
-        self.hover(id);
-        self.press(MouseButton::Right, 1);
-        self.release(MouseButton::Right, 1);
-        self.run(60);
     }
 
     fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) {

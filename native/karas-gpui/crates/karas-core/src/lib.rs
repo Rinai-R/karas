@@ -5,6 +5,7 @@ pub mod i18n;
 pub mod models;
 pub mod openui;
 pub mod prompt;
+pub mod skills;
 pub mod topic;
 pub mod topic_cli;
 pub mod transcript;

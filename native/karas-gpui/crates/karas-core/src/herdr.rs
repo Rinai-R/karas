@@ -16,6 +16,9 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::config::load_config;
+use crate::skills::agent_note;
+
 /// Framed binary stream frame types spoken by `herdr-core`.
 pub const FRAME_DATA: u8 = 0;
 pub const FRAME_CREDIT: u8 = 1;
@@ -489,7 +492,8 @@ impl HerdrClient {
     pub fn run_agent(&self, start: &AgentStart) -> Result<String> {
         let mut argv =
             build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
-        argv.extend(instruction_args(&start.agent, &start.instructions)?);
+        let note = agent_note(&load_config().0.skills).unwrap_or_default();
+        argv.extend(instruction_args(&start.agent, &start.instructions, &note)?);
         let task = start.task.trim();
         if !task.is_empty() {
             if argv.is_empty() {
@@ -523,6 +527,8 @@ impl HerdrClient {
         prompt: &str,
     ) -> Result<String> {
         let mut argv = build_agent_argv(agent, model, effort, None);
+        let note = agent_note(&load_config().0.skills).unwrap_or_default();
+        argv.extend(instruction_args(agent, "", &note)?);
         argv.push(prompt.to_string());
         let mut labels = serde_json::Map::new();
         labels.insert(SIDE_OF_LABEL.to_string(), json!(parent));
@@ -1516,22 +1522,35 @@ fn build_agent_argv(
     argv
 }
 
-/// The flags that add `instructions`, and what Karas itself tells an agent, to its system prompt.
-fn instruction_args(agent: &str, instructions: &str) -> Result<Vec<String>> {
+/// The flags that add `instructions`, and the `note` Karas itself has for an agent, to its system
+/// prompt.
+fn instruction_args(agent: &str, instructions: &str, note: &str) -> Result<Vec<String>> {
     let text = instructions.trim();
     let agent = agent.trim().to_ascii_lowercase();
     if !matches!(agent.as_str(), "omp" | "pi" | "claude") {
-        if text.is_empty() {
-            return Ok(Vec::new());
+        if !text.is_empty() {
+            bail!("{agent} can't be started with instructions");
         }
-        bail!("{agent} can't be started with instructions");
+        if agent == "codex" && !note.is_empty() && !codex_has_instructions() {
+            // A JSON string is a TOML string too.
+            return Ok(vec!["-c".to_string(), format!("developer_instructions={}", json!(note))]);
+        }
+        return Ok(Vec::new());
     }
-    let note = crate::workspace_cli::agent_note().unwrap_or_default();
-    let prompt = [text, &note].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
+    let prompt = [text, note].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
     if prompt.is_empty() {
         return Ok(Vec::new());
     }
     Ok(vec!["--append-system-prompt".to_string(), prompt.join("\n\n")])
+}
+
+/// The user's own Codex instructions, which ours would replace.
+fn codex_has_instructions() -> bool {
+    let home = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|h| h.join(".codex")));
+    home.and_then(|h| std::fs::read_to_string(h.join("config.toml")).ok())
+        .is_some_and(|text| text.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
 
 fn detect_installed_agents() -> Vec<String> {

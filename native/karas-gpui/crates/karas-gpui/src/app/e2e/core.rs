@@ -202,10 +202,6 @@ impl FakeCore {
         self.0.lock().screens[address].size
     }
 
-    pub fn viewers(&self, address: &str) -> usize {
-        self.0.lock().screens[address].viewers.len()
-    }
-
     fn serve(&self, stream: UnixStream) {
         let mut writer = stream.try_clone().unwrap();
         let mut reader = BufReader::new(stream);

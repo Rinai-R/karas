@@ -16,7 +16,7 @@ use gpui::{
 };
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
-    FileCardRef, extract_file_cards, parse_openui, resolve_image_path,
+    FileCardRef, OpenUiNode, extract_file_cards, parse_openui, resolve_image_path,
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use syntect::easy::HighlightLines;
@@ -296,6 +296,15 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
     }
 
     segments
+}
+
+/// The cards in a message that can be drawn, each with the line its block starts at.
+pub fn openui_cards(text: &str) -> Vec<(usize, OpenUiNode)> {
+    let cards = split_openui_segments(text).into_iter().filter_map(|segment| match segment {
+        Segment::OpenUi { block_line, code } => Some((block_line, parse_openui(&code).ok()?)),
+        _ => None,
+    });
+    cards.collect()
 }
 
 fn render_openui_segment(

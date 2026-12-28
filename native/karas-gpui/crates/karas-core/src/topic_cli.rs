@@ -12,7 +12,7 @@ use crate::topic::{
 };
 use crate::workspace::{KarasBot, load_workspace};
 
-const HELP: &str = "\
+pub(crate) const HELP: &str = "\
 Group chats in which bots and other agents work on one thing with the user.
 
 Usage: Karas topic <command>

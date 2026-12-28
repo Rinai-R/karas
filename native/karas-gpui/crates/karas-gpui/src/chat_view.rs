@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Local, TimeZone};
 use gpui::{
     Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
     ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, div, hsla, img, prelude::*,
@@ -1688,15 +1689,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         let capsule = div()
             .key("chat-working-capsule")
             .w_full()
-            .mb(px(8.0))
-            .h(px(36.0))
+            .h(px(30.0))
             .pl(px(14.0))
             .pr(px(6.0))
-            .rounded_full()
-            .bg(with_alpha(th.popover, if th.dark { 0.94 } else { 0.96 }))
-            .border_1()
-            .border_color(with_alpha(th.border, 0.80))
-            .shadow_sm()
+            .border_b_1()
+            .border_color(with_alpha(th.divider, 0.75))
             .flex()
             .items_center()
             .gap(px(8.5))
@@ -1837,7 +1834,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .relative()
                 .flex()
                 .flex_col()
-                .child(working_capsule)
                 .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
                     d.child(
@@ -1855,7 +1851,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .child(
                     div()
                         .w_full()
-                        .pt(px(11.0))
+                        // The strip above the text always takes part in the gap, even folded.
+                        .pt(px(3.0))
                         .pb(px(8.0))
                         .rounded(px(14.0))
                         .bg(th.card)
@@ -1865,6 +1862,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .flex()
                         .flex_col()
                         .gap(px(8.0))
+                        .child(working_capsule)
                         .when_some(att_strip, |d, strip| {
                             d.child(div().px(px(14.0)).child(strip))
                         })
@@ -2149,7 +2147,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .w_full()
                 .px(px(CHAT_COL_PAD_X))
                 .when(i == 0, |d| d.pt(px(16.0)))
-                .pb(px(if i + 1 == total_feed_els { 36.0 } else { 14.0 }))
+                // Between messages there is room for the actions of the upper one.
+                .pb(px(if i + 1 == total_feed_els { 36.0 } else { 22.0 }))
                 .child(
                     div()
                         .w_full()
@@ -2471,22 +2470,13 @@ fn clean_image_placeholder_lines(text: &str, has_rendered_images: bool) -> Strin
     out.join("\n").trim().to_string()
 }
 
-/// Formats an ISO-8601 or short timestamp string into a calm `HH:MM` badge.
-fn format_msg_time(raw: &str) -> Option<String> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
-    if let Some((_, time_part)) = s.split_once('T') {
-        let hhmm: String = time_part.chars().take(5).collect();
-        if hhmm.len() == 5 && hhmm.as_bytes()[2] == b':' {
-            return Some(hhmm);
-        }
-    }
-    if s.len() <= 12 {
-        return Some(s.to_string());
-    }
-    None
+/// When a message was written, by the clock of `zone`.
+fn format_msg_time<Z: TimeZone>(raw: &str, zone: &Z) -> Option<String>
+where
+    Z::Offset: std::fmt::Display,
+{
+    let at = DateTime::parse_from_rfc3339(raw.trim()).ok()?;
+    Some(at.with_timezone(zone).format("%H:%M").to_string())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2502,7 +2492,7 @@ fn render_msg_hover_bar(
     on_quote: Arc<dyn Fn(String) + 'static>,
     on_resend: Option<Arc<dyn Fn(String) + 'static>>,
 ) -> AnyElement {
-    let time_label = format_msg_time(time);
+    let time_label = format_msg_time(time, &Local);
     let copy_id = msg_id.to_string();
     let copy_text = raw_text.to_string();
     let quote_text = raw_text.to_string();
@@ -2511,20 +2501,17 @@ fn render_msg_hover_bar(
         // group_hover needs an id to redraw when the pointer enters the message.
         .key(SharedString::from(format!("msg-bar-{msg_id}")))
         .absolute()
-        .top(px(-14.0))
-        .right(px(6.0))
-        .px(px(6.0))
-        .py(px(2.5))
-        .rounded(px(7.0))
-        .bg(with_alpha(th.popover, 0.94))
-        .border_1()
-        .border_color(with_alpha(th.border, 0.85))
-        .shadow_sm()
+        .top(relative(1.0))
+        .right(px(0.0))
+        .px(px(2.0))
+        .py(px(1.0))
         .flex()
         .items_center()
         .gap(px(4.0))
         .opacity(if is_copied { 1.0 } else { 0.0 })
-        .when(!is_copied, |d| d.group_hover(grp_name, |s| s.opacity(1.0)))
+        .when(!is_copied, |d| {
+            d.group_hover(grp_name, |s| s.opacity(1.0)).hover(|s| s.opacity(1.0))
+        })
         .when_some(time_label, |d, t| {
             d.child(
                 div()
@@ -2676,13 +2663,9 @@ fn render_user_message(
                     .px(px(12.0))
                     .py(px(8.0))
                     .rounded(px(12.0))
-                    .bg(with_alpha(th.primary, 0.14))
+                    .bg(th.card)
                     .border_1()
-                    .border_color(if find_state != FindMatchState::None {
-                        bubble_border
-                    } else {
-                        with_alpha(th.primary, 0.36)
-                    })
+                    .border_color(bubble_border)
                     .flex()
                     .flex_col()
                     .gap(px(6.0))
@@ -2691,7 +2674,7 @@ fn render_user_message(
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .child(svg_icon("icons/check.svg", 13.0, th.primary))
+                            .child(svg_icon("icons/check.svg", 13.0, th.success))
                             .child(
                                 div()
                                     .text_size(px(12.5))
@@ -3944,18 +3927,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn format_msg_time_extracts_hhmm_or_short_label() {
-        assert_eq!(format_msg_time(""), None);
-        assert_eq!(format_msg_time("   "), None);
-        assert_eq!(
-            format_msg_time("2026-12-27T09:42:18Z"),
-            Some("09:42".to_string())
-        );
-        assert_eq!(
-            format_msg_time("2026-12-27T18:05:00.123+08:00"),
-            Some("18:05".to_string())
-        );
-        assert_eq!(format_msg_time("14:30"), Some("14:30".to_string()));
+    fn message_times_are_shown_by_the_local_clock() {
+        let shanghai = chrono::FixedOffset::east_opt(8 * 3600).unwrap();
+        let shown = |raw| format_msg_time(raw, &shanghai);
+        assert_eq!(shown("2026-12-27T09:42:18Z").as_deref(), Some("17:42"));
+        assert_eq!(shown("2026-12-27T18:05:00.123+08:00").as_deref(), Some("18:05"));
+        assert_eq!(shown(""), None);
     }
 
     #[test]

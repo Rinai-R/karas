@@ -26,7 +26,7 @@ use karas_core::models::{
     AgentLaunch, compact_command, effort_switch_command, load_agent_models_cached,
     model_switch_command, refresh_agent_models,
 };
-use karas_core::openui::build_openui_submit_payload;
+use karas_core::openui::{OpenUiNode, build_openui_submit_payload};
 use karas_core::prompt::{PendingPrompt, parse_screen_prompt};
 use karas_core::transcript::{
     AgentSettings, ChatItem, ChatItemKind, TodoItem, ToolCall, TranscriptSnapshot,
@@ -58,6 +58,8 @@ use crate::composer_extras::{
     ComposerDraft, ComposerMemory, QueuedPrompt, extract_at_mention_query, matching_slash_commands,
     matching_workspace_files,
 };
+use crate::markdown::openui_cards;
+use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
 use crate::dictation::{self, DictationEvent};
 use crate::files_panel::{
     FilesPanelCallbacks, FilesPanelProps, InspectorRequest, InspectorSnapshot, InspectorTab,
@@ -247,6 +249,8 @@ pub struct KarasApp {
     /// The model and effort picked for a bot that has no session yet.
     start_model: String,
     start_effort: String,
+    /// Messages whose cards were closed above the terminal.
+    closed_cards: HashSet<String>,
     dictation: Option<DictationRun>,
 
     // Child entities
@@ -680,6 +684,7 @@ impl KarasApp {
             starting_bots: HashMap::new(),
             start_model: String::new(),
             start_effort: String::new(),
+            closed_cards: HashSet::new(),
             dictation: None,
             terminal_view,
             composer_input,
@@ -2200,6 +2205,25 @@ flowchart LR
         };
     }
 
+    /// The cards of the agent's last message that still wait for the user.
+    fn docked_cards(&self) -> Option<(&str, Vec<(usize, OpenUiNode)>)> {
+        for item in self.feed.snapshot.items.iter().rev() {
+            match &item.kind {
+                ChatItemKind::User { .. } => return None,
+                ChatItemKind::Assistant { text } if text.contains("openui") => {
+                    let mut cards = openui_cards(text);
+                    cards.retain(|(line, _)| {
+                        !self.submitted_openui.contains(&format!("{}:{line}", item.id))
+                    });
+                    let shown = !cards.is_empty() && !self.closed_cards.contains(&item.id);
+                    return shown.then_some((item.id.as_str(), cards));
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
     fn active_pane(&self) -> Option<&HerdrPane> {
         let id = self.active_pane_id.as_deref()?;
         self.snapshot.panes.iter().find(|p| p.id == id)
@@ -2923,7 +2947,11 @@ flowchart LR
         // The one that isn't on screen still has it from the session before.
         let misplaced = self.active_modal == ActiveModal::None
             && match shown {
-                ActiveSurface::Terminal => composer.is_focused(window),
+                // A click on anything else gives it to the window, where typing goes nowhere.
+                ActiveSurface::Terminal => {
+                    composer.is_focused(window)
+                        || self.focus_handle.is_focused(window) && self.sidebar_context_menu.is_none()
+                }
                 ActiveSurface::Chat => terminal.is_focused(window),
                 ActiveSurface::Split => false,
             };
@@ -4708,14 +4736,78 @@ impl Render for KarasApp {
                 cx.notify();
             }),
         });
+        type OnChange = Arc<dyn Fn(String, String, serde_json::Value)>;
+        type OnSubmit = Arc<
+            dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>),
+        >;
+        let on_openui_change: OnChange = {
+            let (e, acx) = (e.clone(), acx.clone());
+            Arc::new(move |form_key, field, val| {
+                defer_app(&acx, &e, move |a, cx| {
+                    a.openui_form_state.entry(form_key).or_default().insert(field, val);
+                    cx.notify();
+                });
+            })
+        };
+        let on_openui_submit: OnSubmit = {
+            let (e, acx) = (e.clone(), acx.clone());
+            Arc::new(move |msg_id, block_line, form, label, values| {
+                defer_app(&acx, &e, move |a, cx| {
+                    a.submitted_openui.insert(format!("{msg_id}:{block_line}"));
+                    let payload = build_openui_submit_payload(
+                        &msg_id,
+                        block_line,
+                        form.as_deref(),
+                        &label,
+                        &values,
+                    );
+                    let Some(address) = a.active_pane().map(|p| p.address.clone()) else {
+                        return;
+                    };
+                    a.scroll_chat_to_bottom();
+                    a.dispatch_payload(&address, payload, Vec::new(), cx);
+                });
+            })
+        };
         // ---- Main Surface: Chat OR True Ghostty Terminal ----
         let main_surface: gpui::AnyElement = match self.shown_surface() {
-            ActiveSurface::Terminal => div()
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .child(self.terminal_view.clone())
-                .into_any_element(),
+            ActiveSurface::Terminal => {
+                let dock = self.docked_cards().map(|(id, cards)| {
+                    let none = BTreeMap::new();
+                    let cards = cards.iter().map(|(block_line, node)| {
+                        let form_key = format!("{id}:{block_line}");
+                        let props = OpenUiRenderProps {
+                            values: self.openui_form_state.get(&form_key).unwrap_or(&none),
+                            form_key,
+                            message_id: id.to_string(),
+                            block_line: *block_line,
+                            theme: th,
+                            lang,
+                            submitted: false,
+                            on_change: on_openui_change.clone(),
+                            on_submit: on_openui_submit.clone(),
+                        };
+                        render_openui_block(node, &props)
+                    });
+                    let (e, acx, id) = (e.clone(), acx.clone(), id.to_string());
+                    render_card_dock(cards.collect(), th, lang, move || {
+                        let id = id.clone();
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.closed_cards.insert(id);
+                            cx.notify();
+                        });
+                    })
+                });
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .children(dock)
+                    .child(div().flex_1().min_h_0().w_full().child(self.terminal_view.clone()))
+                    .into_any_element()
+            }
             ActiveSurface::Chat | ActiveSurface::Split => {
                 let m_query = self.model_search_input.read(cx).text().to_string();
                 let find_q = self.chat_find_input.read(cx).text().to_string();
@@ -4836,40 +4928,8 @@ impl Render for KarasApp {
                             });
                         })
                     },
-                    on_openui_change: {
-                        let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |form_key, field, val| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                a.openui_form_state
-                                    .entry(form_key)
-                                    .or_default()
-                                    .insert(field, val);
-                                cx.notify();
-                            });
-                        })
-                    },
-                    on_openui_submit: {
-                        let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |msg_id, block_line, form, label, values| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                let key = format!("{msg_id}:{block_line}");
-                                a.submitted_openui.insert(key);
-                                let payload = build_openui_submit_payload(
-                                    &msg_id,
-                                    block_line,
-                                    form.as_deref(),
-                                    &label,
-                                    &values,
-                                );
-                                let Some(address) = a.active_pane().map(|p| p.address.clone())
-                                else {
-                                    return;
-                                };
-                                a.scroll_chat_to_bottom();
-                                a.dispatch_payload(&address, payload, Vec::new(), cx);
-                            });
-                        })
-                    },
+                    on_openui_change,
+                    on_openui_submit,
                     on_copy_code: {
                         let acx = acx.clone();
                         Arc::new(move |code| {
