@@ -22,12 +22,12 @@ mod theme;
 use std::path::PathBuf;
 
 use gpui::{
-    AppContext, Bounds, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds,
+    AppContext, Bounds, KeyBinding, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds,
     WindowOptions, px, size,
 };
 use gpui_platform::application;
 
-use crate::app::{KarasApp, LaunchOptions};
+use crate::app::{KarasApp, LaunchOptions, Quit};
 use crate::assets::{KarasAssets, bundled_fonts};
 use crate::components::register_input_keybindings;
 use crate::macos_chrome::{install_dock_and_tray_icons, is_toolbar_copy};
@@ -117,6 +117,8 @@ fn main() {
                 eprintln!("[karas] add_fonts warning: {err:?}");
             }
             register_input_keybindings(cx);
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            cx.on_action(|_: &Quit, cx| cx.quit());
             install_dock_and_tray_icons();
             cx.intercept_keystrokes(|event, _, cx| {
                 let ks = &event.keystroke;

@@ -17,8 +17,8 @@ use gpui::{
 };
 use karas_core::activity::{ActivityTracker, NotificationEvent};
 use karas_core::config::{
-    KarasConfig, VersionRow, inspect_config, load_config_checked, load_version_history,
-    record_version, save_config_struct, save_config_text, settings_path,
+    KarasConfig, VersionRow, inspect_config, load_config_checked, load_state, load_version_history,
+    record_version, save_config_struct, save_config_text, save_state, settings_path,
 };
 use karas_core::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, detect_lang, resolve_lang, tr};
@@ -50,7 +50,7 @@ use crate::chat_view::{
 };
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{
-    ComposerMemory, QueuedPrompt, extract_at_mention_query, matching_slash_commands,
+    ComposerDraft, ComposerMemory, QueuedPrompt, extract_at_mention_query, matching_slash_commands,
     matching_workspace_files,
 };
 use crate::dictation::{self, DictationEvent};
@@ -76,6 +76,10 @@ use crate::sidebar::{
 };
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
+
+gpui::actions!(karas, [Quit]);
+
+const DRAFTS_FILE: &str = "drafts.json";
 
 #[derive(Debug, Clone, Default)]
 pub struct LaunchOptions {
@@ -150,6 +154,8 @@ pub struct KarasApp {
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
     composer_mem: ComposerMemory,
+    /// The drafts as they are on disk.
+    saved_drafts: HashMap<String, ComposerDraft>,
     sidebar_open: bool,
     search_open: bool,
     sidebar_context_menu: Option<(String, f32, f32)>,
@@ -558,6 +564,7 @@ impl KarasApp {
             refreshed_agents: HashSet::new(),
             activity: ActivityTracker::load(),
             composer_mem: ComposerMemory::default(),
+            saved_drafts: HashMap::new(),
             sidebar_open: true,
             search_open: false,
             sidebar_context_menu: None,
@@ -673,6 +680,23 @@ impl KarasApp {
             && opts.wave2_suite_dir.is_none()
             && opts.quality_audit_dir.is_none()
         {
+            app.saved_drafts = load_state(DRAFTS_FILE);
+            app.composer_mem = ComposerMemory::with_drafts(app.saved_drafts.clone());
+            let drafts_task = cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_millis(500)).await;
+                    if this.update(cx, |app, cx| app.persist_drafts(cx)).is_err() {
+                        break;
+                    }
+                }
+            });
+            app._bg_tasks.push(drafts_task);
+            cx.on_app_quit(|app, cx| {
+                app.persist_drafts(cx);
+                async {}
+            })
+            .detach();
+
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
                     let is_active_working = this
@@ -2250,6 +2274,8 @@ flowchart LR
         ] {
             input.update(cx, |i, _| i.placeholder = text.into());
         }
+        let quit = tr(lang, "Quit Karas", "退出 Karas");
+        cx.set_menus([gpui::Menu::new("Karas").items([gpui::MenuItem::action(quit, Quit)])]);
     }
 
     fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2501,12 +2527,20 @@ flowchart LR
         self.snapshot = snap;
         self.arrange_sessions();
         self.recompute_partition();
-        if let Some(cur) = &self.active_pane_id
-            && !self.snapshot.panes.iter().any(|p| &p.id == cur)
-        {
-            self.active_pane_id = self.snapshot.panes.first().map(|p| p.id.clone());
-        } else if self.active_pane_id.is_none() && self.active_bot_id.is_none() {
-            self.active_pane_id = self.snapshot.panes.first().map(|p| p.id.clone());
+        let gone = match &self.active_pane_id {
+            Some(cur) => !self.snapshot.panes.iter().any(|p| &p.id == cur),
+            None => self.active_bot_id.is_none(),
+        };
+        if gone {
+            match self.snapshot.panes.first().map(|p| p.id.clone()) {
+                Some(next) => self.select_pane_internal(next, cx),
+                None if self.active_pane_id.is_some() => {
+                    self.stash_draft(cx);
+                    self.composer_input.update(cx, |i, cx| i.clear(cx));
+                    self.active_pane_id = None;
+                }
+                None => {}
+            }
         }
         // An agent started or left in the open terminal changes what is shown.
         self.sync_terminal(cx);
@@ -2795,6 +2829,34 @@ flowchart LR
             let text = self.composer_input.read(cx).text().to_string();
             let attachments = std::mem::take(&mut self.attachments);
             self.composer_mem.save_draft(id, text, attachments);
+        }
+    }
+
+    /// Writes down what is written but not sent, if it changed. Queued messages count: after a
+    /// restart they come back as a draft rather than being sent unasked.
+    fn persist_drafts(&mut self, cx: &mut Context<Self>) {
+        let mut drafts: HashMap<String, ComposerDraft> = HashMap::new();
+        for (id, queue) in &self.queued_prompts {
+            for queued in queue {
+                let draft = drafts.entry(id.clone()).or_default();
+                draft.append(&queued.text, &queued.attachments);
+            }
+        }
+        for (id, stashed) in self.composer_mem.drafts() {
+            let draft = drafts.entry(id.clone()).or_default();
+            draft.append(&stashed.text, &stashed.attachments);
+        }
+        if let Some(id) = &self.active_pane_id {
+            let draft = drafts.entry(id.clone()).or_default();
+            draft.append(self.composer_input.read(cx).text(), &self.attachments);
+        }
+        drafts.retain(|_, draft| !draft.is_empty());
+        if drafts == self.saved_drafts {
+            return;
+        }
+        match save_state(DRAFTS_FILE, &drafts) {
+            Ok(()) => self.saved_drafts = drafts,
+            Err(err) => eprintln!("[karas] drafts can't be saved: {err:#}"),
         }
     }
 

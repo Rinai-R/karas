@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use anyhow::Context;
 use chrono::Utc;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::i18n::{Lang, tr};
@@ -658,6 +658,21 @@ fn serialize_pretty(cfg: &KarasConfig) -> anyhow::Result<String> {
     let mut s = serde_json::to_string_pretty(cfg).context("failed to serialize KarasConfig")?;
     s.push('\n');
     Ok(s)
+}
+
+/// Reads what `save_state` wrote; the default if there is none or it can't be read.
+pub fn load_state<T: DeserializeOwned + Default>(file_name: &str) -> T {
+    fs::read(karas_config_dir().join(file_name))
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default()
+}
+
+/// Keeps `state` in Karas's folder under `file_name`.
+pub fn save_state(file_name: &str, state: &impl Serialize) -> anyhow::Result<()> {
+    let bytes = serde_json::to_vec(state).with_context(|| format!("failed to serialize {file_name}"))?;
+    write_file_atomic(&karas_config_dir(), file_name, &bytes)?;
+    Ok(())
 }
 
 pub(crate) fn write_file_atomic(
