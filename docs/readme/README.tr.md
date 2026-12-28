@@ -17,6 +17,6 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
-Önceki Electron uygulaması artık desteklenmiyor; geliştirme yalnızca Rust uygulamasında sürüyor. Rust uygulaması telefon eşleştirmeyi ve uzaktan kontrolü henüz desteklemiyor.
+Telefon eşleştirme ve uzaktan kontrol henüz desteklenmiyor.
 
 [Geliştirme ve ayarlar (İngilizce)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)

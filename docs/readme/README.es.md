@@ -17,6 +17,6 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
-La aplicación anterior, basada en Electron, está obsoleta: el desarrollo continúa solo en la versión en Rust. Esta aún no permite vincular un teléfono ni el control remoto.
+Karas aún no permite vincular un teléfono ni el control remoto.
 
 [Desarrollo y configuración (en inglés)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)

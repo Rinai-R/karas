@@ -17,6 +17,6 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
-O aplicativo anterior, em Electron, foi descontinuado: o desenvolvimento segue apenas na versão em Rust. Ela ainda não oferece pareamento com celular nem controle remoto.
+O Karas ainda não oferece pareamento com celular nem controle remoto.
 
 [Desenvolvimento e configurações (em inglês)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)

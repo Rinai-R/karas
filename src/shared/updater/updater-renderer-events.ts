@@ -1,5 +1,0 @@
-export const KARAS_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT = 'karas:updater-quit-and-install-started'
-export const KARAS_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT = 'karas:updater-quit-and-install-aborted'
-export const KARAS_AUTOMATIC_UPDATE_PREPARE_EVENT = 'karas:automatic-update-prepare'
-export const KARAS_APP_RESTART_STARTED_EVENT = 'karas:app-restart-started'
-export const KARAS_APP_RESTART_ABORTED_EVENT = 'karas:app-restart-aborted'

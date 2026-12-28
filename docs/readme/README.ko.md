@@ -17,6 +17,6 @@ cd karas/native/karas-gpui
 open dist/Karas.app
 ```
 
-이전 Electron 앱은 더 이상 사용되지 않으며, 앞으로는 Rust 앱만 개발합니다. Rust 앱은 아직 휴대폰 페어링과 원격 제어를 지원하지 않습니다.
+휴대폰 페어링과 원격 제어는 아직 지원하지 않습니다.
 
 [개발 및 설정(영어)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)

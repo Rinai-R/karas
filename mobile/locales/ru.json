@@ -1,9 +1,0 @@
-{
-  "ios": {
-    "NSCameraUsageDescription": "Разрешите Karas использовать камеру для сканирования QR-кодов.",
-    "NSLocalNetworkUsageDescription": "Karas подключается к настольному приложению в вашей локальной сети.",
-    "NSMicrophoneUsageDescription": "Разрешите Karas использовать микрофон для голосовой диктовки. Речь распознаётся на этом телефоне или на связанном компьютере.",
-    "NSPhotoLibraryAddUsageDescription": "Разрешите Karas сохранять изображения из ваших сессий в Фото.",
-    "NSPhotoLibraryUsageDescription": "Разрешите Karas прикреплять фотографии из медиатеки к сессии терминала на связанном компьютере."
-  }
-}
