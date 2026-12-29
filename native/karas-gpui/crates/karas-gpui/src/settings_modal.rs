@@ -1132,8 +1132,7 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
     }
     if !matches!(cfg.window.material.as_str(), "none" | "sidebar") {
         let step = |c: &mut KarasConfig, by: f64| {
-            let least = (KarasTheme::ground_cover(c) * 100.0).round() / 100.0;
-            c.window.main_opacity = Some(step_f(KarasTheme::main_cover(c), by, least, 1.0));
+            c.window.main_opacity = Some(step_f(KarasTheme::main_cover(c), by, 0.35, 1.0));
         };
         window = window.child(row_sep(th)).child(stepper_row(
             "set-main-op",

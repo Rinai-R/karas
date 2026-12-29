@@ -52,6 +52,7 @@ use feed::{Feed, FeedSlot, SidePending};
 use sends::{Answer, Asked, Origin, Sends};
 use topics::{TopicsState, bot_key, draft_key};
 
+use crate::backdrop::Panes;
 use crate::mark::Key;
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::browser::BrowserPane;
@@ -4527,7 +4528,6 @@ impl Render for KarasApp {
         let e = cx.entity().clone();
         let acx = cx.to_async();
         let wh = window.window_handle();
-        let canvas_bg = th.main_fill(&self.cfg);
 
         let cb_app = |f: fn(&mut KarasApp, &mut Context<KarasApp>)| -> Arc<dyn Fn() + 'static> {
             let (e, acx) = (e.clone(), acx.clone());
@@ -5886,7 +5886,6 @@ impl Render for KarasApp {
             .relative()
             .flex()
             .flex_row()
-            .bg(th.ground_fill(&self.cfg))
             .text_color(th.fg)
             .on_key_down(cx.listener(Self::on_global_key_down))
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
@@ -5994,9 +5993,12 @@ impl Render for KarasApp {
                 el.pl(gpui::px(folded + (inset - folded) * t))
             })
         };
+        let panes = Panes::default();
+        let (radius, frame) = if pane_gap > 0.0 { (10.0, 1.0) } else { (0.0, 0.0) };
+        let backdrop = panes.backdrop(th.ground_fill(&self.cfg), th.main_fill(&self.cfg), radius);
         let card = move |d: gpui::Div| {
-            d.bg(canvas_bg).when(pane_gap > 0.0, |d| {
-                d.rounded(gpui::px(10.0))
+            panes.add(d, frame).when(pane_gap > 0.0, |d| {
+                d.rounded(gpui::px(radius))
                     .border_1()
                     .border_color(th.border)
                     .overflow_hidden()
@@ -6020,7 +6022,6 @@ impl Render for KarasApp {
             });
 
         let sb_w = (self.cfg.sidebar.width as f32).clamp(210.0, 380.0);
-        let frame = if pane_gap > 0.0 { 1.0 } else { 0.0 };
         let sidebar = div()
             .h_full()
             .flex_shrink_0()
@@ -6088,7 +6089,8 @@ impl Render for KarasApp {
                 )
         });
 
-        root.child(sidebar)
+        root.child(backdrop)
+        .child(sidebar)
         .child(main_pane)
         .children(panel)
         .child(sidebar_toggle)
