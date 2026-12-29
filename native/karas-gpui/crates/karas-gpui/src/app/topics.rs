@@ -1,5 +1,5 @@
 //! What the app keeps of topics and what it does with them. They live in herdr-core, so agents and
-//! other devices change them too; a poll brings that in.
+//! other devices change them too; the core says when, and they are read again.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,6 +37,8 @@ pub(super) struct TopicsState {
     answering: Option<u64>,
     sending: bool,
     polling: bool,
+    /// Something changed since the last read began, or that read failed.
+    stale: bool,
     /// The list was read once. What was there before isn't news.
     loaded: bool,
 }
@@ -58,8 +60,14 @@ impl TopicsState {
             answering: None,
             sending: false,
             polling: false,
+            stale: false,
             loaded: false,
         }
+    }
+
+    /// This document in the core changed; without a name, any may have.
+    pub(super) fn note_change(&mut self, doc: Option<&str>) {
+        self.stale |= doc.is_none_or(|name| name.starts_with("karas.topic"));
     }
 
     /// The main area is a topic's.
@@ -110,8 +118,16 @@ impl KarasApp {
             })
     }
 
+    pub(super) fn refresh_changed_topics(&mut self, cx: &mut Context<Self>) {
+        if self.topics.stale {
+            self.poll_topics(cx);
+        }
+    }
+
     pub(super) fn poll_topics(&mut self, cx: &mut Context<Self>) {
+        self.topics.stale = true;
         let Some(client) = self.herdr.clone().filter(|_| !self.topics.polling) else { return };
+        self.topics.stale = false;
         self.topics.polling = true;
         let open = self.topics.open.clone();
         let mut seen: HashMap<String, u64> =
@@ -127,8 +143,13 @@ impl KarasApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.topics.polling = false;
-                if let Ok(news) = news {
-                    app.take_topics(news, cx);
+                match news {
+                    Ok(news) => {
+                        app.take_topics(news, cx);
+                        app.refresh_changed_topics(cx);
+                    }
+                    // Tried again with the next look at the core.
+                    Err(_) => app.topics.stale = true,
                 }
             });
         })

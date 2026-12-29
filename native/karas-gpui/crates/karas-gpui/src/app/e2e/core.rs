@@ -28,6 +28,18 @@ struct State {
     failures: HashMap<String, String>,
     screens: HashMap<String, Screen>,
     records: u64,
+    /// How many events there were, and who hears them.
+    seq: u64,
+    subscribers: Vec<UnixStream>,
+}
+
+impl State {
+    fn tell(&mut self, kind: &str, address: Option<&str>, data: Value) {
+        self.seq += 1;
+        let params = json!({ "seq": self.seq, "type": kind, "terminal": address, "data": data });
+        let line = json!({ "jsonrpc": "2.0", "method": "event", "params": params });
+        self.subscribers.retain_mut(|to| writeln!(to, "{line}").is_ok());
+    }
 }
 
 #[derive(Default)]
@@ -99,6 +111,8 @@ impl FakeCore {
             "status_ms": now,
         }));
         state.screens.insert(address.clone(), Screen { size: (80, 24), ..Default::default() });
+        let record = state.terminals[state.terminals.len() - 1].clone();
+        state.tell("created", Some(&address), record);
         // The first message comes last, after the options and their values.
         let task = (argv.len() > 1 && params["keep"] != true).then(|| argv[argv.len() - 1].trim());
         let task = task.map(str::to_string);
@@ -173,15 +187,36 @@ impl FakeCore {
 
     pub fn set(&self, address: &str, key: &str, value: Value) {
         let mut state = self.0.lock();
-        if let Some(t) = state.terminals.iter_mut().find(|t| t["address"] == address) {
-            if key == "status" {
-                // A turn is over when it stops working.
-                if t["status"]["state"] == "working" && value["state"] != "working" {
-                    t["turn"] = json!(t["turn"].as_u64().unwrap() + 1);
-                }
-                t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+        let Some(t) = state.terminals.iter_mut().find(|t| t["address"] == address) else { return };
+        let turn = t["turn"].clone();
+        if key == "status" {
+            // A turn is over when it stops working.
+            if t["status"]["state"] == "working" && value["state"] != "working" {
+                t["turn"] = json!(t["turn"].as_u64().unwrap() + 1);
             }
-            t[key] = value;
+            t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+        }
+        t[key] = value;
+        let now = t.clone();
+        if now["turn"] != turn {
+            state.tell("turn", Some(address), json!({ "turn": now["turn"] }));
+        }
+        match key {
+            "turn" => {}
+            "status" => state.tell(key, Some(address), json!({
+                "status": now["status"],
+                "records": {},
+                "reported": true,
+                "status_ms": now["status_ms"],
+            })),
+            "title" | "labels" => state.tell(key, Some(address), json!({ key: now[key] })),
+            "state" => state.tell("finished", Some(address), json!({
+                "reason": now["reason"],
+                "exit_code": now["exit_code"],
+            })),
+            // Told together with the end, or not at all.
+            "reason" | "exit_code" | "screen" => {}
+            _ => state.tell("restarted", Some(address), now),
         }
     }
 
@@ -197,6 +232,8 @@ impl FakeCore {
         let mut state = self.0.lock();
         let terminal = state.terminals.iter_mut().find(|t| t["address"] == address).unwrap();
         terminal["status_ms"] = json!(1_700_000_000_000_i64);
+        let record = terminal.clone();
+        state.tell("restarted", Some(address), record);
     }
 
     /// The parameters of every call of `method` so far.
@@ -249,6 +286,15 @@ impl FakeCore {
         while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
             let request: Value = serde_json::from_str(&line).unwrap();
             line.clear();
+            if request["method"] == "events.subscribe" {
+                let mut state = self.0.lock();
+                let result = json!({ "seq": state.seq, "terminals": state.terminals });
+                let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": result });
+                if writeln!(writer, "{reply}").is_ok() {
+                    state.subscribers.push(writer.try_clone().unwrap());
+                }
+                continue;
+            }
             let framed = request["params"]["framed"] == true;
             let mut reply = self.answer(request["method"].as_str().unwrap(), &request["params"]);
             if framed {
@@ -390,12 +436,15 @@ impl FakeCore {
             }
             "doc.set" => {
                 let mut state = self.0.lock();
-                let doc = state.docs.entry(params["name"].as_str().unwrap().to_string()).or_default();
+                let name = params["name"].as_str().unwrap();
+                let doc = state.docs.entry(name.to_string()).or_default();
                 if params["version"].as_u64() != Some(doc.1) {
                     return error("conflict", "the document changed");
                 }
                 *doc = (params["value"].clone(), doc.1 + 1);
-                json!({ "version": doc.1 })
+                let version = doc.1;
+                state.tell("doc", None, json!({ "name": name, "version": version }));
+                json!({ "version": version })
             }
             _ => return error("unknown_method", method),
         };

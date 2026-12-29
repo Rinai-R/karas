@@ -32,6 +32,7 @@ pub const METHODS: &[&str] = &[
     "terminal.put",
     "doc.get",
     "doc.set",
+    "events.subscribe",
 ];
 const START_LIMIT: Duration = Duration::from_secs(30);
 const ANSWER_LIMIT: Duration = Duration::from_secs(15);

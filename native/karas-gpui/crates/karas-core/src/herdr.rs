@@ -126,7 +126,7 @@ const TOPIC_LABEL: &str = "karas.topic";
 /// Terminal label with the last turn a person looked at. Herdr's own apps share it.
 const SEEN_LABEL: &str = "herdr.seen";
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrPane {
     pub id: String,
     pub address: String,
@@ -290,14 +290,14 @@ pub fn strip_title_lead(raw: &str) -> &str {
     s
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrWorkspace {
     pub id: String,
     pub label: String,
     pub folder: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrSnapshot {
     pub online: bool,
     pub host_name: String,
@@ -409,48 +409,9 @@ impl HerdrClient {
     /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.
     pub fn fetch_snapshot(&self) -> Result<HerdrSnapshot> {
         let list = self.call("terminal.list", json!({}), Duration::from_secs(5))?;
-
-        let hello = self.call("hello", json!({}), Duration::from_secs(2)).ok();
-        let said = |at: &str| {
-            let text = hello.as_ref()?.pointer(at)?.as_str()?.trim();
-            (!text.is_empty()).then(|| text.to_owned())
-        };
-        let host_name = said("/core/name").unwrap_or_else(local_host_name);
-
-        let raw_terminals = list
-            .get("terminals")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-
-        let home = dirs::home_dir();
-        let mut panes = Vec::with_capacity(raw_terminals.len());
-        let mut workspaces = Vec::new();
-        let mut seen_workspaces = HashSet::new();
-
-        for term in raw_terminals {
-            let Some(pane) = parse_terminal_pane(term, home.as_deref()) else {
-                continue;
-            };
-            if !pane.workspace_id.is_empty() && seen_workspaces.insert(pane.workspace_id.clone()) {
-                workspaces.push(HerdrWorkspace {
-                    id: pane.workspace_id.clone(),
-                    label: pane.workspace_label.clone(),
-                    folder: pane.cwd.clone(),
-                });
-            }
-            panes.push(pane);
-        }
-
-        Ok(HerdrSnapshot {
-            online: true,
-            host_name,
-            panes,
-            workspaces,
-            installed_agents: detect_installed_agents(),
-            core_version: said("/version").unwrap_or_default(),
-            core_fit: hello.as_ref().map(CoreFit::of).unwrap_or_default(),
-        })
+        let hello = self.call("hello", json!({}), Duration::from_secs(2)).unwrap_or_default();
+        let terminals = list["terminals"].as_array().map(Vec::as_slice).unwrap_or_default();
+        Ok(snapshot_of(terminals, &hello, detect_installed_agents()))
     }
 
     /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`). Returns the
@@ -1082,6 +1043,44 @@ pub(crate) fn runs_agent(terminal: &Value) -> bool {
     parse_terminal_pane(terminal, None).is_some_and(|pane| pane.has_agent())
 }
 
+/// The sessions in the core's terminal records. `hello` is its greeting, null if it gave none.
+pub(crate) fn snapshot_of(
+    terminals: &[Value],
+    hello: &Value,
+    installed_agents: Vec<String>,
+) -> HerdrSnapshot {
+    let said = |at: &str| {
+        let text = hello.pointer(at)?.as_str()?.trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    };
+    let home = dirs::home_dir();
+    let mut panes = Vec::with_capacity(terminals.len());
+    let mut workspaces = Vec::new();
+    let mut seen_workspaces = HashSet::new();
+    for term in terminals {
+        let Some(pane) = parse_terminal_pane(term, home.as_deref()) else {
+            continue;
+        };
+        if !pane.workspace_id.is_empty() && seen_workspaces.insert(pane.workspace_id.clone()) {
+            workspaces.push(HerdrWorkspace {
+                id: pane.workspace_id.clone(),
+                label: pane.workspace_label.clone(),
+                folder: pane.cwd.clone(),
+            });
+        }
+        panes.push(pane);
+    }
+    HerdrSnapshot {
+        online: true,
+        host_name: said("/core/name").unwrap_or_else(local_host_name),
+        panes,
+        workspaces,
+        installed_agents,
+        core_version: said("/version").unwrap_or_default(),
+        core_fit: if hello.is_null() { CoreFit::default() } else { CoreFit::of(hello) },
+    }
+}
+
 fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
     let obj = term.as_object()?;
     if let Some(state) = obj.get("state").and_then(Value::as_str) {
@@ -1151,17 +1150,14 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
 
     let (status, blocked_kind, status_title) = parse_status_fields(obj, &agent);
 
-    let title = obj
-        .get("title")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    // Without the spinner agents turn in it, which would make every frame of it a change.
+    let title = strip_title_lead(obj.get("title").and_then(Value::as_str).unwrap_or("")).to_string();
     let turn_title = obj
         .get("turn_title")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or(status_title);
+        .unwrap_or(&status_title);
+    let turn_title = strip_title_lead(turn_title).to_string();
     let label = obj
         .get("name")
         .and_then(Value::as_str)
@@ -1637,7 +1633,7 @@ fn codex_has_instructions() -> bool {
         .is_some_and(|text| text.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
 
-fn detect_installed_agents() -> Vec<String> {
+pub(crate) fn detect_installed_agents() -> Vec<String> {
     let search_dirs = augmented_path_dirs();
     let mut found = Vec::new();
     for &cli in KNOWN_AGENT_CLIS {

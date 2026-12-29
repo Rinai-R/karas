@@ -10,6 +10,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use futures::future::{Either, select};
+use futures::{FutureExt, StreamExt};
 use gpui::{
     App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
     ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
@@ -28,6 +30,7 @@ use karas_core::models::{
     model_switch_command, refresh_agent_models,
 };
 use karas_core::openui::{OpenUiNode, build_openui_submit_payload};
+use karas_core::live;
 use karas_core::transcript::{ChatItemKind, TranscriptStore};
 use karas_core::workspace::{
     BOT_COLORS, BOT_MASCOTS, BotPartition, KarasBot, KarasProfileSession, KarasWorkspaceFile,
@@ -772,90 +775,90 @@ impl KarasApp {
         })
         .detach();
 
-        let topics_task = cx.spawn(async move |this, cx| {
-            loop {
-                if this.update(cx, |app, cx| app.poll_topics(cx)).is_err() {
-                    break;
-                }
-                cx.background_executor().timer(Duration::from_millis(800)).await;
-            }
-        });
-        self._bg_tasks.push(topics_task);
-
-        let poll_task = cx.spawn(async move |this, cx| {
+        let (tell, mut told) = futures::channel::mpsc::unbounded();
+        if let Err(err) = live::follow(move |update| tell.unbounded_send(update).is_ok()) {
+            eprintln!("[karas] {err:#}");
+            return;
+        }
+        let core_task = cx.spawn(async move |this, cx| {
+            // The core's own word on its sessions, `None` while it is gone.
+            let mut sessions: Option<HerdrSnapshot> = None;
             loop {
                 let is_active_working = this
-                    .read_with(cx, |app, _| {
-                        app.active_pane()
-                            .is_some_and(|p| p.status == "working" || p.status == "running")
-                    })
+                    .read_with(cx, |app, _| app.active_pane().is_some_and(HerdrPane::is_working))
                     .unwrap_or(false);
-                cx.background_executor()
-                    .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }))
-                    .await;
-                let (client_opt, active_id, transcripts, watched, known) = this
-                    .read_with(cx, |app, _| {
+                // The core tells what changes in it at once. Transcripts, and the screen a
+                // question is on, have to be looked at.
+                let look = cx
+                    .background_executor()
+                    .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }));
+                let mut next = match select(told.next(), look).await {
+                    Either::Left((None, _)) => break,
+                    Either::Left((update, _)) => update,
+                    Either::Right(_) => None,
+                };
+                let mut updates = Vec::new();
+                while let Some(update) = next {
+                    updates.push(update);
+                    next = told.next().now_or_never().flatten();
+                }
+                let Ok((client, active_id, transcripts, watched, known)) =
+                    this.update(cx, |app, cx| {
+                        for update in updates {
+                            match update {
+                                live::Update::Connected(client) => app.use_core(client, cx),
+                                live::Update::Sessions(now) => sessions = Some(now),
+                                live::Update::Doc(name) => app.topics.note_change(name.as_deref()),
+                                live::Update::Lost => {
+                                    sessions = None;
+                                    app.snapshot.online = false;
+                                }
+                            }
+                        }
                         (
                             app.herdr.clone(),
                             app.active_pane_id.clone(),
-                            Some(app.transcripts.clone()),
+                            app.transcripts.clone(),
                             app.watched_sessions(),
                             app.core.installed == Some(true),
                         )
                     })
-                    .unwrap_or((None, None, None, Vec::new(), true));
-                let fetched = cx
+                else {
+                    break;
+                };
+                let mut snap = sessions.clone();
+                let looked = cx
                     .background_executor()
                     .spawn(async move {
-                        let mut client = client_opt;
-                        let mut snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
-                        let mut reconnected = None;
-                        // herdr restarted or moved its socket: look for it again.
-                        if snap.is_none() {
-                            client = HerdrClient::connect_default();
-                            snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
-                            reconnected = client.clone().filter(|_| snap.is_some());
+                        let (mut ended, mut asked) = (Vec::new(), None);
+                        if let (Some(client), Some(snap)) = (&client, &mut snap) {
+                            transcripts.mark_last_turns(&mut snap.panes);
+                            ended = notices::find_ended(client, snap, watched);
+                            let open = snap.panes.iter().find(|p| Some(&p.id) == active_id.as_ref());
+                            asked = open
+                                .filter(|pane| {
+                                    !pane.blocked_kind.is_empty()
+                                        || matches!(pane.status.as_str(), "blocked" | "waiting")
+                                })
+                                .and_then(|pane| {
+                                    let screen = client.read_screen(&pane.address, 0).ok()?;
+                                    Asked::read(pane, &screen)
+                                });
                         }
-                        if let (Some(s), Some(t)) = (&mut snap, &transcripts) {
-                            t.mark_last_turns(&mut s.panes);
-                        }
-                        let ended = match (&client, &snap) {
-                            (Some(client), Some(snap)) => {
-                                notices::find_ended(client, snap, watched)
-                            }
-                            _ => Vec::new(),
-                        };
-                        let asked = if let (Some(c), Some(s), Some(aid)) =
-                            (&client, &snap, &active_id)
-                            && let Some(pane) = s.panes.iter().find(|p| &p.id == aid)
-                            && (!pane.blocked_kind.is_empty()
-                                || pane.status == "blocked"
-                                || pane.status == "waiting")
-                        {
-                            c.read_screen(&pane.address, 0)
-                                .ok()
-                                .and_then(|screen| Asked::read(pane, &screen))
-                        } else {
-                            None
-                        };
                         let installed =
                             (snap.is_none() && !known).then(|| core_setup::find().is_some());
-                        (reconnected, snap, ended, asked, installed)
+                        (snap, ended, asked, installed)
                     })
                     .await;
                 let res = this.update(cx, |app, cx| {
-                    let (reconnected, snap, ended, asked, installed) = fetched;
-                    if let Some(client) = reconnected {
-                        app.use_core(client, cx);
-                    }
+                    let (snap, ended, asked, installed) = looked;
                     if let Some(snap) = snap {
                         app.keep_ended(ended);
                         app.apply_herdr_snapshot(snap, cx);
-                    } else {
-                        app.snapshot.online = false;
                     }
                     app.core_polled(installed, cx);
                     app.asked = asked;
+                    app.refresh_changed_topics(cx);
                     app.refresh_feed(FeedSlot::Main, cx);
                     app.refresh_feed(FeedSlot::Side, cx);
                     app.refresh_stale_inspector(cx);
@@ -866,7 +869,7 @@ impl KarasApp {
                 }
             }
         });
-        self._bg_tasks.push(poll_task);
+        self._bg_tasks.push(core_task);
     }
 
     /// The cards of the agent's last message that still wait for the user.
