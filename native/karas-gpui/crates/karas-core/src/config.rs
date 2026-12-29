@@ -22,6 +22,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
     "paneGap",
     "voice",
     "skills",
+    "updates",
 ];
 
 const VALID_LANGUAGES: &[&str] = &["system", "zh", "en"];
@@ -272,6 +273,8 @@ pub struct KarasConfig {
     pub pane_gap: u32,
     pub voice: VoiceConfig,
     pub skills: SkillsConfig,
+    /// Karas looks for new versions of itself and installs them.
+    pub updates: bool,
 }
 
 impl Default for KarasConfig {
@@ -288,6 +291,7 @@ impl Default for KarasConfig {
             pane_gap: 8,
             voice: VoiceConfig::default(),
             skills: SkillsConfig::default(),
+            updates: true,
         }
     }
 }

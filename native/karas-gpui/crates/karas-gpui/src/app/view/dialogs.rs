@@ -151,6 +151,7 @@ impl KarasApp {
                         })
                     },
                     on_update_core: cb_app(|a, cx| a.run_core_job(CoreJob::Update, cx)),
+                    on_update: cb_app(KarasApp::act_on_update),
                 };
                 Some(render_settings_modal(SettingsModalProps {
                     cfg: &self.cfg,
@@ -169,6 +170,7 @@ impl KarasApp {
                     history: &self.version_history,
                     core: &self.core,
                     core_version: &self.sessions.snapshot().core_version,
+                    update: &self.update,
                     cb,
                 }))
             }

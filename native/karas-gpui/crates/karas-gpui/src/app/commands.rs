@@ -83,6 +83,10 @@ impl KarasApp {
             Command::EditConfig => self.open_settings(SettingsPage::Config, cx),
             Command::Shortcuts => self.open_settings(SettingsPage::Shortcuts, cx),
             Command::ShowLog => open_external_path(&log_path().to_string_lossy()),
+            Command::Updates => {
+                self.open_settings(SettingsPage::About, cx);
+                self.look_for_update(true, cx);
+            }
             Command::Palette => self.open_command_palette(window, cx),
         }
         cx.notify();

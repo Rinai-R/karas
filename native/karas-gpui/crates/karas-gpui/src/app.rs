@@ -42,6 +42,7 @@ mod notices;
 mod sends;
 mod settings;
 mod topics;
+pub mod updates;
 mod view;
 
 use composer::DictationRun;
@@ -240,6 +241,7 @@ pub struct KarasApp {
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
     core: CoreHost,
+    update: updates::Update,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
 
@@ -639,6 +641,7 @@ impl KarasApp {
             dictation: None,
             terminal_view,
             core: CoreHost::default(),
+            update: updates::Update::default(),
             composer_input,
             search_input,
             chat_find_input,
@@ -685,6 +688,7 @@ impl KarasApp {
         app._bg_tasks.push(watch_task);
 
         app.start_watching(cx);
+        app.keep_up_to_date(cx);
 
         app.sync_traffic_lights(window);
         app.apply_language(cx);

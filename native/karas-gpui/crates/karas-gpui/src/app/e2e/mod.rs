@@ -109,6 +109,7 @@ fn run_apart(name: &str, core_given: bool) {
         .env("RUST_BACKTRACE", "1")
         // Neither this machine's herdr-core nor its real releases.
         .env("HERDR_CORE_DIRS", home.join("bin"))
+        .env("KARAS_RELEASES_URL", format!("file://{}/karas-releases", home.display()))
         .env("HERDR_RELEASES_URL", format!("file://{}/releases", home.display()));
     if core_given {
         test.env("HC_TERMINAL_SOCKET", home.join("s"));

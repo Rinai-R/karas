@@ -138,6 +138,7 @@ impl KarasApp {
                 a.open_settings(SettingsPage::Home, cx);
             }),
             on_core_action: cb_app(KarasApp::run_core_action),
+            on_update: cb_app(KarasApp::act_on_update),
             on_toggle_pin_pane: {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |pid| {
@@ -214,6 +215,7 @@ impl KarasApp {
             lang,
             snapshot: self.sessions.snapshot(),
             core: self.core_notice(),
+            update: Some(&self.update).filter(|update| update.is_news()),
             bots: &self.workspace.bots,
             partition: &self.partition,
             active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),

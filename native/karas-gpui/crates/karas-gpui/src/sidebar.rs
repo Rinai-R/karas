@@ -21,6 +21,7 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::topic::Topic;
 use karas_core::workspace::{BOT_COLORS, BotPartition, KarasBot};
 use crate::app::core_host::CoreNotice;
+use crate::app::updates::Update;
 use crate::mark::Key;
 use crate::command::Command;
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
@@ -100,6 +101,7 @@ pub struct SidebarCallbacks {
     pub on_new_chat: Arc<dyn Fn(String) + 'static>,
     pub on_open_settings: Arc<dyn Fn() + 'static>,
     pub on_core_action: Arc<dyn Fn() + 'static>,
+    pub on_update: Arc<dyn Fn() + 'static>,
     pub on_start_resize: Arc<dyn Fn() + 'static>,
     pub on_topic: OnTopic,
 }
@@ -110,6 +112,8 @@ pub struct SidebarViewData<'a> {
     pub lang: Lang,
     pub snapshot: &'a HerdrSnapshot,
     pub core: Option<CoreNotice>,
+    /// A newer Karas, if there is one to tell of.
+    pub update: Option<&'a Update>,
     pub bots: &'a [KarasBot],
     pub partition: &'a BotPartition,
     pub active_pane_id: Option<&'a str>,
@@ -1431,43 +1435,55 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     .size_full();
 
     // ---- MINIMAL BORDERLESS FOOTER ----
-    let core_notice = data.core.map(|core| {
-        let on_act = data.cb.on_core_action.clone();
-        let mark = if core.busy {
-            spinning_svg("icons/loader.svg", 11.0, th.muted_fg)
-        } else {
-            status_dot(terracotta_dot(th), 5.5).into_any_element()
-        };
+    let notice = |key: &str, mark: AnyElement, text: SharedString, detail: String| {
         div()
-            .key("sb-core")
+            .key(SharedString::from(key.to_string()))
             .min_w_0()
             .flex()
             .items_center()
             .gap(px(6.0))
             .text_size(px(11.0))
             .text_color(with_alpha(th.muted_fg, 0.8))
-            .when(!core.detail.is_empty(), |d| {
-                d.tooltip(detail_tooltip_view(core.text.into(), Some(core.detail.into()), th))
+            .when(!detail.is_empty(), |d| {
+                d.tooltip(detail_tooltip_view(text.clone(), Some(detail.into()), th))
             })
             .child(mark)
-            .child(div().min_w_0().truncate().child(core.text))
-            .when_some(core.action, |d, job| {
-                d.child(
-                    div()
-                        .key("sb-core-action")
-                        .flex_shrink_0()
-                        .px(px(7.0))
-                        .py(px(2.0))
-                        .rounded(px(5.0))
-                        .bg(th.muted)
-                        .text_color(th.fg)
-                        .cursor(CursorStyle::PointingHand)
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(move |_, _, _| on_act())
-                        .child(job.label(lang)),
-                )
-            })
-    });
+            .child(div().min_w_0().truncate().child(text))
+    };
+    let notice_action = |key: &'static str, label: &'static str, act: Arc<dyn Fn()>| {
+        div()
+            .key(key)
+            .flex_shrink_0()
+            .px(px(7.0))
+            .py(px(2.0))
+            .rounded(px(5.0))
+            .bg(th.muted)
+            .text_color(th.fg)
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(th.hover))
+            .on_click(move |_, _, _| act())
+            .child(label)
+    };
+    let footer_notice = match (data.core, data.update) {
+        (Some(core), _) => {
+            let mark = if core.busy {
+                spinning_svg("icons/loader.svg", 11.0, th.muted_fg)
+            } else {
+                status_dot(terracotta_dot(th), 5.5).into_any_element()
+            };
+            let act = data.cb.on_core_action.clone();
+            let action = core.action.map(|job| notice_action("sb-core-action", job.label(lang), act));
+            Some(notice("sb-core", mark, core.text.into(), core.detail).children(action))
+        }
+        (None, Some(update)) => {
+            let mark = svg_icon("icons/sparkles.svg", 11.0, th.muted_fg).into_any_element();
+            let act = data.cb.on_update.clone();
+            let action = update.action(lang).map(|label| notice_action("sb-update-action", label, act));
+            let text = update.text(lang).unwrap_or_default();
+            Some(notice("sb-update", mark, text.into(), String::new()).children(action))
+        }
+        (None, None) => None,
+    };
     let footer = div()
         .h(px(40.0))
         .pl(px(9.25))
@@ -1481,7 +1497,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .tooltip(tooltip_view(tr(lang, "Settings", "设置"), Some(Command::Settings.shortcut()), th))
                 .on_click(move |_, _, _| on_settings()),
         )
-        .children(core_notice);
+        .children(footer_notice);
 
     // Subtle 5px interactive drag-to-resize edge strip along sidebar's right border.
     let resize_handle = div()

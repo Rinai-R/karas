@@ -47,6 +47,7 @@ pub enum Command {
     EditConfig,
     Shortcuts,
     ShowLog,
+    Updates,
     Palette,
 }
 
@@ -185,6 +186,7 @@ pub static COMMANDS: &[Def] = &[
         .keys("cmd-shift-,"),
     Def::new(Command::Shortcuts, "Keyboard Shortcuts", "快捷键", "icons/settings.svg").keys("cmd-/"),
     Def::new(Command::ShowLog, "Show Log", "查看日志", "icons/file-text.svg"),
+    Def::new(Command::Updates, "Check for Updates", "检查更新", "icons/refresh-cw.svg"),
     Def::new(Command::Palette, "Command Palette", "命令面板", "icons/search.svg")
         .keys("cmd-shift-p")
         .unlisted(),
@@ -279,6 +281,7 @@ const MENUS: [&[Option<Command>]; 4] = [
         Some(Command::Shortcuts),
         None,
         Some(Command::ShowLog),
+        Some(Command::Updates),
     ],
     &[
         Some(Command::NewSession),

@@ -19,6 +19,7 @@ use karas_core::topic_cli::agent_name;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::app::core_host::CoreHost;
+use crate::app::updates::Update;
 use crate::mark::Key;
 use crate::command::{COMMANDS, Command};
 use crate::components::{KarasTextInput, svg_icon};
@@ -131,6 +132,7 @@ pub struct SettingsModalCallbacks {
     pub on_restore_defaults: Arc<dyn Fn() + 'static>,
     pub on_restore_version: Arc<dyn Fn(String) + 'static>,
     pub on_update_core: Arc<dyn Fn() + 'static>,
+    pub on_update: Arc<dyn Fn() + 'static>,
 }
 
 pub struct SettingsModalProps<'a> {
@@ -148,6 +150,7 @@ pub struct SettingsModalProps<'a> {
     pub core: &'a CoreHost,
     /// Empty while it isn't running.
     pub core_version: &'a str,
+    pub update: &'a Update,
     pub fonts: &'a Rc<[String]>,
     pub font_search: Entity<KarasTextInput>,
     pub font_query: &'a str,
@@ -1805,6 +1808,24 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
     };
 
     let version = format!("{} {}", karas_core::APP_NAME, karas_core::version());
+    let version_row = row(tr(lang, "Version", "版本")).child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .child(value(version.into()))
+            .children(p.update.text(lang).map(|text| value(text.into())))
+            .children(p.update.action(lang).map(|label| {
+                pill_btn("set-update", th, label, false, p.cb.on_update.clone())
+            })),
+    );
+    let update_error = match p.update {
+        Update::Failed(why) => Some(why.clone()),
+        _ => None,
+    };
+    let failure = |why: String| {
+        div().px(px(12.0)).pb(px(8.0)).text_size(px(11.5)).text_color(th.danger).child(why)
+    };
     let core_text = match (p.core.busy, p.core_version) {
         (Some(job), _) => job.doing(lang).to_string(),
         (None, "") => tr(lang, "herdr-core isn't running", "herdr-core 未运行").to_string(),
@@ -1831,7 +1852,17 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
     );
 
     let info_group = settings_group(th)
-        .child(row(tr(lang, "Version", "版本")).child(value(version.into())))
+        .child(version_row)
+        .children(update_error.map(failure))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-updates",
+            th,
+            tr(lang, "Update by itself", "自动更新"),
+            Some(tr(lang, "New versions start when Karas is next opened", "新版本会在下次打开 Karas 时启用")),
+            p.cfg.updates,
+            p.edit(|c| c.updates = !c.updates),
+        ))
         .child(row_sep(th))
         .child(
             row(tr(lang, "Terminal Engine", "终端引擎"))
@@ -1839,16 +1870,7 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
         )
         .child(row_sep(th))
         .child(core_row)
-        .when_some(p.core.error.clone(), |d, why| {
-            d.child(
-                div()
-                    .px(px(12.0))
-                    .pb(px(8.0))
-                    .text_size(px(11.5))
-                    .text_color(th.danger)
-                    .child(why),
-            )
-        })
+        .children(p.core.error.clone().map(failure))
         .child(row_sep(th))
         .child(
             row(tr(lang, "Config File", "配置文件")).child(

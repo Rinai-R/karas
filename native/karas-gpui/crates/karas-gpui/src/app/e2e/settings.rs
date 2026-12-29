@@ -207,6 +207,41 @@ fn a_skill_that_is_off_is_kept_from_new_sessions() {
 }
 
 #[test]
+fn a_newer_karas_is_told_of_where_it_cannot_be_installed() {
+    e2e(one_session, |t| {
+        let folder = t.home.join("karas-releases");
+        let release = |version: &str| {
+            let zip = |arch: &str| {
+                let name = format!("Karas-macOS-{arch}.zip");
+                serde_json::json!({ "name": name, "browser_download_url": "https://zip" })
+            };
+            let assets = [zip("arm64"), zip("x86_64")];
+            serde_json::json!({ "tag_name": version, "html_url": "https://page", "assets": assets })
+        };
+        let text = |t: &mut E2e| t.app(|app, _| app.update.text(app.lang).unwrap_or_default());
+        open(t, "set-nav-about");
+        t.click("set-update");
+        t.until("the failure", |t| text(t) == "The update failed");
+        t.run(300);
+        t.shot("failed");
+
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("latest"), release("v0.0.1").to_string()).unwrap();
+        t.click("set-update");
+        t.until("nothing newer", |t| text(t) == "Up to date");
+        assert!(!t.sees("sb-update"));
+
+        std::fs::write(folder.join("latest"), release("v99.0.0").to_string()).unwrap();
+        t.click("set-update");
+        t.until("the newer one", |t| text(t) == "Karas 99.0.0 is out");
+        t.run(300);
+        t.shot("about");
+        t.keys("escape");
+        t.bounds("sb-update-action");
+    });
+}
+
+#[test]
 fn the_conversation_gets_an_opacity_of_its_own() {
     e2e(one_session, |t| {
         let file = t.home.join("config/settings.jsonc");
