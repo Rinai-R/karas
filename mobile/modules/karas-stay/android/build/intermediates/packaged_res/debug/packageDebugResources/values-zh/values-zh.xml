@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="done_channel">做完了</string>
-    <string name="stay_channel">保持连接</string>
-    <string name="stay_text">有事等你时会提醒</string>
-    <string name="waits_channel">等你处理</string>
-</resources>

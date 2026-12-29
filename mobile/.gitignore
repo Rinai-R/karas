@@ -4,3 +4,5 @@ expo-env.d.ts
 # Made by `expo prebuild` from app.json.
 /android/
 /ios/
+# What Gradle makes of our own modules.
+/modules/*/android/build/

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="done_channel">Done</string>
-    <string name="stay_channel">Staying connected</string>
-    <string name="stay_text">Tells you when something needs you</string>
-    <string name="waits_channel">Waiting for you</string>
-</resources>

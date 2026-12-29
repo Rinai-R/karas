@@ -1,5 +1,0 @@
-int drawable karas_feather 0x0
-int string done_channel 0x0
-int string stay_channel 0x0
-int string stay_text 0x0
-int string waits_channel 0x0
