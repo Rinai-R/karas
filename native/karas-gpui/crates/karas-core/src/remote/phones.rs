@@ -111,7 +111,9 @@ impl Phones {
     }
 
     pub fn add(&self, binding: Binding) -> Result<()> {
-        let paired_ms = chrono::Utc::now().timestamp_millis();
+        // They are listed by it, so no two may have the same.
+        let last = self.list().last().map_or(0, |phone| phone.paired_ms);
+        let paired_ms = chrono::Utc::now().timestamp_millis().max(last + 1);
         let record = Record { name: String::new(), paired_ms, binding };
         self.0.write(&record)?;
         self.start(record);
