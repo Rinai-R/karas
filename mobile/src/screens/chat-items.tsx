@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
-import type { Block } from '../desk/items'
+import { written, type Block } from '../desk/items'
 import type { Item, Step, StepDetail, Subagent } from '../desk/types'
 import { lasted, tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
@@ -224,7 +224,7 @@ function Agents({ agents }: { agents: Subagent[] }) {
   )
 }
 
-export function Bubble({ text, images = 0, from, waiting }: {
+export function Bubble({ text: sent, images = 0, from, waiting }: {
   text: string
   images?: number
   from?: string
@@ -232,6 +232,7 @@ export function Bubble({ text, images = 0, from, waiting }: {
 }) {
   const s = useStyles(make)
   const theme = useTheme()
+  const { files, text } = written(sent)
   const long = text.length > 700 || text.split('\n').length > 14
   const [whole, setWhole] = useState(false)
   return (
@@ -244,6 +245,14 @@ export function Bubble({ text, images = 0, from, waiting }: {
             <Text style={s.small}>{tr(`${images} attached`, `${images} 张图片`)}</Text>
           </View>
         )}
+        {files.map((name, at) => (
+          <View key={at} style={s.images}>
+            <Icon name="Paperclip" size={15} color={theme.textSecondary} />
+            <Text style={s.fileName} numberOfLines={1}>
+              {name}
+            </Text>
+          </View>
+        ))}
         {!!text && (
           <Text style={s.bubbleText} selectable numberOfLines={long && !whole ? 8 : undefined}>
             {text}
@@ -318,6 +327,7 @@ const make = (t: Theme) =>
     },
     faint: { opacity: 0.6 },
     bubbleText: { fontSize: 15.5, lineHeight: 23, color: t.textPrimary },
+    fileName: { flexShrink: 1, fontSize: 14, lineHeight: 20, color: t.textSecondary },
     more: { paddingTop: 8 },
     moreText: { fontSize: 14, lineHeight: 19, color: t.actionText },
     images: { flexDirection: 'row', alignItems: 'center', gap: 6 },

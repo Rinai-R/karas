@@ -30,3 +30,15 @@ export function blocks(items: Item[]): Block[] {
   }
   return out
 }
+
+/** A message as the user wrote it: files that went with it stand before it, each as `@` and its
+ * path on the computer, of which only the name says something. */
+export function written(text: string): { files: string[]; text: string } {
+  const lines = text.split('\n')
+  const first = lines.findIndex((line) => !/^@\/.*\/files\/[^/]+\/[^/]+$/.test(line))
+  const count = first < 0 ? lines.length : first
+  return {
+    files: lines.slice(0, count).map((line) => line.slice(line.lastIndexOf('/') + 1)),
+    text: lines.slice(count).join('\n')
+  }
+}

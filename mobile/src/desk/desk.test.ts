@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { encodeBase64Url } from '../link/pairing-encoding'
 import { readInvite } from './invite'
-import { blocks, merge } from './items'
+import { blocks, merge, written } from './items'
 import type { Item } from './types'
 
 const say = (id: string, text = id): Item => ({ id, time: '', kind: 'assistant', text })
@@ -48,4 +48,11 @@ it('only takes a code that is an invitation', () => {
   expect(readInvite(` ${code(invite)}\n`)).toEqual(invite)
   expect(readInvite(code({ ...invite, host: null }))).toBeUndefined()
   expect(readInvite('https://example.com')).toBeUndefined()
+})
+
+it('tells files that went with a message from what was written', () => {
+  const at = '@/Users/me/state/herdr-core/default/files/t6'
+  expect(written(`${at}/a b.txt\n${at}/c.pdf\nRead\nthese`)).toEqual({ files: ['a b.txt', 'c.pdf'], text: 'Read\nthese' })
+  expect(written(`${at}/a.txt`)).toEqual({ files: ['a.txt'], text: '' })
+  expect(written('@/etc/hosts is odd')).toEqual({ files: [], text: '@/etc/hosts is odd' })
 })
