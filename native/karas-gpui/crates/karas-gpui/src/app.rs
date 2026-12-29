@@ -2,7 +2,6 @@
 //! - Live `herdr-core` Unix-socket polling & transcript JSONL tailing
 //! - `~/.config/karas/settings.jsonc` & `workspace.json` hot-reload (<500ms)
 //! - Sidebar, Chat View, Ghostty Terminal View, Files/Changes Inspector, and Modals
-//! - Deterministic real-Metal screenshot suite mode (`--screenshot-suite <dir>`)
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::cell::Cell;
@@ -29,10 +28,7 @@ use karas_core::models::{
     model_switch_command, refresh_agent_models,
 };
 use karas_core::openui::{OpenUiNode, build_openui_submit_payload};
-use karas_core::transcript::{
-    AgentSettings, ChatItem, ChatItemKind, TodoItem, ToolCall, TranscriptSnapshot,
-    TranscriptStore,
-};
+use karas_core::transcript::{ChatItemKind, TranscriptStore};
 use karas_core::workspace::{
     BOT_COLORS, BOT_MASCOTS, BotPartition, KarasBot, KarasProfileSession, KarasWorkspaceFile,
     arrange_workspaces, encode_avatar_file, load_workspace, partition_bot_panes, update_workspace,
@@ -77,7 +73,7 @@ use crate::files_panel::{
 use crate::macos_chrome::{open_external_path, set_dock_badge};
 use crate::side_chat::{SIDE_CHAT_W, quote_block};
 use crate::motion::{LEAVE, REVEAL_CLOSE, leaving, tooltip_view, with_fold};
-use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
+use crate::rich_media::{LightboxItem, render_lightbox_modal};
 use crate::settings_modal::{
     BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps, PaletteAction,
     PaletteItem, SettingsModalCallbacks, SettingsModalProps, SettingsPage, filter_palette_items,
@@ -96,20 +92,6 @@ gpui::actions!(karas, [Quit]);
 const DRAFTS_FILE: &str = "drafts.json";
 const MAX_ATTACHMENTS: usize = 6;
 
-#[derive(Debug, Clone, Default)]
-pub struct LaunchOptions {
-    pub screenshot_suite_dir: Option<PathBuf>,
-    pub terminal_stress_dir: Option<PathBuf>,
-    pub settings_audit_dir: Option<PathBuf>,
-    pub rich_media_suite_dir: Option<PathBuf>,
-    pub long_chat_suite_dir: Option<PathBuf>,
-    pub prompt_suite_dir: Option<PathBuf>,
-    pub sidebar_inbox_dir: Option<PathBuf>,
-    pub flagship_suite_dir: Option<PathBuf>,
-    pub wave2_suite_dir: Option<PathBuf>,
-    pub quality_audit_dir: Option<PathBuf>,
-    pub demo_rich: bool,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveModal {
     None,
@@ -292,12 +274,11 @@ pub struct KarasApp {
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
     core: CoreHost,
-    demo_rich: bool,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
 
 impl KarasApp {
-    pub fn new(opts: LaunchOptions, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (cfg_res, cfg_raw, cfg_mtime) = load_config_checked(detect_lang());
         let (cfg, external_cfg_error) = match cfg_res {
             Ok(c) => (c, None),
@@ -737,15 +718,10 @@ impl KarasApp {
             bot_prompt_input,
             side_input,
             topics: TopicsState::new(topic_input, topic_title_input),
-            demo_rich: opts.demo_rich,
             _bg_tasks: Vec::new(),
         };
 
-        if app.demo_rich {
-            app.seed_rich_demo_state();
-        } else {
-            app.refresh_feed(FeedSlot::Main, cx);
-        }
+        app.refresh_feed(FeedSlot::Main, cx);
         app.ensure_active_models_loaded(cx);
         app.refresh_inspector(cx);
         app.listen_for_notices(wh, cx);
@@ -770,1472 +746,127 @@ impl KarasApp {
         });
         app._bg_tasks.push(watch_task);
 
-        // Background Task 2: Live herdr-core & transcript poller (900ms).
-        if opts.screenshot_suite_dir.is_none()
-            && opts.settings_audit_dir.is_none()
-            && opts.prompt_suite_dir.is_none()
-            && opts.sidebar_inbox_dir.is_none()
-            && opts.flagship_suite_dir.is_none()
-            && opts.wave2_suite_dir.is_none()
-            && opts.quality_audit_dir.is_none()
-        {
-            app.saved_drafts = load_state(DRAFTS_FILE);
-            app.composer_mem = ComposerMemory::with_drafts(app.saved_drafts.clone());
-            let drafts_task = cx.spawn(async move |this, cx| {
-                loop {
-                    cx.background_executor().timer(Duration::from_millis(500)).await;
-                    if this.update(cx, |app, cx| app.persist_drafts(cx)).is_err() {
-                        break;
-                    }
-                }
-            });
-            app._bg_tasks.push(drafts_task);
-            cx.on_app_quit(|app, cx| {
-                app.persist_drafts(cx);
-                async {}
-            })
-            .detach();
-
-            let topics_task = cx.spawn(async move |this, cx| {
-                loop {
-                    if this.update(cx, |app, cx| app.poll_topics(cx)).is_err() {
-                        break;
-                    }
-                    cx.background_executor().timer(Duration::from_millis(800)).await;
-                }
-            });
-            app._bg_tasks.push(topics_task);
-
-            let poll_task = cx.spawn(async move |this, cx| {
-                loop {
-                    let is_active_working = this
-                        .read_with(cx, |app, _| {
-                            app.active_pane()
-                                .is_some_and(|p| p.status == "working" || p.status == "running")
-                        })
-                        .unwrap_or(false);
-                    cx.background_executor()
-                        .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }))
-                        .await;
-                    let (client_opt, active_id, transcripts, watched, known) = this
-                        .read_with(cx, |app, _| {
-                            (
-                                app.herdr.clone(),
-                                app.active_pane_id.clone(),
-                                Some(app.transcripts.clone()),
-                                app.watched_sessions(),
-                                app.core.installed == Some(true),
-                            )
-                        })
-                        .unwrap_or((None, None, None, Vec::new(), true));
-                    let fetched = cx
-                        .background_executor()
-                        .spawn(async move {
-                            let mut client = client_opt;
-                            let mut snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
-                            let mut reconnected = None;
-                            // herdr restarted or moved its socket: look for it again.
-                            if snap.is_none() {
-                                client = HerdrClient::connect_default();
-                                snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
-                                reconnected = client.clone().filter(|_| snap.is_some());
-                            }
-                            if let (Some(s), Some(t)) = (&mut snap, &transcripts) {
-                                t.mark_last_turns(&mut s.panes);
-                            }
-                            let ended = match (&client, &snap) {
-                                (Some(client), Some(snap)) => {
-                                    notices::find_ended(client, snap, watched)
-                                }
-                                _ => Vec::new(),
-                            };
-                            let asked = if let (Some(c), Some(s), Some(aid)) =
-                                (&client, &snap, &active_id)
-                                && let Some(pane) = s.panes.iter().find(|p| &p.id == aid)
-                                && (!pane.blocked_kind.is_empty()
-                                    || pane.status == "blocked"
-                                    || pane.status == "waiting")
-                            {
-                                c.read_screen(&pane.address, 0)
-                                    .ok()
-                                    .and_then(|screen| Asked::read(pane, &screen))
-                            } else {
-                                None
-                            };
-                            let installed =
-                                (snap.is_none() && !known).then(|| core_setup::find().is_some());
-                            (reconnected, snap, ended, asked, installed)
-                        })
-                        .await;
-                    let res = this.update(cx, |app, cx| {
-                        let (reconnected, snap, ended, asked, installed) = fetched;
-                        if let Some(client) = reconnected {
-                            app.use_core(client, cx);
-                        }
-                        if let Some(snap) = snap {
-                            app.keep_ended(ended);
-                            app.apply_herdr_snapshot(snap, cx);
-                        } else if !app.demo_rich {
-                            app.snapshot.online = false;
-                        }
-                        app.core_polled(installed, cx);
-                        if !app.demo_rich {
-                            app.asked = asked;
-                            app.refresh_feed(FeedSlot::Main, cx);
-                            app.refresh_feed(FeedSlot::Side, cx);
-                            app.refresh_stale_inspector(cx);
-                        }
-                        cx.notify();
-                    });
-                    if res.is_err() {
-                        break;
-                    }
-                }
-            });
-            app._bg_tasks.push(poll_task);
-        }
-
-        // Optional deterministic real-Metal screenshot capture suite for multi-model UI audit.
-        if let Some(out_dir) = opts.screenshot_suite_dir {
-            let suite_task = cx.spawn_in(window, async move |this, cx| {
-                let _ = std::fs::create_dir_all(&out_dir);
-                let bg_exec = cx.background_executor().clone();
-                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
-                let save_shot = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
-                    #[cfg(feature = "screenshot-capture")]
-                    {
-                        let out_path = dir.join(name);
-                        match cx.update(|window, cx| {
-                            window.refresh();
-                            let _ = window.draw(cx);
-                            window.render_to_image()
-                        }) {
-                            Ok(Ok(rgba)) => {
-                                if let Err(err) = rgba.save(&out_path) {
-                                    eprintln!("[karas-suite] save failed {name}: {err}");
-                                } else {
-                                    eprintln!(
-                                        "[karas-suite] captured {name} ({}x{} Metal GPU)",
-                                        rgba.width(),
-                                        rgba.height()
-                                    );
-                                }
-                            }
-                            Ok(Err(err)) => eprintln!("[karas-suite] render_to_image failed {name}: {err}"),
-                            Err(err) => eprintln!("[karas-suite] window update failed {name}: {err}"),
-                        }
-                    }
-                    #[cfg(not(feature = "screenshot-capture"))]
-                    {
-                        let _ = (cx, dir);
-                        eprintln!("[karas-suite] skipped {name}: rebuild with --features screenshot-capture");
-                    }
-                };
-
-                wait_frame(700).await;
-                save_shot("01-chat-dark.png", cx, &out_dir);
-
-                // 2. Right Git Changes Inspector + Model Picker Popover open.
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.inspector_open = true;
-                    app.model_menu_open = true;
-                    app.refresh_inspector(cx);
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                save_shot("02-chat-inspector-models.png", cx, &out_dir);
-
-                // 3. True Ghostty (libghostty-vt 1.0.1) Metal Terminal + Kitty Graphics Protocol PNG inline!
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.model_menu_open = false;
-                    app.inspector_open = false;
-                    app.surface = ActiveSurface::Terminal;
-                    let pane_addr = app.active_pane().map(|p| p.address.clone());
-                    let demo_mode = app.demo_rich;
-                    app.terminal_view.update(cx, |tv, cx| {
-                        if let Some(addr) = pane_addr.as_deref()
-                            && !demo_mode
-                        {
-                            tv.attach_pane(Some(addr), cx);
-                        } else {
-                            let sample = build_ghostty_kitty_demo_stream();
-                            tv.feed_vt_bytes(&sample, cx);
-                        }
-                    });
-                    cx.notify();
-                });
-                wait_frame(600).await;
-                save_shot("03-terminal-ghostty-kitty.png", cx, &out_dir);
-
-                // 4. Minimalist Settings Modal (Visual tab showing 7 themes + Liquid Glass).
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.surface = ActiveSurface::Chat;
-                    app.active_modal = ActiveModal::Settings;
-                    app.settings_page = SettingsPage::Home;
-                    cx.notify();
-                });
-                wait_frame(400).await;
-                save_shot("04-settings-visual.png", cx, &out_dir);
-
-                // 5. Minimalist Settings Modal (JSONC editor tab + version history).
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.settings_page = SettingsPage::Config;
-                    let raw = app.cfg_raw.clone();
-                    app.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
-                    cx.notify();
-                });
-                save_shot("05-settings-jsonc.png", cx, &out_dir);
-
-                // 6. Paper Light Theme full Chat check!
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.active_modal = ActiveModal::None;
-                    app.cfg.appearance = "light".to_string();
-                    app.cfg.theme = "paper".to_string();
-                    app.recompute_theme(window, cx);
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                save_shot("06-paper-light.png", cx, &out_dir);
-
-                cx.update(|_, cx| cx.quit()).ok();
-            });
-            app._bg_tasks.push(suite_task);
-        }
-
-        if let Some(out_dir) = opts.terminal_stress_dir {
-            let suite_task = cx.spawn_in(window, async move |this, cx| {
-                let _ = std::fs::create_dir_all(&out_dir);
-                let bg_exec = cx.background_executor().clone();
-                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
-                let save_shot = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
-                    #[cfg(feature = "screenshot-capture")]
-                    {
-                        let out_path = dir.join(name);
-                        if let Ok(Ok(rgba)) = cx.update(|window, cx| {
-                            window.refresh();
-                            let _ = window.draw(cx);
-                            window.render_to_image()
-                        }) {
-                            let _ = rgba.save(&out_path);
-                            eprintln!("[term-stress] captured {name} ({}x{})", rgba.width(), rgba.height());
-                        }
-                    }
-                    #[cfg(not(feature = "screenshot-capture"))]
-                    {
-                        let _ = (name, cx, dir);
-                    }
-                };
-
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.surface = ActiveSurface::Terminal;
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.recompute_theme(window, cx);
-                    let stream = build_terminal_fidelity_stress_stream();
-                    app.terminal_view.update(cx, |tv, cx| tv.feed_vt_bytes(&stream, cx));
-                    cx.notify();
-                });
-                wait_frame(600).await;
-                save_shot("terminal-herdr-dark.png", cx, &out_dir);
-
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "light".to_string();
-                    app.cfg.theme = "paper".to_string();
-                    app.recompute_theme(window, cx);
-                    cx.notify();
-                });
-                wait_frame(600).await;
-                save_shot("terminal-paper-light.png", cx, &out_dir);
-
-                cx.update(|_, cx| cx.quit()).ok();
-            });
-            app._bg_tasks.push(suite_task);
-        }
-
-        if let Some(out_dir) = opts.settings_audit_dir {
-            let suite_task = cx.spawn_in(window, async move |this, cx| {
-                let _ = std::fs::create_dir_all(&out_dir);
-                let bg_exec = cx.background_executor().clone();
-                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
-
-                let sp = settings_path();
-                if let Some(parent) = sp.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-
-                // Step 1: Write baseline Herdr dark config in ZH locale.
-                let baseline_jsonc = r#"{
-  // Karas baseline settings
-  "appearance": "dark",
-  "theme": "herdr",
-  "window": { "material": "frosted", "opacity": 0.94 },
-  "ui": { "fontSize": 14 },
-  "sidebar": { "width": 248 },
-  "terminal": { "fontSize": 13, "lineHeight": 1.4, "fontWeight": 400 },
-  "paneGap": 0,
-}"#;
-                let _ = std::fs::write(&sp, baseline_jsonc);
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.lang = Lang::Zh;
-                    app.cfg_mtime = None;
-                    app.check_hot_reload(window, cx);
-                });
-                wait_frame(240).await;
-
-                // Step 2: Simulate an AI agent externally modifying settings.jsonc -> Catppuccin Mocha + paneGap 8 + sidebar 276!
-                let ai_edit_jsonc = r#"{
-  // AI-edited hot-reload test
-  "appearance": "dark",
-  "theme": "catppuccin-mocha",
-  "window": { "material": "frosted", "opacity": 0.96 },
-  "ui": { "fontSize": 15 },
-  "sidebar": { "width": 276 },
-  "terminal": { "fontSize": 14, "lineHeight": 1.45, "fontWeight": 500 },
-  "paneGap": 8,
-}"#;
-                wait_frame(50).await;
-                let t_write = std::time::Instant::now();
-                let _ = std::fs::write(&sp, ai_edit_jsonc);
-                let mut hot_ms = 0.0f64;
-                for _ in 0..25 {
-                    wait_frame(30).await;
-                    let matched = this
-                        .read_with(cx, |app, _| {
-                            app.cfg.theme == "catppuccin-mocha" && app.cfg.pane_gap == 8
-                        })
-                        .unwrap_or(false);
-                    if matched {
-                        hot_ms = t_write.elapsed().as_secs_f64() * 1000.0;
-                        break;
-                    }
-                }
-                eprintln!(
-                    "[settings-audit] external hot-reload catppuccin-mocha + paneGap=8 applied in {hot_ms:.1}ms"
-                );
-                #[cfg(feature = "screenshot-capture")]
-                if let Ok(Ok(img)) = cx.update(|window, cx| {
-                    window.refresh();
-                    let _ = window.draw(cx);
-                    window.render_to_image()
-                }) {
-                    let _ = img.save(out_dir.join("01-hot-reload-catppuccin-zh.png"));
-                }
-
-                // Step 3: Write malformed JSONC externally -> MUST preserve Catppuccin Mocha + show Error & 1-Click Rollback banner!
-                wait_frame(50).await;
-                let broken_jsonc =
-                    "{\n  \"theme\": \"not-a-real-theme\",\n  \"window\": { \"opacity\": 9.9 }\n}\n";
-                let _ = std::fs::write(&sp, broken_jsonc);
-                wait_frame(260).await;
-                let (kept_theme, has_err) = this
-                    .read_with(cx, |app, _| {
-                        (app.cfg.theme.clone(), app.external_cfg_error.is_some())
-                    })
-                    .unwrap_or_default();
-                eprintln!(
-                    "[settings-audit] malformed external JSONC -> kept_theme={kept_theme} error_banner={has_err}"
-                );
-                #[cfg(feature = "screenshot-capture")]
-                if let Ok(Ok(img)) = cx.update(|window, cx| {
-                    window.refresh();
-                    let _ = window.draw(cx);
-                    window.render_to_image()
-                }) {
-                    let _ = img.save(out_dir.join("02-invalid-jsonc-rollback-banner.png"));
-                }
-
-                // Step 4: Trigger 1-click Rollback -> restores valid Catppuccin Mocha JSONC on disk & clears banner!
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.rollback_external_config_error(window, cx);
-                });
-                wait_frame(200).await;
-                let recovered = this
-                    .read_with(cx, |app, _| {
-                        app.external_cfg_error.is_none() && app.cfg.theme == "catppuccin-mocha"
-                    })
-                    .unwrap_or(false);
-                eprintln!("[settings-audit] 1-click rollback recovered={recovered}");
-
-                // Step 5: Capture Moss Dark with Minimalist ZH Settings Modal open!
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "moss".to_string();
-                    app.cfg.pane_gap = 8;
-                    app.active_modal = ActiveModal::Settings;
-                    app.settings_page = SettingsPage::Home;
-                    app.recompute_theme(window, cx);
-                });
-                wait_frame(300).await;
-                #[cfg(feature = "screenshot-capture")]
-                if let Ok(Ok(img)) = cx.update(|window, cx| {
-                    window.refresh();
-                    let _ = window.draw(cx);
-                    window.render_to_image()
-                }) {
-                    let _ = img.save(out_dir.join("03-settings-minimal-moss-zh.png"));
-                }
-
-                cx.update(|_, cx| cx.quit()).ok();
-            });
-            app._bg_tasks.push(suite_task);
-        }
-
-        if let Some(out_dir) = opts.rich_media_suite_dir {
-            let suite_task = cx.spawn_in(window, async move |this, cx| {
-                let _ = std::fs::create_dir_all(&out_dir);
-                let bg_exec = cx.background_executor().clone();
-                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
-
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.recompute_theme(window, cx);
-                    app.seed_rich_media_stress();
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                #[cfg(feature = "screenshot-capture")]
-                if let Ok(Ok(img)) = cx.update(|window, cx| {
-                    window.refresh();
-                    let _ = window.draw(cx);
-                    window.render_to_image()
-                }) {
-                    let _ = img.save(out_dir.join("rich-media-dark.png"));
-                }
-
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "light".to_string();
-                    app.cfg.theme = "paper".to_string();
-                    app.recompute_theme(window, cx);
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                #[cfg(feature = "screenshot-capture")]
-                if let Ok(Ok(img)) = cx.update(|window, cx| {
-                    window.refresh();
-                    let _ = window.draw(cx);
-                    window.render_to_image()
-                }) {
-                    let _ = img.save(out_dir.join("rich-media-paper-light.png"));
-                }
-
-                // Drag from the first paragraph down into the table, as a person would.
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.recompute_theme(window, cx);
-                    app.seed_math_answer();
-                    cx.notify();
-                });
-                wait_frame(500).await;
-                #[cfg(feature = "screenshot-capture")]
-                {
-                    let shot = |name: &str, cx: &mut gpui::AsyncWindowContext| {
-                        if let Ok(Ok(img)) = cx.update(|window, cx| {
-                            window.refresh();
-                            let _ = window.draw(cx);
-                            window.render_to_image()
-                        }) {
-                            let _ = img.save(out_dir.join(name));
-                        }
-                    };
-                    let mouse = |event: gpui::PlatformInput, cx: &mut gpui::AsyncWindowContext| {
-                        let _ = cx.update(|window, cx| {
-                            let _ = window.draw(cx);
-                            window.dispatch_event(event, cx);
-                        });
-                    };
-                    let at = |x: f32, y: f32| gpui::point(gpui::px(x), gpui::px(y));
-                    let drag_to = |x: f32, y: f32, pressed_button| {
-                        gpui::PlatformInput::MouseMove(MouseMoveEvent {
-                            position: at(x, y),
-                            pressed_button,
-                            modifiers: Default::default(),
-                        })
-                    };
-                    shot("math-answer.png", cx);
-
-                    mouse(drag_to(551.0, 200.0, None), cx);
-                    mouse(
-                        gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
-                            button: MouseButton::Left,
-                            position: at(551.0, 200.0),
-                            click_count: 1,
-                            ..Default::default()
-                        }),
-                        cx,
-                    );
-                    mouse(drag_to(560.0, 280.0, Some(MouseButton::Left)), cx);
-                    mouse(drag_to(505.0, 345.0, Some(MouseButton::Left)), cx);
-                    mouse(
-                        gpui::PlatformInput::MouseUp(MouseUpEvent {
-                            button: MouseButton::Left,
-                            position: at(505.0, 345.0),
-                            click_count: 1,
-                            ..Default::default()
-                        }),
-                        cx,
-                    );
-                    eprintln!("[rich-media] selected: {:?}", selected_text());
-                    wait_frame(300).await;
-                    shot("selection.png", cx);
-
-                    let _ = this.update_in(cx, |app, window, cx| {
-                        app.open_side_chat(selected_text(), window, cx);
-                        app.side_feed.snapshot = app.feed.snapshot.clone();
-                    });
-                    wait_frame(600).await;
-                    // Over the title of the first sidebar row, well left of its actions.
-                    mouse(drag_to(119.0, 207.0, None), cx);
-                    wait_frame(100).await;
-                    shot("side-chat.png", cx);
-                    let _ = this.update_in(cx, |app, window, cx| {
-                        app.toggle_side_chat(window, cx);
-                    });
-                }
-
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.recompute_theme(window, cx);
-                    let flow = "flowchart LR\n    A[herdr-core Socket] -->|JSON-RPC + Frames| B(libghostty-vt 1.0.1)\n    B -->|RenderState| C{GPUI Metal 120fps}\n    C -->|Inline PNG| D[Kitty Graphics]\n    C -->|SVG/Mermaid| E[resvg Vector Atlas]";
-                    if let Some(svg) = mermaid_to_svg(flow, app.theme)
-                        && let Some(cached) = rasterize_svg_cached(&svg, app.theme, &cx.svg_renderer())
-                    {
-                        app.lightbox_item = Some(LightboxItem {
-                            title: "mermaid diagram · Karas Pipeline".to_string(),
-                            render: cached.render,
-                            width: cached.width,
-                            height: cached.height,
-                            source_path: None,
-                        });
-                        app.lightbox_zoom = 1.25;
-                    }
-                    cx.notify();
-                });
-                wait_frame(400).await;
-                #[cfg(feature = "screenshot-capture")]
-                if let Ok(Ok(img)) = cx.update(|window, cx| {
-                    window.refresh();
-                    let _ = window.draw(cx);
-                    window.render_to_image()
-                }) {
-                    let _ = img.save(out_dir.join("rich-media-lightbox.png"));
-                }
-                cx.update(|_, cx| cx.quit()).ok();
-            });
-            app._bg_tasks.push(suite_task);
-        }
-
-        if let Some(out_dir) = opts.flagship_suite_dir {
-            let suite_task = cx.spawn_in(window, async move |this, cx| {
-                let _ = std::fs::create_dir_all(&out_dir);
-                let bg_exec = cx.background_executor().clone();
-                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
-                let snap_frame = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
-                    #[cfg(feature = "screenshot-capture")]
-                    if let Ok(Ok(img)) = cx.update(|window, cx| {
-                        window.refresh();
-                        let _ = window.draw(cx);
-                        window.render_to_image()
-                    }) {
-                        let _ = img.save(dir.join(name));
-                        eprintln!("[flagship-suite] captured {name} ({}x{})", img.width(), img.height());
-                    }
-                    #[cfg(not(feature = "screenshot-capture"))]
-                    let _ = (name, cx, dir);
-                };
-
-                // 1. Dark Mode: Alma Bots+Chats sidebar + unified header + Rich Media (LaTeX + Mermaid + Diff)
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.cfg.pane_gap = 0;
-                    app.recompute_theme(window, cx);
-                    app.seed_rich_media_stress();
-                    let now_ms = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis() as i64)
-                        .unwrap_or(1766800500000);
-                    let cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().to_string())
-                        .unwrap_or_else(|_| "/Users/rinai/project".to_string());
-                    app.snapshot = HerdrSnapshot {
-                        online: true,
-                        host_name: "This computer".to_string(),
-                        workspaces: vec![
-                            karas_core::herdr::HerdrWorkspace {
-                                id: "ws-karas".to_string(),
-                                label: "karas".to_string(),
-                                folder: format!("{cwd}/karas"),
-                            },
-                            karas_core::herdr::HerdrWorkspace {
-                                id: "ws-herdr".to_string(),
-                                label: "herdr".to_string(),
-                                folder: format!("{cwd}/herdr"),
-                            },
-                            karas_core::herdr::HerdrWorkspace {
-                                id: "ws-web".to_string(),
-                                label: "website".to_string(),
-                                folder: format!("{cwd}/website"),
-                            },
-                        ],
-                        panes: vec![
-                            HerdrPane {
-                                id: "t9".to_string(),
-                                address: "t9".to_string(),
-                                workspace_id: "ws-karas".to_string(),
-                                workspace_label: "karas".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "claude".to_string(),
-                                title: "Relay backoff".to_string(),
-                                status: "blocked".to_string(),
-                                blocked_kind: "approval".to_string(),
-                                last_active_ms: now_ms - 30_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t12".to_string(),
-                                address: "t12".to_string(),
-                                workspace_id: "ws-web".to_string(),
-                                workspace_label: "website".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "codex".to_string(),
-                                title: "Hero images".to_string(),
-                                status: "waiting".to_string(),
-                                blocked_kind: "question".to_string(),
-                                last_active_ms: now_ms - 90_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t6".to_string(),
-                                address: "t6".to_string(),
-                                workspace_id: "ws-karas".to_string(),
-                                workspace_label: "karas".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "omp".to_string(),
-                                title: "Refactor GPUI Metal Pipeline".to_string(),
-                                status: "working".to_string(),
-                                last_active_ms: now_ms - 120_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t201".to_string(),
-                                address: "t201".to_string(),
-                                workspace_id: "ws-karas".to_string(),
-                                workspace_label: "karas".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "claude".to_string(),
-                                title: "Hosts list refactor".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 4_200_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t202".to_string(),
-                                address: "t202".to_string(),
-                                workspace_id: "ws-herdr".to_string(),
-                                workspace_label: "herdr".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "omp".to_string(),
-                                title: "0.6 release notes".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 7_200_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t203".to_string(),
-                                address: "t203".to_string(),
-                                workspace_id: "ws-web".to_string(),
-                                workspace_label: "website".to_string(),
-                                cwd,
-                                agent: "codex".to_string(),
-                                title: "Flaky deploy check".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 100_000_000,
-                                ..Default::default()
-                            },
-                        ],
-                        installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
-                        ..Default::default()
-                    };
-                    app.recompute_partition();
-                    app.active_pane_id = Some("t9".to_string());
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                snap_frame("01-chat-rich-dark.png", cx, &out_dir);
-
-                // 2. Light mode unified view
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "light".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.recompute_theme(window, cx);
-                    cx.notify();
-                });
-                wait_frame(400).await;
-                snap_frame("02-chat-rich-light.png", cx, &out_dir);
-
-                // 3. Interactive OMP Approval Panel above Composer (Dark)
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.recompute_theme(window, cx);
-                    let screen = "\
-╭─ Allow tool: bash ─────────────────────────────────────────╮
-│ Command: cargo test --workspace && git push origin         │
-│ ❯ Approve                                                  │
-│   Approve bash for this session                            │
-│   Deny                                                     │
-├────────────────────────────────────────────────────────────┤
-│ ↑/↓ choose · ⏎ select · ⌃⏎/⌃Q approve · ⎋ deny · ⌃O details│
-╰────────────────────────────────────────────────────────────╯";
-                    let pane = app.active_pane().cloned().unwrap_or_default();
-                    let pane = HerdrPane { blocked_kind: "approval".to_string(), ..pane };
-                    app.asked = Asked::read(&pane, screen);
-                    cx.notify();
-                });
-                wait_frame(350).await;
-                snap_frame("03-approval-prompt-dark.png", cx, &out_dir);
-
-                // 4. Ghostty-VT Terminal + ANSI-16 + SGR Underlines + Kitty Graphics PNG
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.asked = None;
-                    app.surface = ActiveSurface::Terminal;
-                    let stream = build_terminal_fidelity_stress_stream();
-                    app.terminal_view.update(cx, |tv, cx| tv.feed_vt_bytes(&stream, cx));
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                snap_frame("04-terminal-ghostty-dark.png", cx, &out_dir);
-
-                // 5. Files & Git Changes Inspector open alongside Chat
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.surface = ActiveSurface::Chat;
-                    app.inspector_open = true;
-                    app.refresh_inspector(cx);
-                    cx.notify();
-                });
-                wait_frame(350).await;
-                snap_frame("05-files-inspector-dark.png", cx, &out_dir);
-
-                // 6. Settings Modal (unified Alma chrome)
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.inspector_open = false;
-                    app.active_modal = ActiveModal::Settings;
-                    app.settings_page = SettingsPage::Home;
-                    cx.notify();
-                });
-                wait_frame(300).await;
-                snap_frame("06-settings-modal-dark.png", cx, &out_dir);
-
-                // 7. Fullscreen Image/Mermaid Lightbox Viewer
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.active_modal = ActiveModal::None;
-                    let flow = "flowchart LR\n    A[herdr-core Socket] -->|JSON-RPC + Frames| B(libghostty-vt 1.0.1)\n    B -->|RenderState| C{GPUI Metal 120fps}\n    C -->|Inline PNG| D[Kitty Graphics]\n    C -->|SVG/Mermaid| E[resvg Vector Atlas]";
-                    if let Some(svg) = mermaid_to_svg(flow, app.theme)
-                        && let Some(cached) = rasterize_svg_cached(&svg, app.theme, &cx.svg_renderer())
-                    {
-                        app.lightbox_item = Some(LightboxItem {
-                            title: "mermaid · Karas Native Metal Pipeline".to_string(),
-                            render: cached.render,
-                            width: cached.width,
-                            height: cached.height,
-                            source_path: None,
-                        });
-                        app.lightbox_zoom = 1.25;
-                    }
-                    cx.notify();
-                });
-                wait_frame(350).await;
-                snap_frame("07-lightbox-mermaid-dark.png", cx, &out_dir);
-
-                // 8. 1,201-message sticky-bottom long chat + collapsed sidebar (macOS traffic-light clearance)
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.lightbox_item = None;
-                    app.sidebar_open = false;
-                    app.seed_long_session_stress(1200);
-                    cx.notify();
-                });
-                wait_frame(400).await;
-                snap_frame("08-long-chat-collapsed.png", cx, &out_dir);
-
-                cx.update(|_, cx| cx.quit()).ok();
-            });
-            app._bg_tasks.push(suite_task);
-        }
-
-        if let Some(out_dir) = opts.wave2_suite_dir {
-            let suite_task = cx.spawn_in(window, async move |this, cx| {
-                let _ = std::fs::create_dir_all(&out_dir);
-                let bg_exec = cx.background_executor().clone();
-                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
-                let snap_frame = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
-                    #[cfg(feature = "screenshot-capture")]
-                    if let Ok(Ok(img)) = cx.update(|window, cx| {
-                        window.refresh();
-                        let _ = window.draw(cx);
-                        window.render_to_image()
-                    }) {
-                        let _ = img.save(dir.join(name));
-                        eprintln!("[wave2-suite] captured {name} ({}x{})", img.width(), img.height());
-                    }
-                    #[cfg(not(feature = "screenshot-capture"))]
-                    let _ = (name, cx, dir);
-                };
-
-                // Prepare a temporary sample PNG for realistic pasted image thumbnail chip!
-                let sample_png_path = std::env::temp_dir().join("karas-wave2-clip.png");
-                {
-                    let mut im = image::RgbaImage::new(64, 64);
-                    for y in 0..64u32 {
-                        for x in 0..64u32 {
-                            let r = (70 + x * 2) as u8;
-                            let g = (110 + y * 2) as u8;
-                            let b = 235u8;
-                            im.put_pixel(x, y, image::Rgba([r, g, b, 255]));
-                        }
-                    }
-                    let _ = image::DynamicImage::ImageRgba8(im).save(&sample_png_path);
-                }
-
-                // 1. Split View (Chat + Ghostty Terminal side-by-side) + Pinned/Unread/Muted/Draft + HistoryNav
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.cfg.pane_gap = 0;
-                    app.recompute_theme(window, cx);
-                    app.seed_rich_media_stress();
-                    let now_ms = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis() as i64)
-                        .unwrap_or(1766800500000);
-                    let cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().to_string())
-                        .unwrap_or_else(|_| "/Users/rinai/project".to_string());
-                    app.snapshot = HerdrSnapshot {
-                        online: true,
-                        host_name: "This computer".to_string(),
-                        workspaces: vec![
-                            karas_core::herdr::HerdrWorkspace {
-                                id: "ws-karas".to_string(),
-                                label: "karas".to_string(),
-                                folder: format!("{cwd}/karas"),
-                            },
-                            karas_core::herdr::HerdrWorkspace {
-                                id: "ws-herdr".to_string(),
-                                label: "herdr".to_string(),
-                                folder: format!("{cwd}/herdr"),
-                            },
-                            karas_core::herdr::HerdrWorkspace {
-                                id: "ws-web".to_string(),
-                                label: "website".to_string(),
-                                folder: format!("{cwd}/website"),
-                            },
-                        ],
-                        panes: vec![
-                            HerdrPane {
-                                id: "t6".to_string(),
-                                address: "t6".to_string(),
-                                workspace_id: "ws-karas".to_string(),
-                                workspace_label: "karas".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "omp".to_string(),
-                                title: "GPUI Metal Pipeline".to_string(),
-                                status: "working".to_string(),
-                                last_active_ms: now_ms - 60_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t9".to_string(),
-                                address: "t9".to_string(),
-                                workspace_id: "ws-karas".to_string(),
-                                workspace_label: "karas".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "claude".to_string(),
-                                title: "Relay backoff".to_string(),
-                                status: "blocked".to_string(),
-                                blocked_kind: "approval".to_string(),
-                                last_active_ms: now_ms - 30_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t201".to_string(),
-                                address: "t201".to_string(),
-                                workspace_id: "ws-karas".to_string(),
-                                workspace_label: "karas".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "claude".to_string(),
-                                title: "Hosts list refactor".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 1_800_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t202".to_string(),
-                                address: "t202".to_string(),
-                                workspace_id: "ws-herdr".to_string(),
-                                workspace_label: "herdr".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "omp".to_string(),
-                                title: "0.6 release notes".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 4_200_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t203".to_string(),
-                                address: "t203".to_string(),
-                                workspace_id: "ws-web".to_string(),
-                                workspace_label: "website".to_string(),
-                                cwd,
-                                agent: "codex".to_string(),
-                                title: "Flaky deploy check".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 100_000_000,
-                                ..Default::default()
-                            },
-                        ],
-                        installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
-                        ..Default::default()
-                    };
-                    app.recompute_partition();
-                    let tmp_state = std::env::temp_dir().join("karas-wave2-ui-state.json");
-                    let _ = std::fs::remove_file(&tmp_state);
-                    app.activity = ActivityTracker::load_from(tmp_state);
-                    app.activity.toggle_pin("t6");
-                    app.activity.toggle_mute("t203");
-                    app.activity.mark_unread("t201");
-                    app.composer_mem
-                        .save_draft("t202", "Draft: check changelog".to_string(), vec![]);
-                    app.nav_back = vec!["t201".to_string()];
-                    app.active_pane_id = Some("t6".to_string());
-                    app.surface = ActiveSurface::Split;
-                    let stream = build_terminal_fidelity_stress_stream();
-                    app.terminal_view
-                        .update(cx, |tv, cx| tv.feed_vt_bytes(&stream, cx));
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                snap_frame("01-split-chat-terminal.png", cx, &out_dir);
-
-                // 2. Slash Command Popover + Pasted Image Thumbnail Chip in Chat view
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.surface = ActiveSurface::Chat;
-                    app.attachments = vec![PendingAttachment {
-                        name: "screenshot-clip.png".to_string(),
-                        path: sample_png_path.to_string_lossy().to_string(),
-                    }];
-                    app.composer_input
-                        .update(cx, |inp, cx| inp.set_text("/".to_string(), cx));
-                    app.slash_idx = 2;
-                    cx.notify();
-                });
-                wait_frame(350).await;
-                snap_frame("02-slash-popover-and-image-chip.png", cx, &out_dir);
-
-                // 3. Split View in Light Mode
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.composer_input.update(cx, |inp, cx| inp.clear(cx));
-                    app.attachments.clear();
-                    app.surface = ActiveSurface::Split;
-                    app.cfg.appearance = "light".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.recompute_theme(window, cx);
-                    cx.notify();
-                });
-                wait_frame(400).await;
-                snap_frame("04-split-light-mode.png", cx, &out_dir);
-
-                cx.update(|_, cx| cx.quit()).ok();
-            });
-            app._bg_tasks.push(suite_task);
-        }
-
-        if let Some(out_dir) = opts.quality_audit_dir {
-            let suite_task = cx.spawn_in(window, async move |this, cx| {
-                let _ = std::fs::create_dir_all(&out_dir);
-                let bg_exec = cx.background_executor().clone();
-                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
-                let snap_frame = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
-                    #[cfg(feature = "screenshot-capture")]
-                    if let Ok(Ok(img)) = cx.update(|window, cx| {
-                        window.refresh();
-                        let _ = window.draw(cx);
-                        window.render_to_image()
-                    }) {
-                        let _ = img.save(dir.join(name));
-                        eprintln!("[quality-audit] captured {name} ({}x{})", img.width(), img.height());
-                    }
-                    #[cfg(not(feature = "screenshot-capture"))]
-                    let _ = (name, cx, dir);
-                };
-
-                // 1. paneGap=8 + clean sidebar (no haluxchen-mc1) + real OMP blob:sha256 decoded images!
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.appearance = "dark".to_string();
-                    app.cfg.theme = "herdr".to_string();
-                    app.cfg.pane_gap = 8;
-                    app.cfg.sidebar.width = 266;
-                    app.recompute_theme(window, cx);
-                    app.seed_rich_demo_state();
-                    let now_ms = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis() as i64)
-                        .unwrap_or(1766800500000);
-                    let cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().to_string())
-                        .unwrap_or_else(|_| "/Users/rinai/project".to_string());
-                    app.snapshot = HerdrSnapshot {
-                        online: true,
-                        host_name: "haluxchen-mc1".to_string(),
-                        workspaces: vec![karas_core::herdr::HerdrWorkspace {
-                            id: "ws-proj".to_string(),
-                            label: "project".to_string(),
-                            folder: cwd.clone(),
-                        }],
-                        panes: vec![
-                            HerdrPane {
-                                id: "t6".to_string(),
-                                address: "t6".to_string(),
-                                workspace_id: "ws-proj".to_string(),
-                                workspace_label: "project".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "omp".to_string(),
-                                title: "π> 🐙 ALMA: 恢复 Alma 侧边栏与统一顶栏样式".to_string(),
-                                status: "working".to_string(),
-                                last_active_ms: now_ms - 15_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t201".to_string(),
-                                address: "t201".to_string(),
-                                workspace_id: "ws-proj".to_string(),
-                                workspace_label: "project".to_string(),
-                                cwd: cwd.clone(),
-                                agent: "omp".to_string(),
-                                title: "π> 🔑 LARK: 还原腾讯 IEG 简历经历".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 1800_000,
-                                ..Default::default()
-                            },
-                            HerdrPane {
-                                id: "t202".to_string(),
-                                address: "t202".to_string(),
-                                workspace_id: "ws-proj".to_string(),
-                                workspace_label: "project".to_string(),
-                                cwd,
-                                agent: "omp".to_string(),
-                                title: "π> 📱 OMP: 修复会话空白问题".to_string(),
-                                status: "idle".to_string(),
-                                last_active_ms: now_ms - 95_000_000,
-                                ..Default::default()
-                            },
-                        ],
-                        installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
-                        ..Default::default()
-                    };
-                    app.recompute_partition();
-                    app.active_pane_id = Some("t6".to_string());
-                    app.feed.snapshot.items = vec![
-                        ChatItem {
-                            id: "qa-u1".to_string(),
-                            time: "10:01".to_string(),
-                            kind: ChatItemKind::User {
-                                text: "[Image #1, 1568x1109]\n验证真实 OMP blob:sha256 图片渲染与红绿灯 0px 像素对齐。".to_string(),
-                                images: vec![
-                                    "blob:sha256:96e8fd6684d7e794a8be833b3939d9c534d8938e055e88badae10348f7eeb7cd".to_string(),
-                                    "blob:sha256:8e1c44901829040096a22c2905a8d0e18ba2c9a6e08b850b25b6b62aaeebb713".to_string(),
-                                ],
-                                sender: None,
-                            },
-                        },
-                        ChatItem {
-                            id: "qa-a1".to_string(),
-                            time: "10:02".to_string(),
-                            kind: ChatItemKind::Assistant {
-                                text: "已修复以下全部问题：\n\n1. **红绿灯 0.0px 垂直对齐**：按 `paneGap` 实时同步 `window.set_traffic_light_position`。\n2. **真实 `blob:sha256` 图片缩略图**：直接解码 `~/.omp/agent/blobs/<hash>` 并支持点击进入全屏 Lightbox。\n3. **移除冗余 `haluxchen-mc1` 行**：侧栏顶栏直连 `Bots` 与 `Chats`，`More` 菜单收纳至底部。".to_string(),
-                            },
-                        },
-                    ];
-                    app.feed.snapshot.total_items = 2;
-                    app.scroll_chat_to_bottom();
-                    cx.notify();
-                });
-                wait_frame(450).await;
-                snap_frame("01-align-panegap-8-real-blobs.png", cx, &out_dir);
-
-                // 2. paneGap=0 flush alignment verification
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.pane_gap = 0;
-                    app.recompute_theme(window, cx);
-                    cx.notify();
-                });
-                wait_frame(350).await;
-                snap_frame("02-align-panegap-0.png", cx, &out_dir);
-
-                // 3. New 1:1 karas_settings.go 494px Settings Home
-                let _ = this.update_in(cx, |app, window, cx| {
-                    app.cfg.pane_gap = 8;
-                    app.recompute_theme(window, cx);
-                    app.open_settings(SettingsPage::Home, cx);
-                });
-                wait_frame(450).await;
-                snap_frame("03-settings-home.png", cx, &out_dir);
-
-                // 4. Settings Theme drill-in sub-page
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.navigate_settings(SettingsPage::Theme, 1.0, cx);
-                });
-                wait_frame(450).await;
-                snap_frame("04-settings-theme.png", cx, &out_dir);
-
-                // 5. Settings 660px settings.jsonc sub-page (spring width expansion!)
-                let _ = this.update_in(cx, |app, _, cx| {
-                    app.navigate_settings(SettingsPage::Config, 1.0, cx);
-                });
-                wait_frame(500).await;
-                snap_frame("05-settings-config.png", cx, &out_dir);
-
-                cx.update(|_, cx| cx.quit()).ok();
-            });
-            app._bg_tasks.push(suite_task);
-        }
+        app.start_watching(cx);
 
         app.sync_traffic_lights(window);
         app.apply_language(cx);
         app
     }
 
-    fn seed_rich_media_stress(&mut self) {
-        self.seed_rich_demo_state();
-        let md = r#"### 富媒体排版验收：LaTeX 公式、Mermaid 流程图、内联 SVG 与彩色 Diff
-
-行内公式验证：欧拉恒等式 $e^{i\pi} + 1 = 0$，注意力缩放因子 $\frac{1}{\sqrt{d_k}}$，价格 $99 与 $199 不应误判为公式。
-
-$$\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V$$
-
-```mermaid
-flowchart LR
-    A[herdr-core Socket] -->|JSON-RPC + Frames| B(libghostty-vt 1.0.1)
-    B -->|RenderState| C{GPUI Metal 120fps}
-    C -->|Inline PNG| D[Kitty Graphics]
-    C -->|SVG/Mermaid| E[resvg Vector Atlas]
-```
-
-```diff
-@@ -112,4 +112,6 @@ fn render_block(block: &Block) {
--    render_plain_code(lang, code)
-+    match lang {
-+        "mermaid" | "svg" => render_vector_diagram(lang, code),
-+        "diff" => render_colored_diff(code),
-+        _ => render_syntect_code(lang, code),
-+    }
-```"#;
-        self.feed.snapshot.items = vec![ChatItem {
-            id: "rich-media-1".to_string(),
-            time: "15:10".to_string(),
-            kind: ChatItemKind::Assistant {
-                text: md.to_string(),
-            },
-        }];
-        self.feed.snapshot.total_items = 1;
-    }
-
-    /// A CJK-heavy math answer: matrices, `<br>` in cells, bold beside quotes, reasoning.
-    fn seed_math_answer(&mut self) {
-        self.seed_rich_demo_state();
-        let reasoning = "**Formulating the LSA explanation**\n\nBreaking down `SVD` with $U_k \\Sigma_k V_k^T$ for the user.";
-        let answer = "只保留前 $k$ 个最大的奇异值，把几万个词维压缩到 $k$ 个**“潜在语义主题维度”**（比如只留 2 个）：\n\n| 类型 | 长啥样？ |\n| --- | --- |\n| 静态词向量<br>（Word2Vec / GloVe） | `[0.82, -0.15, …]` |\n| 动态词向量<br>（ELMo / BERT） | 同样稠密，但没有固定死表 |\n\n1. $U_k$（$4 \\times 2$）每一行是 1 个词的坐标：\n\n$$\nU_k = \\begin{bmatrix} 0.63 & 0.02 \\\\ 0.72 & 0.00 \\\\ 0.01 & 0.99 \\end{bmatrix} \\begin{array}{l} \\leftarrow \\text{电脑} \\\\ \\leftarrow \\text{性能} \\\\ \\leftarrow \\text{苹果} \\end{array}\n$$\n\n砍掉排在后面很小的 $\\sigma_{k+1}, \\dots$ 就是去噪降维。";
-        let item = |id: &str, kind| ChatItem {
-            id: id.to_string(),
-            time: "04:22".to_string(),
-            kind,
-        };
-        self.feed.snapshot.items = vec![
-            item(
-                "math-q",
-                ChatItemKind::User {
-                    text: "3 个矩阵分别长啥样？".to_string(),
-                    images: Vec::new(),
-                    sender: None,
-                },
-            ),
-            item(
-                "math-think",
-                ChatItemKind::Thinking {
-                    text: reasoning.to_string(),
-                },
-            ),
-            item(
-                "math-a",
-                ChatItemKind::Assistant {
-                    text: answer.to_string(),
-                },
-            ),
-        ];
-        self.feed.snapshot.total_items = 3;
-        self.feed.snapshot.todos.clear();
-        self.open_state
-            .insert("grp-math-think".to_string(), (true, Instant::now()));
-    }
-
-    fn seed_long_session_stress(&mut self, total_items: usize) {
-        self.seed_rich_demo_state();
-        let mut items = Vec::with_capacity(total_items + 1);
-        for i in 1..=total_items {
-            if i % 4 == 1 {
-                items.push(ChatItem {
-                    id: format!("stress-{i}"),
-                    time: "14:00".to_string(),
-                    kind: ChatItemKind::User {
-                        text: format!("[Turn #{i}] Audit rendering performance and viewport stability on long multi-agent transcripts."),
-                        images: vec![],
-                        sender: None,
-                    },
-                });
-            } else if i % 4 == 2 {
-                items.push(ChatItem {
-                    id: format!("stress-{i}"),
-                    time: "14:00".to_string(),
-                    kind: ChatItemKind::Tool(ToolCall {
-                        id: format!("tc-{i}"),
-                        name: "Edit".to_string(),
-                        summary: format!("crates/karas-gpui/src/chat_view.rs (step {i})"),
-                        input: serde_json::json!({}),
-                        result: Some(format!("Applied hunk #{i} cleanly.")),
-                        is_error: false,
-                        done: true,
-                        diff_added: 12,
-                        diff_removed: 3,
-                        ..Default::default()
-                    }),
-                });
-            } else if i % 4 == 3 {
-                items.push(ChatItem {
-                    id: format!("stress-{i}"),
-                    time: "14:00".to_string(),
-                    kind: ChatItemKind::Assistant {
-                        text: format!(
-                            "### Checkpoint #{i}\n\nVerified **GPUI Metal** layout pass for batch `{i}`:\n\n```rust\npub fn frame_step_{i}(scroll_y: f32, max_y: f32) -> bool {{\n    let pinned = scroll_y <= -max_y + 24.0;\n    pinned && {i} > 0\n}}\n```\n"
-                        ),
-                    },
-                });
-            } else {
-                items.push(ChatItem {
-                    id: format!("stress-{i}"),
-                    time: "14:00".to_string(),
-                    kind: ChatItemKind::Notice {
-                        text: format!("Checkpoint #{i} persisted"),
-                    },
-                });
+    /// Follows herdr-core, the topics and the drafts for as long as the app is open.
+    fn start_watching(&mut self, cx: &mut Context<Self>) {
+        self.saved_drafts = load_state(DRAFTS_FILE);
+        self.composer_mem = ComposerMemory::with_drafts(self.saved_drafts.clone());
+        let drafts_task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(500)).await;
+                if this.update(cx, |app, cx| app.persist_drafts(cx)).is_err() {
+                    break;
+                }
             }
-        }
-        items.push(ChatItem {
-            id: "stress-latest-tail".to_string(),
-            time: "14:59".to_string(),
-            kind: ChatItemKind::Assistant {
-                text: "## ✅ LATEST MESSAGE (#1201) — Bottom-Anchored Tail\n\nIf the chat viewport is properly bottom-anchored, **you are reading message #1201 immediately on open** — never stranded back at Turn #1!\n\n```rust\nassert!(viewport.is_pinned_to_bottom());\n```".to_string(),
-            },
         });
-        let total = items.len();
-        self.feed.snapshot.items = items;
-        self.feed.snapshot.total_items = total;
-        self.chat_visible_limit = 80;
-        self.scroll_chat_to_bottom();
-    }
+        self._bg_tasks.push(drafts_task);
+        cx.on_app_quit(|app, cx| {
+            app.persist_drafts(cx);
+            async {}
+        })
+        .detach();
 
-    fn seed_rich_demo_state(&mut self) {
-        let cwd = std::env::current_dir()
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|_| "/Users/rinai/project".to_string());
-        if self.snapshot.panes.is_empty() {
-            self.snapshot = HerdrSnapshot {
-                online: true,
-                host_name: "mac-studio-m5".to_string(),
-                workspaces: vec![karas_core::herdr::HerdrWorkspace {
-                    id: "ws-karas".to_string(),
-                    label: "karas".to_string(),
-                    folder: cwd.clone(),
-                }],
-                panes: vec![
-                    HerdrPane {
-                        id: "t1".to_string(),
-                        address: "t1".to_string(),
-                        workspace_id: "ws-karas".to_string(),
-                        workspace_label: "karas".to_string(),
-                        tab_id: "tab1".to_string(),
-                        cwd: cwd.clone(),
-                        agent: "omp".to_string(),
-                        session_agent: "pi".to_string(),
-                        session_id: "demo-omp-1".to_string(),
-                        title: "GPUI + Ghostty-VT Architecture".to_string(),
-                        turn_title: "GPUI + Ghostty-VT Architecture".to_string(),
-                        label: "karas-gpui".to_string(),
-                        status: "idle".to_string(),
-                        blocked_kind: String::new(),
-                        permission_mode: "default".to_string(),
-                        sleeping: false,
-                        last_active_ms: 1766800000000,
-                        cols: 120,
-                        rows: 36,
-                        ..Default::default()
-                    },
-                    HerdrPane {
-                        id: "t2".to_string(),
-                        address: "t2".to_string(),
-                        workspace_id: "ws-karas".to_string(),
-                        workspace_label: "karas".to_string(),
-                        tab_id: "tab2".to_string(),
-                        cwd: cwd.clone(),
-                        agent: "claude".to_string(),
-                        session_agent: "claude".to_string(),
-                        session_id: "demo-claude-1".to_string(),
-                        title: "Verify Kitty Graphics Z-Layers".to_string(),
-                        turn_title: "Verify Kitty Graphics Z-Layers".to_string(),
-                        label: String::new(),
-                        status: "working".to_string(),
-                        blocked_kind: String::new(),
-                        permission_mode: "acceptEdits".to_string(),
-                        sleeping: false,
-                        last_active_ms: 1766799000000,
-                        cols: 120,
-                        rows: 36,
-                        ..Default::default()
-                    },
-                    HerdrPane {
-                        id: "t3".to_string(),
-                        address: "t3".to_string(),
-                        workspace_id: "ws-karas".to_string(),
-                        workspace_label: "karas".to_string(),
-                        tab_id: "tab3".to_string(),
-                        cwd: cwd.clone(),
-                        agent: "codex".to_string(),
-                        session_agent: "codex".to_string(),
-                        session_id: "demo-codex-1".to_string(),
-                        title: "Benchmark Metal Frame Latency".to_string(),
-                        turn_title: "Benchmark Metal Frame Latency".to_string(),
-                        label: String::new(),
-                        status: "blocked".to_string(),
-                        blocked_kind: "approval".to_string(),
-                        permission_mode: "default".to_string(),
-                        sleeping: false,
-                        last_active_ms: 1766798000000,
-                        cols: 120,
-                        rows: 36,
-                        ..Default::default()
-                    },
-                ],
-                installed_agents: vec![
-                    "omp".to_string(),
-                    "claude".to_string(),
-                    "codex".to_string(),
-                    "pi".to_string(),
-                ],
-                ..Default::default()
-            };
-            self.active_pane_id = Some("t1".to_string());
-        }
-        if self.workspace.bots.is_empty() {
-            self.workspace.bots.push(KarasBot {
-                id: "bot-demo-1".to_string(),
-                name: "Karas Architect".to_string(),
-                base_prompt: "Native Rust GPUI + libghostty-vt systems architect.".to_string(),
-                mascot: "E1".to_string(),
-                color: BOT_COLORS[0].to_string(),
-                ..Default::default()
-            });
-            self.workspace.bots.push(KarasBot {
-                id: "bot-demo-2".to_string(),
-                name: "QA Reviewer".to_string(),
-                base_prompt: "Multi-model visual & latency QA verifier.".to_string(),
-                mascot: "J1".to_string(),
-                color: BOT_COLORS[6].to_string(),
-                ..Default::default()
-            });
-        }
-        self.feed.snapshot = TranscriptSnapshot {
-            session_id: "demo-omp-1".to_string(),
-            file_path: None,
-            items: vec![
-                ChatItem {
-                    id: "m1".to_string(),
-                    time: "14:02".to_string(),
-                    kind: ChatItemKind::User {
-                        text: "把 Karas 桌面端重构为纯 Rust + GPUI + libghostty-vt，直连本机 herdr-core 并验证 Kitty Graphics 内联图片。".to_string(),
-                        images: vec![],
-                        sender: None,
-                    },
-                },
-                ChatItem {
-                    id: "m2".to_string(),
-                    time: "14:02".to_string(),
-                    kind: ChatItemKind::Thinking {
-                        text: "Mapping gpui 0.3.0 runtime_shaders + ghostty-vt 0.9.0 Kitty Graphics pipeline directly onto Metal...".to_string(),
-                    },
-                },
-                ChatItem {
-                    id: "m3".to_string(),
-                    time: "14:02".to_string(),
-                    kind: ChatItemKind::Tool(ToolCall {
-                        id: "tc1".to_string(),
-                        name: "Edit".to_string(),
-                        summary: "crates/karas-gpui/src/terminal_view.rs".to_string(),
-                        input: serde_json::json!({}),
-                        result: Some("Updated GhosttyTerminalView with RustPngDecoder + ImageIterator BGRA cache.".to_string()),
-                        is_error: false,
-                        done: true,
-                        diff_added: 184,
-                        diff_removed: 12,
-                        ..Default::default()
-                    }),
-                },
-                ChatItem {
-                    id: "m4".to_string(),
-                    time: "14:03".to_string(),
-                    kind: ChatItemKind::Tool(ToolCall {
-                        id: "tc2".to_string(),
-                        name: "Bash".to_string(),
-                        summary: "cargo test -p karas-core".to_string(),
-                        input: serde_json::json!({}),
-                        result: Some("test result: ok. 36 passed; 0 failed; finished in 0.05s".to_string()),
-                        is_error: false,
-                        done: true,
-                        ..Default::default()
-                    }),
-                },
-                ChatItem {
-                    id: "m5".to_string(),
-                    time: "14:03".to_string(),
-                    kind: ChatItemKind::Assistant {
-                        text: "## 纯 Rust GPUI + Ghostty-VT 原生架构已就绪\n\n直接基于 **GPUI 0.3.0 Metal** 与 **`libghostty-vt 1.0.1`** 实现：\n\n| 指标 | MyGo/WebView | Rust GPUI + Ghostty-VT |\n| --- | --- | --- |\n| 终端引擎 | 静态快照 | 真 `libghostty-vt` + Kitty Graphics |\n| 代码体量 | 144 万行 | 纯净 Rust 双 Crate |\n| 渲染后端 | WKWebView | 原生 Apple Metal 120fps |\n\n```rust\nlet mut terminal = Terminal::new(TerminalOptions { cols: 120, rows: 36, ..Default::default() })?;\nterminal.set_kitty_image_storage_limit(64 * 1024 * 1024)?;\n```\n\n```openui\nroot = Card([hdr, stats, form])\nhdr = Header(\"发布前验收确认\", \"请选择本轮验证的目标材质与主题预设\")\nstats = Row([m1, m2])\nm1 = Metric(\"核心单测\", \"36 / 36\", \"0.05s\")\nm2 = Metric(\"渲染后端\", \"Metal GPU\", \"120fps\")\nform = Form(\"release_check\", [mat, btn])\nmat = Radio(\"material\", \"窗口材质\", [\"frosted\", \"glass\", \"none\"])\nbtn = Button(\"确认并保存设置\", \"primary\")\n```".to_string(),
-                    },
-                },
-            ],
-            todos: vec![
-                TodoItem {
-                    content: "Build karas-core (36 unit tests)".to_string(),
-                    status: "completed".to_string(),
-                    active_form: String::new(),
-                },
-                TodoItem {
-                    content: "Wire GPUI Metal UI + Ghostty Kitty Graphics".to_string(),
-                    status: "in_progress".to_string(),
-                    active_form: "Verifying real Metal screenshots across 6 views".to_string(),
-                },
-            ],
-            settings: AgentSettings {
-                model: "claude-opus-4-6[1m]".to_string(),
-                effort: "high".to_string(),
-                cwd,
-                git_branch: "agent/gpui-desktop".to_string(),
-                permission_mode: "default".to_string(),
-                context_tokens: 142_800,
-                context_window: 1_000_000,
-            },
-            total_items: 5,
-            file_len: 4096,
-        };
+        let topics_task = cx.spawn(async move |this, cx| {
+            loop {
+                if this.update(cx, |app, cx| app.poll_topics(cx)).is_err() {
+                    break;
+                }
+                cx.background_executor().timer(Duration::from_millis(800)).await;
+            }
+        });
+        self._bg_tasks.push(topics_task);
+
+        let poll_task = cx.spawn(async move |this, cx| {
+            loop {
+                let is_active_working = this
+                    .read_with(cx, |app, _| {
+                        app.active_pane()
+                            .is_some_and(|p| p.status == "working" || p.status == "running")
+                    })
+                    .unwrap_or(false);
+                cx.background_executor()
+                    .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }))
+                    .await;
+                let (client_opt, active_id, transcripts, watched, known) = this
+                    .read_with(cx, |app, _| {
+                        (
+                            app.herdr.clone(),
+                            app.active_pane_id.clone(),
+                            Some(app.transcripts.clone()),
+                            app.watched_sessions(),
+                            app.core.installed == Some(true),
+                        )
+                    })
+                    .unwrap_or((None, None, None, Vec::new(), true));
+                let fetched = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let mut client = client_opt;
+                        let mut snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
+                        let mut reconnected = None;
+                        // herdr restarted or moved its socket: look for it again.
+                        if snap.is_none() {
+                            client = HerdrClient::connect_default();
+                            snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
+                            reconnected = client.clone().filter(|_| snap.is_some());
+                        }
+                        if let (Some(s), Some(t)) = (&mut snap, &transcripts) {
+                            t.mark_last_turns(&mut s.panes);
+                        }
+                        let ended = match (&client, &snap) {
+                            (Some(client), Some(snap)) => {
+                                notices::find_ended(client, snap, watched)
+                            }
+                            _ => Vec::new(),
+                        };
+                        let asked = if let (Some(c), Some(s), Some(aid)) =
+                            (&client, &snap, &active_id)
+                            && let Some(pane) = s.panes.iter().find(|p| &p.id == aid)
+                            && (!pane.blocked_kind.is_empty()
+                                || pane.status == "blocked"
+                                || pane.status == "waiting")
+                        {
+                            c.read_screen(&pane.address, 0)
+                                .ok()
+                                .and_then(|screen| Asked::read(pane, &screen))
+                        } else {
+                            None
+                        };
+                        let installed =
+                            (snap.is_none() && !known).then(|| core_setup::find().is_some());
+                        (reconnected, snap, ended, asked, installed)
+                    })
+                    .await;
+                let res = this.update(cx, |app, cx| {
+                    let (reconnected, snap, ended, asked, installed) = fetched;
+                    if let Some(client) = reconnected {
+                        app.use_core(client, cx);
+                    }
+                    if let Some(snap) = snap {
+                        app.keep_ended(ended);
+                        app.apply_herdr_snapshot(snap, cx);
+                    } else {
+                        app.snapshot.online = false;
+                    }
+                    app.core_polled(installed, cx);
+                    app.asked = asked;
+                    app.refresh_feed(FeedSlot::Main, cx);
+                    app.refresh_feed(FeedSlot::Side, cx);
+                    app.refresh_stale_inspector(cx);
+                    cx.notify();
+                });
+                if res.is_err() {
+                    break;
+                }
+            }
+        });
+        self._bg_tasks.push(poll_task);
     }
 
     /// The cards of the agent's last message that still wait for the user.
@@ -6101,62 +4732,6 @@ impl Render for KarasApp {
     }
 }
 
-/// Builds a genuine ANSI + Kitty Graphics Protocol PNG sequence for Ghostty terminal verification.
-fn build_ghostty_kitty_demo_stream() -> Vec<u8> {
-    use base64::Engine;
-    use base64::engine::general_purpose::STANDARD;
-
-    let mut out = Vec::new();
-    out.extend_from_slice(
-        b"\x1b[1;38;2;122;162;247mkaras\x1b[0m \x1b[38;2;158;206;106m(agent/gpui-desktop)\x1b[0m $ hc status && kitty-icat karas-feather.png\r\n",
-    );
-    out.extend_from_slice(
-        b"\x1b[38;2;115;218;202m[libghostty-vt 1.0.1]\x1b[0m Apple Metal GPU \x1b[2m|\x1b[0m Kitty Graphics Protocol \x1b[38;2;158;206;106mENABLED\x1b[0m \x1b[2m|\x1b[0m CJK \xe4\xb8\xad\xe6\x96\x87\xe5\xae\xbd\xe5\xad\x97\xe7\xac\xa6 OK\r\n\r\n",
-    );
-
-    // Embed our genuine 128x128 gradient PNG rendered directly via Kitty Graphics Protocol `a=T,f=100`!
-    let mut img = image::RgbaImage::new(160, 160);
-    for y in 0..160u32 {
-        for x in 0..160u32 {
-            let dx = x as f32 - 80.0;
-            let dy = y as f32 - 80.0;
-            let dist = (dx * dx + dy * dy).sqrt();
-            if dist <= 74.0 {
-                let t = (x as f32 + y as f32) / 320.0;
-                let r = (100.0 + 90.0 * t) as u8;
-                let g = (145.0 + 75.0 * (1.0 - t)) as u8;
-                let b = (245.0 - 20.0 * t) as u8;
-                let ring = if (dist - 52.0).abs() < 4.5 { 255 } else { 0 };
-                img.put_pixel(
-                    x,
-                    y,
-                    image::Rgba([r.saturating_add(ring / 3), g.saturating_add(ring / 3), b, 255]),
-                );
-            } else {
-                img.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
-            }
-        }
-    }
-    let mut png_bytes = Vec::new();
-    let _ = image::DynamicImage::ImageRgba8(img)
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png);
-    let b64 = STANDARD.encode(&png_bytes);
-    let chunks: Vec<&[u8]> = b64.as_bytes().chunks(3072).collect();
-    for (idx, chunk) in chunks.iter().enumerate() {
-        let more = if idx + 1 < chunks.len() { 1 } else { 0 };
-        if idx == 0 {
-            out.extend_from_slice(format!("\x1b_Ga=T,f=100,c=18,r=9,m={more};").as_bytes());
-        } else {
-            out.extend_from_slice(format!("\x1b_Gm={more};").as_bytes());
-        }
-        out.extend_from_slice(chunk);
-        out.extend_from_slice(b"\x1b\\");
-    }
-    out.extend_from_slice(b"\r\n\r\n\x1b[38;2;158;206;106m\xe2\x9c\x93\x1b[0m Kitty Graphics PNG decoded via RustPngDecoder & composited on Metal.\r\n");
-    out.extend_from_slice(b"\x1b[1;38;2;122;162;247m$\x1b[0m ");
-    out
-}
-
 trait UiFontExt {
     fn ui_font(&self, size: u32) -> f32;
 }
@@ -6164,24 +4739,4 @@ impl UiFontExt for KarasTheme {
     fn ui_font(&self, size: u32) -> f32 {
         (size as f32).clamp(11.0, 20.0)
     }
-}
-
-fn build_terminal_fidelity_stress_stream() -> Vec<u8> {
-    let mut out = build_ghostty_kitty_demo_stream();
-    out.extend_from_slice(b"\r\n\r\n");
-    out.extend_from_slice(b"\x1b[1m=== 16-Color ANSI Palette & Light-Theme Contrast Audit ===\x1b[0m\r\n");
-    for i in 0..8 {
-        out.extend_from_slice(format!("\x1b[3{i}m ANSI-{i} \x1b[0m ").as_bytes());
-    }
-    out.extend_from_slice(b"\r\n");
-    for i in 0..8 {
-        out.extend_from_slice(format!("\x1b[9{i}m BRI-{i}  \x1b[0m ").as_bytes());
-    }
-    out.extend_from_slice(b"\r\n\r\n");
-    out.extend_from_slice(b"WCAG Guard Test: \x1b[38;2;242;242;245m[Light-On-Paper-Trap]\x1b[0m  \x1b[38;2;22;22;26m[Dark-On-Herdr-Trap]\x1b[0m\r\n");
-    out.extend_from_slice(b"Underlines: \x1b[4:1mSingle\x1b[0m  \x1b[4:2mDouble\x1b[0m  \x1b[4:3;58;2;248;113;113mCurly-Red-Error\x1b[0m  \x1b[4:4;58;2;122;162;247mDotted-Blue\x1b[0m  \x1b[4:5;58;2;245;158;11mDashed-Warn\x1b[0m\r\n");
-    out.extend_from_slice("┌─────────────────────────────┬─────────────────────────────┐\r\n".as_bytes());
-    out.extend_from_slice("│ 中文宽字符对齐：简体中文 OK │ 日本語テスト / Emoji 🚀 OK  │\r\n".as_bytes());
-    out.extend_from_slice("└─────────────────────────────┴─────────────────────────────┘\r\n".as_bytes());
-    out
 }

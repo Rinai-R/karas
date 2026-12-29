@@ -89,9 +89,6 @@ impl KarasApp {
     /// Brings a panel to its pane's conversation: at once when it was shown before, and
     /// in the background for whatever the file has gained since.
     pub(super) fn refresh_feed(&mut self, slot: FeedSlot, cx: &mut Context<Self>) {
-        if self.demo_rich {
-            return;
-        }
         let (pane, limit) = match slot {
             FeedSlot::Main => (
                 self.active_pane().cloned(),

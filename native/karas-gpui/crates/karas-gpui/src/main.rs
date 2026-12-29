@@ -26,7 +26,6 @@ mod steps;
 mod terminal_view;
 mod theme;
 mod topic_view;
-use std::path::PathBuf;
 
 use gpui::{
     AppContext, Bounds, KeyBinding, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds,
@@ -34,74 +33,10 @@ use gpui::{
 };
 use gpui_platform::application;
 
-use crate::app::{KarasApp, LaunchOptions, Quit};
+use crate::app::{KarasApp, Quit};
 use crate::assets::{KarasAssets, bundled_fonts};
 use crate::components::register_input_keybindings;
 use crate::macos_chrome::{install_dock_and_tray_icons, is_toolbar_copy};
-
-fn parse_launch_options() -> LaunchOptions {
-    let mut opts = LaunchOptions::default();
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--screenshot-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.screenshot_suite_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--terminal-stress-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.terminal_stress_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--settings-audit-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.settings_audit_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--rich-media-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.rich_media_suite_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--long-chat-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.long_chat_suite_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--prompt-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.prompt_suite_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--sidebar-inbox-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.sidebar_inbox_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--flagship-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.flagship_suite_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--wave2-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.wave2_suite_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--quality-audit-suite" => {
-                if let Some(dir) = args.next() {
-                    opts.quality_audit_dir = Some(PathBuf::from(dir));
-                }
-            }
-            "--demo-rich" => {
-                opts.demo_rich = true;
-            }
-            _ => {}
-        }
-    }
-    opts
-}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -119,7 +54,6 @@ fn main() {
         }
         None => {}
     }
-    let opts = parse_launch_options();
     application()
         .with_assets(KarasAssets)
         .run(move |cx| {
@@ -158,7 +92,7 @@ fn main() {
                 ..Default::default()
             };
             cx.open_window(window_opts, move |window, cx| {
-                cx.new(|cx| KarasApp::new(opts.clone(), window, cx))
+                cx.new(|cx| KarasApp::new(window, cx))
             })
             .detach_and_log_err(cx);
             cx.activate(true);

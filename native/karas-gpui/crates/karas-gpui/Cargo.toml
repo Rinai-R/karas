@@ -8,10 +8,6 @@ license.workspace = true
 name = "Karas"
 path = "src/main.rs"
 
-[features]
-default = []
-screenshot-capture = ["gpui/test-support", "gpui_platform/test-support"]
-
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true

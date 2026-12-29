@@ -610,14 +610,6 @@ impl GhosttyTerminalView {
         self.attach_pane(target.as_deref(), cx);
     }
 
-    /// Feed raw VT bytes directly (for Kitty Graphics demo/verification or status output).
-    pub fn feed_vt_bytes(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
-        ensure_png_decoder();
-        self.terminal.vt_write(bytes);
-        self.refresh_scrollbar_state();
-        cx.notify();
-    }
-
     fn refresh_scrollbar_state(&mut self) {
         if let Ok(sb) = self.terminal.scrollbar() {
             self.scrollbar_state = Some(sb);

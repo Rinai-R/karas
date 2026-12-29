@@ -135,7 +135,7 @@ impl E2e {
         });
         let window = cx
             .open_window(size(px(1440.0), px(900.0)), |window, cx| {
-                cx.new(|cx| KarasApp::new(Default::default(), window, cx))
+                cx.new(|cx| KarasApp::new(window, cx))
             })
             .unwrap();
         let mut t =
