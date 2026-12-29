@@ -4,7 +4,8 @@
 //! - Home: appearance, theme, language, and the way to everything else.
 //! - Window & fonts, which leads to the background image, Conversation, and the font list both
 //!   lead to.
-//! - Theme, Dictation, Shortcuts, Config (`settings.jsonc` with its version history), About.
+//! - Theme, Dictation, Phones (in `phones_page`), Shortcuts, Config (`settings.jsonc` with its
+//!   version history), About.
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -21,6 +22,7 @@ use karas_core::topic_cli::agent_name;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::app::core_host::CoreHost;
+use crate::app::phones::{PhoneAct, PhonesState};
 use crate::app::updates::Update;
 use crate::backdrop::paint_around;
 use crate::background::{Drag, Laid};
@@ -33,6 +35,7 @@ use crate::motion::{
     SegmentedItem, modal_backdrop_fade, modal_card_glide,
     segmented_pill_control, slide_page_entrance, spring_width, toggle_switch, tooltip_view,
 };
+use crate::phones_page::render_phones_page;
 use crate::sidebar::render_bot_avatar;
 use crate::terminal_view::resolve_terminal_font;
 use crate::theme::{KarasTheme, font_family, hex_to_hsla, with_alpha};
@@ -108,6 +111,7 @@ pub enum SettingsPage {
     Font(FontSlot),
     Skills,
     Dictation,
+    Phones,
     Shortcuts,
     Config,
     About,
@@ -141,6 +145,7 @@ pub struct SettingsModalCallbacks {
     /// Takes a picture for the background, or asks for one.
     pub on_background: Arc<dyn Fn(Option<PathBuf>) + 'static>,
     pub on_background_drag: Arc<dyn Fn(Drag) + 'static>,
+    pub on_phones: Arc<dyn Fn(PhoneAct) + 'static>,
 }
 
 /// The window's background as it is now.
@@ -172,6 +177,10 @@ pub struct SettingsModalProps<'a> {
     pub fonts: &'a Rc<[String]>,
     pub font_search: Entity<KarasTextInput>,
     pub font_query: &'a str,
+    pub phones: &'a PhonesState,
+    pub phones_summary: String,
+    /// What is typed as the digits the phone shows.
+    pub phone_digits: &'a str,
     pub cb: SettingsModalCallbacks,
 }
 
@@ -201,6 +210,7 @@ fn page_title(page: SettingsPage, lang: Lang) -> &'static str {
         SettingsPage::Font(FontSlot::Terminal) => tr(lang, "Terminal font", "终端字体"),
         SettingsPage::Skills => tr(lang, "Skills", "技能"),
         SettingsPage::Dictation => tr(lang, "Dictation", "语音听写"),
+        SettingsPage::Phones => tr(lang, "Phones", "手机"),
         SettingsPage::Shortcuts => tr(lang, "Keyboard shortcuts", "快捷键"),
         SettingsPage::Config => "settings.jsonc",
         SettingsPage::About => tr(lang, "About Karas", "关于 Karas"),
@@ -227,7 +237,7 @@ fn material_label(lang: Lang, material: &str) -> &'static str {
     }
 }
 
-fn settings_group(th: KarasTheme) -> Div {
+pub fn settings_group(th: KarasTheme) -> Div {
     div()
         .w_full()
         .rounded(px(10.0))
@@ -239,7 +249,7 @@ fn settings_group(th: KarasTheme) -> Div {
         .overflow_hidden()
 }
 
-fn row_sep(th: KarasTheme) -> Div {
+pub fn row_sep(th: KarasTheme) -> Div {
     div()
         .w_full()
         .h(px(1.0))
@@ -364,7 +374,7 @@ fn nav_row(
         .child(svg_icon("icons/chevron-right.svg", 12.0, th.muted_fg))
 }
 
-fn pill_btn(
+pub fn pill_btn(
     id: impl Into<SharedString>,
     th: KarasTheme,
     label: &'static str,
@@ -486,6 +496,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         SettingsPage::Font(slot) => render_font_page(&p, slot),
         SettingsPage::Skills => render_skills_page(&p),
         SettingsPage::Dictation => render_dictation_page(&p),
+        SettingsPage::Phones => render_phones_page(&p),
         SettingsPage::Shortcuts => render_shortcuts_page(&p),
         SettingsPage::Config => render_config_page(&p),
         SettingsPage::About => render_about_page(&p),
@@ -588,7 +599,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
     modal_backdrop_fade("settings-backdrop-fade", backdrop)
 }
 
-fn page_container() -> Div {
+pub fn page_container() -> Div {
     div()
         .w_full()
         .pt(px(14.0))
@@ -755,6 +766,10 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         let cb = p.cb.on_navigate.clone();
         Arc::new(move || cb(SettingsPage::Skills, 1.0))
     };
+    let nav_phones = {
+        let cb = p.cb.on_navigate.clone();
+        Arc::new(move || cb(SettingsPage::Phones, 1.0))
+    };
 
     let group2 = settings_group(th)
         .child(nav_row(
@@ -799,6 +814,17 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
                 .text_color(th.muted_fg)
                 .child(voice_detail),
             nav_dictation,
+        ))
+        .child(row_sep(th))
+        .child(nav_row(
+            "set-nav-phones",
+            th,
+            tr(lang, "Phones", "手机"),
+            div()
+                .text_size(px(12.5))
+                .text_color(th.muted_fg)
+                .child(p.phones_summary.clone()),
+            nav_phones,
         ))
         .child(row_sep(th))
         .child(nav_row(
@@ -1000,7 +1026,7 @@ fn switch_row(
         .child(toggle_switch(id, on, th, on_toggle))
 }
 
-fn group_title(th: KarasTheme, label: &'static str) -> Div {
+pub fn group_title(th: KarasTheme, label: &'static str) -> Div {
     div()
         .px(px(4.0))
         .mb(px(-6.0))

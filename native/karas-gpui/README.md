@@ -59,7 +59,8 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "paneGap": 8, // 0, 4, 8, 12
   "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
   "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
-  "updates": true
+  "updates": true,
+  "relay": "https://dsh.r2049.cn" // what phones are paired through
 }
 ```
 
@@ -94,6 +95,14 @@ A topic is a group chat for the few jobs in which several agents have to know wh
 - A bot always leads. Only that bot, or you, can bring members in, remove them and archive the topic. Other sessions can't start topics. This keeps agents to their part; it isn't a security boundary.
 - It is an inbox beside the members' work. Only an `@` wakes a member, in the one session it has: a bot in its main conversation, a worker in the session it already works in. An agent brought in by name gets a new session. The call brings that post, and one line each of up to 12 others. Members can call each other 60 times until you speak again.
 - The others hear of new posts in passing: up to 8 headlines, only when there is something new, and at most every three minutes while they work. A decision is told right away. omp and Claude Code get this from a hook that Karas passes when it starts them. Codex and the others get it only with the topic commands they run.
+
+## Phones
+
+Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and shows eight digits, and those are entered in Karas. A wrong number takes a new code.
+
+- Phones connect through a [DSH](https://dsh.r2049.cn) relay, which can be one of your own. It passes on what is encrypted between the phone and this computer. If the relay has an account, it is needed to pair, and its password isn't kept.
+- A paired phone can read and answer sessions, start and close them, and change bots and topics, while Karas is open. Remove it in the same place and it is cut off at once.
+- The pairings and their keys are in `phones` beside `settings.jsonc`, readable only by you. With several copies of Karas open, phones reach the first.
 
 ## Layout
 

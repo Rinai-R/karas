@@ -544,6 +544,9 @@ impl KarasApp {
                     status_banner: self.status_banner.as_deref(),
                     cb,
                 });
+                // There the composer isn't shown, but has the focus, which shortcuts go by.
+                let composer = self.composer_input.read(cx).focus_handle(cx);
+                let chat_el = chat_el.when(active_pane.is_none(), |d| d.track_focus(&composer));
                 if self.shown_surface() == ActiveSurface::Split {
                     let (e_sp, a_sp) = (e.clone(), acx.clone());
                     let split_pct = self.split_ratio.clamp(0.28, 0.72);

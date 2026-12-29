@@ -17,6 +17,7 @@ use ureq::Agent;
 
 use super::noise::new_key;
 use super::wire::{decode_bytes, encode_bytes};
+use crate::i18n::Lang;
 
 /// The version of the protocol's client, not of Karas.
 pub(super) const CLIENT_VERSION: &str = "1.0.0";
@@ -108,6 +109,20 @@ pub enum Refusal {
     Nonsense,
 }
 
+impl Refusal {
+    fn zh(self) -> String {
+        match self {
+            Self::Lost => "连不上中继".into(),
+            Self::Busy => "请求中继太频繁，请过一分钟再试".into(),
+            Self::Revoked => "中继收回了这台电脑的访问权限".into(),
+            Self::Unauthorized => "中继不接受这台电脑的凭证".into(),
+            Self::Expired => "这台电脑的访问权限已过期".into(),
+            Self::Refused(status) => format!("中继拒绝了请求（{status}）"),
+            Self::Nonsense => "对方的回应不像 DSH 中继".into(),
+        }
+    }
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -124,10 +139,45 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
+/// What went wrong while pairing, in English and Chinese.
+#[derive(Debug, Clone, Copy)]
+pub struct Trouble(pub(super) &'static str, pub(super) &'static str);
+
+pub const EXPIRED: Trouble = Trouble("the code ran out", "二维码已过期");
+
+impl fmt::Display for Trouble {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for Trouble {}
+
+/// Tells the user why pairing failed, as a sentence of its own.
+pub fn explain(err: &anyhow::Error, lang: Lang) -> String {
+    let trouble = err.downcast_ref::<Trouble>();
+    if lang == Lang::Zh {
+        if let Some(Trouble(_, zh)) = trouble {
+            return zh.to_string();
+        }
+        if let Some(why) = err.downcast_ref::<Refusal>() {
+            return why.zh();
+        }
+    }
+    let text = trouble.map_or_else(|| format!("{err:#}"), Trouble::to_string);
+    let mut rest = text.chars();
+    rest.next().map(|first| first.to_uppercase().chain(rest).collect()).unwrap_or_default()
+}
+
 /// The address of a relay, without a path. Only one on this computer may do without TLS.
 pub fn relay_origin(input: &str) -> Result<String> {
     let text = input.trim().trim_end_matches('/').to_ascii_lowercase();
-    let refuse = || anyhow!("not the address of a relay, such as https://relay.example.com");
+    let refuse = || {
+        anyhow!(Trouble(
+            "not the address of a relay, such as https://relay.example.com",
+            "中继地址不对，应类似 https://relay.example.com"
+        ))
+    };
     let (scheme, host) = text.split_once("://").ok_or_else(refuse)?;
     let odd = |c: char| c.is_whitespace() || c.is_control() || "/\\?#@".contains(c);
     ensure!(!host.is_empty() && host.len() < 2048 && !host.contains(odd), refuse());
@@ -262,14 +312,17 @@ impl Status {
         match self.state.as_str() {
             "completed" => Ok(true),
             "approved" => Ok(false),
-            "cancelled" => bail!("pairing was cancelled on the phone"),
-            "expired" => bail!("the offer ran out"),
+            "cancelled" => bail!(Trouble("pairing was cancelled on the phone", "手机上取消了配对")),
+            "expired" => bail!(EXPIRED),
             "failed" => match self.failure_reason.as_deref() {
-                Some("verification_failed") => bail!("these weren't the digits the phone shows"),
+                Some("verification_failed") => bail!(Trouble(
+                    "these weren't the digits the phone shows",
+                    "数字和手机上显示的不一致"
+                )),
                 Some(reason) if reason.ends_with("_LIMIT_REACHED") => {
-                    bail!("the relay takes no more devices")
+                    bail!(Trouble("the relay takes no more devices", "中继的设备数量已满"))
                 }
-                _ => bail!("the relay didn't pair the phone"),
+                _ => bail!(Trouble("the relay didn't pair the phone", "中继没有完成配对")),
             },
             _ => bail!(Refusal::Nonsense),
         }
@@ -294,7 +347,10 @@ impl SignIn {
         let Self { account, password } = self;
         let login = json!({ "email": account, "password": password }).to_string();
         let session = match ask(server, "/api/v1/auth/login", Ask::Post(&login), &[]) {
-            Err(Refusal::Unauthorized) => bail!("the relay doesn't know this account and password"),
+            Err(Refusal::Unauthorized) => bail!(Trouble(
+                "the relay doesn't know this account and password",
+                "中继的账号或密码不对"
+            )),
             answer => answer?,
         };
         let token = session["token"].as_str().ok_or(Refusal::Nonsense)?;
@@ -335,7 +391,10 @@ impl Offer {
         ensure!(session.v == 1 && session.host.is("host", &host), Refusal::Nonsense);
         ensure!(
             session.expires_at > now && session.expires_at <= now + LONGEST_OFFER_MS,
-            "the clock of this computer or of the relay is wrong"
+            Trouble(
+                "the clock of this computer or of the relay is wrong",
+                "这台电脑或中继的时间不对"
+            )
         );
         for key in [&session.scan_secret, &session.server_public_key] {
             ensure!(decode_bytes(key).is_ok_and(|key| key.len() == 32), Refusal::Nonsense);
@@ -361,30 +420,33 @@ impl Offer {
     pub fn confirm(&self, digits: &str, cancelled: &AtomicBool) -> Result<Binding> {
         ensure!(
             digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_digit()),
-            "enter the eight digits the phone shows"
+            Trouble("enter the eight digits the phone shows", "请输入手机上显示的八位数字")
         );
         // Whoever scanned it is settled before the digits are given away.
         let first = self.status()?;
         ensure!(
             first.state == "claimed" && !first.attempt_consumed && first.submission_id.is_none(),
-            "this offer was used already"
+            Trouble("this code was used already", "这个二维码已经用过")
         );
         let phone = first.mobile.peer;
         let submission = uuid::Uuid::now_v7().to_string();
         let body = json!({ "submissionId": submission, "verificationCode": digits }).to_string();
         let mut status = self.read_status(self.signed("confirm", &body)?)?;
         loop {
-            ensure!(status.mobile.is("client", &phone), "another phone took the place of the first");
+            ensure!(
+                status.mobile.is("client", &phone),
+                Trouble("another phone took the place of the first", "扫码的手机中途换成了另一台")
+            );
             let settled = status.is_settled()?;
             let ours = status.submission_id.as_deref() == Some(&submission);
-            ensure!(ours, "the relay lost the confirmation");
+            ensure!(ours, Trouble("the relay lost the confirmation", "中继丢失了这次确认"));
             if settled {
                 let given = status.credentials.ok_or(Refusal::Nonsense)?;
                 ensure!(given.device.is("host", &self.identity.peer()), Refusal::Nonsense);
                 let (server, local) = (self.invite.server.clone(), self.identity.clone());
                 return Ok(Binding { server, local, peer: phone, tokens: usable(given.tokens)? });
             }
-            ensure!(!cancelled.load(Ordering::Relaxed), "pairing was cancelled");
+            ensure!(!cancelled.load(Ordering::Relaxed), Trouble("pairing was cancelled", "配对已取消"));
             std::thread::sleep(POLL);
             status = self.status()?;
         }
@@ -413,7 +475,7 @@ impl Offer {
 
     /// Asks once more if the answer got lost. The same signed bytes don't count as another try.
     fn signed(&self, action: &str, body: &str) -> Result<Value> {
-        ensure!(now_ms() < self.invite.expires_at, "the offer ran out");
+        ensure!(now_ms() < self.invite.expires_at, EXPIRED);
         let answer = match self.sign_and_ask(action, body) {
             Err(Refusal::Lost) => self.sign_and_ask(action, body),
             answer => answer,
@@ -463,7 +525,7 @@ fn usable(tokens: Tokens) -> Result<Tokens> {
     ensure!(fits(&tokens.access_token) && fits(&tokens.refresh_token), Refusal::Nonsense);
     ensure!(
         tokens.access_token_expires_at > now && tokens.refresh_token_expires_at > now,
-        "the relay's credentials have run out"
+        Trouble("the relay's credentials have run out", "中继给的凭证已经过期")
     );
     Ok(tokens)
 }

@@ -164,6 +164,12 @@ impl KarasApp {
                             defer_win(&acx, wh, &e, move |a, win, cx| a.drag_background(drag, win, cx));
                         })
                     },
+                    on_phones: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |act| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.act_on_phones(act, win, cx));
+                        })
+                    },
                 };
                 Some(render_settings_modal(SettingsModalProps {
                     cfg: &self.cfg,
@@ -176,6 +182,9 @@ impl KarasApp {
                     fonts: &self.fonts,
                     font_search: self.font_search_input.clone(),
                     font_query: self.font_search_input.read(cx).text(),
+                    phones: &self.phones,
+                    phones_summary: self.phones_summary(),
+                    phone_digits: self.phones.digits.read(cx).text(),
                     jsonc_input: self.jsonc_input.clone(),
                     jsonc_error: self.jsonc_error.as_deref(),
                     jsonc_saved_flash: self.jsonc_saved_flash,

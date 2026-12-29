@@ -39,6 +39,7 @@ mod feed;
 mod inspector;
 mod launch;
 mod notices;
+pub mod phones;
 mod sends;
 mod settings;
 mod topics;
@@ -49,6 +50,7 @@ use composer::DictationRun;
 use core_host::CoreHost;
 use feed::{Feed, FeedSlot, SidePending};
 use sends::{Asked, Origin, Sends};
+use phones::PhonesState;
 use topics::{TopicsState, bot_key};
 
 use crate::browser::BrowserPane;
@@ -240,6 +242,7 @@ pub struct KarasApp {
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
+    phones: PhonesState,
     core: CoreHost,
     update: updates::Update,
     background: Background,
@@ -519,6 +522,7 @@ impl KarasApp {
             _ => cx.notify(),
         })
         .detach();
+        let phones = PhonesState::new(&theme, window, cx);
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -647,6 +651,7 @@ impl KarasApp {
             bot_prompt_input,
             side_input,
             topics: TopicsState::new(topic_input),
+            phones,
             _bg_tasks: Vec::new(),
         };
 
@@ -682,6 +687,7 @@ impl KarasApp {
 
         app.start_watching(cx);
         app.keep_up_to_date(cx);
+        app.reach_paired_phones(cx);
 
         app.sync_traffic_lights(window);
         app.apply_language(cx);
@@ -1229,7 +1235,12 @@ impl KarasApp {
                 ActiveSurface::Chat => terminal.is_focused(window),
                 ActiveSurface::Split => false,
             };
+        let hidden_phone_field = self.is_in_hidden_phone_field(window, cx);
+        if hidden_phone_field && self.active_modal != ActiveModal::None {
+            return window.focus(&self.focus_handle, cx);
+        }
         let stranded = misplaced
+            || hidden_phone_field
             || hidden_composer
             || window.focused(cx).is_none()
             || modal_closed

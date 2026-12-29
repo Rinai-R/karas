@@ -54,8 +54,14 @@ function proof(session: Session, path: string, body: string): string {
   }
 }
 
+function errorCode(body: unknown): unknown {
+  return (body as { error?: { code?: unknown } } | null | undefined)?.error?.code
+}
+
 export class PairingRequestError extends Error {}
 export class PairingAuthError extends PairingRequestError {}
+// The relay only pairs a computer that was signed in to its account.
+export class PairingAccountError extends PairingRequestError {}
 class RequestLost extends PairingRequestError {
   constructor() {
     super('Remote pairing request interrupted')
@@ -78,9 +84,13 @@ async function readResponse(response: Response, url: string): Promise<unknown> {
     throw new PairingRequestError('Unexpected remote redirect')
   }
   if (response.status === 401 || response.status === 403) {
-    const code = restAuthCode(response.status, await readRestBody(response, maxResponse))
+    const body = await readRestBody(response, maxResponse)
+    const code = restAuthCode(response.status, body)
     if (code) {
       throw new PairingAuthError(code)
+    }
+    if (errorCode(body) === 'PAIRING_REQUIRED') {
+      throw new PairingAccountError('Remote relay requires its account on the computer')
     }
     throw new RequestLost()
   }

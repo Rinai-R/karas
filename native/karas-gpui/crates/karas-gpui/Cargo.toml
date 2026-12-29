@@ -22,6 +22,7 @@ karas-core = { path = "../karas-core" }
 log = "0.4"
 parking_lot.workspace = true
 pulldown-cmark.workspace = true
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
 ratex-layout.workspace = true
 ratex-parser.workspace = true
 ratex-svg.workspace = true

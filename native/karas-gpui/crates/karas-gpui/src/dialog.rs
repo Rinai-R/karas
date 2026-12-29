@@ -150,6 +150,22 @@ fn button(id: &'static str, text: &'static str) -> Stateful<Div> {
         .child(text)
 }
 
+/// The button that does what a form is for. It takes no clicks until that is `ready`.
+pub fn action_button(
+    id: &'static str,
+    action: &'static str,
+    ready: bool,
+    th: KarasTheme,
+    on_action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    button(id, action)
+        .bg(if ready { th.primary } else { with_alpha(th.primary, 0.45) })
+        .text_color(th.primary_fg)
+        .when(ready, |d| {
+            d.cursor(CursorStyle::PointingHand).active(|s| s.opacity(0.74)).on_click(on_action)
+        })
+}
+
 /// The end of a form: `aside` on the left, then a way out and the button that does it.
 pub fn form_footer(
     ids: (&'static str, &'static str),
@@ -173,14 +189,5 @@ pub fn form_footer(
                 .hover(move |s| s.bg(th.hover))
                 .on_click(move |_, _, _| on_cancel()),
         )
-        .child(
-            button(ids.1, action)
-                .bg(if ready { th.primary } else { with_alpha(th.primary, 0.45) })
-                .text_color(th.primary_fg)
-                .when(ready, |d| {
-                    d.cursor(CursorStyle::PointingHand)
-                        .active(|s| s.opacity(0.74))
-                        .on_click(on_action)
-                }),
-        )
+        .child(action_button(ids.1, action, ready, th, on_action))
 }

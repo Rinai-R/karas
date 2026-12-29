@@ -20,6 +20,7 @@ mod markdown;
 mod mascot;
 mod motion;
 mod openui_view;
+mod phones_page;
 mod rich_media;
 mod settings_modal;
 mod side_chat;

@@ -11,7 +11,7 @@ use tokio::runtime::{Builder, Handle};
 use tokio::task::AbortHandle;
 
 use super::link::{Host, Request, State, serve};
-use super::pairing::{Binding, Refusal, Tokens, forget};
+use super::pairing::{Binding, Refusal, Tokens, Trouble, forget};
 use crate::config::write_file_atomic;
 
 /// What a phone gets to work with.
@@ -79,7 +79,10 @@ impl Phones {
     ) -> Result<Self> {
         std::fs::create_dir_all(&dir)?;
         let lock = std::fs::File::create(dir.with_extension("lock"))?;
-        lock.try_lock().context("phones reach another Karas that is open")?;
+        lock.try_lock().context(Trouble(
+            "phones connect to another Karas that is open",
+            "手机正连接着另一个打开的 Karas",
+        ))?;
         let runtime = Builder::new_current_thread().enable_all().build()?;
         let connections = runtime.handle().clone();
         let (running, ended) = tokio::sync::oneshot::channel::<()>();

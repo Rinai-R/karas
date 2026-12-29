@@ -23,6 +23,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
     "voice",
     "skills",
     "updates",
+    "relay",
 ];
 
 const VALID_LANGUAGES: &[&str] = &["system", "zh", "en"];
@@ -318,6 +319,8 @@ pub struct KarasConfig {
     pub skills: SkillsConfig,
     /// Karas looks for new versions of itself and installs them.
     pub updates: bool,
+    /// The DSH relay that phones are paired through.
+    pub relay: String,
 }
 
 impl Default for KarasConfig {
@@ -335,6 +338,7 @@ impl Default for KarasConfig {
             voice: VoiceConfig::default(),
             skills: SkillsConfig::default(),
             updates: true,
+            relay: "https://dsh.r2049.cn".to_string(),
         }
     }
 }

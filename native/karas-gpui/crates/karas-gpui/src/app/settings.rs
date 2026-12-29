@@ -57,6 +57,7 @@ impl KarasApp {
                 }
                 self.font_search_input.update(cx, |i, cx| i.clear(cx));
             }
+            SettingsPage::Phones => self.show_phones_page(cx),
             _ => {}
         }
         cx.notify();
@@ -125,6 +126,9 @@ impl KarasApp {
             i.font_size = ui_f;
             i.apply_theme(&th);
         });
+        for input in self.phones.inputs() {
+            input.update(cx, |i, _| i.apply_theme(&th));
+        }
         if let Some(browser) = &self.browser {
             let lang = self.lang;
             browser.update(cx, |b, cx| b.apply_theme(th, lang, cx));

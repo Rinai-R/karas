@@ -10,7 +10,7 @@ import {
   refreshTokens
 } from './pairing'
 import { encodeBase64Url } from './pairing-encoding'
-import { PairingAuthError, PairingRequestError } from './pairing-wire'
+import { PairingAccountError, PairingAuthError, PairingRequestError } from './pairing-wire'
 
 const server = 'https://pair.example.test'
 const now = 1_800_000_000_000
@@ -189,6 +189,18 @@ it('refuses expired or substituted invitations before sending a claim', async ()
   await expect(pairPhone(invite, show, signal)).rejects.toThrow(/identity/)
   expect(show).not.toHaveBeenCalled()
   expect(requests.map((request) => request.path)).toEqual(['/api/v1/device-pairing/resolve'])
+})
+
+it('tells that the relay needs its account from a claim that got lost', async () => {
+  let refusal: object = { code: 'PAIRING_REQUIRED' }
+  serve((request) =>
+    request.path.endsWith('/resolve')
+      ? Response.json(resolved)
+      : Response.json({ error: refusal }, { status: 403 })
+  )
+  await expect(pairPhone(invite, vi.fn(), signal)).rejects.toBeInstanceOf(PairingAccountError)
+  refusal = { code: 'FORBIDDEN' }
+  await expect(pairPhone(invite, vi.fn(), signal)).rejects.toThrow(/interrupted/)
 })
 
 it('shows the leading zeros, rotates the phone identity and rejects a replay for the earlier phone', async () => {
