@@ -29,7 +29,6 @@ use karas_core::models::{
     model_switch_command, refresh_agent_models,
 };
 use karas_core::openui::{OpenUiNode, build_openui_submit_payload};
-use karas_core::prompt::{PendingPrompt, parse_screen_prompt};
 use karas_core::transcript::{
     AgentSettings, ChatItem, ChatItemKind, TodoItem, ToolCall, TranscriptSnapshot,
     TranscriptStore,
@@ -44,10 +43,12 @@ pub mod core_host;
 #[cfg(test)]
 mod e2e;
 mod feed;
+mod sends;
 mod topics;
 
 use core_host::{CoreHost, CoreJob};
 use feed::{Feed, FeedSlot, SidePending};
+use sends::{Answer, Asked, Origin, Sends};
 use topics::{TopicsState, bot_key, draft_key};
 
 use crate::mark::Key;
@@ -87,7 +88,7 @@ use crate::sidebar::{
     SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, pane_needs_attention,
     pane_is_working, render_sidebar, sidebar_icon_btn,
 };
-use crate::terminal_view::{GhosttyTerminalView, quote_path};
+use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
 
 gpui::actions!(karas, [Quit]);
@@ -166,7 +167,8 @@ pub struct KarasApp {
     /// How far it could be scrolled when it was last drawn.
     chat_end: gpui::Pixels,
     chat_visible_limit: usize,
-    pending_prompt: Option<PendingPrompt>,
+    /// What the open session asked when its screen was last read.
+    asked: Option<Asked>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
@@ -201,6 +203,7 @@ pub struct KarasApp {
     palette_idx: usize,
     copied_msg_id: Option<String>,
     queued_prompts: HashMap<String, Vec<QueuedPrompt>>,
+    sends: Sends,
     /// Messages on their way into a transcript, by pane id.
     sent: HashMap<String, feed::Sent>,
     inspector_open: bool,
@@ -629,7 +632,7 @@ impl KarasApp {
             chat_follow_until: Rc::default(),
             chat_end: gpui::Pixels::ZERO,
             chat_visible_limit: 80,
-            pending_prompt: None,
+            asked: None,
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             activity: ActivityTracker::load(),
@@ -661,6 +664,7 @@ impl KarasApp {
             palette_idx: 0,
             copied_msg_id: None,
             queued_prompts: HashMap::new(),
+            sends: Sends::default(),
             sent: HashMap::new(),
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,
@@ -821,7 +825,7 @@ impl KarasApp {
                             if let (Some(s), Some(t)) = (&mut snap, &transcripts) {
                                 t.mark_failed_panes(&mut s.panes);
                             }
-                            let prompt = if let (Some(c), Some(s), Some(aid)) =
+                            let asked = if let (Some(c), Some(s), Some(aid)) =
                                 (&client, &snap, &active_id)
                                 && let Some(pane) = s.panes.iter().find(|p| &p.id == aid)
                                 && (!pane.blocked_kind.is_empty()
@@ -830,17 +834,17 @@ impl KarasApp {
                             {
                                 c.read_screen(&pane.address, 0)
                                     .ok()
-                                    .and_then(|txt| parse_screen_prompt(&txt, &pane.blocked_kind))
+                                    .and_then(|screen| Asked::read(pane, &screen))
                             } else {
                                 None
                             };
                             let installed =
                                 (snap.is_none() && !known).then(|| core_setup::find().is_some());
-                            (reconnected, snap, prompt, installed)
+                            (reconnected, snap, asked, installed)
                         })
                         .await;
                     let res = this.update(cx, |app, cx| {
-                        let (reconnected, snap, prompt, installed) = fetched;
+                        let (reconnected, snap, asked, installed) = fetched;
                         if let Some(client) = reconnected {
                             app.use_core(client, cx);
                         }
@@ -851,7 +855,7 @@ impl KarasApp {
                         }
                         app.core_polled(installed, cx);
                         if !app.demo_rich {
-                            app.pending_prompt = prompt;
+                            app.asked = asked;
                             app.refresh_feed(FeedSlot::Main, cx);
                             app.refresh_feed(FeedSlot::Side, cx);
                             app.refresh_stale_inspector(cx);
@@ -1461,7 +1465,9 @@ impl KarasApp {
 ├────────────────────────────────────────────────────────────┤
 │ ↑/↓ choose · ⏎ select · ⌃⏎/⌃Q approve · ⎋ deny · ⌃O details│
 ╰────────────────────────────────────────────────────────────╯";
-                    app.pending_prompt = parse_screen_prompt(screen, "approval");
+                    let pane = app.active_pane().cloned().unwrap_or_default();
+                    let pane = HerdrPane { blocked_kind: "approval".to_string(), ..pane };
+                    app.asked = Asked::read(&pane, screen);
                     cx.notify();
                 });
                 wait_frame(350).await;
@@ -1469,7 +1475,7 @@ impl KarasApp {
 
                 // 4. Ghostty-VT Terminal + ANSI-16 + SGR Underlines + Kitty Graphics PNG
                 let _ = this.update_in(cx, |app, _, cx| {
-                    app.pending_prompt = None;
+                    app.asked = None;
                     app.surface = ActiveSurface::Terminal;
                     let stream = build_terminal_fidelity_stress_stream();
                     app.terminal_view.update(cx, |tv, cx| tv.feed_vt_bytes(&stream, cx));
@@ -2012,30 +2018,6 @@ flowchart LR
         self.feed.snapshot.total_items = total;
         self.chat_visible_limit = 80;
         self.scroll_chat_to_bottom();
-    }
-
-    fn dispatch_prompt_keys(&mut self, batches: Vec<Vec<String>>, clear_after: bool, cx: &mut Context<Self>) {
-        let Some(pane) = self.active_pane().cloned() else {
-            return;
-        };
-        if clear_after {
-            self.pending_prompt = None;
-        }
-        if let Some(client) = self.herdr.clone() {
-            let addr = pane.address.clone();
-            cx.background_executor()
-                .spawn(async move {
-                    for (idx, batch) in batches.iter().enumerate() {
-                        let refs: Vec<&str> = batch.iter().map(String::as_str).collect();
-                        let _ = client.send_keys(&addr, &refs);
-                        if idx + 1 < batches.len() {
-                            std::thread::sleep(Duration::from_millis(45));
-                        }
-                    }
-                })
-                .detach();
-        }
-        cx.notify();
     }
 
     fn seed_rich_demo_state(&mut self) {
@@ -2714,31 +2696,7 @@ flowchart LR
         }
         // An agent started or left in the open terminal changes what is shown.
         self.sync_terminal(cx);
-        // Auto-flush next queued prompt for any pane that just became idle!
-        let ready_panes: Vec<(String, String)> = self
-            .snapshot
-            .panes
-            .iter()
-            .filter(|p| {
-                !p.is_working()
-                    // A queued prompt is what gets a failed session going again.
-                    && (!pane_needs_attention(p) || !p.error.is_empty())
-                    && self
-                        .queued_prompts
-                        .get(&p.id)
-                        .map(|q| !q.is_empty())
-                        .unwrap_or(false)
-            })
-            .map(|p| (p.id.clone(), p.address.clone()))
-            .collect();
-        for (pid, addr) in ready_panes {
-            if let Some(q) = self.queued_prompts.get_mut(&pid)
-                && !q.is_empty()
-            {
-                let next = q.remove(0);
-                self.dispatch_payload(&addr, next.text, next.attachments, cx);
-            }
-        }
+        self.send_queued(cx);
     }
 
     fn is_scroll_near_bottom(&self) -> bool {
@@ -3333,116 +3291,12 @@ flowchart LR
         cx.notify();
     }
 
-    fn dispatch_payload(
-        &mut self,
-        addr: &str,
-        raw_text: String,
-        attachments: Vec<PendingAttachment>,
-        cx: &mut Context<Self>,
-    ) {
-        // omp makes an attachment of a picture or a video whose path is pasted by itself. Any
-        // other file it reads where it is mentioned.
-        let pane = self.snapshot.panes.iter().find(|p| p.address == addr);
-        let size = pane
-            .filter(|p| p.display_agent() == "omp" && p.blocked_kind.is_empty())
-            .map(|p| (p.cols, p.rows));
-        let (media, files): (Vec<_>, Vec<_>) = attachments
-            .into_iter()
-            .map(|a| a.path)
-            .partition(|path| size.is_some() && is_media(path));
-        let mentions = |paths: &[String]| paths.iter().map(|p| format!("@{p}")).collect::<Vec<_>>();
-        let message = |mut parts: Vec<String>| {
-            parts.extend((!raw_text.is_empty()).then(|| raw_text.clone()));
-            parts.join("\n")
-        };
-        let payload = message(mentions(&files));
-        if payload.trim().is_empty() && media.is_empty() {
-            return;
-        }
-        // In case they can't be pasted.
-        let all_mentioned = message(mentions(&[media.as_slice(), files.as_slice()].concat()));
-        let shown = if payload.is_empty() {
-            let names = media.iter().filter_map(|p| Path::new(p).file_name());
-            names.map(|n| n.to_string_lossy()).collect::<Vec<_>>().join("\n")
-        } else {
-            payload.clone()
-        };
-        self.note_sent(addr, &shown);
-        let client = self.herdr.clone();
-        let addr_owned = addr.to_string();
-        if let Some(client) = client {
-            cx.spawn(async move |this, cx| {
-                let send = move || {
-                    let quoted: Vec<_> = media.iter().map(|p| quote_path(p)).collect();
-                    if let Some(size) = size.filter(|_| !quoted.is_empty())
-                        && client.paste_ahead(&addr_owned, size, &quoted).is_ok()
-                    {
-                        // Without a message something still has to submit them.
-                        let text = if payload.is_empty() { " " } else { &payload };
-                        return client.send_text(&addr_owned, text);
-                    }
-                    client.send_text(&addr_owned, &all_mentioned)
-                };
-                let res = cx.background_executor().spawn(async move { send() }).await;
-                let _ = this.update(cx, |app, cx| {
-                    if let Err(err) = res {
-                        app.sent.clear();
-                        let failed = tr(app.lang, "Send failed", "发送失败");
-                        app.status_banner = Some(format!("{failed}: {err}"));
-                    } else {
-                        app.status_banner = None;
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
-        }
-    }
-
     /// Folds or unfolds the open session's list of tasks.
     fn toggle_todos(&mut self, cx: &mut Context<Self>) {
         let Some(id) = &self.active_pane_id else { return };
         let key = todos_key(id);
         let open = resolve_open(&self.open_state, &key, false).0;
         self.open_state.insert(key, (!open, Instant::now()));
-        cx.notify();
-    }
-
-    fn send_composer(&mut self, cx: &mut Context<Self>) {
-        let raw_text = self.composer_input.read(cx).text().trim().to_string();
-        if raw_text.is_empty() && self.attachments.is_empty() {
-            return;
-        }
-        let Some(pane) = self.active_pane().cloned() else {
-            if let Some(bot) = self.active_bot_id.clone() {
-                self.start_bot_chat(bot, raw_text, cx);
-            }
-            return;
-        };
-        self.dictation = None;
-        if !raw_text.is_empty() {
-            self.composer_mem.push_history(&pane.id, raw_text.clone());
-        }
-        let atts = std::mem::take(&mut self.attachments);
-        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
-        self.slash_idx = 0;
-        self.file_mention_idx = 0;
-        self.scroll_chat_to_bottom();
-
-        if pane.status == "working" || pane.status == "running" {
-            self.queued_prompts
-                .entry(pane.id.clone())
-                .or_default()
-                .push(QueuedPrompt {
-                    id: format!("q-{}", uuid::Uuid::new_v4()),
-                    text: raw_text,
-                    attachments: atts,
-                });
-            cx.notify();
-            return;
-        }
-
-        self.dispatch_payload(&pane.address, raw_text, atts, cx);
         cx.notify();
     }
 
@@ -4881,7 +4735,8 @@ impl Render for KarasApp {
             let (e, acx) = (e.clone(), acx.clone());
             Arc::new(move |msg_id, block_line, form, label, values| {
                 defer_app(&acx, &e, move |a, cx| {
-                    a.submitted_openui.insert(format!("{msg_id}:{block_line}"));
+                    let key = format!("{msg_id}:{block_line}");
+                    a.submitted_openui.insert(key.clone());
                     let payload = build_openui_submit_payload(
                         &msg_id,
                         block_line,
@@ -4893,7 +4748,7 @@ impl Render for KarasApp {
                         return;
                     };
                     a.scroll_chat_to_bottom();
-                    a.dispatch_payload(&address, payload, Vec::new(), cx);
+                    a.send_message(&address, payload, Vec::new(), Origin::Form(key), cx);
                 });
             })
         };
@@ -4946,12 +4801,6 @@ impl Render for KarasApp {
                 } else {
                     Vec::new()
                 };
-                let active_queue: &[QueuedPrompt] = self
-                    .active_pane_id
-                    .as_deref()
-                    .and_then(|pid| self.queued_prompts.get(pid))
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
                 let cb = ChatBodyCallbacks {
                     on_set_open: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -4961,15 +4810,7 @@ impl Render for KarasApp {
                     },
                     on_toggle_todos: cb_app(KarasApp::toggle_todos),
                     on_send: cb_app(|a, cx| a.send_composer(cx)),
-                    on_interrupt: cb_app(|a, cx| {
-                        if let (Some(c), Some(p)) = (a.herdr.clone(), a.active_pane().cloned()) {
-                            cx.background_executor()
-                                .spawn(async move {
-                                    let _ = c.interrupt(&p.address);
-                                })
-                                .detach();
-                        }
-                    }),
+                    on_interrupt: cb_app(|a, cx| a.stop_session(cx)),
                     on_dictate: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |on| {
@@ -5112,34 +4953,11 @@ impl Render for KarasApp {
                     on_answer_prompt: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |opt_idx| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                if let Some(prompt) = a.pending_prompt.clone() {
-                                    let batches = prompt.answer_key_batches(opt_idx);
-                                    let keep_open = prompt.is_multi_select();
-                                    if keep_open
-                                        && let Some(p) = &mut a.pending_prompt
-                                        && let Some(opt) = p.options.get_mut(opt_idx)
-                                        && let Some(chk) = &mut opt.checked
-                                    {
-                                        *chk = !*chk;
-                                    }
-                                    a.dispatch_prompt_keys(batches, !keep_open, cx);
-                                }
-                            });
+                            defer_app(&acx, &e, move |a, cx| a.answer(Answer::Option(opt_idx), cx));
                         })
                     },
-                    on_submit_prompt: cb_app(|a, cx| {
-                        if let Some(prompt) = a.pending_prompt.clone() {
-                            let batches = prompt.submit_key_batches();
-                            a.dispatch_prompt_keys(batches, true, cx);
-                        }
-                    }),
-                    on_cancel_prompt: cb_app(|a, cx| {
-                        if let Some(prompt) = a.pending_prompt.clone() {
-                            let batches = prompt.cancel_key_batches();
-                            a.dispatch_prompt_keys(batches, true, cx);
-                        }
-                    }),
+                    on_submit_prompt: cb_app(|a, cx| a.answer(Answer::Submit, cx)),
+                    on_cancel_prompt: cb_app(|a, cx| a.answer(Answer::Cancel, cx)),
                     on_compact_context: cb_app(|a, cx| {
                         let ag = a
                             .active_pane()
@@ -5288,32 +5106,16 @@ impl Render for KarasApp {
                     on_send_queued_now: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |idx| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                if let Some(pane) = a.active_pane().cloned()
-                                    && let Some(q) = a.queued_prompts.get_mut(&pane.id)
-                                    && idx < q.len()
-                                {
-                                    let item = q.remove(idx);
-                                    a.dispatch_payload(&pane.address, item.text, item.attachments, cx);
-                                    cx.notify();
-                                }
-                            });
+                            defer_app(&acx, &e, move |a, cx| a.send_queued_now(idx, cx));
                         })
                     },
                     on_remove_queued: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |idx| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                if let Some(pid) = a.active_pane_id.clone()
-                                    && let Some(q) = a.queued_prompts.get_mut(&pid)
-                                    && idx < q.len()
-                                {
-                                    q.remove(idx);
-                                    cx.notify();
-                                }
-                            });
+                            defer_app(&acx, &e, move |a, cx| a.remove_queued(idx, cx));
                         })
                     },
+                    on_resume_queue: cb_app(|a, cx| a.resume_queue(cx)),
                     on_pick_file_mention: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |path| {
@@ -5375,7 +5177,7 @@ impl Render for KarasApp {
                     column: self.chat_column.clone(),
                     column_dragged: self.column_drag.is_some(),
                     visible_limit: self.chat_visible_limit,
-                    pending_prompt: self.pending_prompt.as_ref(),
+                    pending_prompt: self.asked().map(|asked| &asked.prompt),
                     open_state: &self.open_state,
                     openui_form_state: &self.openui_form_state,
                     submitted_openui: &self.submitted_openui,
@@ -5396,7 +5198,8 @@ impl Render for KarasApp {
                     find_query: &find_q,
                     find_active_idx: self.chat_find_idx,
                     copied_msg_id: self.copied_msg_id.as_deref(),
-                    queued_prompts: active_queue,
+                    queued_prompts: self.queue(),
+                    queue_held: self.is_queue_held(),
                     file_mentions: &file_mentions,
                     file_mention_idx: self.file_mention_idx,
                     attachments: &self.attachments,

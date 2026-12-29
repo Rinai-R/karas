@@ -421,9 +421,8 @@ fn activity(p: &TopicPageProps<'_>) -> Vec<AnyElement> {
             };
             (svg_icon("icons/shield-alert.svg", 12.5, th.warning).into_any_element(), label, th.fg)
         } else if pane_is_working(pane) {
-            let id = SharedString::from(format!("topic-spin-{}", member.id));
             let label = tr(lang, "is working", "正在处理");
-            (spinning_svg(id, "icons/loader.svg", 12.5, th.muted_fg), label, th.muted_fg)
+            (spinning_svg("icons/loader.svg", 12.5, th.muted_fg), label, th.muted_fg)
         } else {
             continue;
         };

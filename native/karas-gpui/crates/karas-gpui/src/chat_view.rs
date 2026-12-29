@@ -35,8 +35,8 @@ use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{
     REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
-    render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, shimmer_text,
-    spinning_svg, tooltip_view, with_fold,
+    render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
+    tooltip_view, with_fold,
 };
 use crate::rich_media::LightboxItem;
 use crate::side_chat::{SelectionAction, render_selection_bar};
@@ -447,6 +447,7 @@ pub struct ChatBodyCallbacks {
     pub on_drop_paths: Arc<dyn Fn(Vec<PathBuf>) + 'static>,
     pub on_send_queued_now: Arc<dyn Fn(usize) + 'static>,
     pub on_remove_queued: Arc<dyn Fn(usize) + 'static>,
+    pub on_resume_queue: Arc<dyn Fn() + 'static>,
     pub on_pick_file_mention: Arc<dyn Fn(String) + 'static>,
     /// An edge of the column was pressed: which side, where, and how often it was clicked.
     pub on_press_edge: Arc<dyn Fn(f32, f32, usize) + 'static>,
@@ -502,6 +503,7 @@ pub struct ChatBodyProps<'a> {
     pub find_active_idx: usize,
     pub copied_msg_id: Option<&'a str>,
     pub queued_prompts: &'a [QueuedPrompt],
+    pub queue_held: bool,
     pub file_mentions: &'a [String],
     pub file_mention_idx: usize,
     pub cb: ChatBodyCallbacks,
@@ -1635,10 +1637,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
     let queue_strip = render_prompt_queue_strip(
         p.queued_prompts,
+        p.queue_held,
         th,
         lang,
         p.cb.on_send_queued_now.clone(),
         p.cb.on_remove_queued.clone(),
+        p.cb.on_resume_queue.clone(),
     );
     let file_mention_popover = (!p.file_mentions.is_empty()).then(|| {
         popover_entrance(
@@ -1688,19 +1692,18 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .flex()
             .items_center()
             .gap(px(7.0))
-            .child(spinning_svg(
-                "chat-working-spin",
-                "icons/loader.svg",
-                12.0,
-                with_alpha(th.muted_fg, 0.85),
-            ))
-            .child(div().min_w_0().child(shimmer_text(
-                "chat-working-shimmer",
-                live_label,
-                12.0,
-                with_alpha(th.fg, 0.42),
-                with_alpha(th.fg, 0.88),
-            )))
+            .child(spinning_svg("icons/loader.svg", 12.0, with_alpha(th.muted_fg, 0.85)))
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(with_alpha(th.fg, 0.66))
+                    .child(live_label),
+            )
             .when_some(elapsed_str, |d, clock| {
                 d.child(
                     div()
@@ -2351,7 +2354,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .on_click(move |_, _, _| on_jump())
                         .child(svg_icon("icons/chevron-down.svg", 13.0, th.fg))
                         .when(is_working, |b| {
-                            b.child(pulsing_dot("chat-jump-live-dot", th.primary, 5.5))
+                            b.child(pulsing_dot(th.primary, 5.5))
                         });
                     d.child(
                         div()

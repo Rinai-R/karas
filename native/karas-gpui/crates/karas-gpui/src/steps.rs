@@ -777,12 +777,7 @@ impl Steps<'_> {
         let quiet = if line.bad { th.danger } else { th.muted_fg };
         let lit = move |s: gpui::StyleRefinement| if unfolds { s.text_color(th.fg) } else { s };
         let icon = if line.running {
-            spinning_svg(
-                SharedString::from(format!("{kind}-spin-{key}")),
-                "icons/loader.svg",
-                14.0,
-                th.muted_fg,
-            )
+            spinning_svg("icons/loader.svg", 14.0, th.muted_fg)
         } else {
             svg_icon(line.icon, 14.0, quiet).into_any_element()
         };

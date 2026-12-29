@@ -659,12 +659,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                             (tr(lang, "Error", "出错"), status_dot(th.danger, 6.0).into_any_element())
                         })
                     } else if own.iter().any(|p| pane_is_working(p)) {
-                        let spinner = spinning_svg(
-                            SharedString::from(format!("sb-bot-spin-{}", bot.id)),
-                            "icons/loader.svg",
-                            11.5,
-                            with_alpha(th.muted_fg, 0.72),
-                        );
+                        let spinner =
+                            spinning_svg("icons/loader.svg", 11.5, with_alpha(th.muted_fg, 0.72));
                         Some((tr(lang, "Working", "运行中"), spinner))
                     } else if own.iter().any(|p| {
                         data.unread_panes.contains(&p.id) && data.active_pane_id != Some(p.id.as_str())
@@ -919,12 +915,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             let dot = status_dot(terracotta_dot(th), 6.0).into_any_element();
             Some((tr(lang, "Needs you", "待处理"), dot))
         } else if sessions().any(pane_is_working) {
-            let spinner = spinning_svg(
-                SharedString::from(format!("sb-topic-spin-{}", topic.id)),
-                "icons/loader.svg",
-                11.5,
-                with_alpha(th.muted_fg, 0.72),
-            );
+            let spinner = spinning_svg("icons/loader.svg", 11.5, with_alpha(th.muted_fg, 0.72));
             Some((tr(lang, "Working", "运行中"), spinner))
         } else if unread {
             Some((tr(lang, "New posts", "有新消息"), status_dot(th.primary, 6.0).into_any_element()))
@@ -1438,7 +1429,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let core_notice = data.core.map(|core| {
         let on_act = data.cb.on_core_action.clone();
         let mark = if core.busy {
-            spinning_svg("sb-core-spin", "icons/loader.svg", 11.0, th.muted_fg)
+            spinning_svg("icons/loader.svg", 11.0, th.muted_fg)
         } else {
             status_dot(terracotta_dot(th), 5.5).into_any_element()
         };
@@ -1855,12 +1846,7 @@ fn render_pane_row(
         }
         PaneRowKind::Working => div()
             .flex_shrink_0()
-            .child(spinning_svg(
-                SharedString::from(format!("sb-spin-{}", pane.id)),
-                "icons/loader.svg",
-                12.5,
-                with_alpha(th.muted_fg, 0.72),
-            ))
+            .child(spinning_svg("icons/loader.svg", 12.5, with_alpha(th.muted_fg, 0.72)))
             .into_any_element(),
         PaneRowKind::Settled => {
             let rel = format_relative_time(pane.last_active_ms, now_ms, lang);
