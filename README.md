@@ -13,9 +13,20 @@ Karas is a native macOS app for running and managing coding agents. It is writte
 - **Side panel.** Review a session's changes as inline diffs, browse its files or open a web page. Drag over line numbers in a diff to write about those lines to the agent.
 - **One settings file.** Edit `~/.config/karas/settings.jsonc` and the app updates as you save. The interface is in English and Simplified Chinese.
 
-## Build and run
+## Install
 
-There is no packaged release yet. You need a Mac with the Xcode Command Line Tools and [rustup](https://rustup.rs). Sessions run in `herdr-core` from [Herdr](https://herdr.dev): Karas starts it, and offers to install it if it is missing.
+Both apps are in the [latest release](https://github.com/Rinai-R/karas/releases/latest):
+
+- **Mac** with Apple silicon: unzip `Karas-macOS-arm64.zip` and move Karas to Applications. It isn't notarized by Apple, so the first time macOS refuses to open it: allow it in System Settings > Privacy & Security. From then on it updates itself.
+- **Android**: install `Karas-Android.apk`, then pair it in Settings > Phones on the Mac. A paired phone can read and answer sessions and manage bots and topics while Karas is open.
+
+There is no iPhone app to install yet. [`mobile`](mobile/README.md) says how to build it for the simulator.
+
+Sessions run in `herdr-core` from [Herdr](https://herdr.dev): Karas starts it, and offers to install it if it is missing.
+
+## Build
+
+You need a Mac with the Xcode Command Line Tools and [rustup](https://rustup.rs).
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
@@ -23,8 +34,6 @@ cd karas/native/karas-gpui
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
-
-A paired phone can read and answer sessions and manage bots and topics while Karas is open. The phone app has no release yet either: [`mobile`](mobile/README.md) says how to build it.
 
 See [`native/karas-gpui`](native/karas-gpui/README.md) for development, settings and the `workspace` command.
 

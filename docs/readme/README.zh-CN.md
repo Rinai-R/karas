@@ -13,9 +13,20 @@ Karas 是用来运行和管理编程智能体的 macOS 原生应用，用 Rust �
 - **侧面板**：查看会话改动的行内 diff、浏览文件，或者打开网页。在 diff 里拖选行号，就能针对这几行给智能体写意见。
 - **一个配置文件**：编辑 `~/.config/karas/settings.jsonc`，保存后立即生效。界面支持简体中文和英文。
 
-## 编译和运行
+## 安装
 
-目前还没有打包好的发布版。你需要一台装有 Xcode Command Line Tools 和 [rustup](https://rustup.rs) 的 Mac。会话运行在 [Herdr](https://herdr.dev) 的 `herdr-core` 里：Karas 会自动启动它，没装的话可以在 Karas 里一键安装。
+两个 App 都在[最新的发布版](https://github.com/Rinai-R/karas/releases/latest)里：
+
+- **Mac**（Apple 芯片）：解压 `Karas-macOS-arm64.zip`，把 Karas 拖进「应用程序」。它没有经过 Apple 公证，第一次打开会被 macOS 拦住，到「系统设置 > 隐私与安全性」里允许即可。之后它会自动更新。
+- **安卓**：安装 `Karas-Android.apk`，再到 Mac 上的「设置 > 手机」里配对。Karas 开着时，配对过的手机可以查看和回复会话，管理机器人和话题。
+
+iPhone 版还不能安装，在模拟器里编译运行的方法见 [`mobile`](../../mobile/README.md)。
+
+会话运行在 [Herdr](https://herdr.dev) 的 `herdr-core` 里：Karas 会自动启动它，没装的话可以在 Karas 里一键安装。
+
+## 编译
+
+你需要一台装有 Xcode Command Line Tools 和 [rustup](https://rustup.rs) 的 Mac。
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
@@ -23,8 +34,6 @@ cd karas/native/karas-gpui
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
-
-Karas 开着时，配对过的手机可以查看和回复会话，管理机器人和话题。手机 App 也还没有发布，编译方法见 [`mobile`](../../mobile/README.md)。
 
 开发方法、配置项和 `workspace` 命令见 [`native/karas-gpui`](../../native/karas-gpui/README.md)。
 
