@@ -472,23 +472,25 @@ pub struct QueuedPrompt {
     pub attachments: Vec<PendingAttachment>,
 }
 
-/// Renders calm compact queued-prompt chips above the composer (`Queued (N)` + excerpt +
-/// `Send now` ghost action + `×` cancel).
+/// The messages that wait for a session. `held`: they don't go on until someone says so.
 pub fn render_prompt_queue_strip(
     queue: &[QueuedPrompt],
+    held: bool,
     th: KarasTheme,
     lang: Lang,
     on_send_now: Arc<dyn Fn(usize) + 'static>,
     on_remove: Arc<dyn Fn(usize) + 'static>,
+    on_resume: Arc<dyn Fn() + 'static>,
 ) -> Option<AnyElement> {
     if queue.is_empty() {
         return None;
     }
 
-    let header_label = if lang == Lang::Zh {
-        format!("排队中 ({})", queue.len())
-    } else {
-        format!("Queued ({})", queue.len())
+    let header_label = match (held, lang) {
+        (true, Lang::Zh) => format!("已暂停 ({})", queue.len()),
+        (true, _) => format!("Paused ({})", queue.len()),
+        (_, Lang::Zh) => format!("排队中 ({})", queue.len()),
+        _ => format!("Queued ({})", queue.len()),
     };
 
     let mut rows = Vec::with_capacity(queue.len());
@@ -638,7 +640,23 @@ pub fn render_prompt_queue_strip(
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(th.muted_fg)
                             .child(header_label),
-                    ),
+                    )
+                    .when(held, |d| {
+                        d.child(
+                            div()
+                                .key("queue-resume")
+                                .px(px(7.0))
+                                .py(px(1.5))
+                                .rounded(px(5.0))
+                                .cursor(CursorStyle::PointingHand)
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(th.primary)
+                                .hover(move |s| s.bg(th.hover))
+                                .on_click(move |_, _, _| on_resume())
+                                .child(tr(lang, "Continue", "继续发送")),
+                        )
+                    }),
             )
             .children(rows)
             .into_any_element(),

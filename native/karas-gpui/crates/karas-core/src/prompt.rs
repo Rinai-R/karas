@@ -41,6 +41,14 @@ impl PendingPrompt {
         self.options.iter().any(|o| o.checked.is_some())
     }
 
+    /// Whether it is the same question, wherever the cursor is and whatever is ticked.
+    pub fn asks_the_same(&self, other: &Self) -> bool {
+        let labels = |p: &Self| p.options.iter().map(|o| o.label.clone()).collect::<Vec<_>>();
+        (&self.title, &self.question, &self.command)
+            == (&other.title, &other.question, &other.command)
+            && labels(self) == labels(other)
+    }
+
     /// Computes exact `herdr-core` `terminal.keys` key batches needed to pick option `opt_idx`.
     /// For numbered single-choice prompts (not `bare` and not multi-select), sends the digit directly;
     /// for bare/OMP cursor menus, moves the cursor with `up`/`down` then sends `enter` (or `space` to toggle).

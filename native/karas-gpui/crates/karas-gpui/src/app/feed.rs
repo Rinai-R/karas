@@ -15,7 +15,7 @@ use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::transcript::{ChatItemKind, TranscriptLoad, TranscriptSnapshot};
 
-use super::{KarasApp, defer_app, defer_win};
+use super::{KarasApp, Origin, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::is_model_selected;
 use crate::motion::{HDS_SPRING, REVEAL_CLOSE};
@@ -66,7 +66,7 @@ pub(super) struct SidePending {
     /// How many questions the transcript had when it was sent.
     after: usize,
     /// The terminal started for it, once herdr answered.
-    address: Option<String>,
+    pub(super) address: Option<String>,
     since: Instant,
 }
 
@@ -139,9 +139,11 @@ impl KarasApp {
     }
 
     pub(super) fn sent_message(&self) -> Option<&str> {
-        let sent = self.sent.get(self.active_pane_id.as_ref()?)?;
+        let open = self.active_pane()?;
+        let sent = self.sent.get(&open.id)?;
         // Some of what is sent, like a command, never gets there.
-        (sent.at.elapsed() < Duration::from_secs(20)).then_some(sent.text.as_str())
+        let recent = sent.at.elapsed() < Duration::from_secs(20);
+        (recent || self.sends.is_under_way(&open.address)).then_some(sent.text.as_str())
     }
 
     fn show_feed(&mut self, slot: FeedSlot, pane_id: Option<String>) {
@@ -411,7 +413,7 @@ impl KarasApp {
         self.side_scroll.scroll_to_bottom();
         cx.notify();
         if let Some(side) = side {
-            self.dispatch_payload(&side.address, question, Vec::new(), cx);
+            self.send_message(&side.address, question, Vec::new(), Origin::SideChat, cx);
             return;
         }
 
@@ -640,7 +642,8 @@ impl KarasApp {
                                 else {
                                     return;
                                 };
-                                a.submitted_openui.insert(format!("{message}:{line}"));
+                                let key = format!("{message}:{line}");
+                                a.submitted_openui.insert(key.clone());
                                 let payload = build_openui_submit_payload(
                                     &message,
                                     line,
@@ -648,7 +651,8 @@ impl KarasApp {
                                     &label,
                                     &values,
                                 );
-                                a.dispatch_payload(&address, payload, Vec::new(), cx);
+                                let form = Origin::Form(key);
+                                a.send_message(&address, payload, Vec::new(), form, cx);
                             });
                         },
                     )

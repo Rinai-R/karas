@@ -1,14 +1,13 @@
 //! Reusable 120fps GPUI 0.3 motion primitives matching Alma's HDS & HDC spring/easing physics.
 
-use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, AnyView, App, Context, CursorStyle, ElementId, FontWeight,
-    HighlightStyle, Hsla, IntoElement, Render, RenderOnce, ScrollHandle, SharedString,
-    SpringAnimation, SpringConfig, Styled, StyledText, Transformation, Window, canvas, div,
-    percentage, prelude::*, pulsating_between, px, relative, svg,
+    Animation, AnimationExt, AnyElement, AnyView, App, Context, CursorStyle, Easing, ElementId,
+    FontWeight, Hsla, IntoElement, Render, RenderOnce, ScrollHandle, SharedString, SpringAnimation,
+    SpringConfig, Styled, TimedTransformation, Transformation, Window, canvas, div, percentage,
+    prelude::*, px, relative, svg,
 };
 
 use crate::mark::Key;
@@ -25,29 +24,16 @@ pub fn ease_out_expo(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
 
-/// Renders an SVG icon continuously rotating 360° per 900ms, phase-synced across the app.
-pub fn spinning_svg(
-    id: impl Into<ElementId>,
-    path: &'static str,
-    size_px: f32,
-    color: Hsla,
-) -> AnyElement {
+/// An icon that keeps turning. The window turns it in the picture it already has: anything that
+/// moves by being drawn again has the whole window drawn again with it.
+pub fn spinning_svg(path: &'static str, size_px: f32, color: Hsla) -> AnyElement {
+    let turn = TimedTransformation::rotation(Duration::from_millis(900), Transformation::default());
     svg()
         .path(path)
         .size(px(size_px))
         .text_color(color)
         .flex_shrink_0()
-        .with_animation(
-            id,
-            Animation::new(Duration::from_millis(900))
-                .repeat_synced()
-                .with_steps(12),
-            |el, delta| {
-                el.with_transformation(Transformation::rotate(percentage(
-                    delta.clamp(0.0, 1.0),
-                )))
-            },
-        )
+        .with_timed_transformation(turn.with_max_fps(30.0))
         .into_any_element()
 }
 
@@ -74,21 +60,21 @@ pub fn rotating_chevron(
         .into_any_element()
 }
 
-/// Renders a circular dot gently breathing between `0.42` and `1.0` opacity over 1400ms.
-pub fn pulsing_dot(id: impl Into<ElementId>, color: Hsla, size_px: f32) -> AnyElement {
-    div()
+/// A dot that gently fades and comes back.
+pub fn pulsing_dot(color: Hsla, size_px: f32) -> AnyElement {
+    const DOT: &[u8] =
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#;
+    let fade = TimedTransformation::new(Duration::from_millis(1400))
+        .to(Transformation::alpha(0.42))
+        .with_easing(Easing::EaseInOut)
+        .alternate()
+        .with_max_fps(20.0);
+    svg()
+        .data(DOT)
         .size(px(size_px))
-        .rounded_full()
-        .bg(color)
+        .text_color(color)
         .flex_shrink_0()
-        .with_animation(
-            id,
-            Animation::new(Duration::from_millis(1400))
-                .repeat_synced()
-                .with_max_fps(12.0)
-                .with_easing(pulsating_between(0.42, 1.0)),
-            |el, alpha| el.opacity(alpha),
-        )
+        .with_timed_transformation(fade)
         .into_any_element()
 }
 
@@ -403,79 +389,6 @@ pub fn toggle_switch(
         .into_any_element()
 }
 
-/// Computes UTF-8-safe highlight ranges for Alma's sweeping luminous text shimmer (`hdcShimmer`).
-pub(crate) fn shimmer_band_highlights(
-    text: &str,
-    phase: f32,
-    base: Hsla,
-    bright: Hsla,
-) -> Vec<(Range<usize>, HighlightStyle)> {
-    let chars: Vec<(usize, usize)> = text
-        .char_indices()
-        .map(|(start, ch)| (start, start + ch.len_utf8()))
-        .collect();
-    if chars.is_empty() {
-        return Vec::new();
-    }
-    let n = chars.len() as f32;
-    let center = (phase.clamp(0.0, 1.0) * (n + 10.0)) - 5.0;
-    let half_w = (n * 0.22).clamp(2.5, 7.5);
-    let mut out: Vec<(Range<usize>, HighlightStyle)> = Vec::with_capacity(chars.len());
-    for (idx, (start, end)) in chars.into_iter().enumerate() {
-        let dist = ((idx as f32) - center).abs();
-        let weight = if dist >= half_w {
-            0.0
-        } else {
-            let x = 1.0 - (dist / half_w);
-            x * x * (3.0 - 2.0 * x)
-        };
-        let col = Hsla {
-            h: base.h + (bright.h - base.h) * weight,
-            s: base.s + (bright.s - base.s) * weight,
-            l: base.l + (bright.l - base.l) * weight,
-            a: base.a + (bright.a - base.a) * weight,
-        };
-        out.push((
-            start..end,
-            HighlightStyle {
-                color: Some(col),
-                ..Default::default()
-            },
-        ));
-    }
-    out
-}
-
-/// Alma `hdcShimmer`: continuous 1800ms phase-synced luminous shimmer sweeping across single-line text.
-pub fn shimmer_text(
-    id: impl Into<ElementId>,
-    text: impl Into<String>,
-    size_px: f32,
-    base_color: Hsla,
-    highlight_color: Hsla,
-) -> AnyElement {
-    let owned = text.into();
-    div()
-        .min_w_0()
-        .flex_1()
-        .text_size(px(size_px))
-        .font_weight(FontWeight::MEDIUM)
-        .overflow_hidden()
-        .whitespace_nowrap()
-        .text_ellipsis()
-        .with_animation(
-            id,
-            Animation::new(Duration::from_millis(1800))
-                .repeat_synced()
-                .with_max_fps(16.0),
-            move |el, phase| {
-                let hls = shimmer_band_highlights(&owned, phase, base_color, highlight_color);
-                el.child(StyledText::new(owned.clone()).with_highlights(hls))
-            },
-        )
-        .into_any_element()
-}
-
 /// Native macOS/Alma floating tooltip with optional monospace shortcut keycap (`⌘B`, `⌘\`, …).
 pub struct KarasTooltip {
     label: SharedString,
@@ -767,7 +680,7 @@ pub fn segmented_pill_control(
 
 #[cfg(test)]
 mod tests {
-    use gpui::{SpringState, hsla, white};
+    use gpui::{SpringState, white};
 
     use super::*;
 
@@ -829,32 +742,16 @@ mod tests {
     }
 
     #[test]
-    fn shimmer_band_highlights_preserves_cjk_utf8_boundaries() {
-        let s = "正在执行 cargo test — 89 tests";
-        let hls = shimmer_band_highlights(s, 0.45, hsla(0.0, 0.0, 0.5, 0.6), white());
-        assert_eq!(hls.len(), s.chars().count());
-        let mut cursor = 0usize;
-        for (range, _) in &hls {
-            assert_eq!(range.start, cursor);
-            assert!(s.is_char_boundary(range.start));
-            assert!(s.is_char_boundary(range.end));
-            cursor = range.end;
-        }
-        assert_eq!(cursor, s.len());
-    }
-
-    #[test]
     fn motion_primitives_construct_elements() {
-        let _ = spinning_svg("test-spin", "icons/loader.svg", 14.0, white());
+        let _ = spinning_svg("icons/loader.svg", 14.0, white());
         let _ = rotating_chevron("test-chev", true, 12.0, white());
-        let _ = pulsing_dot("test-pulse", white(), 8.0);
+        let _ = pulsing_dot(white(), 8.0);
         let _ = rise_in("test-rise", 8.0, 220, div());
         let _ = popover_entrance("test-pop", div());
         let _ = modal_backdrop_fade("test-backdrop", div());
         let _ = modal_card_glide("test-card-glide", div());
         let _ = slide_page_entrance("test-slide", 1.0, div());
         let _ = spring_width("test-spring-w", 660.0, Some(494.0), div());
-        let _ = shimmer_text("test-shim", "Working…", 12.5, white(), white());
     }
 
     #[test]

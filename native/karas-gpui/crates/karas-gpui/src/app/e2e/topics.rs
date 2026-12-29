@@ -1,5 +1,6 @@
 use karas_core::herdr::HerdrClient;
 use karas_core::topic::{Draft, Topic, Topics};
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -67,6 +68,25 @@ fn a_topic_calls_its_lead_and_shows_what_members_post() {
         say(t, "@Claude please write them.");
         t.until("the other session", |t| t.core.calls("terminal.run").len() == 2);
         assert_eq!(t.core.calls("terminal.run")[1]["argv"][0], "claude");
+    });
+}
+
+#[test]
+fn a_member_whose_session_became_a_shell_gets_a_new_one() {
+    e2e(one_session, |t| {
+        start_topic(t, "Release plan", &["Omp"]);
+        say(t, "What is left to do?");
+        t.until("the lead's session", |t| t.core.calls("terminal.run").len() == 1);
+        t.core.reply("t2", "Posted.");
+        // What herdr-core makes of a kept terminal when the computer starts again.
+        for (key, value) in [("argv", json!(["/bin/zsh"])), ("agent", json!("zsh"))] {
+            t.core.set("t2", key, value);
+        }
+        t.core.set("t2", "status", Value::Null);
+        t.run(1200);
+        say(t, "rm the old notes");
+        t.until("another session", |t| t.core.calls("terminal.run").len() == 2);
+        assert!(t.core.calls("terminal.send").is_empty(), "the shell was told");
     });
 }
 

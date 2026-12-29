@@ -433,17 +433,20 @@ impl HerdrClient {
         })
     }
 
-    /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`).
-    pub fn send_text(&self, address: &str, text: &str) -> Result<()> {
-        self.call(
+    /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`). Returns the
+    /// turn the agent was in then.
+    pub fn send_text(&self, address: &str, text: &str) -> Result<u64> {
+        let sent = self.call(
             "terminal.send",
             json!({
                 "terminal": address,
                 "text": text,
             }),
-            Duration::from_secs(15),
+            // It waits up to a minute for what a person is typing there, and hanging up earlier
+            // would take the message back.
+            Duration::from_secs(80),
         )?;
-        Ok(())
+        Ok(sent.get("turn").and_then(Value::as_u64).unwrap_or(0))
     }
 
     /// Pastes each of `pieces` into the terminal's input by itself and doesn't submit them. Unlike
@@ -1023,6 +1026,11 @@ fn read_bounded_line<R: BufRead>(reader: &mut R, out: &mut Vec<u8>, max_bytes: u
         reader.consume(len);
         total += len;
     }
+}
+
+/// Whether an agent runs in this terminal, going by its record. A lost one comes back as a shell.
+pub(crate) fn runs_agent(terminal: &Value) -> bool {
+    parse_terminal_pane(terminal, None).is_some_and(|pane| pane.has_agent())
 }
 
 fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {

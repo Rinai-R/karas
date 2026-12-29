@@ -348,8 +348,9 @@ impl FakeCore {
                 json!({})
             }
             "terminal.send" => {
+                let turn = self.terminal(&address)["turn"].clone();
                 self.told(&address, params["text"].as_str().unwrap());
-                json!({})
+                json!({ "turn": turn })
             }
             "terminal.label" => {
                 let mut labels = self.terminal(&address)["labels"].clone();

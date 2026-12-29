@@ -23,6 +23,7 @@ mod chat;
 mod column;
 mod core;
 mod core_host;
+mod sends;
 mod sessions;
 mod settings;
 mod steps;

@@ -6,7 +6,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
-use crate::herdr::{AgentStart, HerdrClient, KNOWN_AGENT_CLIS, RpcError};
+use crate::herdr::{AgentStart, HerdrClient, KNOWN_AGENT_CLIS, RpcError, runs_agent};
 use crate::topic::{
     Call, Docs, Draft, Member, Post, PostKind, Sessions, Topic, Topics, open_questions,
 };
@@ -66,14 +66,15 @@ pub struct Runner {
 impl Sessions for Runner {
     fn is_live(&self, address: &str) -> Result<bool> {
         match self.client.call("terminal.get", json!({ "terminal": address }), TIMEOUT) {
-            Ok(terminal) => Ok(terminal["state"] == "live"),
+            // A shell would run what the member is told.
+            Ok(terminal) => Ok(runs_agent(&terminal)),
             Err(err) if is_kind(&err, "not_found") => Ok(false),
             Err(err) => Err(err),
         }
     }
 
     fn send(&self, address: &str, text: &str) -> Result<()> {
-        self.client.send_text(address, text)
+        self.client.send_text(address, text).map(drop)
     }
 
     fn start(&self, topic: &Topic, member: &Member, text: &str) -> Result<String> {

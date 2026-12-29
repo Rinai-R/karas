@@ -333,7 +333,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                 .gap(px(7.0))
                 .text_size(px(12.0))
                 .text_color(th.muted_fg)
-                .child(spinning_svg("side-spin", "icons/loader.svg", 12.0, th.muted_fg))
+                .child(spinning_svg("icons/loader.svg", 12.0, th.muted_fg))
                 .child(label)
                 .into_any_element(),
         );
