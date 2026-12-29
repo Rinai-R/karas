@@ -66,6 +66,29 @@ pub fn hex_to_hsla(raw: &str) -> Hsla {
 
 impl KarasTheme {
     pub fn resolve(cfg: &KarasConfig, os_appearance: WindowAppearance) -> Self {
+        let mut theme = Self::preset(cfg, os_appearance);
+        let window = &cfg.window;
+        if let Some(color) = &window.sidebar_color {
+            theme.sidebar_bg = theme.readable_ground(hex_to_hsla(color));
+        }
+        if let Some(color) = &window.main_color {
+            theme.recolor_main(theme.readable_ground(hex_to_hsla(color)));
+        }
+        if window.sidebar_color.is_some() || window.main_color.is_some() {
+            // Rows lie on either pane, so what marks them can't have a color of its own.
+            theme.hover = with_alpha(theme.fg, 0.055);
+            theme.selected = with_alpha(theme.fg, 0.105);
+        }
+        theme
+    }
+
+    /// The same without the colors of one's own, for what lies over both panes.
+    pub fn plain(&self, cfg: &KarasConfig) -> Self {
+        let appearance = if self.dark { WindowAppearance::Dark } else { WindowAppearance::Light };
+        Self::preset(cfg, appearance)
+    }
+
+    fn preset(cfg: &KarasConfig, os_appearance: WindowAppearance) -> Self {
         let os_dark = matches!(
             os_appearance,
             WindowAppearance::Dark | WindowAppearance::VibrantDark
@@ -87,6 +110,30 @@ impl KarasTheme {
             "paper" => Self::herdr(),
             _ => Self::herdr(),
         }
+    }
+
+    /// `color` as dark, or in a light theme as light, as the text on it needs it to be.
+    pub fn readable_ground(&self, mut color: Hsla) -> Hsla {
+        color.l = if self.dark { color.l.min(0.2) } else { color.l.max(0.9) };
+        color
+    }
+
+    /// Gives the main pane a color, and what lies on it the same one, as much lighter or darker
+    /// than the pane as before.
+    fn recolor_main(&mut self, color: Hsla) {
+        let was = self.canvas_bg.l;
+        for surface in [
+            &mut self.card,
+            &mut self.composer_bg,
+            &mut self.code_bg,
+            &mut self.code_border,
+            &mut self.user_bubble_bg,
+        ] {
+            let l = (color.l + surface.l - was).clamp(0.0, 1.0);
+            *surface = Hsla { l, a: surface.a, ..color };
+        }
+        self.bg = color;
+        self.canvas_bg = color;
     }
 
     pub fn herdr() -> Self {
@@ -444,5 +491,30 @@ impl KarasTheme {
                 0x69707d, 0xff8b92, 0x92e0af, 0xf2d394, 0x95b7ff, 0xd9acf5, 0x8fe8da, 0xededf1,
             ],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_pane_takes_a_color_that_its_text_can_be_read_on() {
+        let theme = |appearance: &str, sidebar: Option<&str>, main: Option<&str>| {
+            let mut cfg = KarasConfig { appearance: appearance.to_string(), ..Default::default() };
+            cfg.window.sidebar_color = sidebar.map(str::to_string);
+            cfg.window.main_color = main.map(str::to_string);
+            KarasTheme::resolve(&cfg, WindowAppearance::Dark)
+        };
+        let plain = theme("dark", None, None);
+        let sidebar = theme("dark", Some("#16213d"), None);
+        assert_eq!(sidebar.sidebar_bg, hex(0x16213d));
+        assert_eq!((sidebar.canvas_bg, sidebar.card), (plain.canvas_bg, plain.card));
+
+        let main = theme("dark", None, Some("#ff8800"));
+        assert_eq!(main.sidebar_bg, plain.sidebar_bg);
+        assert_eq!((main.canvas_bg.l, main.canvas_bg.h), (0.2, hex(0xff8800).h));
+        assert!(main.card.l > main.canvas_bg.l);
+        assert!(theme("light", None, Some("#16213d")).canvas_bg.l >= 0.9);
     }
 }

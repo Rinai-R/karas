@@ -5427,6 +5427,8 @@ impl Render for KarasApp {
             .modal_leaving
             .as_ref()
             .map_or(self.active_modal, |(modal, _)| *modal);
+        let pane_theme = th;
+        let th = th.plain(&self.cfg);
         let modal_el: Option<gpui::AnyElement> = match modal {
             ActiveModal::None => None,
             ActiveModal::Settings => {
@@ -5753,6 +5755,7 @@ impl Render for KarasApp {
                 }))
             }
         };
+        let th = pane_theme;
 
         let lightbox_el = self.lightbox_item.as_ref().map(|item| {
             render_lightbox_modal(

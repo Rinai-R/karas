@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, FontWeight, SharedString, div, hsla,
+    AnyElement, CursorStyle, Div, Entity, FontWeight, Hsla, SharedString, div, hsla,
     prelude::*, px, uniform_list,
 };
 use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
@@ -1013,6 +1013,67 @@ fn step_f(value: f64, delta: f64, min: f64, max: f64) -> f64 {
     (((value + delta) * 20.0).round() / 20.0).clamp(min, max)
 }
 
+/// Colors to pick from for the sidebar and the main pane, as they are in a dark theme. The file
+/// takes any other.
+const PANE_COLORS: [(&str, &str, &str); 8] = [
+    ("#000000", "Neutral", "无彩色"),
+    ("#16213d", "Blue", "蓝"),
+    ("#231a40", "Purple", "紫"),
+    ("#35182b", "Pink", "粉"),
+    ("#38211a", "Orange", "橙"),
+    ("#262b14", "Lime", "黄绿"),
+    ("#12301f", "Green", "绿"),
+    ("#0e2d34", "Teal", "青"),
+];
+
+/// A row of colors for one of the panes; the first gives it back the theme's, `plain`.
+fn color_row(
+    id: &'static str,
+    p: &SettingsModalProps<'_>,
+    label: &'static str,
+    plain: Hsla,
+    current: Option<&String>,
+    set: fn(&mut KarasConfig, Option<String>),
+) -> Div {
+    let (th, lang) = (p.theme, p.lang);
+    let on_pick = p.edit_value(set);
+    let listed = |color: &String| PANE_COLORS.iter().any(|(hex, ..)| hex.eq_ignore_ascii_case(color));
+    let own = current.filter(|color| !listed(color));
+    let choices = std::iter::once((None, tr(lang, "The theme's", "跟随主题")))
+        .chain(PANE_COLORS.iter().map(|(hex, en, zh)| (Some(hex.to_string()), tr(lang, en, zh))))
+        .chain(own.map(|color| (Some(color.clone()), tr(lang, "From the settings file", "配置文件里的颜色"))));
+    let swatches: Vec<_> = choices
+        .enumerate()
+        .map(|(i, (color, name))| {
+            let picked = match (&color, current) {
+                (Some(color), Some(current)) => color.eq_ignore_ascii_case(current),
+                (color, current) => color.is_none() && current.is_none(),
+            };
+            let fill = color.as_ref().map_or(plain, |c| th.readable_ground(hex_to_hsla(c)));
+            let on_pick = on_pick.clone();
+            div()
+                .key(SharedString::from(format!("{id}-{i}")))
+                .size(px(24.0))
+                .p(px(2.0))
+                .rounded_full()
+                .border_2()
+                .border_color(if picked { th.primary } else { with_alpha(th.primary, 0.0) })
+                .cursor(CursorStyle::PointingHand)
+                .tooltip(tooltip_view(name, None, th))
+                .on_click(move |_, _, _| on_pick(color.clone()))
+                .child(
+                    div()
+                        .size_full()
+                        .rounded_full()
+                        .bg(fill)
+                        .border_1()
+                        .border_color(with_alpha(th.fg, 0.28)),
+                )
+        })
+        .collect();
+    setting_row(th, label, div().flex().items_center().gap(px(3.0)).children(swatches))
+}
+
 fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
@@ -1084,6 +1145,24 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
         ));
     }
     let window = window
+        .child(row_sep(th))
+        .child(color_row(
+            "set-side-color",
+            p,
+            tr(lang, "Sidebar color", "侧边栏颜色"),
+            th.sidebar_bg,
+            cfg.window.sidebar_color.as_ref(),
+            |c, color| c.window.sidebar_color = color,
+        ))
+        .child(row_sep(th))
+        .child(color_row(
+            "set-main-color",
+            p,
+            tr(lang, "Conversation color", "会话区颜色"),
+            th.canvas_bg,
+            cfg.window.main_color.as_ref(),
+            |c, color| c.window.main_color = color,
+        ))
         .child(row_sep(th))
         .child(setting_row(
             th,
