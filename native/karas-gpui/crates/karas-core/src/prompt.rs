@@ -8,8 +8,12 @@
 //! - Strips `<hc>...</hc>` cross-terminal notes before parsing so sibling notes never trigger false prompts.
 
 use std::sync::LazyLock;
+use std::time::Duration;
 
+use anyhow::Result;
 use regex::Regex;
+
+use crate::herdr::HerdrClient;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptOption {
@@ -111,6 +115,40 @@ impl PendingPrompt {
     pub fn cancel_key_batches(&self) -> Vec<Vec<String>> {
         vec![vec!["esc".to_string()]]
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Option(usize),
+    Submit,
+    Cancel,
+}
+
+/// Answers what the session at `address` asks, if that `is_it`. False if it asks something else by
+/// now, or nothing.
+pub fn answer_prompt(
+    client: &HerdrClient,
+    address: &str,
+    kind: &str,
+    is_it: impl Fn(&PendingPrompt) -> bool,
+    answer: Answer,
+) -> Result<bool> {
+    let screen = client.read_screen(address, 0)?;
+    // The cursor may have moved since, so the keys are worked out from what is there.
+    let Some(now) = parse_screen_prompt(&screen, kind).filter(is_it) else { return Ok(false) };
+    let batches = match answer {
+        Answer::Option(at) => now.answer_key_batches(at),
+        Answer::Submit => now.submit_key_batches(),
+        Answer::Cancel => now.cancel_key_batches(),
+    };
+    for (at, batch) in batches.iter().enumerate() {
+        if at > 0 {
+            std::thread::sleep(Duration::from_millis(45));
+        }
+        let keys: Vec<&str> = batch.iter().map(String::as_str).collect();
+        client.send_keys(address, &keys)?;
+    }
+    Ok(true)
 }
 
 static RE_ANSI: LazyLock<Regex> = LazyLock::new(|| {

@@ -4,11 +4,11 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
 use gpui::Context;
 use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
-use karas_core::prompt::{PendingPrompt, parse_screen_prompt};
+pub(super) use karas_core::prompt::Answer;
+use karas_core::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
 
 use super::{KarasApp, is_media};
 use crate::chat_view::PendingAttachment;
@@ -82,13 +82,6 @@ impl Asked {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Answer {
-    Option(usize),
-    Submit,
-    Cancel,
-}
-
 /// It asks something, so a message would be taken for the answer.
 fn asks(pane: &HerdrPane) -> bool {
     pane_needs_attention(pane) && pane.error.is_empty()
@@ -118,27 +111,9 @@ impl KarasApp {
         cx.notify();
         let Some(client) = self.herdr.clone() else { return };
         cx.spawn(async move |this, cx| {
-            let press = move || -> Result<bool> {
-                let screen = client.read_screen(&asked.address, 0)?;
-                // The cursor may have moved since, so the keys are worked out from what is there.
-                let Some(now) = parse_screen_prompt(&screen, &asked.kind)
-                    .filter(|now| now.asks_the_same(&asked.prompt))
-                else {
-                    return Ok(false);
-                };
-                let batches = match answer {
-                    Answer::Option(at) => now.answer_key_batches(at),
-                    Answer::Submit => now.submit_key_batches(),
-                    Answer::Cancel => now.cancel_key_batches(),
-                };
-                for (at, batch) in batches.iter().enumerate() {
-                    if at > 0 {
-                        std::thread::sleep(Duration::from_millis(45));
-                    }
-                    let keys: Vec<&str> = batch.iter().map(String::as_str).collect();
-                    client.send_keys(&asked.address, &keys)?;
-                }
-                Ok(true)
+            let press = move || {
+                let same = |now: &PendingPrompt| now.asks_the_same(&asked.prompt);
+                answer_prompt(&client, &asked.address, &asked.kind, same, answer)
             };
             let pressed = cx.background_executor().spawn(async move { press() }).await;
             let _ = this.update(cx, |app, cx| match pressed {

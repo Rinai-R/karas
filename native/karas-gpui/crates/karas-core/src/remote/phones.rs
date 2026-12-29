@@ -61,19 +61,25 @@ struct Inner {
     connections: Handle,
     /// Ends the thread of the connections when it is dropped.
     _running: tokio::sync::oneshot::Sender<()>,
+    /// The relay takes a computer once, so a second Karas would only cut off the first.
+    _lock: std::fs::File,
 }
 
 #[derive(Clone)]
 pub struct Phones(Arc<Inner>);
 
 impl Phones {
-    /// Makes this computer reachable for the phones whose pairings are in `dir`. `changed` is told
-    /// whenever `list` would say something else, on any thread.
+    /// Makes this computer reachable for the phones whose pairings are in `dir`, unless another
+    /// Karas does that already. `changed` is told whenever `list` would say something else, on any
+    /// thread.
     pub fn open(
         dir: PathBuf,
         service: Arc<dyn Service>,
         changed: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
+        std::fs::create_dir_all(&dir)?;
+        let lock = std::fs::File::create(dir.with_extension("lock"))?;
+        lock.try_lock().context("phones reach another Karas that is open")?;
         let runtime = Builder::new_current_thread().enable_all().build()?;
         let connections = runtime.handle().clone();
         let (running, ended) = tokio::sync::oneshot::channel::<()>();
@@ -91,6 +97,7 @@ impl Phones {
             changed: Box::new(changed),
             connections,
             _running: running,
+            _lock: lock,
         }));
         for record in phones.0.read_records() {
             phones.start(record);
@@ -285,6 +292,8 @@ mod tests {
 
         let phones = open();
         assert_eq!(names(&phones), ["Pixel", ""]);
+        // Two would push each other off the relay again and again.
+        assert!(Phones::open(dir.clone(), Arc::new(Nothing), || {}).is_err());
         phones.remove("one").unwrap();
         // New credentials that arrive late don't bring it back.
         let late = PhoneHost { phones: Arc::downgrade(&phones.0), id: "one".into() };
@@ -292,5 +301,6 @@ mod tests {
         drop(phones);
         assert_eq!(open().list().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["../two"]);
         std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_file(dir.with_extension("lock")).unwrap();
     }
 }
