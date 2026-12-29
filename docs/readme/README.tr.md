@@ -4,7 +4,7 @@
 
 Karas, kodlama ajanlarını çalıştırmak ve yönetmek için yerel bir macOS uygulamasıdır. Rust ve [GPUI](https://www.gpui.rs) ile yazılmıştır, terminalleri [libghostty](https://ghostty.org) ile çizer. Ajanlar [Herdr](https://herdr.dev)'ın `herdr-core` bileşeninde çalışır, bu yüzden pencereyi kapattığınızda da çalışmayı sürdürür.
 
-OMP, Pi, Claude Code ve Codex oturumlarını sohbet olarak okuyabilir, kendi terminallerinde kullanabilir veya ikisini yan yana görebilirsiniz. Arayüz İngilizce ve Basitleştirilmiş Çince olarak sunulur.
+OMP, Pi, Claude Code, Codex ve OpenCode oturumlarını sohbet olarak okuyabilir, kendi terminallerinde kullanabilir veya ikisini yan yana görebilirsiniz. Arayüz İngilizce ve Basitleştirilmiş Çince olarak sunulur.
 
 ## Derleme ve çalıştırma
 

@@ -4,7 +4,7 @@
 
 Karas는 코딩 에이전트를 실행하고 관리하는 macOS 네이티브 앱입니다. Rust와 [GPUI](https://www.gpui.rs)로 작성했으며 터미널은 [libghostty](https://ghostty.org)로 그립니다. 에이전트는 [Herdr](https://herdr.dev)의 `herdr-core`에서 실행되므로 창을 닫아도 작업이 계속됩니다.
 
-OMP, Pi, Claude Code, Codex 세션을 대화로 읽거나 터미널에서 직접 사용할 수 있고, 둘을 나란히 볼 수도 있습니다. 화면 언어는 영어와 중국어 간체를 지원합니다.
+OMP, Pi, Claude Code, Codex, OpenCode 세션을 대화로 읽거나 터미널에서 직접 사용할 수 있고, 둘을 나란히 볼 수도 있습니다. 화면 언어는 영어와 중국어 간체를 지원합니다.
 
 ## 빌드 및 실행
 

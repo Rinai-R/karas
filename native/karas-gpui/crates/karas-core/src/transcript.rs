@@ -13,6 +13,8 @@ use std::time::{Duration, SystemTime};
 use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
 
+mod opencode;
+
 #[derive(Debug, Clone, Default)]
 pub struct ToolCall {
     pub id: String,
@@ -936,6 +938,8 @@ pub struct TranscriptStore {
     readers: Mutex<Vec<TranscriptReader>>,
     /// How each session's last turn ended, and since when it is settled.
     last_turns: Mutex<HashMap<String, (i64, LastTurn)>>,
+    /// Which session each of OpenCode's panes has, by address.
+    opencode: Mutex<HashMap<String, String>>,
     far: Mirrors,
 }
 
@@ -954,6 +958,12 @@ impl TranscriptStore {
         known: Option<&(PathBuf, u64)>,
         run: Run,
     ) -> TranscriptLoad {
+        if pane.machine().is_none()
+            && opencode::is_opencode(pane)
+            && let Some(home) = dirs::home_dir()
+        {
+            return opencode::load(opencode::database(&home), pane, limit, known);
+        }
         let place = match pane.machine() {
             Some(_) => self.far.update(pane, run).map(|(here, there)| (here, Some(there))),
             None => find_transcript_for_pane(pane).map(|path| (path, None)),
@@ -993,10 +1003,14 @@ impl TranscriptStore {
     /// Notes on every settled pane whether its last turn ended in an error and what it left
     /// running. The core reports such a session as done like any other.
     pub fn mark_last_turns(&self, panes: &mut [HerdrPane]) {
+        if let Some(home) = dirs::home_dir() {
+            opencode::mark(&opencode::database(&home), panes, &mut self.opencode.lock());
+        }
         let now = chrono::Utc::now().timestamp_millis();
         for pane in panes {
             // What lies here under the folder of a far one is another session's.
             if pane.machine().is_none()
+                && !opencode::is_opencode(pane)
                 && !pane.session_id.is_empty()
                 && !pane.needs_attention()
                 && !pane.is_working()
@@ -1025,6 +1039,14 @@ impl TranscriptStore {
                 .insert(pane.session_id.clone(), (since, last.clone()));
         }
         last
+    }
+
+    /// The files that change when the conversation read from `path` goes on.
+    pub fn files_of(path: &Path) -> Vec<PathBuf> {
+        if path.extension().is_some_and(|ext| ext == "db") {
+            return opencode::files_of(path);
+        }
+        vec![path.to_path_buf()]
     }
 
     /// What each of these subagents of a session did last, as far as its own transcript says.

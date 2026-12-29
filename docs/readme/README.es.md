@@ -4,7 +4,7 @@
 
 Karas es una aplicación nativa de macOS para ejecutar y gestionar agentes de programación. Está escrita en Rust con [GPUI](https://www.gpui.rs) y dibuja los terminales con [libghostty](https://ghostty.org). Los agentes se ejecutan en `herdr-core`, de [Herdr](https://herdr.dev), así que siguen trabajando aunque cierres la ventana.
 
-Puedes leer las sesiones de OMP, Pi, Claude Code y Codex como una conversación, usar su terminal o ver ambas cosas en paralelo. La interfaz está en inglés y chino simplificado.
+Puedes leer las sesiones de OMP, Pi, Claude Code, Codex y OpenCode como una conversación, usar su terminal o ver ambas cosas en paralelo. La interfaz está en inglés y chino simplificado.
 
 ## Compilar y ejecutar
 

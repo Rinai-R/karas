@@ -435,3 +435,99 @@ fn failed_steps_show_why_and_a_cut_off_one_stands_still() {
         t.until_text(&"宽".repeat(3000));
     });
 }
+
+/// OpenCode, which has its database open for as long as it runs.
+struct OpenCode(std::process::Child);
+
+impl OpenCode {
+    fn start(home: &std::path::Path) -> Self {
+        let folder = home.join(".local/share/opencode");
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = std::process::Command::new("/usr/bin/sqlite3")
+            .arg(folder.join("opencode.db"))
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut this = Self(program);
+        this.run("PRAGMA journal_mode = WAL;
+            CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_updated INTEGER, title TEXT);
+            CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+            CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT);");
+        let (cwd, now) = (home.join("work"), chrono::Utc::now().timestamp_millis());
+        this.run(&format!(
+            "INSERT INTO session VALUES ('s', NULL, '{}', {}, 'Fix the summary');",
+            cwd.display(),
+            now + 1000,
+        ));
+        this
+    }
+
+    fn run(&mut self, sql: &str) {
+        use std::io::Write;
+        writeln!(self.0.stdin.as_mut().unwrap(), "{sql}").unwrap();
+    }
+
+    fn writes(&mut self, id: &str, message: Value, parts: &[Value]) {
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut sql = format!("BEGIN; INSERT INTO message VALUES ('{id}', 's', {now}, '{message}');");
+        for (n, part) in parts.iter().enumerate() {
+            sql += &format!("INSERT INTO part VALUES ('{id}-{n}', '{id}', 's', '{part}');");
+        }
+        self.run(&(sql + "COMMIT;"));
+    }
+}
+
+impl Drop for OpenCode {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn opencode_is_followed_through_its_database() {
+    let started = |core: &FakeCore| {
+        core.add_session("opencode", "work");
+        core.set("t1", "title", json!("OC | Fix the summary"));
+    };
+    e2e(started, |t| {
+        let mut opencode = OpenCode::start(&t.home);
+        let question = json!({ "type": "text", "text": "Make it fit" });
+        opencode.writes("m1", json!({ "role": "user" }), &[question]);
+        t.until_text("Make it fit");
+        let works = |t: &mut E2e| t.app(|app, _| app.active_pane().is_some_and(|p| p.is_working()));
+        t.until("it to work", works);
+
+        let tool = |name: &str, state: Value| {
+            json!({ "type": "tool", "tool": name, "callID": name, "state": state })
+        };
+        let edit = json!({
+            "status": "completed",
+            "input": { "filePath": "summary.css", "oldString": "420px", "newString": "100%" },
+            "output": "Edit applied successfully.",
+            "metadata": { "diff": "--- summary.css\n+++ summary.css\n@@ -1 +1 @@\n-width: 420px\n+width: 100%\n" },
+        });
+        let test = json!({
+            "status": "completed",
+            "input": { "command": "npm test" },
+            "output": "1 failed\n",
+            "metadata": { "exit": 1 },
+        });
+        let step = |finish: &str| {
+            json!({ "role": "assistant", "finish": finish, "time": { "completed": 1 } })
+        };
+        opencode.writes("m2", step("tool-calls"), &[tool("edit", edit), tool("bash", test)]);
+        t.until_text("1 failed");
+        assert!(works(t), "it is between two steps");
+        assert!(t.sees("tool-row-edit"));
+        t.run(600);
+        t.shot("at-work");
+
+        let answer = json!({ "type": "text", "text": "One test still fails." });
+        opencode.writes("m3", step("stop"), &[answer]);
+        t.until_text("One test still fails.");
+        t.until("it to be done", |t| !works(t));
+        t.run(600);
+    });
+}

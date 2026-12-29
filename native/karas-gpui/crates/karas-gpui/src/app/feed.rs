@@ -14,7 +14,9 @@ use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::sessions::Field;
-use karas_core::transcript::{ChatItemKind, ToolCall, TranscriptLoad, TranscriptSnapshot};
+use karas_core::transcript::{
+    ChatItemKind, ToolCall, TranscriptLoad, TranscriptSnapshot, TranscriptStore,
+};
 use karas_core::watch::{Watch, watch};
 use futures::StreamExt;
 
@@ -165,7 +167,7 @@ impl KarasApp {
         feed.watch = None;
         let Some(path) = path else { return };
         let (tell, mut told) = futures::channel::mpsc::unbounded();
-        let watched = watch(vec![path.clone()], GATHER, move || {
+        let watched = watch(TranscriptStore::files_of(&path), GATHER, move || {
             // Nobody listens once the watch has ended.
             let _ = tell.unbounded_send(());
         });
