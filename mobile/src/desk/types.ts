@@ -1,0 +1,139 @@
+// What a computer tells a phone, as made in karas-core's `remote/desk.rs`.
+
+export type SessionState = 'asks' | 'failed' | 'working' | 'background' | 'done'
+
+export type Session = {
+  id: string
+  title: string
+  agent: string
+  /** Another machine of the computer that it runs on. */
+  machine: string | null
+  folder: string
+  state: SessionState
+  error: string
+  /** The end of what it last said, or what it asks. */
+  say: string
+  at: number
+  turn: number
+  seen: number | null
+  /** Only in `home`: the bot it works for, and the topic it is a member's session in. */
+  bot?: string | null
+  topic?: string
+}
+
+export type Bot = {
+  id: string
+  name: string
+  mascot: string
+  color: string
+  photo: boolean
+  glyph: string
+  prompt: string
+  /** Its main conversation. */
+  home: string | null
+}
+
+export type Member = { id: string; name: string; bot: string; agent: string; session: string }
+
+export type Topic = {
+  id: string
+  title: string
+  lead: string | null
+  members: Member[]
+  archived: boolean
+  paused: boolean
+  latest: number
+  read: number
+  at: number
+  open: number
+  say: string
+}
+
+export type Home = {
+  computer: string
+  online: boolean
+  agents: string[]
+  folders: string[]
+  bots: Bot[]
+  sessions: Session[]
+  topics: Topic[]
+}
+
+export type Prompt = {
+  key: string
+  title: string
+  question: string
+  command: string | null
+  details: string[]
+  options: { label: string; detail: string; checked: boolean | null }[]
+  submit: boolean
+  cancel: boolean
+}
+
+export type Subagent = {
+  id: string
+  state: 'working' | 'done' | 'failed' | 'stopped'
+  started: number | null
+  ended: number | null
+}
+
+export type Item = { id: string; time: string } & (
+  | { kind: 'user'; text: string; images: number; sender: string }
+  | { kind: 'assistant' | 'notice' | 'error'; text: string }
+  | { kind: 'thinking' }
+  | {
+      kind: 'step'
+      does: 'read' | 'edit' | 'run' | 'other'
+      name: string
+      summary: string
+      done: boolean
+      failed: boolean
+      added: number
+      removed: number
+      started: number | null
+      ended: number | null
+      agents: Subagent[]
+    }
+)
+
+export type Step = Extract<Item, { kind: 'step' }>
+
+export type StepDetail = {
+  text?: string
+  input?: Record<string, unknown>
+  result?: string
+  diffs?: { path: string; text: string }[]
+}
+
+export type ChatNews = {
+  session: Session
+  prompt: Prompt | null
+  settings: {
+    model: string
+    effort: string
+    branch: string
+    tokens: number | null
+    window: number | null
+  } | null
+  todos: { text: string; state: string }[] | null
+  items: { start: number; from: number; items: Item[] } | null
+}
+
+export type Post = {
+  number: number
+  at: number
+  /** Empty for the user. */
+  from: string
+  name: string
+  kind: string
+  text: string
+  to: string[]
+  settles: number | null
+}
+
+export type TopicNews = { topic: Topic; open: number[]; posts: Post[] }
+
+export type Models = {
+  models: { id: string; name: string; group: string; efforts: string[] }[]
+  efforts: string[]
+}

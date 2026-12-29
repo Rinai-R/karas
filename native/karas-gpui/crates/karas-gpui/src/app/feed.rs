@@ -15,7 +15,8 @@ use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::sessions::Field;
 use karas_core::transcript::{
-    ChatItemKind, ToolCall, TranscriptLoad, TranscriptSnapshot, TranscriptStore,
+    ChatItemKind, Commands, ToolCall, ToolKind, TranscriptLoad, TranscriptSnapshot, TranscriptStore,
+    running_commands,
 };
 use karas_core::watch::{Watch, watch};
 use futures::StreamExt;
@@ -33,6 +34,8 @@ const MAX_CACHED_FEEDS: usize = 8;
 const SIDE_FEED_ITEMS: usize = 200;
 /// How long lines of a conversation are gathered before they are read.
 const GATHER: Duration = Duration::from_millis(60);
+/// How often to look how far running commands are.
+const COMMANDS_EVERY: Duration = Duration::from_millis(120);
 /// How long after it stopped an agent may still write its last lines.
 const LAST_LINES: i64 = 8000;
 
@@ -49,6 +52,10 @@ pub(super) struct Feed {
     pub(super) snapshot: TranscriptSnapshot,
     /// What its subagents at work did last, by their names.
     pub(super) agent_steps: HashMap<String, ToolCall>,
+    /// How far its shell calls that run are, by their ids.
+    pub(super) running: HashMap<String, Commands>,
+    /// They are being looked at.
+    looks_at_running: bool,
     /// File and length `snapshot` was read at, `None` before the first read.
     known: Option<(PathBuf, u64)>,
     /// Unique per showing, so a read started for another one is dropped.
@@ -148,6 +155,7 @@ impl KarasApp {
                 if feed.seq == seq {
                     let again = std::mem::take(&mut feed.again);
                     app.watch_feed(slot, cx);
+                    app.follow_commands(cx);
                     if again {
                         app.refresh_feed(slot, cx);
                     }
@@ -180,6 +188,54 @@ impl KarasApp {
                 if this.update(cx, |app, cx| app.refresh_feed(slot, cx)).is_err() {
                     break;
                 }
+            }
+        })
+        .detach();
+    }
+
+    /// The shell calls of the open conversation that run.
+    fn running_calls(&self) -> Vec<String> {
+        let open = |p: &&HerdrPane| p.is_working() && self.feed.pane_id.as_ref() == Some(&p.id);
+        if self.active_pane().filter(open).is_none() {
+            return Vec::new();
+        }
+        let items = self.feed.snapshot.items.iter().rev();
+        // Nothing before the last message still runs.
+        let recent = items.take_while(|item| !matches!(item.kind, ChatItemKind::User { .. }));
+        recent
+            .filter_map(|item| match &item.kind {
+                ChatItemKind::Tool(tc) if !tc.done && tc.kind() == ToolKind::Bash => Some(tc.id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Keeps `running` up to date for as long as anything runs.
+    fn follow_commands(&mut self, cx: &mut Context<Self>) {
+        if self.feed.looks_at_running || self.running_calls().is_empty() {
+            return;
+        }
+        self.feed.looks_at_running = true;
+        let seq = self.feed.seq;
+        cx.spawn(async move |this, cx| {
+            while let Ok(Some(calls)) = this.update(cx, |app, _| {
+                let calls = Some(app.running_calls()).filter(|calls| !calls.is_empty());
+                if app.feed.seq == seq && calls.is_none() {
+                    app.feed.running.clear();
+                    app.feed.looks_at_running = false;
+                }
+                calls.filter(|_| app.feed.seq == seq)
+            }) {
+                let read = async move { running_commands(&calls) };
+                let running = cx.background_executor().spawn(read).await;
+                let _ = this.update(cx, |app, cx| {
+                    if app.feed.seq == seq && app.feed.running != running {
+                        app.feed.running = running;
+                        app.follow_feed(FeedSlot::Main, false);
+                        cx.notify();
+                    }
+                });
+                cx.background_executor().timer(COMMANDS_EVERY).await;
             }
         })
         .detach();
@@ -256,6 +312,7 @@ impl KarasApp {
         next.seq = self.feed_seq;
         next.shown_seq = self.feed_seq;
         next.reading = false;
+        next.looks_at_running = false;
         next.again = false;
         let mut prev = std::mem::replace(self.feed_mut(slot), next);
         prev.watch = None;
@@ -275,6 +332,7 @@ impl KarasApp {
         self.feed_seq += 1;
         self.feed.seq = self.feed_seq;
         self.feed.reading = false;
+        self.feed.looks_at_running = false;
         self.feed.known = None;
         self.refresh_feed(FeedSlot::Main, cx);
     }

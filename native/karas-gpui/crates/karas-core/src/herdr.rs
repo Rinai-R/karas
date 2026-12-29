@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use parking_lot::Mutex;
@@ -19,6 +19,8 @@ use serde_json::{Value, json};
 use crate::config::load_config;
 use crate::core_setup::CoreFit;
 use crate::skills::agent_note;
+use crate::hooks;
+use crate::workspace::load_workspace;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
 pub const FRAME_DATA: u8 = 0;
@@ -119,6 +121,8 @@ pub fn discover_socket() -> Option<PathBuf> {
 
 /// Terminal label naming the session a side chat was opened beside.
 const SIDE_OF_LABEL: &str = "karas.side_of";
+/// Terminal label with the name the user gave a session.
+const TITLE_LABEL: &str = "karas.title";
 /// Terminal label naming the workspace a session was put in.
 const WORKSPACE_LABEL: &str = "karas.workspace";
 /// Terminal label naming the topic a session is a member's in.
@@ -142,10 +146,13 @@ pub struct HerdrPane {
     pub title: String,
     pub turn_title: String,
     pub label: String,
+    /// What the user calls it, empty if they gave it no name.
+    pub named: String,
     pub status: String,
     pub blocked_kind: String,
     pub permission_mode: String,
-    pub sleeping: bool,
+    /// Its agent was quit. The shell it was started from is all that runs.
+    pub asleep: bool,
     pub last_active_ms: i64,
     /// When the terminal was started.
     pub created_ms: i64,
@@ -160,6 +167,8 @@ pub struct HerdrPane {
     /// Why the last turn failed, or how the program ended, empty if neither. Not from the core's
     /// status, which calls such a session done.
     pub error: String,
+    /// The start of what its agent said last, once it has stopped. Empty if that isn't known.
+    pub say: String,
     /// The last turn a person looked at, on any client. `None` if nobody keeps track of it.
     pub seen: Option<u64>,
     /// What its agent left running when it stopped, and is woken by.
@@ -230,6 +239,9 @@ impl HerdrPane {
     /// and status dingbats (`✳`, `•`) matching Alma's `herdr.ConversationTitle`, while
     /// preserving meaningful leading emojis (`🐙`, `🏷`, `🔑`).
     pub fn conversation_title(&self) -> String {
+        if !self.named.is_empty() {
+            return self.named.clone();
+        }
         for candidate in [&self.turn_title, &self.label, &self.title] {
             let cleaned = strip_title_lead(candidate);
             if !cleaned.is_empty() {
@@ -283,7 +295,7 @@ pub fn strip_title_lead(raw: &str) -> &str {
                 && tok.chars().all(|c| {
                     matches!(
                         c,
-                        '.' | ':' | '>' | '›' | '❯' | '-' | '—' | '|' | '/' | '\\' | '*' | '+'
+                        '.' | ':' | '>' | '›' | '❯' | '-' | '—' | '|' | '/' | '\\' | '*' | '+' | '!'
                     ) || is_title_spinner_or_glyph(c)
                 })
             {
@@ -335,6 +347,8 @@ pub struct AgentStart {
     pub workspace: String,
     /// The topic it is a member's session in.
     pub topic: String,
+    /// It is a bot's main session.
+    pub is_bot: bool,
     /// What the agent is asked right away.
     pub task: String,
 }
@@ -441,8 +455,63 @@ impl HerdrClient {
     }
 
     /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`). Returns the
-    /// turn the agent was in then.
+    /// turn the agent was in then. One that was quit is started again first.
     pub fn send_text(&self, address: &str, text: &str) -> Result<u64> {
+        self.wake(address)?;
+        self.submit(address, text)
+    }
+
+    /// Starts the agent of a session again if only a shell is left of it, which would run what the
+    /// agent is told. Alma wakes the ones it put to sleep the same way, and notices when one is
+    /// awake again.
+    fn wake(&self, address: &str) -> Result<()> {
+        /// One at a time: a second command would be typed into the agent that the first starts.
+        static WAKING: Mutex<()> = Mutex::new(());
+        let look = || -> Result<(Value, Option<HerdrPane>)> {
+            let get = json!({ "terminal": address });
+            let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+            let pane = parse_terminal_pane(&record, None);
+            Ok((record, pane))
+        };
+        let wait = |limit: u64, done: &dyn Fn(&Value, Option<HerdrPane>) -> bool| -> Result<bool> {
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(limit) {
+                std::thread::sleep(Duration::from_millis(200));
+                let (record, pane) = look()?;
+                if done(&record, pane) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        let asleep = |pane: Option<HerdrPane>| pane.filter(|pane| pane.asleep);
+        if asleep(look()?.1).is_none() {
+            return Ok(());
+        }
+        let _waking = WAKING.lock();
+        let (record, pane) = look()?;
+        let Some(pane) = asleep(pane) else { return Ok(()) };
+        let agent = pane.display_agent();
+        let mut argv = resume_argv(agent, &pane.session_id)
+            .with_context(|| format!("{agent} isn't running in this session anymore"))?;
+        let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
+        if let Some(bot) = workspace.bot_at(address) {
+            argv.extend(self.told_args(agent, &bot.base_prompt, true)?);
+        }
+        log::info!("{agent} in {address} was quit, and is started again");
+        if is_resting(&record) {
+            self.send_keys(address, &["enter"])?;
+            let back = wait(10, &|record, _| !is_resting(record))?;
+            ensure!(back, "the shell of this session didn't start again");
+        }
+        self.submit(address, &command_line(&argv))?;
+        // It has a status once it takes input.
+        let up = wait(30, &|_, pane| pane.is_some_and(|p| !p.asleep && !p.status.is_empty()))?;
+        ensure!(up, "{agent} was quit in this session and didn't start again");
+        Ok(())
+    }
+
+    fn submit(&self, address: &str, text: &str) -> Result<u64> {
         let sent = self.call(
             "terminal.send",
             json!({
@@ -460,6 +529,7 @@ impl HerdrClient {
     /// typed input they don't count as a person's draft, which `send_text` would wait for.
     /// `size` is the terminal's own, so that this doesn't change it.
     pub fn paste_ahead(&self, address: &str, size: (u16, u16), pieces: &[String]) -> Result<()> {
+        self.wake(address)?;
         let (reader, writer) = open_attach_link(&self.socket)?;
         reader.set_read_timeout(Some(Duration::from_secs(5))).ok();
         let params = json!({
@@ -550,12 +620,43 @@ impl HerdrClient {
         self.set_label(address, SEEN_LABEL, &turn.to_string())
     }
 
+    /// What a bot is told of the machines added to this core, as it can't know of them otherwise.
+    fn machines_note(&self) -> Option<String> {
+        let list = self.call("machine.list", json!({}), Duration::from_secs(5)).ok()?;
+        let names: Vec<&str> =
+            list["machines"].as_array()?.iter().filter_map(|m| m["name"].as_str()).collect();
+        (!names.is_empty()).then(|| {
+            format!(
+                "Other machines are connected to this computer: {}. `hc exec --on <machine> <command>` \
+                 runs a command there, `hc run --bg --on <machine> <agent> \"<task>\"` starts an agent \
+                 there, and `hc wait --children all` waits for those you started. `hc machine ls` \
+                 lists the machines as they are now, `hc --skill` has the rest.",
+                names.join(", ")
+            )
+        })
+    }
+
+    /// What an agent is told besides its task, as arguments to start it with.
+    fn told_args(&self, agent: &str, instructions: &str, topics: bool) -> Result<Vec<String>> {
+        let skills = load_config().0.skills;
+        let mut note = agent_note(&skills, topics).unwrap_or_default();
+        if topics && let Some(machines) = self.machines_note() {
+            note = format!("{note}\n\n{machines}").trim_start().to_string();
+        }
+        let mut args = instruction_args(agent, instructions, &note)?;
+        if topics && skills.topic {
+            args.extend(hooks::topic_args(agent));
+        }
+        args.extend(hooks::live_args(agent));
+        Ok(args)
+    }
+
     /// Starts a session.
     pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
         let mut argv =
             build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
-        let note = agent_note(&load_config().0.skills).unwrap_or_default();
-        argv.extend(instruction_args(&start.agent, &start.instructions, &note)?);
+        let topics = start.is_bot || !start.topic.is_empty();
+        argv.extend(self.told_args(&start.agent, &start.instructions, topics)?);
         let task = start.task.trim();
         if !task.is_empty() {
             if argv.is_empty() {
@@ -594,7 +695,7 @@ impl HerdrClient {
         let machine = parent.split_once('/').map(|(machine, _)| machine);
         let note = match machine {
             Some(_) => String::new(),
-            None => agent_note(&load_config().0.skills).unwrap_or_default(),
+            None => agent_note(&load_config().0.skills, false).unwrap_or_default(),
         };
         argv.extend(instruction_args(agent, "", &note)?);
         argv.push(prompt.to_string());
@@ -611,6 +712,12 @@ impl HerdrClient {
     /// Puts a session in a workspace, or with an empty name back where its folder puts it.
     pub fn set_workspace(&self, address: &str, name: &str) -> Result<()> {
         self.set_label(address, WORKSPACE_LABEL, name)
+    }
+
+    /// Gives a session a name, or with an empty one lets its agent name it again.
+    pub fn rename(&self, address: &str, name: &str) -> Result<()> {
+        let name: String = name.trim().chars().filter(|c| !c.is_control()).take(80).collect();
+        self.set_label(address, TITLE_LABEL, &name)
     }
 
     fn set_label(&self, address: &str, key: &str, value: &str) -> Result<()> {
@@ -1070,6 +1177,37 @@ fn read_bounded_line<R: BufRead>(reader: &mut R, out: &mut Vec<u8>, max_bytes: u
     }
 }
 
+fn is_shell(program: &str) -> bool {
+    let name = program.rsplit('/').next().unwrap_or(program).trim_start_matches('-');
+    matches!(name, "zsh" | "bash" | "fish" | "sh" | "dash" | "ksh" | "nu")
+}
+
+/// Whether Alma put the shell away, too. A script waits in its place, and brings it back at the
+/// first line typed.
+fn is_resting(terminal: &Value) -> bool {
+    let argv = terminal["foreground"]["argv"].as_array();
+    let mut argv = argv.into_iter().flatten().filter_map(Value::as_str);
+    argv.any(|arg| arg.rsplit('/').next() == Some("alma-rest.sh"))
+}
+
+/// How an agent is started to go on with a session, if it can.
+fn resume_argv(agent: &str, session: &str) -> Option<Vec<String>> {
+    let args: &[&str] = match agent {
+        "omp" | "claude" | "agy" => &[agent, "--resume", session],
+        "pi" | "opencode" => &[agent, "--session", session],
+        "codex" => &[agent, "resume", session],
+        _ => return None,
+    };
+    Some(args.iter().map(|arg| arg.to_string()).collect())
+}
+
+/// A command line that a shell takes apart into just these arguments.
+fn command_line(argv: &[String]) -> String {
+    let quoted = argv.iter().map(|arg| format!("'{}'", arg.replace('\'', r"'\''")));
+    // Shells that ignore lines with a space in front keep it out of their history.
+    format!(" {}", quoted.collect::<Vec<_>>().join(" "))
+}
+
 /// Whether an agent runs in this terminal, going by its record. A lost one comes back as a shell.
 pub(crate) fn runs_agent(terminal: &Value) -> bool {
     parse_terminal_pane(terminal, None).is_some_and(|pane| pane.has_agent())
@@ -1201,13 +1339,10 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         });
 
     let permission_mode = detect_permission_mode(&agent, fg, obj, labels);
-    let sleeping = obj
-        .get("sleeping")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-        || labels.is_some_and(|m| {
-            m.contains_key("karas.sleeping") || m.contains_key("alma.sleeping")
-        });
+    // What is left of a session whose agent was quit is the shell it was started from. Alma does
+    // that to idle ones, for example.
+    let shell = fg.and_then(|f| f.get("name")).and_then(Value::as_str).is_some_and(is_shell);
+    let asleep = shell && agent.is_empty() && !session_agent.is_empty() && !session_id.is_empty();
 
     let created_ms = obj.get("created_ms").and_then(Value::as_i64).unwrap_or(0);
     let last_active_ms = obj
@@ -1261,10 +1396,11 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         title,
         turn_title,
         label,
+        named: label_str(TITLE_LABEL),
         status,
         blocked_kind,
         permission_mode,
-        sleeping,
+        asleep,
         last_active_ms,
         created_ms,
         turns: obj.get("turn").and_then(Value::as_u64).unwrap_or(0),
@@ -1272,6 +1408,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         rows,
         side_of: label_str(SIDE_OF_LABEL),
         error: String::new(),
+        say: String::new(),
         seen: label_str(SEEN_LABEL).parse().ok(),
         background: 0,
         ended: None,
@@ -1948,6 +2085,9 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(pane.conversation_title(), "Fix GPUI layout");
+        pane.named = "My name".to_string();
+        assert_eq!(pane.conversation_title(), "My name");
+        pane.named.clear();
         pane.turn_title.clear();
         assert_eq!(pane.conversation_title(), "custom label");
         pane.label.clear();
@@ -1968,6 +2108,8 @@ mod tests {
         assert_eq!(strip_title_lead("✳ 🏷 LLM: 理解 LLM"), "🏷 LLM: 理解 LLM");
         assert_eq!(strip_title_lead("π> Fix sidebar"), "Fix sidebar");
         assert_eq!(strip_title_lead(".: 🔑 LARK: test"), "🔑 LARK: test");
+        // omp's mark for a session that waits.
+        assert_eq!(strip_title_lead("! 📦 NPM: test"), "📦 NPM: test");
     }
 
     #[test]

@@ -48,18 +48,7 @@ impl KarasApp {
         let key = bot_key(&bot_id);
         let bot = bot_id.clone();
         let record = move |app: &mut Self, address: &str, cx: &mut Context<Self>| {
-            let session = KarasProfileSession {
-                id: format!("s-{}", uuid::Uuid::new_v4()),
-                title: if home { "Home" } else { "Worker" }.to_string(),
-                owner: bot.clone(),
-                home,
-                agent: "omp".to_string(),
-                base_prompt,
-                address: address.to_string(),
-                created: chrono::Utc::now().timestamp_millis(),
-                source: "karas-gpui".to_string(),
-                ..Default::default()
-            };
+            let session = KarasProfileSession::of_bot(&bot, &base_prompt, home, address);
             app.change_workspace(cx, |wf| wf.sessions.push(session));
             if !home {
                 app.expanded_bots.insert(bot);
@@ -107,6 +96,7 @@ impl KarasApp {
             effort,
             instructions,
             task,
+            is_bot: home,
             ..Default::default()
         };
         self.launch_session(start, record, then, cx);

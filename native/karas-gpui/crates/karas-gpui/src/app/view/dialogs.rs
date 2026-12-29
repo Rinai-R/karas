@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gpui::{AnyElement, AnyWindowHandle, Context, prelude::*};
+use gpui::{AnyElement, AnyWindowHandle, Context, div, prelude::*, px};
 use karas_core::config::{
     KarasConfig, inspect_config, load_version_history, save_config_struct, save_config_text,
 };
@@ -11,9 +11,10 @@ use karas_core::workspace::encode_avatar_file;
 
 use crate::app::core_host::CoreJob;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
+use crate::dialog::{dialog, form_footer, input_field};
 use crate::rich_media::render_lightbox_modal;
 use crate::settings_modal::{
-    BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
+    BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
     SettingsModalCallbacks, SettingsModalProps, filter_palette_items, launchable_agents,
     render_bot_editor_modal, render_close_session_modal, render_command_palette_modal,
     render_new_chat_modal, render_settings_modal,
@@ -152,6 +153,24 @@ impl KarasApp {
                     },
                     on_update_core: cb_app(|a, cx| a.run_core_job(CoreJob::Update, cx)),
                     on_update: cb_app(KarasApp::act_on_update),
+                    on_background: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |path| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.pick_background(path, win, cx));
+                        })
+                    },
+                    on_background_drag: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |drag| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.drag_background(drag, win, cx));
+                        })
+                    },
+                    on_phones: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |act| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.act_on_phones(act, win, cx));
+                        })
+                    },
                 };
                 Some(render_settings_modal(SettingsModalProps {
                     cfg: &self.cfg,
@@ -164,6 +183,9 @@ impl KarasApp {
                     fonts: &self.fonts,
                     font_search: self.font_search_input.clone(),
                     font_query: self.font_search_input.read(cx).text(),
+                    phones: &self.phones,
+                    phones_summary: self.phones_summary(),
+                    phone_digits: self.phones.digits.read(cx).text(),
                     jsonc_input: self.jsonc_input.clone(),
                     jsonc_error: self.jsonc_error.as_deref(),
                     jsonc_saved_flash: self.jsonc_saved_flash,
@@ -171,6 +193,13 @@ impl KarasApp {
                     core: &self.core,
                     core_version: &self.sessions.snapshot().core_version,
                     update: &self.update,
+                    background: BackgroundPreview {
+                        laid: self.laid_background(),
+                        missing: self.background.missing,
+                        dragging: self.background_drag.is_some(),
+                        ground: self.theme.ground_fill(&self.cfg),
+                        main: self.theme.main_fill(&self.cfg),
+                    },
                     cb,
                 }))
             }
@@ -268,7 +297,6 @@ impl KarasApp {
                     on_delete,
                 }))
             }
-            ActiveModal::NewTopic => Some(self.render_new_topic(wh, cx)),
             ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
                 agents: &launchable_agents(&self.sessions.snapshot().installed_agents),
                 selected: self.new_chat_sel,
@@ -335,6 +363,33 @@ impl KarasApp {
                     on_confirm: cb_app(|a, cx| a.close_asked_session(cx)),
                 })
             }),
+            ActiveModal::RenameSession => {
+                let on_close = cb_app(|a, cx| {
+                    a.active_modal = ActiveModal::None;
+                    cx.notify();
+                });
+                let on_save = cb_app(|a, cx| a.rename_session(cx));
+                let field = input_field("session-name", &self.session_name_input, th);
+                let hint = tr(
+                    lang,
+                    "Phones and other computers show it too. Empty, its agent names it.",
+                    "手机和其他电脑上也会显示。留空就由智能体自己起名。",
+                );
+                let hint = div().text_size(px(11.5)).text_color(th.muted_fg).child(hint);
+                let body = vec![field.into_any_element(), hint.into_any_element()];
+                let footer = form_footer(
+                    ("rename-cancel", "rename-save"),
+                    None,
+                    tr(lang, "Save", "保存"),
+                    true,
+                    th,
+                    lang,
+                    on_close.clone(),
+                    move |_, _, _| on_save(),
+                );
+                let title = tr(lang, "Rename session", "会话改名");
+                Some(dialog("rename-session", title, body, footer, on_close, th))
+            }
             ActiveModal::CommandPalette => {
                 let pq = self.palette_input.read(cx).text().to_string();
                 let all_items = self.build_palette_items();

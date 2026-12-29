@@ -1,16 +1,19 @@
 //! The settings: their window, what they change at once, and what comes in when the file changes.
 
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{AnyWindowHandle, Context, Window, div, prelude::*};
 use karas_core::config::{
-    KarasConfig, inspect_config, load_config_checked, load_version_history, record_version,
+    BackgroundImage, KarasConfig, inspect_config, load_config_checked, load_version_history, record_version,
     save_config_struct, save_config_text, settings_path,
 };
 use karas_core::i18n::{resolve_lang, tr};
 use karas_core::workspace::{load_workspace, workspace_path};
 
 use super::{ActiveModal, KarasApp, UiFontExt, defer_app, defer_win};
+use crate::background::{Background, Drag, Laid, Place, Source};
 use crate::command::menu_bar;
 use crate::mark::Key;
 use crate::motion::REVEAL_CLOSE;
@@ -54,6 +57,7 @@ impl KarasApp {
                 }
                 self.font_search_input.update(cx, |i, cx| i.clear(cx));
             }
+            SettingsPage::Phones => self.show_phones_page(cx),
             _ => {}
         }
         cx.notify();
@@ -70,11 +74,11 @@ impl KarasApp {
                 &self.topics.input,
                 tr(lang, "Message everyone, @ calls a member…", "说点什么，@ 可以叫某个成员…"),
             ),
-            (&self.topics.title, tr(lang, "e.g. Release 0.4", "比如：0.4 发版")),
             (&self.search_input, tr(lang, "Filter chats…", "筛选会话…")),
             (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
             (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
             (&self.bot_name_input, tr(lang, "Bot name", "机器人名称")),
+            (&self.session_name_input, tr(lang, "Named by its agent", "由智能体起名")),
             (
                 &self.bot_prompt_input,
                 tr(lang, "Optional default instructions…", "可选默认指令…"),
@@ -114,16 +118,18 @@ impl KarasApp {
         self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
         self.jsonc_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
+        self.session_name_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_prompt_input.update(cx, |i, _| i.apply_theme(&th));
         self.side_input.update(cx, |i, _| {
             i.font_size = ui_f - 0.5;
             i.apply_theme(&th);
         });
-        for input in [&self.topics.input, &self.topics.title] {
-            input.update(cx, |i, _| {
-                i.font_size = ui_f;
-                i.apply_theme(&th);
-            });
+        self.topics.input.update(cx, |i, _| {
+            i.font_size = ui_f;
+            i.apply_theme(&th);
+        });
+        for input in self.phones.inputs() {
+            input.update(cx, |i, _| i.apply_theme(&th));
         }
         if let Some(browser) = &self.browser {
             let lang = self.lang;
@@ -239,6 +245,101 @@ impl KarasApp {
         if self.chat_pinned_bottom {
             // Blocks may unfold or text grow because of this; stay at the end while they do.
             self.chat_follow_until.set(Some(Instant::now() + REVEAL_CLOSE));
+        }
+        cx.notify();
+    }
+
+    /// Has the picture behind the window follow the settings and the appearance.
+    pub(super) fn sync_background(&mut self, cx: &mut Context<Self>) {
+        let dark = self.theme.dark;
+        let source = self.cfg.window.image_for(dark).map(|image| Source::of(image, dark));
+        if source == self.background.source {
+            return;
+        }
+        self.background.source = source.clone();
+        let Some(source) = source else {
+            self.background = Background::default();
+            return;
+        };
+        // The one before stays until this one is ready.
+        cx.spawn(async move |this, cx| {
+            let wanted = source.clone();
+            let picture = cx.background_executor().spawn(async move { source.load() }).await;
+            let _ = this.update(cx, |app, cx| {
+                if app.background.source.as_ref() == Some(&wanted) {
+                    app.background.missing = picture.is_none();
+                    app.background.picture = picture.map(Arc::new);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn laid_background(&self) -> Option<Laid> {
+        let picture = self.background.picture.clone()?;
+        let place = Place::of(self.cfg.window.image_for(self.theme.dark)?, picture.fit);
+        Some(Laid { picture, place })
+    }
+
+    /// Puts this picture behind the window, or asks for one.
+    pub(super) fn pick_background(
+        &mut self,
+        path: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(path) = path {
+            let picked =
+                BackgroundImage { path: path.to_string_lossy().into_owned(), ..Default::default() };
+            let dark = self.theme.dark;
+            return self.mutate_config(window, cx, |cfg| match cfg.window.image_for_mut(dark) {
+                Some(image) => *image = picked,
+                None => cfg.window.image = Some(picked),
+            });
+        }
+        let picked = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr(self.lang, "Use as background", "用作背景").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else { return };
+            let _ = this.update_in(cx, |app, window, cx| {
+                if let Some(path) = paths.into_iter().next() {
+                    app.pick_background(Some(path), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Moves the picture with the mouse, and saves where it was let go.
+    pub(super) fn drag_background(&mut self, drag: Drag, window: &mut Window, cx: &mut Context<Self>) {
+        match drag {
+            Drag::Start(at) => {
+                self.background_drag = self.laid_background().map(|laid| (at, laid.place));
+            }
+            Drag::Move { to, shrunk } => {
+                let (Some((from, place)), Some(laid)) = (self.background_drag, self.laid_background())
+                else {
+                    return;
+                };
+                let by = (f32::from(to.x - from.x) / shrunk, f32::from(to.y - from.y) / shrunk);
+                let whole = window.viewport_size();
+                let whole = gpui::size(whole.width.into(), whole.height.into());
+                let place = laid.picture.dragged(whole, place, by, window.scale_factor());
+                if let Some(image) = self.cfg.window.image_for_mut(self.theme.dark) {
+                    let part = |at: f32| Some((f64::from(at) * 1000.0).round() / 1000.0);
+                    (image.x, image.y) = (part(place.x), part(place.y));
+                }
+            }
+            Drag::End => {
+                if self.background_drag.take().is_some() {
+                    self.mutate_config(window, cx, |_| {});
+                }
+            }
         }
         cx.notify();
     }

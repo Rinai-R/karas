@@ -1,6 +1,7 @@
 mod app;
 mod assets;
 mod backdrop;
+mod background;
 mod browser;
 mod chat_selection;
 mod chat_view;
@@ -19,11 +20,13 @@ mod markdown;
 mod mascot;
 mod motion;
 mod openui_view;
+mod phones_page;
 mod rich_media;
 mod settings_modal;
 mod side_chat;
 mod sidebar;
 mod steps;
+mod terminal_links;
 mod terminal_view;
 mod theme;
 mod topic_view;
@@ -41,6 +44,18 @@ use crate::command::Command;
 use crate::components::register_input_keybindings;
 use crate::macos_chrome::{install_dock_and_tray_icons, is_toolbar_copy};
 
+const HELP: &str = "\
+Karas shows and starts sessions of coding agents. Without a command it opens its window.
+
+Usage: Karas <command>
+
+  workspace   arrange the sidebar's workspaces, and start sessions in one
+  topic       group chats of agents
+  skill       what agents can learn about Karas
+  app         tell the open window to do something
+
+`Karas <command> help` has the rest.";
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = match args.first().map(String::as_str) {
@@ -48,6 +63,11 @@ fn main() {
         Some("topic") => Some(karas_core::topic_cli::run(&args[1..])),
         Some("skill") => Some(karas_core::skills::run(&args[1..])),
         Some("app") => Some(command::run_for_agent(&args[1..])),
+        Some("help" | "--help" | "-h") => Some(Ok(HELP.to_string())),
+        // macOS has arguments of its own for apps, with one dash.
+        Some(other) if other.starts_with("--") || !other.starts_with('-') => {
+            Some(Err(anyhow::anyhow!("unknown command {other:?}\n\n{HELP}")))
+        }
         _ => None,
     };
     match command {

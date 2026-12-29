@@ -8,8 +8,12 @@
 //! - Strips `<hc>...</hc>` cross-terminal notes before parsing so sibling notes never trigger false prompts.
 
 use std::sync::LazyLock;
+use std::time::Duration;
 
+use anyhow::Result;
 use regex::Regex;
+
+use crate::herdr::HerdrClient;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptOption {
@@ -111,6 +115,40 @@ impl PendingPrompt {
     pub fn cancel_key_batches(&self) -> Vec<Vec<String>> {
         vec![vec!["esc".to_string()]]
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Option(usize),
+    Submit,
+    Cancel,
+}
+
+/// Answers what the session at `address` asks, if that `is_it`. False if it asks something else by
+/// now, or nothing.
+pub fn answer_prompt(
+    client: &HerdrClient,
+    address: &str,
+    kind: &str,
+    is_it: impl Fn(&PendingPrompt) -> bool,
+    answer: Answer,
+) -> Result<bool> {
+    let screen = client.read_screen(address, 0)?;
+    // The cursor may have moved since, so the keys are worked out from what is there.
+    let Some(now) = parse_screen_prompt(&screen, kind).filter(is_it) else { return Ok(false) };
+    let batches = match answer {
+        Answer::Option(at) => now.answer_key_batches(at),
+        Answer::Submit => now.submit_key_batches(),
+        Answer::Cancel => now.cancel_key_batches(),
+    };
+    for (at, batch) in batches.iter().enumerate() {
+        if at > 0 {
+            std::thread::sleep(Duration::from_millis(45));
+        }
+        let keys: Vec<&str> = batch.iter().map(String::as_str).collect();
+        client.send_keys(address, &keys)?;
+    }
+    Ok(true)
 }
 
 static RE_ANSI: LazyLock<Regex> = LazyLock::new(|| {
@@ -661,7 +699,8 @@ fn parse_bare_prompt(lines: &[String], blocked_kind: &str) -> Option<PendingProm
             checked: None,
         });
     }
-    if options.len() < 2 {
+    // omp shows what was chosen once more, with nothing left to do but to submit it.
+    if options.len() < 2 && options[0].label != "Submit" {
         return None;
     }
     let question = (0..start)
@@ -743,6 +782,23 @@ Still thinking cleanly."#;
                 vec!["enter".to_string()]
             ]
         );
+    }
+
+    #[test]
+    fn the_last_step_of_an_omp_question_can_be_submitted() {
+        let screen = "\
+╭─ Ask ───────────────────────────────────────────╮
+│ ✓ Should dependencies be upgraded?              │
+│    Minor only   ✓ Major too                     │
+│                                                 │
+│ ❯ Submit                                        │
+│                                                 │
+╰─────────────────────────────────────────────────╯";
+        let p = parse_screen_prompt(screen, "question").expect("should parse the last step");
+        assert_eq!(p.question, "Minor only   ✓ Major too");
+        assert_eq!(p.options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["Submit"]);
+        assert_eq!(p.answer_key_batches(0), [["enter".to_string()]]);
+        assert!(parse_screen_prompt("❯ hello", "question").is_none());
     }
 
     #[test]

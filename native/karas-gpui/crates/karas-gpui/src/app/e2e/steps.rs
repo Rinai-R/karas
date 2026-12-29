@@ -103,14 +103,106 @@ fn use_settings(t: &mut E2e, settings: &str) {
     std::fs::write(t.home.join("config/settings.jsonc"), settings).unwrap();
 }
 
+/// omp's record of `cd web && pnpm build; pnpm test | tail -2; git status`, `done` of which are over.
+fn trace(done: usize) -> Value {
+    let script = "cd web && pnpm build; pnpm test | tail -2; git status --short";
+    let spans = [(0, 6), (10, 20), (22, 41), (43, 61)];
+    let mut nodes = vec![json!({ "k": "and_or", "lo": 0, "hi": 20, "state": "ok" })];
+    let ms = |ms: usize| ms * 1_000_000;
+    for (n, (lo, hi)) in spans.iter().enumerate() {
+        let state = match n {
+            _ if n > done => "pending",
+            _ if n == done => "running",
+            2 => "fail",
+            _ => "ok",
+        };
+        let mut node = json!({ "k": "pipeline", "lo": lo, "hi": hi, "state": state });
+        if n < 2 {
+            node["p"] = json!(0);
+        }
+        if n <= done {
+            node["at"] = json!(ms(n * 1500));
+        }
+        if n < done {
+            node["end_ns"] = json!(ms(n * 1500 + if n == 0 { 1 } else { 1400 }));
+            node["st"] = json!(u8::from(n == 2));
+        }
+        nodes.push(node);
+    }
+    let outputs = [(2, "built in 1.4s\n"), (3, "✗ cart.test.ts\n1 failed\n"), (4, " M web/cart.ts\n")];
+    let history: Vec<Value> = outputs
+        .iter()
+        .filter(|(node, _)| *node <= done + 1)
+        .map(|(node, text)| {
+            json!({ "kind": "Output", "t_ns": ms((node - 1) * 1500 + 9), "u": 0, "n": node, "text": text })
+        })
+        .collect();
+    json!({
+        "script": script,
+        "units": [{ "at": 0, "bytes": script.len(), "nodes": nodes }],
+        "history": history,
+    })
+}
+
+#[test]
+fn the_commands_of_a_call_show_how_far_they_are() {
+    let running = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        core.say("t1", "I build it and run the tests.");
+        let input = json!({ "i": "Building and testing", "command": trace(0)["script"] });
+        core.does(json!([call("c/1", "bash", input)]));
+        core.set("t1", "status", json!({ "state": "working" }));
+        core.set("t1", "turn", json!(1));
+    };
+    e2e(running, |t| {
+        t.bounds("tool-row-c/1");
+        let live = t.home.join("config/live");
+        std::fs::create_dir_all(&live).unwrap();
+        let tell = |done| std::fs::write(live.join("c_1.json"), trace(done).to_string()).unwrap();
+        tell(1);
+        t.until("the commands", |t| t.sees("command-c/1:3"));
+        t.until_text("built in 1.4s");
+        t.run(600);
+        t.shot("running");
+        assert!(!t.text().contains("1 failed"));
+        tell(2);
+        t.until_text("1 failed");
+        t.run(600);
+        t.shot("later");
+        let at = t.bounds("command-c/1:3");
+
+        std::fs::remove_file(live.join("c_1.json")).unwrap();
+        let output = "built in 1.4s\n✗ cart.test.ts\n1 failed\n M web/cart.ts\n";
+        t.core.ends("c/1", output, false, json!({ "trace": trace(4) }));
+        t.until_text("M web/cart.ts");
+        t.run(600);
+        t.shot("done");
+        assert_eq!(t.bounds("command-c/1:3").origin.x, at.origin.x);
+        let text = t.text();
+        assert_eq!(text.matches("1 failed").count(), 1, "{text}");
+        for shown in ["cd web", "&& pnpm build", "pnpm test | tail -2", "git status --short"] {
+            assert!(text.contains(shown), "{shown} is missing in {text}");
+        }
+        t.click("tool-row-c/1");
+        t.until("them to fold", |t| !t.sees("command-c/1:0"));
+
+        // It goes on in the background, and what says so isn't left out.
+        t.core.does(json!([call("c2", "bash", json!({ "command": trace(0)["script"] }))]));
+        t.core.ends("c2", "Backgrounded as job bg_1", false, json!({ "trace": trace(1) }));
+        t.until_text("Backgrounded as job bg_1");
+        t.until("its commands alone", |t| t.sees("command-c2:3") && !t.text().contains("built in"));
+    });
+}
+
 #[test]
 fn changes_and_commands_show_and_the_rest_is_folded() {
     e2e(a_repair, |t| {
         t.until_text("15 passed");
-        use_settings(t, "{ \"language\": \"zh\", \"appearance\": \"light\", \"theme\": \"paper\" }");
+        let folded = r#""chat": { "expand": { "thinking": false, "read": false, "other": false } }"#;
+        use_settings(t, &format!(r#"{{ "language": "zh", "appearance": "light", "theme": "paper", {folded} }}"#));
         t.run(1500);
         t.shot("light");
-        use_settings(t, "{ \"language\": \"zh\" }");
+        use_settings(t, &format!(r#"{{ "language": "zh", {folded} }}"#));
         t.until("the dark theme", |t| t.app(|app, _| app.theme.dark));
         t.run(700);
         t.shot("steps");
@@ -171,13 +263,13 @@ fn changes_and_commands_show_and_the_rest_is_folded() {
 }
 
 #[test]
-fn settings_keep_changes_and_commands_folded() {
+fn settings_keep_even_failed_and_commands_folded() {
     e2e(a_repair, |t| {
         t.until_text("AssertionError");
         use_settings(t, r#"{ "chat": { "expand": { "edit": false, "bash": false } } }"#);
         t.until("the change to fold", |t| !t.sees("diff-e1") && !t.text().contains("15 passed"));
-        // What failed shows all the same.
-        assert!(t.text().contains("AssertionError"));
+        // What failed folds like the rest.
+        t.until("the failure to fold", |t| !t.text().contains("AssertionError"));
         t.run(700);
         t.click("tool-row-e2");
         t.until("the change", |t| t.sees("diff-e2"));
@@ -206,7 +298,7 @@ fn the_actions_of_a_message_leave_the_step_below_alone() {
         t.click(&copy);
         assert_eq!(t.clipboard(), "Now I look.");
         t.run(700);
-        assert!(!t.text().contains("it-is-printed"));
+        assert!(t.text().contains("it-is-printed"), "the step folded");
     });
 }
 
@@ -223,7 +315,8 @@ fn output_unfolds_evenly_and_an_open_file_stays_open() {
         core.set("t1", "turn", json!(1));
     };
     e2e(reading, |t| {
-        t.bounds("tool-row-r1");
+        use_settings(t, r#"{ "chat": { "expand": { "read": false } } }"#);
+        t.until("the file to fold", |t| t.sees("tool-row-r1") && !t.text().contains("what-one-says"));
         t.run(700);
         for opens in [true, false, true] {
             let height = |t: &mut E2e| t.app(|app, _| f32::from(app.chat_scroll_handle.max_offset().y));
@@ -418,7 +511,7 @@ fn failed_steps_show_why_and_a_cut_off_one_stands_still() {
         t.run(600);
         t.shot("broken");
         let text = t.text();
-        assert!(text.contains("stale-anchor") && !text.contains("all-is-well"), "{text}");
+        assert!(text.contains("stale-anchor") && text.contains("all-is-well"), "{text}");
         // A script is shown whole under what it is for, and a very long line only in part.
         let cut = format!("{}…\nlast", "宽".repeat(400));
         assert!(text.contains("one\ntwo") && text.contains(&cut), "{text}");

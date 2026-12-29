@@ -1,11 +1,13 @@
-//! Topics: group chats in which bots and other agents work on one thing with the user.
+//! Topics: group chats a bot leads, in which it, other agents and the user work on one thing.
 //!
 //! They are documents in herdr-core, so every client of it sees the same ones: this app, the
 //! agents through `Karas topic`, and other devices. `karas.topics` lists them, and
 //! `karas.topic.<id>.<n>` hold what was posted, in parts because a document can't exceed 1 MiB.
 //!
-//! A post calls the members it names. Each has a session of its own for the topic, started the
-//! first time it is called, and gets there what it hasn't been told yet.
+//! A topic is an inbox beside the members' work. A post calls the members it names, and nobody
+//! else: it is typed into the session each of them already has. A bot is its main session, and an
+//! agent that has none yet gets one the first time it is called. What calls nobody waits until
+//! they look, or until [`Topics::news`] tells them in passing.
 
 use std::collections::HashSet;
 
@@ -20,6 +22,10 @@ const MAX_TEXT_BYTES: usize = 100 * 1024;
 pub const CALL_LIMIT: u32 = 60;
 /// Headlines a call carries besides the posts it is about.
 const HEADLINES: usize = 12;
+/// Headlines a note carries.
+const NOTE_LINES: usize = 8;
+/// How long an agent at work is left alone after a note, unless something was decided.
+const NOTE_GAP_MS: i64 = 180_000;
 /// After this, a session that was being started is taken to have failed.
 const STARTING_MS: i64 = 90_000;
 
@@ -36,7 +42,7 @@ pub struct Topic {
     pub title: String,
     /// Where its members' sessions run.
     pub folder: String,
-    /// The member called when the user names nobody.
+    /// The bot that answers for it, called when the user names nobody.
     pub lead: String,
     pub members: Vec<Member>,
     pub archived: bool,
@@ -55,6 +61,27 @@ impl Topic {
         self.members.iter().find(|m| m.id == id)
     }
 
+    /// The bot that leads it. In a topic from before bots had to, that is the first one in it, if
+    /// there is any.
+    pub fn leader(&self) -> Option<&Member> {
+        let lead = self.member(&self.lead).into_iter();
+        lead.chain(&self.members).find(|m| !m.bot.is_empty())
+    }
+
+    pub fn is_led_by(&self, member: &Member) -> bool {
+        self.leader().is_some_and(|m| m.id == member.id)
+    }
+
+    /// Which member the caller is.
+    pub fn seat(&self, caller: &Caller) -> Option<&Member> {
+        if caller.session.is_empty() {
+            return None;
+        }
+        let is_bot = |m: &&Member| !caller.bot.is_empty() && m.bot == caller.bot;
+        let is_session = |m: &&Member| m.bot.is_empty() && m.address == caller.session;
+        self.members.iter().find(|m| is_bot(m) || is_session(m))
+    }
+
     /// It stopped calling members until the user speaks.
     pub fn is_paused(&self) -> bool {
         self.calls >= CALL_LIMIT
@@ -69,13 +96,32 @@ pub struct Member {
     /// The bot it is, empty for an agent that isn't one.
     pub bot: String,
     pub agent: String,
-    /// Its session for this topic, empty until it is first called.
+    /// Its session, as it was when it was last called. Empty for an agent that is yet to be started.
     pub address: String,
     pub muted: bool,
+    /// It was told what the topic is and how to take part.
+    met: bool,
     /// The latest post it was told of.
     told: u64,
+    noted: Noted,
     /// When its session was last being started, zero if it isn't.
     starting: i64,
+}
+
+/// The latest post an agent heard of by a note, and when.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Noted {
+    post: u64,
+    at: i64,
+}
+
+/// Who uses topics from a terminal. All of it is empty for the user in a plain shell.
+#[derive(Debug, Clone, Default)]
+pub struct Caller {
+    pub session: String,
+    /// The bot whose main session this is, empty if it is none.
+    pub bot: String,
 }
 
 impl Member {
@@ -87,6 +133,11 @@ impl Member {
             agent: agent.to_string(),
             ..Default::default()
         }
+    }
+
+    /// The latest post it has heard of.
+    pub fn seen(&self) -> u64 {
+        self.told.max(self.noted.post)
     }
 }
 
@@ -154,9 +205,11 @@ pub trait Docs {
 
 /// Where the members run.
 pub trait Sessions {
-    fn is_live(&self, address: &str) -> Result<bool>;
+    /// Where the member's session is, if it has one that can be told something.
+    fn session_of(&self, member: &Member) -> Result<Option<String>>;
     fn send(&self, address: &str, text: &str) -> Result<()>;
-    /// Starts the member's session with `text` as its first message; returns its address.
+    /// Starts a session for a member without one, with `text` as its first message; returns its
+    /// address.
     fn start(&self, topic: &Topic, member: &Member, text: &str) -> Result<String>;
 }
 
@@ -188,23 +241,23 @@ impl<D: Docs> Topics<D> {
         found.with_context(|| format!("no topic {id:?}"))
     }
 
+    /// The first member leads, so it has to be a bot.
     pub fn create(&self, title: &str, folder: &str, members: Vec<Member>) -> Result<Topic> {
         let title = title.trim();
         ensure!(!title.is_empty(), "a topic needs a title");
-        ensure!(!members.is_empty(), "a topic needs at least one member");
+        ensure!(members.first().is_some_and(|m| !m.bot.is_empty()), "a topic needs a bot to lead it");
         let now = now_ms();
         let mut topic = Topic {
             id: short_id(),
             title: title.to_string(),
             folder: folder.to_string(),
-            lead: members[0].id.clone(),
             parts: 1,
             created: now,
             updated: now,
             ..Default::default()
         };
         for member in members {
-            join(&mut topic, member);
+            join(&mut topic, member)?;
         }
         self.change(|index| {
             index.topics.push(topic.clone());
@@ -234,30 +287,32 @@ impl<D: Docs> Topics<D> {
         Ok(())
     }
 
-    /// Adds a member; one with the same name gets a number. Returns it as it was added.
+    /// Adds a member; one with the same name gets a number. Returns it as it was added. A bot
+    /// leads from then on if none did.
     pub fn add_member(&self, id: &str, member: &Member) -> Result<Member> {
         self.change_topic(id, |t| {
             ensure!(!t.archived, "this topic is archived");
-            Ok(join(t, member.clone()))
+            join(t, member.clone())
         })
     }
 
     pub fn remove_member(&self, id: &str, member: &str) -> Result<()> {
         self.change_topic(id, |t| {
             ensure!(t.member(member).is_some(), "it isn't in this topic");
-            ensure!(t.members.len() > 1, "a topic needs at least one member");
-            t.members.retain(|m| m.id != member);
-            if t.lead == member {
-                t.lead = t.members[0].id.clone();
+            if t.leader().is_some_and(|m| m.id == member) {
+                let other = t.members.iter().find(|m| m.id != member && !m.bot.is_empty());
+                t.lead = other.context("a topic needs a bot; bring in another one first")?.id.clone();
             }
+            t.members.retain(|m| m.id != member);
             Ok(())
         })
     }
 
     pub fn set_lead(&self, id: &str, member: &str) -> Result<()> {
         self.change_topic(id, |t| {
-            ensure!(t.member(member).is_some(), "it isn't in this topic");
-            t.lead = member.to_string();
+            let member = t.member(member).context("it isn't in this topic")?;
+            ensure!(!member.bot.is_empty(), "only a bot can lead a topic");
+            t.lead = member.id.clone();
             Ok(())
         })
     }
@@ -302,6 +357,7 @@ impl<D: Docs> Topics<D> {
     pub fn post(&self, id: &str, from: &str, draft: &Draft) -> Result<Post> {
         let topic = self.topic(id)?;
         ensure!(!topic.archived, "this topic is archived");
+        let leader = topic.leader().context("no bot leads this topic; add one first")?;
         let text = draft.text.trim();
         ensure!(!text.is_empty() || !draft.files.is_empty(), "there is nothing to post");
         ensure!(text.len() <= MAX_TEXT_BYTES, "that is too long; put it in a file and post its path");
@@ -322,7 +378,7 @@ impl<D: Docs> Topics<D> {
             None => PostKind::Note,
         };
         if from.is_empty() && to.iter().all(String::is_empty) {
-            to.push(topic.lead.clone());
+            to.push(leader.id.clone());
         }
         let mut seen = HashSet::new();
         to.retain(|m| m != from && topic.member(m).is_some() && seen.insert(m.clone()));
@@ -403,18 +459,86 @@ impl<D: Docs> Topics<D> {
         Ok(post)
     }
 
-    /// What `member` reads from the topic counts as told.
-    pub fn read_as(&self, id: &str, member: &str, since: u64) -> Result<Vec<Post>> {
+    /// What the caller reads from the topic counts as told.
+    pub fn read_as(&self, id: &str, caller: &Caller, since: u64) -> Result<Vec<Post>> {
         let posts = self.posts(&self.topic(id)?, since)?;
         if let Some(last) = posts.last().map(|p| p.number) {
-            self.change_topic(id, |t| {
-                if let Some(m) = t.members.iter_mut().find(|m| m.id == member) {
-                    m.told = m.told.max(last);
-                }
-                Ok(())
-            })?;
+            self.saw(id, caller, since, last)?;
         }
         Ok(posts)
+    }
+
+    /// The caller knows the posts after `since` up to `last`. Nothing changes if it hasn't heard
+    /// of others before them.
+    pub fn saw(&self, id: &str, caller: &Caller, since: u64, last: u64) -> Result<()> {
+        self.change_topic(id, |t| {
+            let Some(member) = t.seat(caller).map(|m| m.id.clone()) else { return Ok(()) };
+            let member = t.members.iter_mut().find(|m| m.id == member).expect("it has a seat");
+            if since <= member.seen() {
+                member.told = last.max(member.told);
+            }
+            Ok(())
+        })
+    }
+
+    /// A note on what is new in the caller's topics, each post only once. An agent at work gets
+    /// one right away when something was decided, and otherwise only now and then; one that was
+    /// just spoken to always does.
+    pub fn news(&self, caller: &Caller, spoken_to: bool) -> Result<Option<String>> {
+        let mut parts = Vec::new();
+        let mut room = NOTE_LINES;
+        for topic in self.list()?.iter().filter(|t| !t.archived) {
+            let Some(member) = topic.seat(caller) else { continue };
+            let seen = member.seen();
+            if topic.latest <= seen {
+                continue;
+            }
+            let posts = self.posts(topic, seen)?;
+            let new: Vec<&Post> = posts.iter().filter(|p| p.from != member.id).collect();
+            let Some(last) = posts.last().map(|p| p.number).filter(|_| !new.is_empty()) else {
+                continue;
+            };
+            let now = now_ms();
+            let noted = member.noted;
+            let decided = new.iter().any(|p| p.kind == PostKind::Decision);
+            if !spoken_to && !decided && now - noted.at < NOTE_GAP_MS {
+                continue;
+            }
+            let mine = self.change_topic(&topic.id, |t| {
+                let Some(m) = t.members.iter_mut().find(|m| m.id == member.id) else {
+                    return Ok(false);
+                };
+                // Two tools that end together both ask.
+                let first = m.seen() < last;
+                if first {
+                    m.noted = Noted { post: last, at: now };
+                }
+                Ok(first)
+            })?;
+            if !mine {
+                continue;
+            }
+            let mut part = format!("{:?} ({}), {} new:", topic.title, topic.id, new.len());
+            let shown = &new[new.len().saturating_sub(room)..];
+            room -= shown.len();
+            if shown.len() < new.len() {
+                part += &format!("\n- {} earlier", new.len() - shown.len());
+            }
+            for post in shown {
+                part += &format!("\n- #{} {}{}: {}", post.number, author(post), tag(post), post.headline());
+            }
+            parts.push(part);
+        }
+        let karas = crate::workspace_cli::own_command().unwrap_or_else(|| "Karas".to_string());
+        Ok((!parts.is_empty()).then(|| {
+            format!(
+                "[Karas topics] New since you last heard:\n{}\n\
+                 This is only for you to know: go on with what you were asked to do, and don't \
+                 answer or mention it. If it matters for your work, read it with \
+                 {karas} topic read <id> --since <#>.",
+                parts.join("\n")
+            )
+        }))
     }
 
     /// Calls every member that was named and not told yet, also by earlier posts: those a pause or
@@ -458,7 +582,8 @@ impl<D: Docs> Topics<D> {
             let (Some(due), Some(last)) = (due, news.last().map(|p| p.number)) else {
                 return Ok(called);
             };
-            let live = !member.address.is_empty() && sessions.is_live(&member.address)?;
+            let session = sessions.session_of(&member)?;
+            let live = session.is_some();
             let now = now_ms();
             // Whoever gets this change in tells the member; everyone else finds it told.
             let claim = self.change_topic(id, |t| {
@@ -489,11 +614,10 @@ impl<D: Docs> Topics<D> {
                 Claim::Held(call) => return Ok(Some(call)),
                 Claim::Mine(topic) => topic,
             };
-            let text = message(&topic, &member, &news, !live);
-            let sent = if live {
-                sessions.send(&member.address, &text).map(|()| member.address.clone())
-            } else {
-                sessions.start(&topic, &member, &text)
+            let text = message(&topic, &member, &news, !live || !member.met);
+            let sent = match session {
+                Some(address) => sessions.send(&address, &text).map(|()| address),
+                None => sessions.start(&topic, &member, &text),
             };
             let failed = sent.as_ref().err().map(|err| format!("{err:#}"));
             self.change_topic(id, |t| {
@@ -501,7 +625,7 @@ impl<D: Docs> Topics<D> {
                 if let Some(m) = t.members.iter_mut().find(|m| m.id == member_id) {
                     m.starting = 0;
                     match &sent {
-                        Ok(address) => m.address = address.clone(),
+                        Ok(address) => (m.address, m.met) = (address.clone(), true),
                         Err(_) => m.told = member.told,
                     }
                 }
@@ -581,25 +705,39 @@ fn mentioned(text: &str, members: &[Member]) -> Vec<String> {
     found
 }
 
-fn join(topic: &mut Topic, mut member: Member) -> Member {
+fn join(topic: &mut Topic, mut member: Member) -> Result<Member> {
+    let twice = !member.bot.is_empty() && topic.members.iter().any(|m| m.bot == member.bot);
+    ensure!(!twice, "{} is in this topic already", member.name);
+    let same = |m: &Member| !member.address.is_empty() && m.address == member.address;
+    ensure!(!topic.members.iter().any(same), "{} is in this topic already", member.address);
     let taken = |name: &str| topic.members.iter().any(|m| m.name.eq_ignore_ascii_case(name));
     if taken(&member.name) {
         let base = member.name.clone();
         member.name = (2..).map(|n| format!("{base} {n}")).find(|n| !taken(n)).unwrap_or(base);
     }
     member.told = topic.latest;
+    if topic.leader().is_none() && !member.bot.is_empty() {
+        topic.lead = member.id.clone();
+    }
     topic.members.push(member.clone());
-    member
+    Ok(member)
+}
+
+fn author(post: &Post) -> &str {
+    if post.from.is_empty() { "the user" } else { &post.name }
+}
+
+fn tag(post: &Post) -> String {
+    match (post.kind, post.settles) {
+        (PostKind::Question, _) => ", a question".to_string(),
+        (PostKind::Decision, Some(n)) => format!(", settles #{n}"),
+        _ => String::new(),
+    }
 }
 
 /// What a member is told: the posts that call it in full, and headlines of the others.
 fn message(topic: &Topic, member: &Member, news: &[Post], first: bool) -> String {
-    let who = |p: &Post| if p.from.is_empty() { "the user".to_string() } else { p.name.clone() };
-    let tag = |p: &Post| match (p.kind, p.settles) {
-        (PostKind::Question, _) => ", a question".to_string(),
-        (PostKind::Decision, Some(n)) => format!(", settles #{n}"),
-        _ => String::new(),
-    };
+    let leads = topic.is_led_by(member);
     let mut out = format!("[Topic \"{}\"]", topic.title);
     if first {
         let others: Vec<&str> =
@@ -608,14 +746,22 @@ fn message(topic: &Topic, member: &Member, news: &[Post], first: bool) -> String
         if !others.is_empty() {
             out += &format!(" and {}", others.join(", "));
         }
-        out += ". This session is only for it.";
+        out += ". It is an inbox beside your work: only posts that call you come to you by \
+                themselves.";
+        if leads {
+            out += " You lead it: say who does what, bring in who is missing, leave decisions to \
+                    the user, and archive it when the work is done.";
+        } else if let Some(leader) = topic.leader() {
+            out += &format!(" {} leads it.", leader.name);
+        }
     }
     let (calls, rest): (Vec<_>, Vec<_>) = news
         .iter()
         .filter(|p| p.from != member.id)
         .partition(|p| p.to.contains(&member.id));
+    let rest: Vec<&Post> = rest.into_iter().filter(|p| p.number > member.noted.post).collect();
     for post in calls {
-        out += &format!("\n\n#{} from {}{}:\n{}", post.number, who(post), tag(post), post.text);
+        out += &format!("\n\n#{} from {}{}:\n{}", post.number, author(post), tag(post), post.text);
         for file in &post.files {
             out += &format!("\nFile: {file}");
         }
@@ -626,18 +772,26 @@ fn message(topic: &Topic, member: &Member, news: &[Post], first: bool) -> String
             out += &format!("\n- {} earlier", rest.len() - HEADLINES);
         }
         for post in &rest[rest.len().saturating_sub(HEADLINES)..] {
-            out += &format!("\n- #{} {}{}: {}", post.number, who(post), tag(post), post.headline());
+            out += &format!("\n- #{} {}{}: {}", post.number, author(post), tag(post), post.headline());
         }
     }
     let karas = crate::workspace_cli::own_command().unwrap_or_else(|| "Karas".to_string());
     let id = &topic.id;
     out += &format!(
         "\n\nNobody in the topic sees this session. Do the work here, then post what the others \
-         need: a result, a blocker, a question.\n\
-         {karas} topic post {id} \"<text>\"   @Name in the text calls that member; --ask makes it \
-         a question; --settles <#> answers one; --file <path> adds a file; text - reads stdin\n\
+         need: a result, a blocker, a question. Don't wait for answers: end your turn, and a post \
+         that calls you starts the next one.\n\
+         {karas} topic post {id} \"<text>\"   @Name in the text calls that member, and without one \
+         nobody is called; --ask makes it a question; --settles <#> answers one; --file <path> \
+         adds a file; text - reads stdin\n\
          {karas} topic read {id}   what was said before"
     );
+    if leads {
+        out += &format!(
+            "\n{karas} topic add {id} <bot, agent or session>, topic remove {id} <member>, \
+             topic archive {id} [<note>]"
+        );
+    }
     out
 }
 
@@ -713,8 +867,8 @@ mod tests {
     }
 
     impl Sessions for Fake {
-        fn is_live(&self, address: &str) -> Result<bool> {
-            Ok(self.live.borrow().iter().any(|a| a == address))
+        fn session_of(&self, member: &Member) -> Result<Option<String>> {
+            Ok(self.live.borrow().iter().find(|a| **a == member.address).cloned())
         }
         fn send(&self, address: &str, text: &str) -> Result<()> {
             self.said.borrow_mut().push((address.to_string(), text.to_string()));
@@ -735,7 +889,7 @@ mod tests {
 
     fn setup() -> (Topics<Memory>, Topic) {
         let topics = Topics::new(Memory::default());
-        let members = ["Scout", "Scout 2", "小鸦"].map(|n| Member::new(n, "", "omp"));
+        let members = ["Scout", "Scout 2", "小鸦"].map(|n| Member::new(n, n, "omp"));
         let topic = topics.create("Release", "/work", members.to_vec()).unwrap();
         (topics, topic)
     }
@@ -849,5 +1003,91 @@ mod tests {
         let end = topics.archive(&topic.id, "", "Done.").unwrap();
         assert_eq!(end.text, "Done.\n\n**Decisions**\n\n- Ship today? → Yes");
         assert!(topics.post(&topic.id, "", &say("late")).is_err());
+    }
+
+    #[test]
+    fn a_bot_leads_every_topic() {
+        let topics = Topics::new(Memory::default());
+        let [scout, claude] = [Member::new("Scout", "b1", "omp"), Member::new("Claude", "", "claude")];
+        assert!(topics.create("Release", "/", vec![claude.clone(), scout.clone()]).is_err());
+        let topic = topics.create("Release", "/", vec![scout.clone(), claude.clone()]).unwrap();
+        let id = &topic.id;
+        assert_eq!(topic.lead, scout.id);
+        assert!(topics.set_lead(id, &claude.id).is_err() && topics.remove_member(id, &scout.id).is_err());
+        let other = topics.add_member(id, &Member::new("Atlas", "b2", "omp")).unwrap();
+        assert_eq!(topics.topic(id).unwrap().lead, scout.id);
+        assert!(topics.add_member(id, &other).is_err(), "a bot is in it only once");
+        topics.remove_member(id, &scout.id).unwrap();
+        assert_eq!(topics.topic(id).unwrap().lead, other.id);
+
+        // One from before that rule is led by the first bot in it, and without any goes on once
+        // there is one.
+        topics.change_topic(id, |t| Ok(t.lead = claude.id.clone())).unwrap();
+        assert_eq!(topics.post(id, "", &say("hello")).unwrap().to, [other.id]);
+        let old = |t: &mut Topic| Ok(t.members.retain(|m| m.bot.is_empty()));
+        topics.change_topic(id, old).unwrap();
+        assert!(topics.post(id, "", &say("hello")).is_err());
+        topics.add_member(id, &scout).unwrap();
+        assert_eq!(topics.post(id, "", &say("hello")).unwrap().to, [scout.id]);
+    }
+
+    #[test]
+    fn a_session_that_is_there_is_called_and_told_once_what_the_topic_is() {
+        let topics = Topics::new(Memory::default());
+        let worker = Member { address: "t7".to_string(), ..Member::new("Fixer", "", "omp") };
+        let members = vec![Member::new("Scout", "b1", "omp"), worker.clone()];
+        let topic = topics.create("Release", "/", members).unwrap();
+        assert!(topics.add_member(&topic.id, &worker).is_err(), "a session is in it only once");
+        let sessions = Fake::default();
+        sessions.live.borrow_mut().push("t7".to_string());
+        for text in ["@Fixer look", "@Fixer again"] {
+            topics.post(&topic.id, "", &say(text)).unwrap();
+            topics.call_members(&sessions, &topic.id).unwrap();
+        }
+        let said = sessions.said.borrow();
+        assert!(said.len() == 2 && said.iter().all(|(to, _)| to == "t7"), "{said:?}");
+        assert!(said[0].1.contains("You are Fixer") && !said[1].1.contains("You are Fixer"));
+    }
+
+    #[test]
+    fn a_note_tells_what_is_new_once_and_not_too_often() {
+        let (topics, topic) = setup();
+        let (id, sessions) = (&topic.id, Fake::default());
+        topics.post(id, "", &say("@Scout 2 first job")).unwrap();
+        topics.call_members(&sessions, id).unwrap();
+        let worker = Caller { session: "Scout 2-0".to_string(), bot: "Scout 2".to_string() };
+        let news = |spoken_to| topics.news(&worker, spoken_to).unwrap();
+        assert_eq!(news(true), None, "it was called with that");
+
+        let from = |n: usize, text: &str| topics.post(id, &topic.members[n].id, &say(text)).unwrap();
+        from(0, "the port is 80");
+        from(1, "its own");
+        let note = news(false).unwrap();
+        assert!(note.contains("1 new") && note.contains("#2 Scout: the port is 80"), "{note}");
+        assert_eq!(news(true), None);
+
+        // Soon after, only a decision is worth it, and it brings the rest along.
+        from(0, "just talk");
+        assert_eq!(news(false), None);
+        let ask = Draft { question: true, ..say("80 or 81?") };
+        let question = topics.post(id, &topic.members[0].id, &ask).unwrap().number;
+        topics.post(id, "", &Draft { settles: Some(question), ..say("81") }).unwrap();
+        let note = news(false).unwrap();
+        assert!(note.contains("just talk") && note.contains("the user, settles #5: 81"), "{note}");
+
+        // A call doesn't say again what a note did.
+        topics.post(id, "", &say("@Scout 2 go on")).unwrap();
+        topics.call_members(&sessions, id).unwrap();
+        let said = sessions.said.borrow();
+        let last = said.iter().rfind(|(to, _)| to == "Scout 2-0").unwrap();
+        assert!(last.1.contains("go on") && !last.1.contains("Also new"), "{}", last.1);
+
+        // A bot nobody called hears of all of it in its main session.
+        let other = Caller { session: "t9".to_string(), bot: "小鸦".to_string() };
+        let note = topics.news(&other, false).unwrap().unwrap();
+        assert!(note.contains("7 new"), "{note}");
+        assert_eq!(topics.news(&other, true).unwrap(), None);
+        let stranger = Caller { session: "t8".to_string(), ..Default::default() };
+        assert_eq!(topics.news(&stranger, true).unwrap(), None);
     }
 }

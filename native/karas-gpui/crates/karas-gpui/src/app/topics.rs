@@ -10,23 +10,19 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
 use karas_core::topic_cli::{Runner, agent_name, find_member};
 
-use super::{ActiveModal, KarasApp, defer_win};
+use super::{KarasApp, defer_win};
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
 use crate::macos_chrome::open_external_path;
 use crate::settings_modal::launchable_agents;
 use crate::topic_view::{
-    Candidate, NewTopic, OnTopic, TopicAction, TopicPageProps, render_new_topic,
-    render_topic_header, render_topic_page,
+    Candidate, OnTopic, TopicAction, TopicPageProps, render_topic_header, render_topic_page,
 };
 
 pub(super) struct TopicsState {
     pub(super) list: Vec<Topic>,
     pub(super) open: Option<String>,
-    /// What the dialog for a new topic holds.
-    new: NewTopic,
     pub(super) input: Entity<KarasTextInput>,
-    pub(super) title: Entity<KarasTextInput>,
     pub(super) mention_idx: usize,
     /// Of the open topic, as far as they were read.
     posts: Vec<Post>,
@@ -44,13 +40,11 @@ pub(super) struct TopicsState {
 }
 
 impl TopicsState {
-    pub(super) fn new(input: Entity<KarasTextInput>, title: Entity<KarasTextInput>) -> Self {
+    pub(super) fn new(input: Entity<KarasTextInput>) -> Self {
         Self {
             list: Vec::new(),
             open: None,
-            new: NewTopic::default(),
             input,
-            title,
             mention_idx: 0,
             posts: Vec::new(),
             posts_read: false,
@@ -197,6 +191,12 @@ impl KarasApp {
         {
             self.leave_topic(cx);
         }
+        if self.topics.loaded {
+            // One that a bot just started is seen, even if the bot was folded.
+            let known = |id: &str| self.topics.list.iter().any(|t| t.id == id);
+            let new = list.iter().filter(|t| !known(&t.id)).filter_map(Topic::leader);
+            self.expanded_bots.extend(new.map(|m| m.bot.clone()));
+        }
         self.topics.loaded = true;
         if self.topics.list != list {
             self.topics.list = list;
@@ -234,6 +234,11 @@ impl KarasApp {
             self.topics.answering = None;
             self.topics.confirm_delete = false;
             self.topics.scroll = ScrollHandle::new();
+            // Its row is under the bot that leads it.
+            let topic = self.topics.list.iter().find(|t| t.id == id);
+            if let Some(leader) = topic.and_then(Topic::leader) {
+                self.expanded_bots.insert(leader.bot.clone());
+            }
             self.topics.open = Some(id);
         }
         self.model_menu_open = false;
@@ -351,7 +356,7 @@ impl KarasApp {
     fn call_topic_members(&mut self, id: String, cx: &mut Context<Self>) {
         self.topics.scroll.scroll_to_bottom();
         let Some(client) = self.herdr.clone() else { return };
-        let runner = Runner { client, bots: self.workspace.bots.clone() };
+        let runner = Runner { client, workspace: self.workspace.clone() };
         self.change_topics(
             cx,
             move |topics| topics.call_members(&runner, &id),
@@ -409,44 +414,7 @@ impl KarasApp {
             self.topics.confirm_delete = false;
         }
         match action {
-            TopicAction::New => {
-                let folder = self.active_pane().and_then(|p| Some(p.local_folder()?.to_string()));
-                let home = || dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
-                self.topics.new = NewTopic {
-                    folder: folder.or_else(home).unwrap_or_else(|| "/".to_string()),
-                    ..Default::default()
-                };
-                self.topics.title.update(cx, |input, cx| input.clear(cx));
-                self.active_modal = ActiveModal::NewTopic;
-            }
-            TopicAction::CancelNew => self.active_modal = ActiveModal::None,
             TopicAction::Open(id) => self.open_topic(id, window, cx),
-            TopicAction::TogglePick(name) => {
-                let picked = &mut self.topics.new.picked;
-                match picked.iter().position(|n| *n == name) {
-                    Some(at) => drop(picked.remove(at)),
-                    None => picked.push(name),
-                }
-            }
-            TopicAction::PickFolder => {
-                let picked = cx.prompt_for_paths(gpui::PathPromptOptions {
-                    files: false,
-                    directories: true,
-                    multiple: false,
-                    prompt: None,
-                });
-                cx.spawn(async move |this, cx| {
-                    let Ok(Ok(Some(paths))) = picked.await else { return };
-                    let _ = this.update(cx, |app, cx| {
-                        if let Some(path) = paths.first() {
-                            app.topics.new.folder = path.to_string_lossy().into_owned();
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
-            }
-            TopicAction::Create => self.create_topic(window.window_handle(), cx),
             TopicAction::Send => self.submit_topic(true, cx),
             TopicAction::Mention(name) => self.insert_topic_mention(&name, cx),
             TopicAction::Answer(number) => {
@@ -534,39 +502,6 @@ impl KarasApp {
         cx.notify();
     }
 
-    pub(super) fn create_topic(&mut self, wh: AnyWindowHandle, cx: &mut Context<Self>) {
-        let title = self.topics.title.read(cx).text().trim().to_string();
-        let new = &mut self.topics.new;
-        if title.is_empty() || new.picked.is_empty() || new.creating {
-            return;
-        }
-        let members: anyhow::Result<Vec<Member>> =
-            new.picked.iter().map(|name| find_member(name, &self.workspace.bots)).collect();
-        let members = match members {
-            Ok(members) => members,
-            Err(err) => return self.flash_error(err, cx),
-        };
-        new.creating = true;
-        let folder = new.folder.clone();
-        let entity = cx.entity();
-        self.change_topics(
-            cx,
-            move |topics| topics.create(&title, &folder, members),
-            move |app, topic, cx| {
-                app.topics.new.creating = false;
-                let Some(topic) = topic else { return };
-                if app.active_modal == ActiveModal::NewTopic {
-                    app.active_modal = ActiveModal::None;
-                }
-                let id = topic.id.clone();
-                app.topics.list.push(topic);
-                defer_win(&cx.to_async(), wh, &entity, move |app, window, cx| {
-                    app.open_topic(id, window, cx);
-                });
-            },
-        );
-    }
-
     fn topic_actions(&self, wh: AnyWindowHandle, cx: &mut Context<Self>) -> OnTopic {
         let (entity, acx) = (cx.entity(), cx.to_async());
         Arc::new(move |action| {
@@ -588,22 +523,6 @@ impl KarasApp {
         bots.chain(agents).collect()
     }
 
-    pub(super) fn render_new_topic(&self, wh: AnyWindowHandle, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.topic_actions(wh, cx);
-        let new = &self.topics.new;
-        let titled = !self.topics.title.read(cx).text().trim().is_empty();
-        render_new_topic(
-            new,
-            &self.topic_candidates(),
-            &self.topics.title,
-            titled && !new.picked.is_empty() && !new.creating,
-            self.status_banner.as_deref(),
-            self.theme.plain(&self.cfg),
-            self.lang,
-            &on,
-        )
-    }
-
     /// The header and page of the open topic.
     pub(super) fn render_topics(
         &self,
@@ -613,7 +532,6 @@ impl KarasApp {
         let (th, lang) = (self.theme, self.lang);
         let on = self.topic_actions(wh, cx);
         let bots = &self.workspace.bots;
-        let candidates = self.topic_candidates();
 
         let topic = self.topics.topic()?;
         let sessions: HashMap<String, &HerdrPane> = topic
@@ -632,6 +550,16 @@ impl KarasApp {
         };
         let panel = Some(self.topics.panel);
         let header = render_topic_header(&topic.title, &subtitle, panel, th, lang, &on);
+        let is_in = |bot: &str| topic.members.iter().any(|m| m.bot == bot);
+        let mut candidates = self.topic_candidates();
+        candidates.retain(|c| c.bot.is_none_or(|b| !is_in(&b.id)));
+        let leaderless = (!topic.archived && topic.leader().is_none()).then(|| {
+            tr(
+                lang,
+                "No bot leads this topic. Add one to go on.",
+                "这个话题没有机器人带队，加一个机器人才能继续。",
+            )
+        });
         let text = self.topics.input.read(cx).text().to_string();
         let page = render_topic_page(TopicPageProps {
             topic,
@@ -653,7 +581,7 @@ impl KarasApp {
             mention_idx: self.topics.mention_idx,
             form_state: &self.openui_form_state,
             submitted_forms: &self.submitted_openui,
-            banner: self.status_banner.as_deref(),
+            banner: self.status_banner.as_deref().or(leaderless),
             on,
         });
         Some((header, page))

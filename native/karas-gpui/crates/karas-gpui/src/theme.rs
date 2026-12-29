@@ -404,15 +404,17 @@ impl KarasTheme {
 
     /// WindowBackgroundAppearance driven by settings.jsonc `window.material`.
     pub fn window_background_appearance(cfg: &KarasConfig) -> WindowBackgroundAppearance {
-        if Self::is_see_through(cfg) {
+        if cfg.window.image.is_none() && Self::is_see_through(cfg) {
             WindowBackgroundAppearance::Blurred
         } else {
             WindowBackgroundAppearance::Opaque
         }
     }
 
+    /// Whether the panes let what is behind them through: the desktop or a picture.
     pub fn is_see_through(cfg: &KarasConfig) -> bool {
-        matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
+        cfg.window.image.is_some()
+            || matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
     }
 
     /// The ground of the window, around the main pane. The sidebar is part of it.
@@ -424,6 +426,7 @@ impl KarasTheme {
     pub fn ground_cover(cfg: &KarasConfig) -> f64 {
         let op = cfg.window.opacity.clamp(0.35, 1.0);
         match cfg.window.material.as_str() {
+            _ if cfg.window.image.is_some() => op,
             "sidebar" | "frosted" => op,
             "glass" => op * 0.88,
             "glass-clear" => op * 0.74,
@@ -437,6 +440,7 @@ impl KarasTheme {
     pub fn main_cover(cfg: &KarasConfig) -> f64 {
         let op = cfg.window.opacity.clamp(0.35, 1.0);
         let usual = match cfg.window.material.as_str() {
+            _ if cfg.window.image.is_some() => op,
             "frosted" => 1.0 - (1.0 - op) * 0.45,
             "glass" => 1.0 - (1.0 - op) * 0.75,
             "glass-clear" => op * 0.9,

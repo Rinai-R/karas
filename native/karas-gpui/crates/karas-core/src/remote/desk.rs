@@ -1,0 +1,1029 @@
+//! What a paired phone can see and do: the user's bots, sessions and topics.
+//!
+//! A request is `{"method", "params"}`, and an answer `{"ok"}` or `{"error"}`. `home`, `chat` and
+//! `topic` go on: they answer again whenever something they show has changed, until the phone
+//! ends them.
+
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use parking_lot::Mutex;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::sync::{mpsc, watch as state};
+
+use super::link::Request;
+use super::phones::{Phones, Service};
+use super::streams::Message;
+use crate::config::karas_config_dir;
+use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::live::{self, Update};
+use crate::models::{effort_switch_command, load_agent_models_cached, model_switch_command};
+use crate::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
+use crate::topic::{Draft, Member, Post, Topic, Topics, open_questions};
+use crate::topic_cli::{Runner, find_member};
+use crate::transcript::{
+    ChatItem, ChatItemKind, SubagentState, ToolCall, ToolKind, TranscriptLoad, TranscriptSnapshot,
+    TranscriptStore,
+};
+use crate::watch::{Watch, watch};
+use crate::workspace::{
+    KarasBot, KarasProfileSession, KarasWorkspaceFile, load_workspace, partition_bot_panes,
+    update_workspace, workspace_path,
+};
+
+const GATHER: Duration = Duration::from_millis(60);
+/// How often a session is looked at that asks something or is at work: its screen tells nobody
+/// when it changes.
+const LOOK: Duration = Duration::from_millis(700);
+/// How often a question is looked for that isn't on the screen yet.
+const LOOKS: usize = 12;
+/// How many items of a conversation are sent if the phone doesn't say, and at most.
+const ITEMS: u64 = 60;
+const MOST_ITEMS: u64 = 2000;
+/// How long a session that was just told something may take to be seen at work.
+const SEEN_WITHIN: Duration = Duration::from_secs(3);
+const LARGEST_FILE: usize = 32 * 1024 * 1024;
+
+/// Everything as it is now.
+#[derive(Default)]
+struct Now {
+    client: Option<HerdrClient>,
+    sessions: HerdrSnapshot,
+    workspace: KarasWorkspaceFile,
+    topics: Vec<Topic>,
+    topic_notes: HashMap<String, TopicNote>,
+    /// Counts what changed about topics, their posts included.
+    topic_changes: u64,
+}
+
+impl Now {
+    fn client(&self) -> Result<HerdrClient> {
+        self.client.clone().context("herdr-core isn't running on this computer")
+    }
+
+    fn session(&self, address: &str) -> Result<&HerdrPane> {
+        let found = self.sessions.panes.iter().find(|p| p.address == address);
+        found.context("this session is over")
+    }
+
+    fn bot(&self, id: &str) -> Result<&KarasBot> {
+        self.workspace.bots.iter().find(|b| b.id == id).context("this bot is gone")
+    }
+
+    fn note(&self, topic: &str) -> TopicNote {
+        self.topic_notes.get(topic).cloned().unwrap_or_default()
+    }
+}
+
+struct Shared {
+    now: state::Sender<Now>,
+    transcripts: Arc<TranscriptStore>,
+    /// What the sessions ask that wait for the user, by address, and since when.
+    asked: Mutex<HashMap<String, (i64, String)>>,
+    /// Questions are being looked for that aren't drawn yet.
+    looks: AtomicBool,
+}
+
+pub struct Desk {
+    shared: Arc<Shared>,
+    /// Ends when nobody works here anymore.
+    _workspace: Option<Watch>,
+}
+
+impl Desk {
+    pub fn open(transcripts: Arc<TranscriptStore>) -> Result<Self> {
+        let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
+        let (now, _) = state::channel(Now { workspace, ..Now::default() });
+        let shared = Arc::new(Shared { now, transcripts, asked: Mutex::default(), looks: AtomicBool::new(false) });
+
+        let told = Arc::downgrade(&shared);
+        live::follow(move |update| {
+            let Some(shared) = told.upgrade() else { return false };
+            shared.take(update);
+            true
+        })?;
+        let changed = Arc::downgrade(&shared);
+        let workspace = watch(vec![workspace_path()], GATHER, move || {
+            if let (Some(shared), Ok((file, _))) = (changed.upgrade(), load_workspace()) {
+                shared.now.send_if_modified(|now| {
+                    let new = now.workspace != file;
+                    now.workspace = file;
+                    new
+                });
+            }
+        });
+        let workspace = workspace.inspect_err(|err| log::warn!("bots are only read once: {err:#}"));
+        Ok(Self { shared, _workspace: workspace.ok() })
+    }
+}
+
+/// What a list shows of a topic, from its posts up to number `at`.
+#[derive(Debug, Clone, Default)]
+struct TopicNote {
+    at: u64,
+    /// How many questions wait for the user.
+    open: usize,
+    say: String,
+}
+
+impl TopicNote {
+    fn of(topic: &Topic, posts: &[Post]) -> Self {
+        let say = posts.last().map(|post| match post.name.as_str() {
+            "" => post.headline(),
+            name => format!("{name}: {}", post.headline()),
+        });
+        Self { at: topic.latest, open: open_questions(posts).len(), say: say.unwrap_or_default() }
+    }
+}
+
+impl Shared {
+    /// Puts what the sessions ask in place of what they said last. False if some of it isn't drawn
+    /// yet.
+    fn note_questions(&self, panes: &mut [HerdrPane]) -> bool {
+        let Ok(client) = self.now.borrow().client() else { return true };
+        let mut all = true;
+        let mut asked = self.asked.lock();
+        asked.retain(|address, _| panes.iter().any(|p| p.address == *address && asks(p)));
+        for pane in panes.iter_mut().filter(|pane| asks(pane) && pane.has_agent()) {
+            let known = asked.get(&pane.address).filter(|(at, _)| *at == pane.last_active_ms);
+            pane.say = match known {
+                Some((_, question)) => question.clone(),
+                None => {
+                    let screen = client.read_screen(&pane.address, 0).ok();
+                    let prompt = screen.and_then(|s| parse_screen_prompt(&s, &pane.blocked_kind));
+                    let Some(prompt) = prompt else {
+                        all = false;
+                        continue;
+                    };
+                    let words = [prompt.command.as_deref().unwrap_or_default(), &prompt.question, &prompt.title];
+                    let line = words.into_iter().find_map(|text| text.trim().lines().next());
+                    let line = line.unwrap_or_default();
+                    let question: String = line.chars().take(160).collect();
+                    asked.insert(pane.address.clone(), (pane.last_active_ms, question.clone()));
+                    question
+                }
+            };
+        }
+        all
+    }
+
+    /// Looks for questions that weren't drawn yet when their sessions began to wait: nobody tells
+    /// when they are.
+    fn look_for_questions(self: &Arc<Self>) {
+        if self.looks.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let shared = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            for _ in 0..LOOKS {
+                std::thread::sleep(LOOK);
+                let Some(shared) = shared.upgrade() else { return };
+                let mut panes = shared.now.borrow().sessions.panes.clone();
+                let all = shared.note_questions(&mut panes);
+                shared.now.send_if_modified(|now| {
+                    let mut new = false;
+                    for pane in &mut now.sessions.panes {
+                        // Unless it went on meanwhile.
+                        let same = |p: &&HerdrPane| {
+                            p.address == pane.address && p.last_active_ms == pane.last_active_ms
+                        };
+                        if let Some(read) = panes.iter().find(same)
+                            && asks(pane)
+                            && read.say != pane.say
+                        {
+                            pane.say.clone_from(&read.say);
+                            new = true;
+                        }
+                    }
+                    new
+                });
+                if all {
+                    break;
+                }
+            }
+            if let Some(shared) = shared.upgrade() {
+                shared.looks.store(false, Ordering::Release);
+            }
+        });
+    }
+
+    /// Runs on the thread that follows the core.
+    fn take(self: &Arc<Self>, update: Update) {
+        match update {
+            Update::Connected(client) => self.now.send_modify(|now| now.client = Some(client)),
+            Update::Sessions(mut sessions) => {
+                self.transcripts.mark_last_turns(&mut sessions.panes);
+                let all = self.note_questions(&mut sessions.panes);
+                self.now.send_modify(|now| now.sessions = sessions);
+                if !all {
+                    self.look_for_questions();
+                }
+            }
+            Update::Doc(name) => {
+                if name.is_some_and(|name| !name.starts_with("karas.topic")) {
+                    return;
+                }
+                let Ok(client) = self.now.borrow().client() else { return };
+                let topics = Topics::new(client);
+                match topics.list() {
+                    Ok(list) => {
+                        let mut notes = self.now.borrow().topic_notes.clone();
+                        notes.retain(|id, _| list.iter().any(|topic| topic.id == *id));
+                        for topic in &list {
+                            if notes.get(&topic.id).is_some_and(|note| note.at == topic.latest) {
+                                continue;
+                            }
+                            match topics.posts(topic, 0) {
+                                Ok(posts) => {
+                                    notes.insert(topic.id.clone(), TopicNote::of(topic, &posts));
+                                }
+                                Err(err) => log::warn!("a topic's posts can't be read: {err:#}"),
+                            }
+                        }
+                        self.now.send_modify(|now| {
+                            now.topics = list;
+                            now.topic_notes = notes;
+                            now.topic_changes += 1;
+                        });
+                    }
+                    Err(err) => log::warn!("the phone's topics can't be read: {err:#}"),
+                }
+            }
+            Update::Lost => self.now.send_modify(|now| {
+                now.client = None;
+                now.sessions.online = false;
+            }),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Call {
+    method: String,
+    #[serde(default)]
+    params: Value,
+}
+
+impl Service for Desk {
+    fn asked(&self, phones: &Phones, phone: &str, mut request: Request) {
+        let (shared, phones, phone) = (self.shared.clone(), phones.clone(), phone.to_string());
+        tokio::spawn(async move {
+            let Some(Message::Text(text)) = request.next().await else { return };
+            let Ok(Call { method, params }) = serde_json::from_str(&text) else {
+                request.say(&json!({ "error": "not a request" }));
+                return;
+            };
+            let done = match method.as_str() {
+                "home" => shared.home(&mut request).await,
+                "chat" => shared.chat(&mut request, &params).await,
+                "topic" => shared.topic(&mut request, &params).await,
+                "send" => shared.send(&mut request, &params).await,
+                "put" => shared.put(&mut request, &params).await,
+                "hello" => {
+                    let name = params["name"].as_str().unwrap_or_default().to_string();
+                    let addresses = phones.addresses();
+                    let named = tokio::task::spawn_blocking(move || phones.rename(&phone, &name));
+                    if let Ok(Err(err)) = named.await {
+                        log::warn!("the phone's name isn't kept: {err:#}");
+                    }
+                    request.say(&json!({ "ok": { "version": crate::version(), "direct": addresses } }));
+                    Ok(())
+                }
+                _ => {
+                    let act = tokio::task::spawn_blocking(move || shared.act(&method, &params));
+                    act.await.map_err(|_| anyhow!("Karas failed at this")).flatten().map(|value| {
+                        request.say(&json!({ "ok": value }));
+                    })
+                }
+            };
+            if let Err(err) = done {
+                request.say(&json!({ "error": format!("{err:#}") }));
+            }
+        });
+    }
+}
+
+fn text<'a>(params: &'a Value, name: &str) -> Result<&'a str> {
+    params[name].as_str().map(str::trim).with_context(|| format!("{name} is missing"))
+}
+
+/// Text that may be left out.
+fn maybe(params: &Value, name: &str) -> String {
+    params[name].as_str().unwrap_or_default().trim().to_string()
+}
+
+async fn blocking<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> Result<T> {
+    Ok(tokio::task::spawn_blocking(run).await?)
+}
+
+/// It asks something, so a message would be taken for the answer.
+fn asks(pane: &HerdrPane) -> bool {
+    pane.needs_attention() && pane.error.is_empty()
+}
+
+/// Names a question, so that an answer can't be taken for the next one's.
+fn key_of(prompt: &PendingPrompt) -> String {
+    let mut hasher = DefaultHasher::new();
+    (&prompt.title, &prompt.question, &prompt.command).hash(&mut hasher);
+    prompt.options.iter().for_each(|option| option.label.hash(&mut hasher));
+    format!("{:x}", hasher.finish())
+}
+
+// What goes on.
+impl Shared {
+    async fn home(&self, request: &mut Request) -> Result<()> {
+        let mut now = self.now.subscribe();
+        let mut shown = Value::Null;
+        loop {
+            let home = home(&now.borrow_and_update());
+            if home != shown {
+                request.say(&json!({ "ok": home }));
+                shown = home;
+            }
+            tokio::select! {
+                changed = now.changed() => changed?,
+                more = request.next() => if more.is_none() { return Ok(()) },
+            }
+            // What changes together is told together.
+            tokio::time::sleep(GATHER).await;
+        }
+    }
+
+    async fn chat(self: &Arc<Self>, request: &mut Request, params: &Value) -> Result<()> {
+        let address = text(params, "session")?.to_string();
+        let mut limit = params["limit"].as_u64().unwrap_or(ITEMS).clamp(1, MOST_ITEMS) as usize;
+        let mut now = self.now.subscribe();
+        let (tell, mut written) = mpsc::unbounded_channel();
+        let mut file: Option<(PathBuf, Option<Watch>)> = None;
+        let mut known: Option<(PathBuf, u64)> = None;
+        let mut sent = Sent::default();
+        let mut shown = Value::Null;
+        loop {
+            let (pane, client) = {
+                let now = now.borrow_and_update();
+                (now.session(&address)?.clone(), now.client.clone())
+            };
+            let (shared, before) = (self.clone(), known.clone());
+            let (load, prompt, pane) = blocking(move || {
+                let load = shared.load(&pane, client.as_ref(), limit, before.as_ref());
+                let screen = client.as_ref().filter(|_| asks(&pane));
+                let screen = screen.and_then(|client| client.read_screen(&pane.address, 0).ok());
+                let prompt = screen.and_then(|text| parse_screen_prompt(&text, &pane.blocked_kind));
+                (load, prompt, pane)
+            })
+            .await?;
+
+            let mut about = json!({
+                "session": session(&pane),
+                "prompt": prompt.as_ref().map(prompt_json),
+            });
+            let mut items = Value::Null;
+            match load {
+                TranscriptLoad::Unchanged => {
+                    for field in ["settings", "todos"] {
+                        about[field] = shown[field].clone();
+                    }
+                }
+                TranscriptLoad::Missing => {
+                    known = None;
+                    items = sent.update(0, Vec::new());
+                }
+                TranscriptLoad::Loaded(snapshot) => {
+                    known = snapshot.file_path.clone().map(|path| (path, snapshot.file_len));
+                    about["settings"] = settings(&snapshot);
+                    about["todos"] = todos(&snapshot);
+                    let start = snapshot.total_items - snapshot.items.len();
+                    items = sent.update(start, snapshot.items.iter().map(item).collect());
+                }
+            }
+            if about != shown || !items.is_null() {
+                let mut news = about.clone();
+                news["items"] = items;
+                request.say(&json!({ "ok": news }));
+                shown = about;
+            }
+
+            let path = known.as_ref().map(|(path, _)| path.clone());
+            if file.as_ref().map(|(path, _)| path) != path.as_ref() {
+                file = path.map(|path| {
+                    let tell = tell.clone();
+                    let files = TranscriptStore::files_of(&path);
+                    let watched = watch(files, GATHER, move || {
+                        // Nobody listens once the phone has left the conversation.
+                        let _ = tell.send(());
+                    });
+                    (path, watched.ok())
+                });
+            }
+            let restless = pane.is_working() || asks(&pane) || known.is_none();
+            tokio::select! {
+                changed = now.changed() => changed?,
+                Some(()) = written.recv() => {}
+                more = request.next() => match more {
+                    None => return Ok(()),
+                    // It scrolled up and wants to see more.
+                    Some(Message::Text(more)) => {
+                        let more: Value = serde_json::from_str(&more).unwrap_or_default();
+                        if let Some(more) = more["limit"].as_u64() {
+                            limit = more.clamp(1, MOST_ITEMS) as usize;
+                            known = None;
+                        }
+                    }
+                    Some(Message::Binary(_)) => {}
+                },
+                _ = tokio::time::sleep(LOOK), if restless => {}
+            }
+            while written.try_recv().is_ok() {}
+        }
+    }
+
+    async fn topic(&self, request: &mut Request, params: &Value) -> Result<()> {
+        let id = text(params, "topic")?.to_string();
+        let mut now = self.now.subscribe();
+        let mut posts: Vec<Post> = Vec::new();
+        let mut shown = Value::Null;
+        let mut read_at = None;
+        loop {
+            let (client, topic, change) = {
+                let now = now.borrow_and_update();
+                let topic = now.topics.iter().find(|t| t.id == id).cloned();
+                (now.client()?, topic.context("this topic is gone")?, now.topic_changes)
+            };
+            if read_at != Some(change) {
+                read_at = Some(change);
+                let (since, of) = (posts.last().map_or(0, |p| p.number), topic.clone());
+                let new = blocking(move || Topics::new(client).posts(&of, since)).await??;
+                let open_before = posts.len();
+                posts.extend(new);
+                let open: Vec<u64> = open_questions(&posts).iter().map(|p| p.number).collect();
+                let note = TopicNote::of(&topic, &posts);
+                let about = json!({ "topic": topic_json(&topic, &note), "open": open });
+                if about != shown || posts.len() > open_before {
+                    let mut news = about.clone();
+                    news["posts"] = posts[open_before..].iter().map(post).collect();
+                    request.say(&json!({ "ok": news }));
+                    shown = about;
+                }
+            }
+            tokio::select! {
+                changed = now.changed() => changed?,
+                more = request.next() => if more.is_none() { return Ok(()) },
+            }
+        }
+    }
+
+    /// Takes a file, whose bytes follow the request, and keeps it beside a session.
+    async fn put(&self, request: &mut Request, params: &Value) -> Result<()> {
+        let address = text(params, "session")?.to_string();
+        let size = params["size"].as_u64().context("size is missing")? as usize;
+        ensure!(size <= LARGEST_FILE, "this file is too large, 32 MB is the most");
+        let name = Path::new(text(params, "name")?).file_name().context("not a name")?;
+        let name = name.to_string_lossy().into_owned();
+        let client = {
+            let now = self.now.borrow();
+            now.session(&address)?;
+            now.client()?
+        };
+        let mut bytes = Vec::with_capacity(size);
+        while bytes.len() < size {
+            match request.next().await {
+                None => return Ok(()),
+                Some(Message::Binary(more)) => bytes.extend_from_slice(&more),
+                Some(Message::Text(_)) => bail!("these aren't the bytes of a file"),
+            }
+        }
+        ensure!(bytes.len() == size, "this file is longer than it was said to be");
+        let path = blocking(move || client.put_file(&address, &name, &bytes)).await??;
+        request.say(&json!({ "ok": { "path": path } }));
+        Ok(())
+    }
+
+    /// Sends a message once the session is free to take it. If the phone goes away before that,
+    /// it isn't sent, and the phone still has it.
+    async fn send(&self, request: &mut Request, params: &Value) -> Result<()> {
+        let address = text(params, "session")?.to_string();
+        let words = maybe(params, "text");
+        let files = params["files"].as_array().into_iter().flatten();
+        let files: Vec<_> = files.filter_map(|f| f.as_str().map(str::to_string)).collect();
+        ensure!(!words.is_empty() || !files.is_empty(), "there is nothing to send");
+        let mut now = self.now.subscribe();
+        let mut told = false;
+        let (client, message) = loop {
+            {
+                let now = now.borrow_and_update();
+                let pane = now.session(&address)?;
+                ensure!(pane.has_agent(), "a plain terminal would run what it is told");
+                if !pane.is_working() && !asks(pane) {
+                    break (now.client()?, crate::message::Message::new(Some(pane), &words, files));
+                }
+            }
+            if !told {
+                told = true;
+                request.say(&json!({ "ok": { "waiting": true } }));
+            }
+            tokio::select! {
+                changed = now.changed() => changed?,
+                more = request.next() => if more.is_none() { return Ok(()) },
+            }
+        };
+        if !request.is_wanted() {
+            return Ok(());
+        }
+        let to = address.clone();
+        let turn = blocking(move || message.send(&client, &to).0).await??;
+        // Until it is seen at work, so that the next message waits for this one.
+        let seen = now.wait_for(|now| {
+            now.session(&address).map_or(true, |pane| pane.is_working() || pane.turns > turn)
+        });
+        let _ = tokio::time::timeout(SEEN_WITHIN, seen).await;
+        request.say(&json!({ "ok": { "sent": true } }));
+        Ok(())
+    }
+
+    fn load(
+        &self,
+        pane: &HerdrPane,
+        client: Option<&HerdrClient>,
+        limit: usize,
+        known: Option<&(PathBuf, u64)>,
+    ) -> TranscriptLoad {
+        let run = |script: &str, args: &[&str]| {
+            let far = client.zip(pane.machine());
+            let (client, machine) = far.context("herdr-core isn't there")?;
+            client.run_script(machine, script, args)
+        };
+        self.transcripts.load(pane, limit, known, &run)
+    }
+}
+
+// What is done once. All of this may take a while, and runs on a thread of its own.
+impl Shared {
+    fn act(&self, method: &str, params: &Value) -> Result<Value> {
+        let session = || -> Result<(HerdrPane, HerdrClient)> {
+            let now = self.now.borrow();
+            Ok((now.session(text(params, "session")?)?.clone(), now.client()?))
+        };
+        let topics = || Ok::<_, anyhow::Error>(Topics::new(self.now.borrow().client()?));
+        match method {
+            "answer" => {
+                let (pane, client) = session()?;
+                let key = text(params, "key")?;
+                let answer = match (params["option"].as_u64(), params["answer"].as_str()) {
+                    (Some(at), _) => Answer::Option(at as usize),
+                    (None, Some("submit")) => Answer::Submit,
+                    (None, Some("cancel")) => Answer::Cancel,
+                    _ => bail!("no answer is given"),
+                };
+                let same = |now: &PendingPrompt| key_of(now) == key;
+                let taken = answer_prompt(&client, &pane.address, &pane.blocked_kind, same, answer)?;
+                Ok(json!({ "taken": taken }))
+            }
+            "stop" => {
+                let (pane, client) = session()?;
+                client.interrupt(&pane.address)?;
+                Ok(Value::Null)
+            }
+            "close" => {
+                let (pane, client) = session()?;
+                client.kill_terminal(&pane.address)?;
+                Ok(Value::Null)
+            }
+            "rename" => {
+                let (pane, client) = session()?;
+                client.rename(&pane.address, &maybe(params, "name"))?;
+                Ok(Value::Null)
+            }
+            "seen" => {
+                let (pane, client) = session()?;
+                let turn = params["turn"].as_u64().context("turn is missing")?;
+                // Never back to what was new before.
+                if pane.seen.is_none_or(|seen| seen < turn) {
+                    client.set_seen(&pane.address, turn)?;
+                }
+                Ok(Value::Null)
+            }
+            "step" => {
+                let (pane, client) = session()?;
+                let id = text(params, "id")?;
+                let load = self.load(&pane, Some(&client), MOST_ITEMS as usize, None);
+                let TranscriptLoad::Loaded(snapshot) = load else {
+                    bail!("the conversation can't be read");
+                };
+                let found = snapshot.items.iter().rev().find_map(|item| match &item.kind {
+                    ChatItemKind::Tool(call) if item.id == id => Some(step(call)),
+                    ChatItemKind::Thinking { text } if item.id == id => Some(json!({ "text": text })),
+                    _ => None,
+                });
+                found.context("this step is too far back")
+            }
+            "models" => {
+                let (pane, _) = session()?;
+                let launch = load_agent_models_cached(pane.display_agent(), &pane.cwd);
+                let models = launch.models.iter().map(|model| {
+                    json!({
+                        "id": model.id,
+                        "name": model.display_name(),
+                        "group": model.group,
+                        "efforts": launch.efforts_for(&model.id),
+                    })
+                });
+                Ok(json!({ "models": models.collect::<Vec<_>>(), "efforts": launch.efforts }))
+            }
+            "model" | "effort" => {
+                let (pane, client) = session()?;
+                ensure!(!pane.is_working() && !asks(&pane), "it is busy, try again when it is done");
+                let to = text(params, "to")?;
+                ensure!(!to.contains(char::is_control), "not a name");
+                let agent = pane.display_agent();
+                let command = match method {
+                    "model" => model_switch_command(agent, to),
+                    _ => effort_switch_command(agent, to),
+                };
+                client.send_text(&pane.address, &command.context("this agent can't change that")?)?;
+                Ok(Value::Null)
+            }
+            "start" => self.start(params),
+            "assign" => {
+                let (pane, _) = session()?;
+                let bot = params["bot"].as_str();
+                if let Some(bot) = bot {
+                    self.now.borrow().bot(bot)?;
+                }
+                update_workspace(|file| {
+                    let title = pane.conversation_title();
+                    file.assign_session(&pane.address, &title, pane.display_agent(), bot);
+                    Ok(())
+                })?;
+                Ok(Value::Null)
+            }
+            "bot.save" => {
+                let (id, name) = (maybe(params, "id"), text(params, "name")?.to_string());
+                ensure!(!name.is_empty(), "a bot needs a name");
+                let (_, _, id) = update_workspace(|file| {
+                    let new = id.is_empty();
+                    let id = if new { format!("bot-{}", uuid::Uuid::new_v4()) } else { id };
+                    if new {
+                        file.bots.push(KarasBot { id: id.clone(), ..Default::default() });
+                    }
+                    let bot = file.bots.iter_mut().find(|b| b.id == id).context("this bot is gone")?;
+                    bot.name = name;
+                    bot.base_prompt = maybe(params, "prompt");
+                    if let Some(mascot) = params["mascot"].as_str() {
+                        bot.mascot = mascot.to_string();
+                    }
+                    Ok(id)
+                })?;
+                Ok(json!({ "bot": id }))
+            }
+            // Its sessions stay, as they do when it is deleted on the computer.
+            "bot.delete" => {
+                let id = text(params, "id")?;
+                update_workspace(|file| {
+                    file.bots.retain(|bot| bot.id != id);
+                    Ok(())
+                })?;
+                Ok(Value::Null)
+            }
+            "bot.photo" => {
+                let now = self.now.borrow();
+                Ok(json!({ "photo": now.bot(text(params, "id")?)?.photo() }))
+            }
+            // The first of its members leads it.
+            "topic.create" => {
+                let (bots, folder) = {
+                    let now = self.now.borrow();
+                    (now.workspace.bots.clone(), start_folder(&now.sessions))
+                };
+                let folder = Some(maybe(params, "folder")).filter(|f| !f.is_empty()).unwrap_or(folder);
+                let mut members = Vec::new();
+                for id in params["bots"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    let bot = bots.iter().find(|b| b.id == id).context("this bot is gone")?;
+                    members.push(Member::new(bot.name.trim(), &bot.id, "omp"));
+                }
+                for agent in params["agents"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    members.push(find_member(agent, &[])?);
+                }
+                let topic = topics()?.create(text(params, "title")?, &folder, members)?;
+                Ok(json!({ "topic": topic.id }))
+            }
+            "topic.post" => {
+                let (topics, id) = (topics()?, text(params, "topic")?);
+                let files = params["files"].as_array().into_iter().flatten();
+                let draft = Draft {
+                    text: text(params, "text")?.to_string(),
+                    settles: params["settles"].as_u64(),
+                    files: files.filter_map(|f| f.as_str().map(str::to_string)).collect(),
+                    ..Default::default()
+                };
+                let post = topics.post(id, "", &draft)?;
+                let (client, workspace) = {
+                    let now = self.now.borrow();
+                    (now.client()?, now.workspace.clone())
+                };
+                // It is posted, whether or not everyone it calls can be told right now.
+                if let Err(err) = topics.call_members(&Runner { client, workspace }, id) {
+                    log::warn!("members of a topic weren't told: {err:#}");
+                }
+                Ok(json!({ "number": post.number }))
+            }
+            "topic.read" => {
+                let number = params["number"].as_u64().context("number is missing")?;
+                topics()?.mark_read(text(params, "topic")?, number)?;
+                Ok(Value::Null)
+            }
+            "topic.archive" => {
+                topics()?.archive(text(params, "topic")?, "", "")?;
+                Ok(Value::Null)
+            }
+            _ => bail!("this Karas is too old for that"),
+        }
+    }
+
+    /// Starts a session, a bot's main one or a worker for it if `bot` is given.
+    fn start(&self, params: &Value) -> Result<Value> {
+        let (client, bot, folder) = {
+            let now = self.now.borrow();
+            let bot = params["bot"].as_str().map(|id| now.bot(id).cloned()).transpose()?;
+            (now.client()?, bot, start_folder(&now.sessions))
+        };
+        let home = params["home"] == true;
+        ensure!(!home || bot.is_some(), "no bot is given");
+        let agent = Some(maybe(params, "agent")).filter(|agent| !agent.is_empty());
+        let start = AgentStart {
+            cwd: Some(maybe(params, "folder")).filter(|f| !f.is_empty()).unwrap_or(folder),
+            // Only omp is a bot.
+            agent: agent.filter(|_| !home).unwrap_or_else(|| "omp".to_string()),
+            model: maybe(params, "model"),
+            effort: maybe(params, "effort"),
+            instructions: bot.as_ref().map(|bot| bot.base_prompt.clone()).unwrap_or_default(),
+            task: maybe(params, "task"),
+            is_bot: home,
+            ..Default::default()
+        };
+        ensure!(start.agent != "shell", "a phone only starts agents");
+        let pane = client.run_agent(&start)?;
+        if let Some(bot) = bot {
+            let mut session =
+                KarasProfileSession::of_bot(&bot.id, &bot.base_prompt, home, &pane.address);
+            session.agent = start.agent;
+            update_workspace(|file| {
+                file.sessions.push(session);
+                Ok(())
+            })?;
+        }
+        Ok(json!({ "session": pane.address }))
+    }
+}
+
+/// Where a session starts if nobody says: with the others, or in the user's folder.
+fn start_folder(sessions: &HerdrSnapshot) -> String {
+    let first = sessions.panes.iter().find_map(|pane| pane.local_folder());
+    first.map(str::to_string).unwrap_or_else(|| {
+        dirs::home_dir().map_or_else(|| "/".to_string(), |home| home.to_string_lossy().into_owned())
+    })
+}
+
+/// What of a conversation the phone has already.
+#[derive(Default)]
+struct Sent {
+    start: usize,
+    items: Vec<Value>,
+    any: bool,
+}
+
+impl Sent {
+    /// Takes the conversation's items from number `start` on, and gives what to tell the phone:
+    /// those `from` the first that is new or different, which replace all it has from there on.
+    /// Null if it has all of it.
+    fn update(&mut self, start: usize, items: Vec<Value>) -> Value {
+        let total = start + items.len();
+        let mut from = start;
+        if self.any && start >= self.start {
+            let had = |at: usize| self.items.get(at - self.start);
+            from = (start..total).find(|at| had(*at) != Some(&items[at - start])).unwrap_or(total);
+            if from == total && total == self.start + self.items.len() {
+                return Value::Null;
+            }
+        }
+        let news = json!({ "start": start, "from": from, "items": items[from - start..] });
+        *self = Self { start, items, any: true };
+        news
+    }
+}
+
+fn session(pane: &HerdrPane) -> Value {
+    json!({
+        "id": pane.address,
+        "title": pane.conversation_title(),
+        "named": !pane.named.is_empty(),
+        "agent": pane.display_agent(),
+        "machine": pane.machine(),
+        "folder": pane.cwd,
+        "state": if asks(pane) { "asks" }
+            else if !pane.error.is_empty() { "failed" }
+            else if pane.is_working() { "working" }
+            else if pane.background > 0 { "background" }
+            else { "done" },
+        "error": pane.error,
+        "say": pane.say,
+        "at": pane.last_active_ms,
+        "turn": pane.turns,
+        "seen": pane.seen,
+    })
+}
+
+fn home(now: &Now) -> Value {
+    // A side chat belongs to the session it is beside, and a plain terminal is no conversation.
+    let shown = |pane: &&HerdrPane| pane.side_of.is_empty() && pane.has_agent();
+    let panes: Vec<&HerdrPane> = now.sessions.panes.iter().filter(shown).collect();
+    let live: Vec<_> = panes.iter().map(|p| (p.id.clone(), p.address.clone())).collect();
+    let bots = partition_bot_panes(&now.workspace, &live);
+    let owner = |pane: &HerdrPane| {
+        let workers = bots.worker_panes_by_bot.iter();
+        let of = |(bot, ids): (&String, &Vec<String>)| ids.contains(&pane.id).then(|| bot.clone());
+        workers.map(of).find_map(|bot| bot)
+    };
+    let mut folders: Vec<&str> = Vec::new();
+    for pane in &panes {
+        if let Some(folder) = pane.local_folder().filter(|folder| !folders.contains(folder)) {
+            folders.push(folder);
+        }
+    }
+    json!({
+        "computer": now.sessions.host_name,
+        "online": now.client.is_some() && now.sessions.online,
+        "agents": now.sessions.installed_agents.iter().filter(|a| *a != "shell").collect::<Vec<_>>(),
+        "folders": folders,
+        "bots": now.workspace.bots.iter().map(|bot| json!({
+            "id": bot.id,
+            "name": bot.name,
+            "mascot": bot.mascot,
+            "color": bot.color,
+            "photo": bot.photo().is_some(),
+            "glyph": bot.glyph(),
+            "prompt": bot.base_prompt,
+            "home": bots.home_pane_by_bot.get(&bot.id)
+                .and_then(|id| panes.iter().find(|p| p.id == *id))
+                .map(|p| &p.address),
+        })).collect::<Vec<_>>(),
+        "sessions": panes.iter().map(|pane| {
+            let mut row = session(pane);
+            row["bot"] = json!(owner(pane));
+            row["topic"] = json!(pane.topic);
+            row
+        }).collect::<Vec<_>>(),
+        "topics": now.topics.iter().map(|t| topic_json(t, &now.note(&t.id))).collect::<Vec<_>>(),
+    })
+}
+
+fn topic_json(topic: &Topic, note: &TopicNote) -> Value {
+    json!({
+        "id": topic.id,
+        "title": topic.title,
+        "lead": topic.leader().map(|m| &m.id),
+        "members": topic.members.iter().map(|m| json!({
+            "id": m.id, "name": m.name, "bot": m.bot, "agent": m.agent, "session": m.address,
+        })).collect::<Vec<_>>(),
+        "archived": topic.archived,
+        "paused": topic.is_paused(),
+        "latest": topic.latest,
+        "read": topic.read,
+        "at": topic.updated,
+        "open": note.open,
+        "say": note.say,
+    })
+}
+
+fn post(post: &Post) -> Value {
+    json!({
+        "number": post.number,
+        "at": post.at,
+        "from": post.from,
+        "name": post.name,
+        "kind": post.kind,
+        "text": post.text,
+        "to": post.to,
+        "settles": post.settles,
+    })
+}
+
+fn prompt_json(prompt: &PendingPrompt) -> Value {
+    json!({
+        "key": key_of(prompt),
+        "title": prompt.title,
+        "question": prompt.question,
+        "command": prompt.command,
+        "details": prompt.detail_lines,
+        "options": prompt.options.iter().map(|option| json!({
+            "label": option.label, "detail": option.detail, "checked": option.checked,
+        })).collect::<Vec<_>>(),
+        "submit": prompt.is_multi_select(),
+        "cancel": prompt.allow_cancel,
+    })
+}
+
+fn settings(snapshot: &TranscriptSnapshot) -> Value {
+    let settings = &snapshot.settings;
+    json!({
+        "model": settings.model,
+        "effort": settings.effort,
+        "branch": settings.git_branch,
+        "tokens": settings.context_tokens,
+        "window": settings.context_window,
+    })
+}
+
+fn todos(snapshot: &TranscriptSnapshot) -> Value {
+    snapshot.todos.iter().map(|todo| json!({ "text": todo.content, "state": todo.status })).collect()
+}
+
+fn item(item: &ChatItem) -> Value {
+    let mut told = match &item.kind {
+        ChatItemKind::User { text, images, sender } => {
+            json!({ "kind": "user", "text": text, "images": images.len(), "sender": sender })
+        }
+        ChatItemKind::Assistant { text } => json!({ "kind": "assistant", "text": text }),
+        // Unfolded only when asked for, like the rest of a step.
+        ChatItemKind::Thinking { .. } => json!({ "kind": "thinking" }),
+        ChatItemKind::Notice { text } => json!({ "kind": "notice", "text": text }),
+        ChatItemKind::Error { text } => json!({ "kind": "error", "text": text }),
+        ChatItemKind::Tool(call) => json!({
+            "kind": "step",
+            "does": match call.kind() {
+                ToolKind::Read => "read",
+                ToolKind::Edit => "edit",
+                ToolKind::Bash => "run",
+                ToolKind::Other => "other",
+            },
+            "name": call.name,
+            "summary": call.summary,
+            "done": call.done,
+            "failed": call.is_error,
+            "added": call.diff_added,
+            "removed": call.diff_removed,
+            "started": call.started_ms,
+            "ended": call.ended_ms,
+            "agents": call.agents.iter().map(|agent| json!({
+                "id": agent.id,
+                "state": match agent.state {
+                    SubagentState::Running => "working",
+                    SubagentState::Done => "done",
+                    SubagentState::Failed => "failed",
+                    SubagentState::Stopped => "stopped",
+                },
+                "started": agent.started_ms,
+                "ended": agent.ended_ms,
+            })).collect::<Vec<_>>(),
+        }),
+    };
+    told["id"] = json!(item.id);
+    told["time"] = json!(item.time);
+    told
+}
+
+fn step(call: &ToolCall) -> Value {
+    json!({
+        "input": call.input,
+        "result": call.result,
+        "diffs": call.diffs.iter().map(|diff| json!({
+            "path": diff.path, "text": diff.text,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// Where the pairings are kept.
+pub fn phones_dir() -> PathBuf {
+    karas_config_dir().join("phones")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_conversation_is_told_from_where_it_changed() {
+        let items = |words: &[&str]| words.iter().map(|w| json!(w)).collect::<Vec<_>>();
+        let told = |start: u64, from: u64, words: &[&str]| {
+            json!({ "start": start, "from": from, "items": words })
+        };
+        let mut sent = Sent::default();
+        // Nothing there yet is news, too: the phone stops waiting.
+        assert_eq!(sent.update(0, Vec::new()), told(0, 0, &[]));
+        assert_eq!(sent.update(0, Vec::new()), Value::Null);
+        assert_eq!(sent.update(4, items(&["e", "f"])), told(4, 4, &["e", "f"]));
+        // The last one goes on, and another follows; the first is out of the window.
+        assert_eq!(sent.update(5, items(&["f!", "g"])), told(5, 5, &["f!", "g"]));
+        assert_eq!(sent.update(5, items(&["f!", "g", "h"])), told(5, 7, &["h"]));
+        assert_eq!(sent.update(6, items(&["g", "h"])), Value::Null);
+        // It scrolled up.
+        assert_eq!(sent.update(4, items(&["e", "f!", "g", "h"])), told(4, 4, &["e", "f!", "g", "h"]));
+        // Taken back, as when the user goes back in the conversation.
+        assert_eq!(sent.update(4, items(&["e"])), told(4, 5, &[]));
+    }
+}

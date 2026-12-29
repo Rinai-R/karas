@@ -43,19 +43,24 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   // stay as far apart as in the theme, whatever is behind the window.
   // "sidebarColor" and "mainColor" take a color such as "#16213d". It is made as dark, or in a
   // light theme as light, as the text on it needs.
+  // "image" puts a picture behind the window, such as { "path": "~/Pictures/sea.jpg", "fit": "auto" }.
+  // It is never stretched. fit: cover, contain, corner, tile, mirror, or auto to go by its shape.
+  // "x" and "y" (0 to 1) say which part stays in view or where it lies, "zoom" 0.25 to 4, "blur"
+  // 0 to 60. "lightImage" takes its place in a light window.
   "window": { "material": "none", "opacity": 0.78 },
   "ui": { "font": "System", "fontSize": 13 },
   "chat": {
     "fontSize": 13,
     "width": 780, // the most its column takes, 480 to 2400
-    "expand": { "thinking": false, "read": false, "edit": true, "bash": true, "other": false }
+    "expand": { "thinking": true, "read": true, "edit": true, "bash": true, "other": true }
   },
   "sidebar": { "width": 266 },
   "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 },
   "paneGap": 8, // 0, 4, 8, 12
   "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
   "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
-  "updates": true
+  "updates": true,
+  "relay": "https://dsh.r2049.cn" // what phones are paired through
 }
 ```
 
@@ -72,7 +77,7 @@ Agents started from Karas (omp, Claude Code, Codex and pi) are told which built-
 - `openui`: cards, tables, charts and forms in a reply. In the terminal view they appear above the terminal.
 - `diagrams`: Mermaid, SVG, formulas and pictures in a reply
 - `workspace`: arrange the sidebar, and open or close parts of the window
-- `topic`: group chats of several agents
+- `topic`: group chats of several agents. Only bots and the members of a topic are told of it.
 
 Sessions and scripts can use the app's own binary too:
 
@@ -82,6 +87,23 @@ dist/Karas.app/Contents/MacOS/Karas workspace help
 dist/Karas.app/Contents/MacOS/Karas topic help
 dist/Karas.app/Contents/MacOS/Karas app help
 ```
+
+## Topics
+
+A topic is a group chat for the few jobs in which several agents have to know what the others found. Bots start topics when a job needs one, so ask a bot for it. A topic is listed under the bot that leads it.
+
+- A bot always leads. Only that bot, or you, can bring members in, remove them and archive the topic. Other sessions can't start topics. This keeps agents to their part; it isn't a security boundary.
+- It is an inbox beside the members' work. Only an `@` wakes a member, in the one session it has: a bot in its main conversation, a worker in the session it already works in. An agent brought in by name gets a new session. The call brings that post, and one line each of up to 12 others. Members can call each other 60 times until you speak again.
+- The others hear of new posts in passing: up to 8 headlines, only when there is something new, and at most every three minutes while they work. A decision is told right away. omp and Claude Code get this from a hook that Karas passes when it starts them. Codex and the others get it only with the topic commands they run.
+
+## Phones
+
+Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and shows eight digits, and those are entered in Karas. A wrong number takes a new code.
+
+- Phones connect through a [DSH](https://dsh.r2049.cn) relay, which can be one of your own. It passes on what is encrypted between the phone and this computer. If the relay has an account, it is needed to pair, and its password isn't kept.
+- On the same network, or one that Tailscale makes, a phone connects directly, and through the relay if that fails. For this Karas listens on port 47821, or another one if that is taken, once a phone is paired. Only paired phones get an answer, and all of it is encrypted the same way.
+- A paired phone can read, answer and rename sessions, start and close them, and change bots and topics, while Karas is open. Remove it in the same place and it is cut off at once.
+- The pairings and their keys are in `phones` beside `settings.jsonc`, readable only by you. With several copies of Karas open, phones reach the first.
 
 ## Layout
 

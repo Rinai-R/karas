@@ -54,6 +54,7 @@ impl AssetSource for KarasAssets {
             "plus",
             "pencil",
             "settings",
+            "smartphone",
             "bell-off",
             "more-horizontal",
             "git-branch",

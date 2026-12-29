@@ -8,12 +8,15 @@ use serde_json::{Value, json};
 
 use crate::herdr::{AgentStart, HerdrClient, KNOWN_AGENT_CLIS, RpcError, runs_agent};
 use crate::topic::{
-    Call, Docs, Draft, Member, Post, PostKind, Sessions, Topic, Topics, open_questions,
+    Call, Caller, Docs, Draft, Member, Post, PostKind, Sessions, Topic, Topics, open_questions,
 };
-use crate::workspace::{KarasBot, load_workspace};
+use crate::workspace::{
+    KarasBot, KarasProfileSession, KarasWorkspaceFile, load_workspace, update_workspace,
+};
 
 pub(crate) const HELP: &str = "\
-Group chats in which bots and other agents work on one thing with the user.
+Group chats for the few jobs in which several agents have to know what the others found. A bot
+leads each one. Work for a single agent doesn't need one: give it to that agent directly.
 
 Usage: Karas topic <command>
 
@@ -24,15 +27,21 @@ Usage: Karas topic <command>
       --ask                          it is a question, open until it is settled
       --settles <#>                  it answers that question; tells who asked
       --file <path>                  hand over a file (can be repeated)
-  create <title> --with <member>...  start one; the first member leads it
-      --folder <dir>                 where its members work (default: here)
-  add <topic> <member>               bring in a bot by name, or an agent such as claude or codex
-  join <topic>                       take part with the session this runs in
+
+Only for bots, and all but the first only for the one that leads the topic:
+
+  create <title> --with <member>...  start one that you lead; then post who does what
+      --folder <dir>                 where members without a session start (default: here)
+  add <topic> <member>               a bot by name, a session at work such as t7, or an agent such
+                                     as claude or codex, which gets a new session
   remove <topic> <member>
   archive <topic> [<note>]           close it with its decisions, files and open questions
 
-<topic> is an id as `list` prints it. Members work in sessions of their own, started when they
-are first called. Without an @ the user's posts go to the one who leads.";
+<topic> is an id as `list` prints it. A topic is an inbox: a post that calls you is typed into your
+session and wakes you, what calls nobody waits until you read it. So don't wait or poll for
+answers; end your turn, and the next call starts another. Sessions on other machines can't take
+part; a member works there with `hc exec --on <machine>`.
+Post what the others need, such as a result, a blocker or a question, and not how you got there.";
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -60,10 +69,10 @@ impl Docs for HerdrClient {
 /// Runs members as sessions of herdr-core.
 pub struct Runner {
     pub client: HerdrClient,
-    pub bots: Vec<KarasBot>,
+    pub workspace: KarasWorkspaceFile,
 }
 
-impl Sessions for Runner {
+impl Runner {
     fn is_live(&self, address: &str) -> Result<bool> {
         match self.client.call("terminal.get", json!({ "terminal": address }), TIMEOUT) {
             // A shell would run what the member is told.
@@ -73,27 +82,76 @@ impl Sessions for Runner {
         }
     }
 
+    /// The bot called `name`, a new session of that agent, or the session at work there.
+    fn find(&self, name: &str) -> Result<Member> {
+        let unknown = match find_member(name, &self.workspace.bots) {
+            Ok(member) => return Ok(member),
+            Err(err) => err,
+        };
+        let found = self.client.call("terminal.get", json!({ "terminal": name }), TIMEOUT);
+        let Ok(terminal) = found else { return Err(unknown) };
+        let address = terminal["address"].as_str().unwrap_or(name);
+        ensure!(
+            !address.contains('/'),
+            "{name} is on another machine, where it can't reach the topic; bring in an agent here \
+             that works there with `hc exec --on <machine>`"
+        );
+        ensure!(runs_agent(&terminal), "no agent runs in {name}");
+        if let Some(bot) = self.workspace.bot_at(address) {
+            return Ok(Member::new(bot.name.trim(), &bot.id, "omp"));
+        }
+        let snapshot = self.client.fetch_snapshot()?;
+        let pane = snapshot.panes.iter().find(|p| p.address == address);
+        let agent = pane.map(|p| p.display_agent()).filter(|a| !a.is_empty()).unwrap_or("omp");
+        let called = terminal["name"].as_str().filter(|n| !n.is_empty());
+        let called = called.map_or_else(|| agent_name(agent), str::to_string);
+        let mut member = Member::new(&called, "", agent);
+        member.address = address.to_string();
+        Ok(member)
+    }
+}
+
+impl Sessions for Runner {
+    fn session_of(&self, member: &Member) -> Result<Option<String>> {
+        let places = match member.bot.as_str() {
+            "" => vec![member.address.as_str()],
+            bot => self.workspace.homes_of(bot),
+        };
+        for address in places.into_iter().filter(|a| !a.is_empty()) {
+            if self.is_live(address)? {
+                return Ok(Some(address.to_string()));
+            }
+        }
+        Ok(None)
+    }
+
     fn send(&self, address: &str, text: &str) -> Result<()> {
         self.client.send_text(address, text).map(drop)
     }
 
     fn start(&self, topic: &Topic, member: &Member, text: &str) -> Result<String> {
-        let bot = self.bots.iter().find(|b| b.id == member.bot);
-        let prompt = bot.map(|b| b.base_prompt.trim()).unwrap_or_default();
         let mut start = AgentStart {
             cwd: topic.folder.clone(),
             agent: member.agent.clone(),
-            topic: topic.id.clone(),
             task: text.to_string(),
             ..Default::default()
         };
-        // Only some agents take instructions besides the first message.
-        if matches!(member.agent.as_str(), "omp" | "pi" | "claude") {
-            start.instructions = prompt.to_string();
-        } else if !prompt.is_empty() {
-            start.task = format!("{prompt}\n\n{text}");
+        if member.bot.is_empty() {
+            start.topic = topic.id.clone();
+            return Ok(self.client.run_agent(&start)?.address);
         }
-        Ok(self.client.run_agent(&start)?.address)
+        // It becomes the bot's main session, as if the user had written to it.
+        let bot = self.workspace.bots.iter().find(|b| b.id == member.bot);
+        let bot = bot.with_context(|| format!("the bot {} is gone", member.name))?;
+        start.is_bot = true;
+        start.instructions = bot.base_prompt.clone();
+        let address = self.client.run_agent(&start)?.address;
+        let session = KarasProfileSession::of_bot(&bot.id, &bot.base_prompt, true, &address);
+        update_workspace(|wf| {
+            wf.sessions.push(session);
+            Ok(())
+        })?;
+        Ok(address)
     }
 }
 
@@ -122,6 +180,37 @@ pub fn agent_name(agent: &str) -> String {
     first.into_iter().chain(chars).collect()
 }
 
+/// Who runs this program: the session it runs in, or the user in a plain shell.
+fn caller(workspace: &KarasWorkspaceFile) -> Caller {
+    let session = std::env::var("HC_TERMINAL_ID").unwrap_or_default();
+    let bot = workspace.bot_at(&session).map(|b| b.id.clone()).unwrap_or_default();
+    Caller { session, bot }
+}
+
+/// What the hook of an agent asks for before each of its steps: a note on its topics, or nothing.
+/// The agent goes on with its work either way, so what goes wrong here isn't told.
+fn news(args: &[String]) -> Result<String> {
+    let claude = args.iter().any(|a| a == "--claude");
+    let mut event = Value::Null;
+    if claude {
+        event = serde_json::from_reader(std::io::stdin())?;
+    }
+    let name = event["hook_event_name"].as_str().unwrap_or_default();
+    // Its subagents run in the same terminal.
+    if !event["agent_id"].is_null() {
+        return Ok(String::new());
+    }
+    let topics = Topics::new(HerdrClient::connect_default().context("herdr isn't running")?);
+    let caller = caller(&load_workspace()?.0);
+    let spoken_to = name == "UserPromptSubmit" || args.iter().any(|a| a == "--prompt");
+    let Some(note) = topics.news(&caller, spoken_to)? else { return Ok(String::new()) };
+    if !claude {
+        return Ok(note);
+    }
+    let out = json!({ "hookEventName": name, "additionalContext": note });
+    Ok(json!({ "hookSpecificOutput": out }).to_string())
+}
+
 /// Runs the command with the arguments after `topic` and returns what it prints.
 pub fn run(args: &[String]) -> Result<String> {
     let (command, args) = match args.split_first() {
@@ -131,20 +220,38 @@ pub fn run(args: &[String]) -> Result<String> {
     if matches!(command, "help" | "--help" | "-h") {
         return Ok(HELP.to_string());
     }
+    if command == "news" {
+        return Ok(news(args).unwrap_or_default());
+    }
     let mut args = Args::parse(command, args)?;
     let client = HerdrClient::connect_default().context("herdr isn't running")?;
-    let bots = load_workspace()?.0.bots;
+    let workspace = load_workspace()?.0;
     let topics = Topics::new(client.clone());
-    let runner = Runner { client: client.clone(), bots };
-    let own = std::env::var("HC_TERMINAL_ID").ok().filter(|id| !id.is_empty());
-    // Who runs this: a member by its session, or the user in a plain shell.
-    let caller = |topic: &Topic| -> Result<String> {
-        let Some(own) = &own else { return Ok(String::new()) };
-        let member = topic.members.iter().find(|m| m.address == *own);
-        let member = member.with_context(|| {
-            format!("this session isn't in that topic; `topic join {}` takes part", topic.id)
-        })?;
-        Ok(member.id.clone())
+    let caller = caller(&workspace);
+    let runner = Runner { client, workspace };
+    // The id of the member that posts, empty for the user.
+    let author = |topic: &Topic| -> Result<String> {
+        if caller.session.is_empty() {
+            return Ok(String::new());
+        }
+        let seat = topic.seat(&caller).context("this session isn't in that topic")?;
+        Ok(seat.id.clone())
+    };
+    let may_manage = |topic: &Topic| -> Result<()> {
+        let leader = topic.leader();
+        let leads = !caller.bot.is_empty() && leader.is_none_or(|m| m.bot == caller.bot);
+        ensure!(
+            caller.session.is_empty() || leads,
+            "only the bot that leads the topic can do that{}",
+            leader.map(|m| format!("; ask @{} in it", m.name)).unwrap_or_default()
+        );
+        Ok(())
+    };
+    // Not every agent has a hook, so what is new elsewhere also comes with what it asked for. That
+    // was done by then, whatever happens here.
+    let with_news = |out: String| match topics.news(&caller, true) {
+        Ok(Some(note)) => format!("{out}\n\n{note}"),
+        _ => out,
     };
     match command {
         "list" => {
@@ -152,12 +259,17 @@ pub fn run(args: &[String]) -> Result<String> {
             let mut out = String::new();
             for topic in topics.list()?.iter().filter(|t| !t.archived) {
                 let names: Vec<&str> = topic.members.iter().map(|m| m.name.as_str()).collect();
-                let here = own.as_ref().is_some_and(|o| topic.members.iter().any(|m| m.address == *o));
+                let role = match topic.seat(&caller) {
+                    Some(m) => {
+                        let role = if topic.is_led_by(m) { "you lead it" } else { "you are in it" };
+                        format!("  ({role}, {} new)", topic.latest.saturating_sub(m.seen()))
+                    }
+                    None => String::new(),
+                };
                 out += &format!(
-                    "{}  {}{}\n    {} posts; members: {}\n    folder: {}\n",
+                    "{}  {}{role}\n    {} posts; members: {}\n    folder: {}\n",
                     topic.id,
                     topic.title,
-                    if here { "  (you are in it)" } else { "" },
                     topic.latest,
                     names.join(", "),
                     topic.folder
@@ -169,11 +281,8 @@ pub fn run(args: &[String]) -> Result<String> {
             let topic = topics.topic(&args.next("which topic?")?)?;
             let since = args.since.take().unwrap_or(0);
             args.done()?;
-            let posts = match caller(&topic) {
-                Ok(member) if !member.is_empty() => topics.read_as(&topic.id, &member, since)?,
-                _ => topics.posts(&topic, since)?,
-            };
-            Ok(transcript(&topic, &posts, since == 0))
+            let posts = topics.read_as(&topic.id, &caller, since)?;
+            Ok(with_news(transcript(&topic, &posts, since == 0)))
         }
         "post" => {
             let topic = topics.topic(&args.next("which topic?")?)?;
@@ -189,44 +298,50 @@ pub fn run(args: &[String]) -> Result<String> {
                 files: absolute(std::mem::take(&mut args.files))?,
             };
             args.done()?;
-            let post = topics.post(&topic.id, &caller(&topic)?, &draft)?;
-            Ok(outcome(format!("posted #{}", post.number), &topics.call_members(&runner, &topic.id)?))
+            let post = topics.post(&topic.id, &author(&topic)?, &draft)?;
+            topics.saw(&topic.id, &caller, post.number - 1, post.number)?;
+            let calls = topics.call_members(&runner, &topic.id)?;
+            Ok(with_news(outcome(format!("posted #{}", post.number), &calls)))
         }
         "create" => {
             let title = args.next("what is it about?")?;
             let with = std::mem::take(&mut args.with);
             let folder = args.folder.take().unwrap_or_else(|| ".".to_string());
             args.done()?;
-            ensure!(!with.is_empty(), "who takes part? --with <bot or agent>");
-            let members = with.iter().map(|n| find_member(n, &runner.bots)).collect::<Result<_>>()?;
+            ensure!(!with.is_empty(), "who takes part? --with <bot, session or agent>");
+            let bot = runner.workspace.bots.iter().find(|b| b.id == caller.bot);
+            let bot = bot.context("only bots start topics; tell the bot you work for what you need")?;
+            let mut members = vec![Member::new(bot.name.trim(), &bot.id, "omp")];
+            for name in &with {
+                let member = runner.find(name)?;
+                if member.bot != bot.id {
+                    members.push(member);
+                }
+            }
             let topic = topics.create(&title, &absolute(vec![folder])?[0], members)?;
-            Ok(format!("created {} {:?}", topic.id, topic.title))
+            let names: Vec<&str> = topic.members.iter().map(|m| m.name.as_str()).collect();
+            Ok(format!(
+                "created {} {:?}; members: {}\nNobody was called yet: post who does what, then end \
+                 your turn. @{} in the topic wakes you.",
+                topic.id,
+                topic.title,
+                names.join(", "),
+                names[0]
+            ))
         }
         "add" => {
-            let id = args.next("which topic?")?;
-            let name = args.next("who? a bot or an agent")?;
-            args.done()?;
-            let member = topics.add_member(&id, &find_member(&name, &runner.bots)?)?;
-            Ok(format!("{} is in the topic", member.name))
-        }
-        "join" => {
             let topic = topics.topic(&args.next("which topic?")?)?;
+            let name = args.next("who? a bot, a session or an agent")?;
             args.done()?;
-            let own = own.clone().context("this doesn't run in a session")?;
-            ensure!(caller(&topic).is_err(), "this session is in that topic already");
-            let snapshot = client.fetch_snapshot()?;
-            let pane = snapshot.panes.iter().find(|p| p.address == own);
-            let agent = pane.map(|p| p.display_agent()).filter(|a| !a.is_empty()).unwrap_or("omp");
-            let mut member = Member::new(&agent_name(agent), "", agent);
-            member.address = own;
-            let member = topics.add_member(&topic.id, &member)?;
-            let posts = topics.posts(&topic, 0)?;
-            Ok(format!("you are {} here\n\n{}", member.name, transcript(&topic, &posts, true)))
+            may_manage(&topic)?;
+            let member = topics.add_member(&topic.id, &runner.find(&name)?)?;
+            Ok(format!("{} is in the topic", member.name))
         }
         "remove" => {
             let topic = topics.topic(&args.next("which topic?")?)?;
             let name = args.next("who?")?;
             args.done()?;
+            may_manage(&topic)?;
             let name = name.trim_start_matches('@');
             let member = topic.members.iter().find(|m| m.name.eq_ignore_ascii_case(name));
             let member = member.with_context(|| format!("{name:?} isn't in that topic"))?;
@@ -237,7 +352,8 @@ pub fn run(args: &[String]) -> Result<String> {
             let topic = topics.topic(&args.next("which topic?")?)?;
             let note = args.rest().join(" ");
             args.done()?;
-            Ok(topics.archive(&topic.id, &caller(&topic)?, &note)?.text)
+            may_manage(&topic)?;
+            Ok(topics.archive(&topic.id, &author(&topic)?, &note)?.text)
         }
         other => bail!("unknown command {other:?}\n\n{HELP}"),
     }

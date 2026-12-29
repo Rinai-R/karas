@@ -78,6 +78,38 @@ fn a_session_on_another_computer_shows_its_conversation() {
 }
 
 #[test]
+fn a_session_keeps_the_name_it_is_given_until_that_is_taken_back() {
+    e2e(two_sessions, |t| {
+        let title = |t: &mut E2e| {
+            let panes = |app: &KarasApp| app.sessions.snapshot().panes.clone();
+            let panes = t.app(|app, _| panes(app));
+            panes.iter().find(|p| p.address == "t2").unwrap().conversation_title()
+        };
+        let own = title(t);
+        let rename = |t: &mut E2e, name: &str| {
+            t.hover("sb-pane-hc:t2");
+            t.press(MouseButton::Right, 1);
+            t.release(MouseButton::Right, 1);
+            t.click("sb-ctx-rename");
+            t.bounds("rename-session-card");
+            t.run(400);
+            // The old name is selected, so typing replaces it.
+            t.keys("backspace");
+            t.type_text(name);
+            t.shot("rename");
+            t.keys("enter");
+            t.until("the dialog to go", |t| !t.sees("rename-session-card"));
+        };
+        rename(t, "Release work");
+        assert_eq!(title(t), "Release work");
+        let label = json!({ "terminal": "t2", "labels": { "karas.title": "Release work" } });
+        t.until("the core to know", |t| t.core.calls("terminal.label").contains(&label));
+        rename(t, "");
+        t.until("its own name", |t| title(t) == own);
+    });
+}
+
+#[test]
 fn closing_a_session_asks_and_then_ends_it() {
     e2e(two_sessions, |t| {
         t.open_session("t1");
@@ -201,13 +233,9 @@ fn a_bot_gets_an_animal_or_a_picture_as_its_avatar() {
 fn everything_new_is_made_in_the_same_kind_of_dialog() {
     e2e(two_sessions, |t| {
         t.open_session("t1");
-        let kinds = [
-            ("sb-new-bot-btn", "bot-modal"),
-            ("sb-new-topic-btn", "topic-new"),
-            ("sb-chats-new-btn", "new-chat"),
-        ];
-        let buttons = kinds.map(|(open, _)| t.bounds(open));
-        assert!(buttons.iter().all(|b| b.left() == buttons[0].left() && b.size == buttons[0].size));
+        let kinds = [("sb-new-bot-btn", "bot-modal"), ("sb-chats-new-btn", "new-chat")];
+        let [bots, chats] = kinds.map(|(open, _)| t.bounds(open));
+        assert!(bots.left() == chats.left() && bots.size == chats.size);
 
         let mut places = Vec::new();
         for (open, dialog) in kinds {
@@ -232,13 +260,8 @@ fn everything_new_is_made_in_the_same_kind_of_dialog() {
         t.click("sb-new-bot-btn");
         t.type_text("Bea");
         t.keys("enter");
-        t.until("the bot", |t| t.app(|app, _| app.workspace.bots.iter().any(|b| b.name == "Bea")));
+        t.until("the bot", |t| !t.app(|app, _| app.workspace.bots.is_empty()));
         t.until("the dialog to go", |t| !t.sees("bot-modal-card"));
-        t.click("sb-new-topic-btn");
-        t.type_text("Plans");
-        t.click("topic-pick-Bea");
-        t.keys("enter");
-        t.until("the topic", |t| t.sees("topic-input") && !t.sees("topic-new-card"));
     });
 }
 

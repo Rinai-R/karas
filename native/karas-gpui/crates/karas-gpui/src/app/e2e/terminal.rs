@@ -218,3 +218,257 @@ fn a_card_is_answered_above_the_terminal() {
         t.until("the card to go", |t| !t.sees("card-dock"));
     });
 }
+
+fn cell(t: &mut E2e, col: usize, row: usize) -> Point<Pixels> {
+    t.app(|app, cx| app.terminal_view.read(cx).cell_center(col, row))
+}
+
+/// Has the program clear its screen and print this.
+fn print(t: &mut E2e, output: &str) {
+    t.core.print("t1", &format!("\x1b[2J\x1b[H{output}"));
+    t.run(100);
+}
+
+/// What the program was sent since `before`.
+fn typed_since(t: &mut E2e, before: &str) -> String {
+    t.run(60);
+    t.core.typed("t1").strip_prefix(before).unwrap().to_string()
+}
+
+fn cmd_click(t: &mut E2e, button: MouseButton, col: usize, row: usize) {
+    let (position, modifiers) = (cell(t, col, row), Modifiers::command());
+    t.input(PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: None, modifiers }));
+    t.input(PlatformInput::MouseDown(MouseDownEvent {
+        button,
+        position,
+        modifiers,
+        click_count: 1,
+        first_mouse: false,
+    }));
+    t.input(PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count: 1 }));
+}
+
+/// ⌘-clicks a cell and says what that opened.
+#[track_caller]
+fn opens(t: &mut E2e, button: MouseButton, col: usize, row: usize) -> String {
+    let count = t.opened().len();
+    cmd_click(t, button, col, row);
+    t.until("something opened", |t| t.opened().len() > count);
+    t.opened().pop().unwrap()
+}
+
+#[test]
+fn cmd_and_either_button_open_a_link() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        let (left, right) = (MouseButton::Left, MouseButton::Right);
+        // An address on screen, which Chinese text goes on after without a space.
+        print(t, "see https://a.dev/x. 打开https://b.dev/y查看");
+        for button in [left, right] {
+            assert_eq!(opens(t, button, 8, 0), "https://a.dev/x");
+            assert_eq!(opens(t, button, 30, 0), "https://b.dev/y");
+        }
+        // One that goes on in the next row.
+        let cols = t.core.screen_size("t1").0 as usize;
+        let long = format!("https://c.dev/{}end", "p".repeat(cols));
+        print(t, &long);
+        assert_eq!(opens(t, left, 5, 0), long);
+        assert_eq!(opens(t, right, 5, 1), long);
+        // A link that only the program knows, as OMP prints them.
+        print(t, "\x1b]8;;https://d.dev/pull/60\x1b\\PR 60\x1b]8;;\x1b\\ is out");
+        assert_eq!(opens(t, right, 2, 0), "https://d.dev/pull/60");
+        t.shot("link");
+        // Programs that take the mouse don't get these clicks, nor only their end.
+        print(t, "\x1b[?1002h\x1b[?1006hhttps://e.dev/x");
+        let before = t.core.typed("t1");
+        assert_eq!(opens(t, left, 9, 0), "https://e.dev/x");
+        assert_eq!(opens(t, right, 9, 0), "https://e.dev/x");
+        assert_eq!(typed_since(t, &before), "");
+        cmd_click(t, left, 40, 3);
+        assert!(typed_since(t, &before).contains(";41;4M"), "a click beside a link is its own");
+    });
+}
+
+#[test]
+fn cmd_click_opens_a_file_the_program_names() {
+    use std::os::unix::fs::PermissionsExt;
+    e2e(with_screen, |t| {
+        std::fs::create_dir_all(t.home.join("work/src")).unwrap();
+        std::fs::write(t.home.join("work/src/main.rs"), "").unwrap();
+        std::fs::write(t.home.join("work/run.sh"), "").unwrap();
+        let run = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(t.home.join("work/run.sh"), run).unwrap();
+        show_terminal(t);
+        let file = |t: &E2e, name: &str| t.home.join("work").join(name).to_string_lossy().into_owned();
+        print(t, "at src/main.rs:3:14\r\n修改了（src/main.rs）\r\n./run.sh\r\nno/such/file.rs");
+        assert_eq!(opens(t, MouseButton::Left, 6, 0), file(t, "src/main.rs"));
+        assert_eq!(opens(t, MouseButton::Right, 12, 1), file(t, "src/main.rs"));
+        // Shown in Finder: opening it would run it.
+        assert_eq!(opens(t, MouseButton::Left, 4, 2), format!("-R {}", file(t, "run.sh")));
+        let count = t.opened().len();
+        cmd_click(t, MouseButton::Left, 4, 3);
+        t.run(200);
+        assert_eq!(t.opened().len(), count);
+    });
+}
+
+#[test]
+fn a_far_sessions_paths_dont_open_files_of_this_machine() {
+    let far = |core: &FakeCore| {
+        let address = core.add_far_session("zsh", "work");
+        core.print(&address, "\x1b[2J\x1b[H/etc/hosts https://a.dev/x");
+    };
+    e2e(far, |t| {
+        t.open_session("box/t1");
+        t.until("its screen", |t| screen(t).first().is_some_and(|row| row.starts_with("/etc")));
+        assert_eq!(opens(t, MouseButton::Left, 16, 0), "https://a.dev/x");
+        cmd_click(t, MouseButton::Left, 4, 0);
+        t.run(200);
+        assert_eq!(t.opened().len(), 1);
+    });
+}
+
+#[test]
+fn the_program_is_told_the_cell_the_mouse_is_on() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        print(t, "\x1b[?1002h\x1b[?1006h");
+        let cols = t.core.screen_size("t1").0 as usize;
+        for col in [0, 60, cols - 1] {
+            let before = t.core.typed("t1");
+            let at = cell(t, col, 5);
+            t.click_at(at);
+            let n = col + 1;
+            assert_eq!(typed_since(t, &before), format!("\x1b[<0;{n};6M\x1b[<0;{n};6m"));
+        }
+        // A drag tells of each cell once, and ends where the mouse is let go outside.
+        let before = t.core.typed("t1");
+        let at = cell(t, 30, 5);
+        t.move_to(at, None);
+        t.press(MouseButton::Left, 1);
+        for step in 0..4 {
+            t.move_to(at + point(px(step as f32 * 0.5), px(0.0)), Some(MouseButton::Left));
+        }
+        let next = cell(t, 31, 5);
+        t.move_to(next, Some(MouseButton::Left));
+        t.move_to(point(px(20.0), px(400.0)), Some(MouseButton::Left));
+        t.release(MouseButton::Left, 1);
+        let told = typed_since(t, &before);
+        assert_eq!(told.matches("\x1b[<32;32;6M").count(), 1, "{told:?}");
+        assert!(told.matches("\x1b[<32;31;6M").count() <= 1, "{told:?}");
+        assert!(told.starts_with("\x1b[<0;31;6M") && told.ends_with('m'), "{told:?}");
+    });
+}
+
+/// Drags over the text from one cell to another and copies it.
+fn copied(t: &mut E2e, from: (usize, usize), to: (usize, usize)) -> String {
+    let (from, to) = (cell(t, from.0, from.1), cell(t, to.0, to.1) + point(px(3.0), px(0.0)));
+    t.drag(from - point(px(3.0), px(0.0)), to);
+    t.keys("cmd-c");
+    t.clipboard()
+}
+
+#[test]
+fn copying_gives_the_text_that_was_selected() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        print(t, "中文 wide");
+        assert_eq!(copied(t, (0, 0), (8, 0)), "中文 wide");
+        let cols = t.core.screen_size("t1").0 as usize;
+        let long = format!("echo {}end", "p".repeat(cols));
+        print(t, &long);
+        assert_eq!(copied(t, (0, 0), (7, 1)), long);
+        // A tool that shows up beside a selection copies it, and puts back what was there before.
+        t.window(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into())));
+        t.keys("cmd-c");
+        assert_eq!(t.clipboard(), long);
+        let before = t.core.typed("t1");
+        t.keys("cmd-v");
+        assert_eq!(typed_since(t, &before), long);
+
+        // The text stays selected while more is printed and while it is scrolled.
+        let lines: String = (1..=80).map(|n| format!("line {n}\r\n")).collect();
+        print(t, &lines);
+        for scroll in [false, true] {
+            let wanted = screen(t)[8].clone();
+            let (from, to) = (cell(t, 0, 8), cell(t, 6, 8));
+            t.drag(from - point(px(3.0), px(0.0)), to + point(px(3.0), px(0.0)));
+            if scroll {
+                t.wheel(100.0);
+            } else {
+                t.core.print("t1", "more\r\nmore\r\nmore\r\n");
+                t.run(100);
+            }
+            t.keys("cmd-c");
+            assert_eq!(t.clipboard(), wanted);
+        }
+
+        t.keys("cmd-a cmd-c");
+        let all = t.clipboard();
+        assert!(all.starts_with("top line") || all.contains("line 1\nline 2\n"), "{all}");
+        assert!(all.ends_with("more"), "{all}");
+
+        // What the program itself puts on the clipboard.
+        t.core.print("t1", "\x1b]52;c;5aSN5Yi2\x07");
+        t.until("its text", |t| t.clipboard() == "复制");
+
+        // Dragging past the top goes on into what has scrolled away.
+        t.keys("a");
+        let top = screen(t)[0].clone();
+        let from = cell(t, 0, 5);
+        t.move_to(from, None);
+        t.press(MouseButton::Left, 1);
+        let above = cell(t, 0, 0) - point(px(0.0), px(30.0));
+        t.move_to(above, Some(MouseButton::Left));
+        t.run(500);
+        t.release(MouseButton::Left, 1);
+        t.keys("cmd-c");
+        let text = t.clipboard();
+        assert!(text.contains(&top) && text.lines().count() > 8, "{text}");
+    });
+}
+
+#[test]
+fn a_double_click_selects_a_word_and_a_triple_click_the_line() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        print(t, "cargo test src/main.rs，然后提交");
+        let click = |t: &mut E2e, col: usize, times: usize| {
+            let at = cell(t, col, 0);
+            t.move_to(at, None);
+            for n in 1..=times {
+                t.press(MouseButton::Left, n);
+                t.release(MouseButton::Left, n);
+            }
+            t.keys("cmd-c");
+            t.clipboard()
+        };
+        assert_eq!(click(t, 15, 2), "src/main.rs");
+        assert_eq!(click(t, 2, 2), "cargo");
+        assert_eq!(click(t, 2, 3), "cargo test src/main.rs，然后提交");
+    });
+}
+
+#[test]
+fn finding_reaches_what_has_scrolled_away() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        let lines: String = (1..=200).map(|n| format!("row {n}.\r\n")).collect();
+        print(t, &lines);
+        t.click("ghostty-terminal-root");
+        assert!(!screen(t).iter().any(|row| row == "row 7."));
+        t.keys("cmd-f");
+        t.type_text("Row 7.");
+        assert_eq!(t.core.typed("t1"), "", "what is searched for went to the program");
+        t.until("the row", |t| screen(t).iter().any(|row| row == "row 7."));
+        t.shot("found");
+        // The newest first, then older ones.
+        t.keys("cmd-a");
+        t.type_text("row 1");
+        t.until("the newest", |t| screen(t).iter().any(|row| row == "row 199."));
+        t.keys("enter");
+        t.until("the one before", |t| screen(t).iter().any(|row| row == "row 198."));
+        t.keys("escape");
+        t.until("the bar to go", |t| !t.sees("term-find-bar"));
+    });
+}

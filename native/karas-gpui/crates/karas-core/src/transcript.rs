@@ -13,7 +13,11 @@ use std::time::{Duration, SystemTime};
 use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
 
+mod commands;
 mod opencode;
+
+pub(crate) use commands::live_dir;
+pub use commands::{Command, CommandState, Commands, running_commands};
 
 #[derive(Debug, Clone, Default)]
 pub struct ToolCall {
@@ -33,6 +37,8 @@ pub struct ToolCall {
     pub ended_ms: Option<i64>,
     /// Those it handed work to.
     pub agents: Vec<Subagent>,
+    /// The commands of a shell call, once they are done.
+    pub commands: Commands,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1018,6 +1024,7 @@ impl TranscriptStore {
                 let last = self.last_turn(pane, now);
                 pane.background = last.jobs.iter().filter(|job| job.runs(pane, now)).count();
                 pane.error = last.error;
+                pane.say = last.say;
             }
         }
     }
@@ -1090,6 +1097,7 @@ fn read_tail(path: &Path, most: u64) -> Option<Vec<u8>> {
 struct LastTurn {
     /// The error its last message is, if it is one.
     error: String,
+    say: String,
     jobs: Vec<Job>,
 }
 
@@ -1113,6 +1121,7 @@ fn read_last_turn(path: &Path) -> Option<LastTurn> {
     let tail = read_tail(path, 512 * 1024)?;
     Some(LastTurn {
         error: last_turn_error(&tail).unwrap_or_default(),
+        say: last_said(&tail).unwrap_or_default(),
         jobs: open_jobs(&String::from_utf8_lossy(&tail)),
     })
 }
@@ -1137,6 +1146,38 @@ fn last_turn_error(tail: &[u8]) -> Option<String> {
         }
     }
     None
+}
+
+/// The first line of what the agent said last, without its Markdown.
+fn last_said(tail: &[u8]) -> Option<String> {
+    let said = |record: &Value| {
+        let message = &record["message"];
+        match record["type"].as_str()? {
+            "message" if message["role"] == "assistant" => {
+                Some(extract_claude_result_text(message.get("content")))
+            }
+            "assistant" if record["isSidechain"] != true => {
+                Some(extract_claude_result_text(message.get("content")))
+            }
+            "event_msg" if record["payload"]["type"] == "agent_message" => {
+                non_empty_str(record["payload"].get("message"))
+            }
+            _ => None,
+        }
+    };
+    tail.rsplit(|&b| b == b'\n').find_map(|line| {
+        let text = said(&serde_json::from_slice(line).ok()?)?;
+        // A heading says less than what is below it.
+        let lines = || text.lines().map(str::trim).filter(|line| !line.is_empty());
+        let line = lines().find(|line| !line.starts_with('#')).or_else(|| lines().next())?;
+        let line = plain_line(line);
+        Some(line.chars().take(160).collect())
+    })
+}
+
+fn plain_line(line: &str) -> String {
+    let line = line.trim().trim_start_matches(['#', '>', '-', '*', '`']).trim_start();
+    line.replace("**", "").replace('`', "")
 }
 
 /// The jobs that were started and haven't told how they ended.
@@ -1361,7 +1402,11 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                     }
                     "assistant" => {
                         if let Some(model) = non_empty_str(m.get("model")) {
-                            settings.model = model;
+                            // Named the way the agent lists its models.
+                            settings.model = match non_empty_str(m.get("provider")) {
+                                Some(provider) => format!("{provider}/{model}"),
+                                None => model,
+                            };
                         }
                         if let Some(lvl) = non_empty_str(m.get("thinkingLevel")) {
                             apply_pi_effort(settings, &lvl);
@@ -1474,6 +1519,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                             started_ms: record_ms(e.get("timestamp")),
                                             ended_ms: None,
                                             agents: Vec::new(),
+                                            commands: Commands::default(),
                                         }),
                                     });
                                 }
@@ -1542,6 +1588,9 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            if let Some(trace) = details.and_then(|d| d.get("trace")) {
+                                tc.commands = Commands::read(trace);
+                            }
                             if tc.name.eq_ignore_ascii_case("task") {
                                 tc.agents = started_agents(details, at);
                                 for agent in &tc.agents {
@@ -2080,6 +2129,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                             started_ms: record_ms(e.get("timestamp")),
                             ended_ms: None,
                             agents: Vec::new(),
+                            commands: Commands::default(),
                         }),
                     });
                 }
@@ -2369,6 +2419,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                                 started_ms: record_ms(e.get("timestamp")),
                                 ended_ms: None,
                                 agents: Vec::new(),
+                                commands: Commands::default(),
                             }),
                         });
                     }
@@ -3104,6 +3155,10 @@ mod tests {
         assert_eq!(error_of(&[failed, exit, ""]).as_deref(), Some("connection lost"));
         assert_eq!(error_of(&[failed, user]), None);
         assert_eq!(error_of(&[claude]).as_deref(), Some("API Error: 529"));
+        let said = r#"{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"\n## Result\n\n- **Done**: `a_b` is in.\nMore."}]}}"#;
+        let step = r#"{"type":"message","message":{"role":"assistant","content":[{"type":"toolCall"}]}}"#;
+        fs::write(&file, [said, step, user].join("\n")).unwrap();
+        assert_eq!(read_last_turn(&file).unwrap().say, "Done: a_b is in.");
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -3297,14 +3352,14 @@ mod tests {
             r#"{"type":"message","id":"a1","timestamp":"2026-12-27T01:00:05Z","message":{"role":"assistant","model":"codex/gpt-6.3-astra","content":[{"type":"thinking","thinking":"Inspecting file first"},{"type":"toolCall","id":"call_edit_1","name":"edit","arguments":{"path":"src/main.rs","oldText":"fn main() {\n    old();\n}","newText":"fn main() {\n    new_a();\n    new_b();\n}"}}],"usage":{"input":12000,"output":300,"cacheRead":4000,"cacheWrite":500,"contextWindow":200000},"stopReason":"toolUse"}}"#,
             r#"{"type":"message","id":"tr1","timestamp":"2026-12-27T01:00:06Z","message":{"role":"toolResult","toolCallId":"call_edit_1","content":[{"type":"text","text":"Updated src/main.rs"}],"isError":false}}"#,
             // Synthetic 1-token cacheRead placeholder must be skipped so 16500 stays intact!
-            r#"{"type":"message","id":"a2","timestamp":"2026-12-27T01:00:07Z","message":{"role":"assistant","model":"codex/gpt-6.3-astra","content":[{"type":"text","text":"All done!"}],"usage":{"input":0,"output":0,"cacheRead":1,"cacheWrite":0},"stopReason":"stop"}}"#,
+            r#"{"type":"message","id":"a2","timestamp":"2026-12-27T01:00:07Z","message":{"role":"assistant","provider":"magpie","model":"codex/gpt-6.3-astra","content":[{"type":"text","text":"All done!"}],"usage":{"input":0,"output":0,"cacheRead":1,"cacheWrite":0},"stopReason":"stop"}}"#,
         ]
         .join("\n");
         fs::write(&file, jsonl).unwrap();
 
         let snap = parse_transcript_file(&file, "omp", 120).unwrap();
         assert_eq!(snap.session_id, "sess-omp-1");
-        assert_eq!(snap.settings.model, "codex/gpt-6.3-astra");
+        assert_eq!(snap.settings.model, "magpie/codex/gpt-6.3-astra");
         assert_eq!(snap.settings.effort, "high");
         assert_eq!(snap.settings.cwd, "/tmp/demo");
         assert_eq!(snap.settings.context_tokens, 16500);

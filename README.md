@@ -24,7 +24,7 @@ cd karas/native/karas-gpui
 open /Applications/Karas.app
 ```
 
-Karas does not support phone pairing or remote control yet.
+A paired phone can read and answer sessions and manage bots and topics while Karas is open. The phone app has no release yet either: [`mobile`](mobile/README.md) says how to build it.
 
 See [`native/karas-gpui`](native/karas-gpui/README.md) for development, settings and the `workspace` command.
 

@@ -24,7 +24,7 @@ cd karas/native/karas-gpui
 open /Applications/Karas.app
 ```
 
-暂不支持手机配对和远程控制。
+Karas 开着时，配对过的手机可以查看和回复会话，管理机器人和话题。手机 App 也还没有发布，编译方法见 [`mobile`](../../mobile/README.md)。
 
 开发方法、配置项和 `workspace` 命令见 [`native/karas-gpui`](../../native/karas-gpui/README.md)。
 

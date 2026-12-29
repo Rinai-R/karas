@@ -1,20 +1,19 @@
 //! What goes to sessions: messages, the ones that wait for their turn, and answers to questions.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
 use gpui::Context;
 use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
-use karas_core::prompt::{PendingPrompt, parse_screen_prompt};
+pub(super) use karas_core::prompt::Answer;
+use karas_core::message::{Message, is_media};
+use karas_core::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
 
-use super::{KarasApp, is_media};
+use super::KarasApp;
 use crate::chat_view::PendingAttachment;
 use crate::composer_extras::{ComposerDraft, QueuedPrompt};
 use crate::sidebar::pane_needs_attention;
-use crate::terminal_view::quote_path;
 
 /// How long a session that was told something may take to be seen working on it.
 const SEEN_WITHIN: Duration = Duration::from_secs(3);
@@ -82,13 +81,6 @@ impl Asked {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Answer {
-    Option(usize),
-    Submit,
-    Cancel,
-}
-
 /// It asks something, so a message would be taken for the answer.
 fn asks(pane: &HerdrPane) -> bool {
     pane_needs_attention(pane) && pane.error.is_empty()
@@ -118,27 +110,9 @@ impl KarasApp {
         cx.notify();
         let Some(client) = self.herdr.clone() else { return };
         cx.spawn(async move |this, cx| {
-            let press = move || -> Result<bool> {
-                let screen = client.read_screen(&asked.address, 0)?;
-                // The cursor may have moved since, so the keys are worked out from what is there.
-                let Some(now) = parse_screen_prompt(&screen, &asked.kind)
-                    .filter(|now| now.asks_the_same(&asked.prompt))
-                else {
-                    return Ok(false);
-                };
-                let batches = match answer {
-                    Answer::Option(at) => now.answer_key_batches(at),
-                    Answer::Submit => now.submit_key_batches(),
-                    Answer::Cancel => now.cancel_key_batches(),
-                };
-                for (at, batch) in batches.iter().enumerate() {
-                    if at > 0 {
-                        std::thread::sleep(Duration::from_millis(45));
-                    }
-                    let keys: Vec<&str> = batch.iter().map(String::as_str).collect();
-                    client.send_keys(&asked.address, &keys)?;
-                }
-                Ok(true)
+            let press = move || {
+                let same = |now: &PendingPrompt| now.asks_the_same(&asked.prompt);
+                answer_prompt(&client, &asked.address, &asked.kind, same, answer)
             };
             let pressed = cx.background_executor().spawn(async move { press() }).await;
             let _ = this.update(cx, |app, cx| match pressed {
@@ -204,60 +178,28 @@ impl KarasApp {
         origin: Origin,
         cx: &mut Context<Self>,
     ) {
-        // omp makes an attachment of a picture or a video whose path is pasted by itself. Any
-        // other file it reads where it is mentioned.
         let pane = self.sessions.snapshot().panes.iter().find(|p| p.address == address);
         let pane_id = pane.map_or_else(|| format!("hc:{address}"), |p| p.id.clone());
-        let size = pane
-            .filter(|p| p.display_agent() == "omp" && p.blocked_kind.is_empty())
-            .map(|p| (p.cols, p.rows));
-        let (media, files): (Vec<_>, Vec<_>) = attachments
-            .iter()
-            .map(|a| a.path.clone())
-            .partition(|path| size.is_some() && is_media(path));
-        let mentions = |paths: &[String]| paths.iter().map(|p| format!("@{p}")).collect::<Vec<_>>();
-        let message = |mut parts: Vec<String>| {
-            parts.extend((!text.is_empty()).then(|| text.clone()));
-            parts.join("\n")
-        };
-        let payload = message(mentions(&files));
-        if payload.trim().is_empty() && media.is_empty() {
+        let files = attachments.iter().map(|a| a.path.clone()).collect();
+        let message = Message::new(pane, &text, files);
+        if message.is_empty() {
             return;
         }
-        // In case they can't be pasted.
-        let all_mentioned = message(mentions(&[media.as_slice(), files.as_slice()].concat()));
-        let shown = if payload.is_empty() {
-            let names = media.iter().filter_map(|p| Path::new(p).file_name());
-            names.map(|n| n.to_string_lossy()).collect::<Vec<_>>().join("\n")
-        } else {
-            payload.clone()
-        };
         let Some(client) = self.herdr.clone() else {
             self.put_back(&pane_id, text, attachments, origin, cx);
             let offline = tr(self.lang, "herdr is offline", "herdr 未连接").to_string();
             self.flash_banner(offline, cx);
             return;
         };
-        self.note_sent(address, &shown);
+        self.note_sent(address, &message.shown());
         *self.sends.under_way.entry(address.to_string()).or_default() += 1;
         self.tell_when_held_up(address.to_string(), cx);
 
         let address = address.to_string();
         cx.spawn(async move |this, cx| {
             let to = address.clone();
-            let send = move || {
-                let quoted: Vec<_> = media.iter().map(|p| quote_path(p)).collect();
-                let pasted = !quoted.is_empty()
-                    && size.is_some_and(|size| client.paste_ahead(&to, size, &quoted).is_ok());
-                let text = match pasted {
-                    false => all_mentioned,
-                    // Without a message something still has to submit them.
-                    true if payload.is_empty() => " ".to_string(),
-                    true => payload,
-                };
-                (client.send_text(&to, &text), pasted)
-            };
-            let (sent, pasted) = cx.background_executor().spawn(async move { send() }).await;
+            let send = async move { message.send(&client, &to) };
+            let (sent, pasted) = cx.background_executor().spawn(send).await;
             let _ = this.update(cx, |app, cx| {
                 app.sends.landed(&address);
                 match sent {

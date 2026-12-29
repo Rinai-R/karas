@@ -2,24 +2,30 @@
 //!
 //! Settings are grouped cards on pages that slide in from the side they lead to:
 //! - Home: appearance, theme, language, and the way to everything else.
-//! - Window & fonts, Conversation, and the font list both lead to.
-//! - Theme, Dictation, Shortcuts, Config (`settings.jsonc` with its version history), About.
+//! - Window & fonts, which leads to the background image, Conversation, and the font list both
+//!   lead to.
+//! - Theme, Dictation, Phones (in `phones_page`), Shortcuts, Config (`settings.jsonc` with its
+//!   version history), About.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, Entity, FontWeight, Hsla, SharedString, div, hsla,
-    prelude::*, px, uniform_list,
+    AnyElement, Bounds, CursorStyle, Div, Entity, FontWeight, Hsla, MouseButton, Pixels,
+    SharedString, Window, canvas, div, fill, hsla, point, prelude::*, px, uniform_list,
 };
-use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
+use karas_core::config::{BackgroundImage, KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
 use karas_core::core_setup::is_ours;
 use karas_core::i18n::{Lang, tr};
 use karas_core::topic_cli::agent_name;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::app::core_host::CoreHost;
+use crate::app::phones::{PhoneAct, PhonesState};
 use crate::app::updates::Update;
+use crate::backdrop::paint_around;
+use crate::background::{Drag, Laid};
 use crate::mark::Key;
 use crate::command::{COMMANDS, Command};
 use crate::components::{KarasTextInput, svg_icon};
@@ -29,6 +35,7 @@ use crate::motion::{
     SegmentedItem, modal_backdrop_fade, modal_card_glide,
     segmented_pill_control, slide_page_entrance, spring_width, toggle_switch, tooltip_view,
 };
+use crate::phones_page::render_phones_page;
 use crate::sidebar::render_bot_avatar;
 use crate::terminal_view::resolve_terminal_font;
 use crate::theme::{KarasTheme, font_family, hex_to_hsla, with_alpha};
@@ -99,10 +106,12 @@ pub enum SettingsPage {
     Home,
     Theme,
     Layout,
+    Background,
     Chat,
     Font(FontSlot),
     Skills,
     Dictation,
+    Phones,
     Shortcuts,
     Config,
     About,
@@ -113,7 +122,7 @@ impl SettingsPage {
     fn parent(self) -> Self {
         match self {
             Self::Font(FontSlot::Chat) => Self::Chat,
-            Self::Font(_) => Self::Layout,
+            Self::Font(_) | Self::Background => Self::Layout,
             _ => Self::Home,
         }
     }
@@ -133,6 +142,19 @@ pub struct SettingsModalCallbacks {
     pub on_restore_version: Arc<dyn Fn(String) + 'static>,
     pub on_update_core: Arc<dyn Fn() + 'static>,
     pub on_update: Arc<dyn Fn() + 'static>,
+    /// Takes a picture for the background, or asks for one.
+    pub on_background: Arc<dyn Fn(Option<PathBuf>) + 'static>,
+    pub on_background_drag: Arc<dyn Fn(Drag) + 'static>,
+    pub on_phones: Arc<dyn Fn(PhoneAct) + 'static>,
+}
+
+/// The window's background as it is now.
+pub struct BackgroundPreview {
+    pub laid: Option<Laid>,
+    pub missing: bool,
+    pub dragging: bool,
+    pub ground: Hsla,
+    pub main: Hsla,
 }
 
 pub struct SettingsModalProps<'a> {
@@ -151,9 +173,14 @@ pub struct SettingsModalProps<'a> {
     /// Empty while it isn't running.
     pub core_version: &'a str,
     pub update: &'a Update,
+    pub background: BackgroundPreview,
     pub fonts: &'a Rc<[String]>,
     pub font_search: Entity<KarasTextInput>,
     pub font_query: &'a str,
+    pub phones: &'a PhonesState,
+    pub phones_summary: String,
+    /// What is typed as the digits the phone shows.
+    pub phone_digits: &'a str,
     pub cb: SettingsModalCallbacks,
 }
 
@@ -176,12 +203,14 @@ fn page_title(page: SettingsPage, lang: Lang) -> &'static str {
         SettingsPage::Home => tr(lang, "Settings", "设置"),
         SettingsPage::Theme => tr(lang, "Theme", "主题"),
         SettingsPage::Layout => tr(lang, "Window & fonts", "窗口与字体"),
+        SettingsPage::Background => tr(lang, "Background image", "背景图片"),
         SettingsPage::Chat => tr(lang, "Conversation", "对话"),
         SettingsPage::Font(FontSlot::Ui) => tr(lang, "Interface font", "界面字体"),
         SettingsPage::Font(FontSlot::Chat) => tr(lang, "Conversation font", "对话字体"),
         SettingsPage::Font(FontSlot::Terminal) => tr(lang, "Terminal font", "终端字体"),
         SettingsPage::Skills => tr(lang, "Skills", "技能"),
         SettingsPage::Dictation => tr(lang, "Dictation", "语音听写"),
+        SettingsPage::Phones => tr(lang, "Phones", "手机"),
         SettingsPage::Shortcuts => tr(lang, "Keyboard shortcuts", "快捷键"),
         SettingsPage::Config => "settings.jsonc",
         SettingsPage::About => tr(lang, "About Karas", "关于 Karas"),
@@ -208,7 +237,7 @@ fn material_label(lang: Lang, material: &str) -> &'static str {
     }
 }
 
-fn settings_group(th: KarasTheme) -> Div {
+pub fn settings_group(th: KarasTheme) -> Div {
     div()
         .w_full()
         .rounded(px(10.0))
@@ -220,7 +249,7 @@ fn settings_group(th: KarasTheme) -> Div {
         .overflow_hidden()
 }
 
-fn row_sep(th: KarasTheme) -> Div {
+pub fn row_sep(th: KarasTheme) -> Div {
     div()
         .w_full()
         .h(px(1.0))
@@ -345,7 +374,7 @@ fn nav_row(
         .child(svg_icon("icons/chevron-right.svg", 12.0, th.muted_fg))
 }
 
-fn pill_btn(
+pub fn pill_btn(
     id: impl Into<SharedString>,
     th: KarasTheme,
     label: &'static str,
@@ -462,10 +491,12 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         SettingsPage::Home => render_home_page(&p),
         SettingsPage::Theme => render_theme_page(&p),
         SettingsPage::Layout => render_layout_page(&p),
+        SettingsPage::Background => render_background_page(&p),
         SettingsPage::Chat => render_chat_page(&p),
         SettingsPage::Font(slot) => render_font_page(&p, slot),
         SettingsPage::Skills => render_skills_page(&p),
         SettingsPage::Dictation => render_dictation_page(&p),
+        SettingsPage::Phones => render_phones_page(&p),
         SettingsPage::Shortcuts => render_shortcuts_page(&p),
         SettingsPage::Config => render_config_page(&p),
         SettingsPage::About => render_about_page(&p),
@@ -568,7 +599,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
     modal_backdrop_fade("settings-backdrop-fade", backdrop)
 }
 
-fn page_container() -> Div {
+pub fn page_container() -> Div {
     div()
         .w_full()
         .pt(px(14.0))
@@ -694,7 +725,11 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
     // Group 2: Window & Layout, Dictation, Keyboard shortcuts
     let layout_summary = format!(
         "{} · {}px",
-        material_label(lang, &cfg.window.material),
+        if cfg.window.image.is_some() {
+            tr(lang, "Background image", "背景图片")
+        } else {
+            material_label(lang, &cfg.window.material)
+        },
         cfg.pane_gap
     );
     let voice_detail = if !cfg.voice.enabled {
@@ -730,6 +765,10 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
     let nav_skills = {
         let cb = p.cb.on_navigate.clone();
         Arc::new(move || cb(SettingsPage::Skills, 1.0))
+    };
+    let nav_phones = {
+        let cb = p.cb.on_navigate.clone();
+        Arc::new(move || cb(SettingsPage::Phones, 1.0))
     };
 
     let group2 = settings_group(th)
@@ -775,6 +814,17 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
                 .text_color(th.muted_fg)
                 .child(voice_detail),
             nav_dictation,
+        ))
+        .child(row_sep(th))
+        .child(nav_row(
+            "set-nav-phones",
+            th,
+            tr(lang, "Phones", "手机"),
+            div()
+                .text_size(px(12.5))
+                .text_color(th.muted_fg)
+                .child(p.phones_summary.clone()),
+            nav_phones,
         ))
         .child(row_sep(th))
         .child(nav_row(
@@ -976,7 +1026,7 @@ fn switch_row(
         .child(toggle_switch(id, on, th, on_toggle))
 }
 
-fn group_title(th: KarasTheme, label: &'static str) -> Div {
+pub fn group_title(th: KarasTheme, label: &'static str) -> Div {
     div()
         .px(px(4.0))
         .mb(px(-6.0))
@@ -1116,6 +1166,11 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
                     .text_size(px(11.5))
                     .text_color(th.muted_fg)
                     .child(match cfg.window.material.as_str() {
+                        _ if cfg.window.image.is_some() => tr(
+                            lang,
+                            "The background image takes the desktop's place.",
+                            "设了背景图片，不再透出桌面。",
+                        ),
                         "sidebar" => tr(lang, "Only the sidebar shows a blurred desktop.", "只有侧栏透出模糊的桌面。"),
                         "frosted" => tr(lang, "The whole window is frosted, text areas least.", "整窗毛玻璃，正文区域透得最少。"),
                         "glass" => tr(lang, "The whole window lets more of the desktop through.", "整窗毛玻璃，透出更多桌面。"),
@@ -1124,30 +1179,34 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
                     }),
             ),
     );
-    if cfg.window.material != "none" {
-        window = window.child(row_sep(th)).child(stepper_row(
-            "set-op",
-            th,
-            tr(lang, "Sidebar opacity", "侧边栏不透明度"),
-            format!("{:.0}%", cfg.window.opacity * 100.0),
-            p.edit(|c| c.window.opacity = step_f(c.window.opacity, -0.05, 0.35, 1.0)),
-            p.edit(|c| c.window.opacity = step_f(c.window.opacity, 0.05, 0.35, 1.0)),
-        ));
+    // With a picture they are on its page.
+    if cfg.window.image.is_none() {
+        if cfg.window.material != "none" {
+            window = window.child(row_sep(th)).child(sidebar_opacity_row(p));
+        }
+        if !matches!(cfg.window.material.as_str(), "none" | "sidebar") {
+            window = window.child(row_sep(th)).child(main_opacity_row(p));
+        }
     }
-    if !matches!(cfg.window.material.as_str(), "none" | "sidebar") {
-        let step = |c: &mut KarasConfig, by: f64| {
-            c.window.main_opacity = Some(step_f(KarasTheme::main_cover(c), by, 0.35, 1.0));
-        };
-        window = window.child(row_sep(th)).child(stepper_row(
-            "set-main-op",
-            th,
-            tr(lang, "Conversation opacity", "会话区不透明度"),
-            format!("{:.0}%", KarasTheme::main_cover(cfg) * 100.0),
-            p.edit(move |c| step(c, -0.05)),
-            p.edit(move |c| step(c, 0.05)),
-        ));
-    }
+    let shown = match cfg.window.image_for(th.dark) {
+        Some(image) => file_name(&image.path),
+        None => tr(lang, "None", "无").to_string(),
+    };
+    let nav = p.cb.on_navigate.clone();
     let window = window
+        .child(row_sep(th))
+        .child(nav_row(
+            "set-nav-background",
+            th,
+            tr(lang, "Background image", "背景图片"),
+            div()
+                .max_w(px(230.0))
+                .truncate()
+                .text_size(px(12.5))
+                .text_color(th.muted_fg)
+                .child(shown),
+            Arc::new(move || nav(SettingsPage::Background, 1.0)),
+        ))
         .child(row_sep(th))
         .child(color_row(
             "set-side-color",
@@ -1237,6 +1296,262 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
         .child(interface)
         .child(group_title(th, tr(lang, "Terminal text", "终端文字")))
         .child(terminal)
+}
+
+fn sidebar_opacity_row(p: &SettingsModalProps<'_>) -> Div {
+    let step = |c: &mut KarasConfig, by: f64| {
+        c.window.opacity = step_f(c.window.opacity, by, 0.35, 1.0);
+    };
+    stepper_row(
+        "set-op",
+        p.theme,
+        tr(p.lang, "Sidebar opacity", "侧边栏不透明度"),
+        format!("{:.0}%", p.cfg.window.opacity * 100.0),
+        p.edit(move |c| step(c, -0.05)),
+        p.edit(move |c| step(c, 0.05)),
+    )
+}
+
+fn main_opacity_row(p: &SettingsModalProps<'_>) -> Div {
+    let step = |c: &mut KarasConfig, by: f64| {
+        c.window.main_opacity = Some(step_f(KarasTheme::main_cover(c), by, 0.35, 1.0));
+    };
+    stepper_row(
+        "set-main-op",
+        p.theme,
+        tr(p.lang, "Conversation opacity", "会话区不透明度"),
+        format!("{:.0}%", KarasTheme::main_cover(p.cfg) * 100.0),
+        p.edit(move |c| step(c, -0.05)),
+        p.edit(move |c| step(c, 0.05)),
+    )
+}
+
+fn file_name(path: &str) -> String {
+    let name = std::path::Path::new(path).file_name();
+    name.map_or_else(|| path.to_string(), |name| name.to_string_lossy().into_owned())
+}
+
+/// The window in small, with its picture. Dragging moves the picture.
+fn background_preview(p: &SettingsModalProps<'_>) -> impl IntoElement {
+    let th = p.theme;
+    let BackgroundPreview { laid, dragging, ground, main, .. } = &p.background;
+    let (laid, dragging, ground, main) = (laid.clone(), *dragging, *ground, *main);
+    let cover = KarasTheme::main_cover(p.cfg);
+    let sidebar = p.cfg.sidebar.width as f32;
+    let (on_start, on_drag) = (p.cb.on_background_drag.clone(), p.cb.on_background_drag.clone());
+    let sticker = laid.clone().filter(Laid::is_sticker);
+    let picture = laid.filter(|laid| !laid.is_sticker());
+    // The window's size, and where it is drawn in small.
+    let in_small = |bounds: Bounds<Pixels>, window: &Window| {
+        let whole = window.viewport_size();
+        let shrunk = (bounds.size.width / whole.width).min(bounds.size.height / whole.height);
+        let own = whole.map(|side| side * shrunk);
+        let at = bounds.origin + point((bounds.size.width - own.width) / 2.0, (bounds.size.height - own.height) / 2.0);
+        (gpui::size(f32::from(whole.width), f32::from(whole.height)), Bounds::new(at, own))
+    };
+    let window_in_small = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (whole, bounds) = in_small(bounds, window);
+            let shrunk = f32::from(bounds.size.width) / whole.width;
+            let main_pane = Bounds::from_corners(
+                bounds.origin + point(px(sidebar * shrunk), px(8.0 * shrunk)),
+                bounds.bottom_right() - point(px(8.0 * shrunk), px(8.0 * shrunk)),
+            );
+            window.paint_quad(fill(bounds, with_alpha(ground, 1.0)));
+            window.paint_quad(fill(main_pane, with_alpha(main, 1.0)).corner_radii(px(4.0)));
+            if let Some(laid) = &picture {
+                laid.paint(bounds, whole, window);
+            }
+            paint_around(bounds, &[main_pane], px(4.0), ground, window);
+            window.paint_quad(fill(main_pane, main).corner_radii(px(4.0)));
+            // As much text as it takes to see whether it can be read.
+            let mut line = |x: Pixels, y: f32, width: f32, strength: f32| {
+                let at = point(x, bounds.top() + px(y));
+                let line = fill(Bounds::new(at, gpui::size(px(width), px(3.0))), with_alpha(th.fg, strength));
+                window.paint_quad(line.corner_radii(px(1.5)));
+            };
+            for (i, share) in [0.5, 0.7, 0.6, 0.76, 0.44].into_iter().enumerate() {
+                line(bounds.left() + px(9.0), 22.0 + i as f32 * 12.0, sidebar * shrunk * share, 0.55);
+            }
+            for (i, share) in [0.5, 0.62, 0.56, 0.3].into_iter().enumerate() {
+                let width = f32::from(main_pane.size.width) * share;
+                line(main_pane.left() + px(24.0), 28.0 + i as f32 * 11.0, width, 0.8);
+            }
+            if dragging {
+                let on_move = on_drag.clone();
+                window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, _, _| {
+                    if phase.bubble() {
+                        on_move(Drag::Move { to: ev.position, shrunk });
+                    }
+                });
+                window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, _| {
+                    if phase.bubble() {
+                        on_drag(Drag::End);
+                    }
+                });
+            }
+        },
+    );
+    div()
+        .key("set-bg-preview")
+        .relative()
+        .w_full()
+        .h(px(212.0))
+        .bg(with_alpha(th.fg, 0.04))
+        .overflow_hidden()
+        .cursor(if dragging { CursorStyle::ClosedHand } else { CursorStyle::OpenHand })
+        .on_mouse_down(MouseButton::Left, move |ev, _, cx| {
+            cx.stop_propagation();
+            on_start(Drag::Start(ev.position));
+        })
+        .child(window_in_small.absolute().inset_0())
+        .children(sticker.map(|laid| {
+            let paint = canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let (whole, bounds) = in_small(bounds, window);
+                    laid.paint(bounds, whole, window);
+                },
+            );
+            div()
+                .absolute()
+                .inset_0()
+                .opacity(Laid::sticker_opacity(cover))
+                .child(paint.size_full())
+        }))
+}
+
+fn render_background_page(p: &SettingsModalProps<'_>) -> Div {
+    let (th, lang) = (p.theme, p.lang);
+    let (pick, on_drop) = (p.cb.on_background.clone(), p.cb.on_background.clone());
+    let pick: Arc<dyn Fn()> = Arc::new(move || pick(None));
+    let page = page_container().key("set-bg-page").on_drop(move |files: &gpui::ExternalPaths, _, _| {
+        if let Some(path) = files.paths().first() {
+            on_drop(Some(path.clone()));
+        }
+    });
+    let hint = |text: &'static str| div().text_size(px(11.5)).text_color(th.muted_fg).child(text);
+    let Some(image) = p.cfg.window.image_for(th.dark) else {
+        let empty = settings_group(th).child(
+            div()
+                .h(px(180.0))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(12.0))
+                .child(pill_btn("set-bg-pick", th, tr(lang, "Choose a picture…", "选择图片…"), true, pick))
+                .child(hint(tr(
+                    lang,
+                    "Or drop one here. It is never stretched.",
+                    "也可以把图片拖进来。不会被拉伸变形。",
+                ))),
+        );
+        return div().child(page.child(empty));
+    };
+
+    /// Changes the picture shown now.
+    fn change(p: &SettingsModalProps<'_>, f: fn(&mut BackgroundImage)) -> Arc<dyn Fn() + 'static> {
+        let dark = p.theme.dark;
+        p.edit(move |c| {
+            if let Some(image) = c.window.image_for_mut(dark) {
+                f(image);
+            }
+        })
+    }
+    let fits: Vec<(String, &'static str)> = [
+        ("auto", tr(lang, "Auto", "自动")),
+        ("cover", tr(lang, "Fill", "填满")),
+        ("contain", tr(lang, "Whole", "完整")),
+        ("corner", tr(lang, "Corner", "角落")),
+        ("tile", tr(lang, "Tile", "平铺")),
+        ("mirror", tr(lang, "Mirror", "镜像")),
+    ]
+    .map(|(fit, label)| (fit.to_string(), label))
+    .into();
+    let (dark, on_edit) = (th.dark, p.cb.on_edit.clone());
+    let on_fit: Arc<dyn Fn(String)> = Arc::new(move |fit| {
+        on_edit(Box::new(move |c| {
+            if let Some(image) = c.window.image_for_mut(dark) {
+                // Where one lay means nothing for another way to lay it.
+                *image = BackgroundImage { fit, x: None, y: None, zoom: 1.0, ..image.clone() };
+            }
+        }));
+    });
+    let about = if p.background.missing {
+        tr(lang, "This picture can't be read. It may have been moved.", "读不到这张图片，可能被移动或删除了。")
+    } else {
+        match image.fit.as_str() {
+            "cover" => tr(lang, "Fills the window. Drag the picture to choose what stays in view.", "填满窗口。拖动预览里的图片，选要留下的部分。"),
+            "contain" => tr(lang, "Shows all of it, and itself out of focus around it.", "完整显示，空出来的地方用虚化的同一张图补上。"),
+            "corner" => tr(lang, "In a corner, behind the text. Drag it anywhere.", "贴在文字后面的一角，可以拖到任何位置。"),
+            "tile" => tr(lang, "Repeats it at its own size.", "按原大小重复排列。"),
+            "mirror" => tr(lang, "Repeats it mirrored, so that no edges show.", "相邻两块互为镜像，看不出接缝。"),
+            _ => tr(lang, "Laid out by its shape: cutouts in the corner, small ones as a pattern.", "按图片决定：透明底放角落，小图平铺，竖图完整显示，其余填满。"),
+        }
+    };
+    let look = settings_group(th).overflow_hidden().child(background_preview(p)).child(
+        div()
+            .py(px(10.0))
+            .px(px(12.0))
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(segmented_control("set-bg-fit", th, fits, &image.fit, Some(71.0), on_fit))
+            .child(hint(about).when(p.background.missing, |d| d.text_color(th.danger))),
+    );
+    let corner = p.background.laid.as_ref().is_some_and(Laid::is_sticker);
+    let adjust = settings_group(th)
+        .child(stepper_row(
+            "set-bg-zoom",
+            th,
+            tr(lang, "Zoom", "缩放"),
+            format!("{:.0}%", image.zoom * 100.0),
+            change(p, |image| image.zoom = step_f(image.zoom, -0.1, 0.25, 4.0)),
+            change(p, |image| image.zoom = step_f(image.zoom, 0.1, 0.25, 4.0)),
+        ))
+        .child(row_sep(th))
+        .child(stepper_row(
+            "set-bg-blur",
+            th,
+            tr(lang, "Blur", "模糊"),
+            image.blur.to_string(),
+            change(p, |image| image.blur = step(image.blur, -4, 0, 60)),
+            change(p, |image| image.blur = step(image.blur, 4, 0, 60)),
+        ))
+        .when(!corner, |d| d.child(row_sep(th)).child(sidebar_opacity_row(p)))
+        .child(row_sep(th))
+        .child(main_opacity_row(p))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-bg-light",
+            th,
+            tr(lang, "Another one while light", "浅色外观用另一张"),
+            Some(if p.cfg.window.light_image.is_some() && th.dark {
+                tr(lang, "Choose it here while the window is light.", "切到浅色外观后，在这里选。")
+            } else {
+                tr(lang, "Dark and light each keep their own.", "深色和浅色各记各的。")
+            }),
+            p.cfg.window.light_image.is_some(),
+            p.edit(|c| {
+                c.window.light_image = match c.window.light_image {
+                    Some(_) => None,
+                    None => c.window.image.clone(),
+                };
+            }),
+        ));
+    let remove = p.edit(|c| (c.window.image, c.window.light_image) = (None, None));
+    let foot = div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(div().flex_1().min_w_0().truncate().child(
+            div().text_size(px(12.0)).text_color(th.muted_fg).truncate().child(file_name(&image.path)),
+        ))
+        .child(pill_btn("set-bg-remove", th, tr(lang, "Remove", "移除"), false, remove))
+        .child(pill_btn("set-bg-pick", th, tr(lang, "Choose another…", "换一张…"), true, pick));
+    div().child(page.child(look).child(adjust).child(foot))
 }
 
 fn render_chat_page(p: &SettingsModalProps<'_>) -> Div {

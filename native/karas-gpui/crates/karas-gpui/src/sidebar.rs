@@ -94,6 +94,7 @@ pub struct SidebarCallbacks {
     pub on_copy_pane_cwd: Arc<dyn Fn(String) + 'static>,
     pub on_open_pane_context: Arc<dyn Fn(String, f32, f32) + 'static>,
     pub on_close_pane: Arc<dyn Fn(String) + 'static>,
+    pub on_rename_pane: Arc<dyn Fn(String) + 'static>,
     /// Files a session under a bot, or with `None` back among the chats.
     pub on_move_pane: Arc<dyn Fn(String, Option<String>) + 'static>,
     /// Puts a session in a workspace, or with `None` back where its folder puts it.
@@ -339,6 +340,89 @@ fn status_sublabel(label: impl Into<SharedString>, top_pad: f32, th: KarasTheme)
         .font_weight(FontWeight::MEDIUM)
         .text_color(with_alpha(th.muted_fg, 0.62))
         .child(label.into())
+        .into_any_element()
+}
+
+/// A topic among the sessions of the bot that leads it. `panes` are its members' sessions.
+#[allow(clippy::too_many_arguments)]
+fn render_topic_row(
+    topic: &Topic,
+    panes: &[&HerdrPane],
+    active: bool,
+    unread: bool,
+    has_draft: bool,
+    indented: bool,
+    anchor: Option<AnyElement>,
+    lang: Lang,
+    th: KarasTheme,
+    on_open: OnTopic,
+) -> AnyElement {
+    let id = topic.id.clone();
+    let status: Option<(&'static str, AnyElement)> = if panes.iter().any(|p| pane_needs_attention(p)) {
+        let dot = status_dot(terracotta_dot(th), 6.0).into_any_element();
+        Some((tr(lang, "Needs you", "待处理"), dot))
+    } else if panes.iter().any(|p| pane_is_working(p)) {
+        let spinner = spinning_svg("icons/loader.svg", 11.5, with_alpha(th.muted_fg, 0.72));
+        Some((tr(lang, "Working", "运行中"), spinner))
+    } else if unread {
+        Some((tr(lang, "New posts", "有新消息"), status_dot(th.primary, 6.0).into_any_element()))
+    } else {
+        None
+    };
+    div()
+        .key(SharedString::from(format!("sb-topic-{}", topic.id)))
+        .ml(px(if indented { 22.0 } else { 8.0 }))
+        .mr(px(8.0))
+        .h(px(PANE_ROW_H))
+        .px(px(8.0))
+        .rounded(px(8.0))
+        .relative()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .cursor(CursorStyle::PointingHand)
+        .bg(if active && anchor.is_none() { th.selected } else { hsla(0.0, 0.0, 0.0, 0.0) })
+        .when(!active, |d| {
+            d.child(HoverFade::new(
+                SharedString::from(format!("sb-topic-hover-{}", topic.id)),
+                th.hover,
+                8.0,
+            ))
+        })
+        .children(anchor)
+        .active(|s| s.opacity(0.74))
+        .on_click(move |_, _, _| on_open(TopicAction::Open(id.clone())))
+        .child(div().w(px(20.0)).flex_shrink_0().flex().justify_center().child(svg_icon(
+            "icons/message-square.svg",
+            14.0,
+            if active { th.fg } else { with_alpha(th.muted_fg, 0.78) },
+        )))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(13.5))
+                .font_weight(if active || unread { FontWeight::MEDIUM } else { FontWeight::NORMAL })
+                .text_color(if active || unread { th.fg } else { with_alpha(th.fg, 0.80) })
+                .child(topic.title.clone()),
+        )
+        .when(has_draft, |d| {
+            d.child(svg_icon("icons/pencil.svg", 11.0, with_alpha(th.muted_fg, 0.7)))
+        })
+        .when_some(status, |d, (label, mark)| {
+            d.child(
+                div()
+                    .key(SharedString::from(format!("sb-topic-status-{}", topic.id)))
+                    .size(px(12.0))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .tooltip(tooltip_view(label, None, th))
+                    .child(mark),
+            )
+        })
         .into_any_element()
 }
 
@@ -591,10 +675,41 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     // =========================================================================
     let on_toggle_bots = data.cb.on_toggle_bots_section.clone();
     let on_new_bot = data.cb.on_new_bot.clone();
+    let mut topics: Vec<&Topic> = data
+        .topics
+        .iter()
+        .filter(|t| !t.archived || data.active_topic == Some(t.id.as_str()))
+        .collect();
+    topics.sort_by_key(|t| std::cmp::Reverse(t.updated));
+    let topic_fits = |t: &Topic| t.title.to_lowercase().contains(&q);
+    let topics_of = |bot: &str| {
+        let led = topics.iter().filter(|t| t.leader().is_some_and(|m| m.bot == bot));
+        led.copied().collect::<Vec<&Topic>>()
+    };
+    // The sessions of its members, but for the bots: those show on their own rows.
+    let topic_panes = |t: &Topic| -> Vec<&HerdrPane> {
+        let members = t.members.iter().filter(|m| m.bot.is_empty() && !m.address.is_empty());
+        members
+            .filter_map(|m| data.snapshot.panes.iter().find(|p| p.address == m.address))
+            .collect()
+    };
+    let topic_unread =
+        |t: &Topic| data.active_topic != Some(t.id.as_str()) && t.latest > t.read;
+    let topic_row = |t: &Topic, indented: bool| {
+        let active = data.active_topic == Some(t.id.as_str());
+        let has_draft = data.draft_panes.contains(&format!("topic:{}", t.id));
+        let (panes, unread) = (topic_panes(t), topic_unread(t));
+        let on_open = data.cb.on_topic.clone();
+        render_topic_row(t, &panes, active, unread, has_draft, indented, row_anchor(active), lang, th, on_open)
+    };
     let visible_bots: Vec<&KarasBot> = data
         .bots
         .iter()
-        .filter(|b| q.is_empty() || b.name.to_lowercase().contains(&q))
+        .filter(|b| {
+            q.is_empty()
+                || b.name.to_lowercase().contains(&q)
+                || topics_of(&b.id).into_iter().any(topic_fits)
+        })
         .collect();
 
     scroll_children.push(
@@ -647,9 +762,12 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .get(&bot.id)
                     .map(|v| v.as_slice())
                     .unwrap_or(&[]);
+                let own_topics = topics_of(&bot.id);
+                let count = workers.len() + own_topics.len();
                 let expanded = data.expanded_bots.contains(&bot.id);
-                // What a folded bot's workers are up to shows on the bot itself.
+                // What a folded bot's workers and topics are up to shows on the bot itself.
                 let shown_workers: &[String] = if expanded { &[] } else { workers };
+                let folded_topics: &[&Topic] = if expanded { &[] } else { &own_topics };
                 let own: Vec<&HerdrPane> = data
                     .partition
                     .home_pane_by_bot
@@ -657,6 +775,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .into_iter()
                     .chain(shown_workers)
                     .filter_map(|id| pane_map.get(id.as_str()).copied())
+                    .chain(folded_topics.iter().flat_map(|t| topic_panes(t)))
                     .collect();
                 let status: Option<(&'static str, AnyElement)> =
                     if let Some(p) = own.iter().find(|p| pane_needs_attention(p)) {
@@ -671,6 +790,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         Some((tr(lang, "Working", "运行中"), spinner))
                     } else if own.iter().any(|p| data.unread_panes.contains(&p.id)) {
                         Some((tr(lang, "Finished", "已完成"), status_dot(th.primary, 6.0).into_any_element()))
+                    } else if folded_topics.iter().any(|t| topic_unread(t)) {
+                        Some((tr(lang, "New posts", "有新消息"), status_dot(th.primary, 6.0).into_any_element()))
                     } else {
                         None
                     };
@@ -796,7 +917,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 })
                                 .child(svg_icon("icons/pencil.svg", 11.5, th.muted_fg)),
                         )
-                        .when(!workers.is_empty(), |d| {
+                        .when(count > 0, |d| {
                             d.child(
                                 div()
                                     .key(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
@@ -818,7 +939,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                             .text_size(px(10.5))
                                             .font_family("JetBrainsMono Nerd Font Mono")
                                             .text_color(with_alpha(th.muted_fg, 0.65))
-                                            .child(format!("{}", workers.len())),
+                                            .child(format!("{count}")),
                                     )
                                     .child(rotating_chevron(
                                         SharedString::from(format!("sb-bot-chev-{}", bot.id)),
@@ -874,128 +995,25 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         }
                     }
                 }
+                // A search also finds the topics of a folded bot.
+                for topic in own_topics {
+                    if expanded || !q.is_empty() && topic_fits(topic) {
+                        scroll_children.push(format!("topic-{}", topic.id), topic_row(topic, true));
+                    }
+                }
             }
         }
     }
 
-    // =========================================================================
-    // TOPICS (group chats; their members' sessions show here rather than among the chats)
-    // =========================================================================
-    let on_topic = data.cb.on_topic.clone();
-    let on_new_topic = on_topic.clone();
-    let mut topics: Vec<&Topic> = data
-        .topics
-        .iter()
-        .filter(|t| !t.archived || data.active_topic == Some(t.id.as_str()))
-        .filter(|t| q.is_empty() || t.title.to_lowercase().contains(&q))
-        .collect();
-    topics.sort_by_key(|t| std::cmp::Reverse(t.updated));
-    scroll_children.push(
-        "topics-head",
-        section_head(
-            section_title(tr(lang, "Topics", "话题"), th),
-            14.0,
-            ("sb-new-topic-btn", tr(lang, "New topic", "新建话题"), None),
-            data.dialog_open,
-            th,
-            move || on_new_topic(TopicAction::New),
-        )
-        .into_any_element(),
-    );
-    if topics.is_empty() && q.is_empty() {
-        scroll_children
-            .push("topics-empty", empty_hint(tr(lang, "No topics yet", "还没有话题"), th));
+    // From before bots had to lead them, or the bot was deleted.
+    let known = |t: &Topic| t.leader().is_some_and(|m| data.bots.iter().any(|b| b.id == m.bot));
+    let mut left = topics.iter().filter(|t| !known(t) && topic_fits(t)).peekable();
+    if left.peek().is_some() {
+        let label = tr(lang, "Topics without a bot", "没有机器人的话题");
+        scroll_children.push("topics-head", status_sublabel(label, 10.0, th));
     }
-    for topic in topics {
-        let is_active = data.active_topic == Some(topic.id.as_str());
-        let unread = !is_active && topic.latest > topic.read;
-        let sessions = || {
-            topic
-                .members
-                .iter()
-                .filter(|m| !m.address.is_empty())
-                .filter_map(|m| data.snapshot.panes.iter().find(|p| p.address == m.address))
-        };
-        let status: Option<(&'static str, AnyElement)> = if sessions().any(pane_needs_attention) {
-            let dot = status_dot(terracotta_dot(th), 6.0).into_any_element();
-            Some((tr(lang, "Needs you", "待处理"), dot))
-        } else if sessions().any(pane_is_working) {
-            let spinner = spinning_svg("icons/loader.svg", 11.5, with_alpha(th.muted_fg, 0.72));
-            Some((tr(lang, "Working", "运行中"), spinner))
-        } else if unread {
-            Some((tr(lang, "New posts", "有新消息"), status_dot(th.primary, 6.0).into_any_element()))
-        } else {
-            None
-        };
-        let anchor = row_anchor(is_active);
-        let (on_open, id) = (on_topic.clone(), topic.id.clone());
-        scroll_children.push(
-            format!("topic-{}", topic.id),
-            div()
-                .key(SharedString::from(format!("sb-topic-{}", topic.id)))
-                .mx(px(8.0))
-                .h(px(PANE_ROW_H))
-                .px(px(8.0))
-                .rounded(px(8.0))
-                .relative()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .cursor(CursorStyle::PointingHand)
-                .bg(if is_active && anchor.is_none() {
-                    th.selected
-                } else {
-                    hsla(0.0, 0.0, 0.0, 0.0)
-                })
-                .when(!is_active, |d| {
-                    d.child(HoverFade::new(
-                        SharedString::from(format!("sb-topic-hover-{}", topic.id)),
-                        th.hover,
-                        8.0,
-                    ))
-                })
-                .children(anchor)
-                .active(|s| s.opacity(0.74))
-                .on_click(move |_, _, _| on_open(TopicAction::Open(id.clone())))
-                .child(
-                    div().w(px(20.0)).flex_shrink_0().flex().justify_center().child(svg_icon(
-                        "icons/message-square.svg",
-                        14.0,
-                        if is_active { th.fg } else { with_alpha(th.muted_fg, 0.78) },
-                    )),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(px(13.5))
-                        .font_weight(if is_active || unread {
-                            FontWeight::MEDIUM
-                        } else {
-                            FontWeight::NORMAL
-                        })
-                        .text_color(if is_active || unread { th.fg } else { with_alpha(th.fg, 0.80) })
-                        .child(topic.title.clone()),
-                )
-                .when(data.draft_panes.contains(&format!("topic:{}", topic.id)), |d| {
-                    d.child(svg_icon("icons/pencil.svg", 11.0, with_alpha(th.muted_fg, 0.7)))
-                })
-                .when_some(status, |d, (label, mark)| {
-                    d.child(
-                        div()
-                            .key(SharedString::from(format!("sb-topic-status-{}", topic.id)))
-                            .size(px(12.0))
-                            .flex_shrink_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .tooltip(tooltip_view(label, None, th))
-                            .child(mark),
-                    )
-                })
-                .into_any_element(),
-        );
+    for topic in left {
+        scroll_children.push(format!("topic-{}", topic.id), topic_row(topic, false));
     }
 
     // =========================================================================
@@ -1530,6 +1548,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let on_reveal = data.cb.on_reveal_pane_folder.clone();
         let on_copy = data.cb.on_copy_pane_cwd.clone();
         let on_close = data.cb.on_close_pane.clone();
+        let (on_rename, pid_rename) = (data.cb.on_rename_pane.clone(), pane.id.clone());
+        // Nothing keeps the name of one that has ended.
+        let can_be_named = pane.ended.is_none();
         let owned = data.partition.owned_panes.contains(&pane.id);
         let owner = data
             .partition
@@ -1561,6 +1582,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         // Before anything was finished there is nothing to have read.
         let can_be_unread = pane.turns > 0 || is_unread;
         let menu_h = 112.0
+            + if can_be_named { 29.0 } else { 0.0 }
             + if can_be_unread { 29.0 } else { 0.0 }
             + if pane.cwd.is_empty() { 0.0 } else { 37.0 }
             + if folder_here.is_some() { 29.0 } else { 0.0 }
@@ -1596,6 +1618,18 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
                 .on_click(move |_, _, _| on_pin(pid_pin.clone())),
             )
+            .when(can_be_named, |d| {
+                d.child(
+                    popover_menu_row(
+                        "sb-ctx-rename",
+                        "icons/pencil.svg",
+                        tr(lang, "Rename…", "改名…"),
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_rename(pid_rename.clone())),
+                )
+            })
             .when(can_be_unread, |d| {
                 d.child(
                     popover_menu_row(

@@ -126,15 +126,14 @@ fn pages_go_back_to_where_they_were_opened_from() {
 }
 
 #[test]
-fn thoughts_unfold_by_themselves_when_asked_to() {
+fn thoughts_fold_when_asked_to() {
     e2e(one_session, |t| {
-        t.until_text("Done.");
-        assert!(!t.text().contains("a-secret-thought"));
+        t.until_text("a-secret-thought");
         open(t, "set-nav-chat");
         t.click("set-exp-think");
-        t.until("the choice to be saved", |t| saved(t).contains("\"thinking\": true"));
+        t.until("the choice to be saved", |t| saved(t).contains("\"thinking\": false"));
         t.keys("escape");
-        t.until_text("a-secret-thought");
+        t.until("the thought to fold", |t| !t.text().contains("a-secret-thought"));
     });
 }
 
@@ -331,5 +330,119 @@ fn the_sidebar_and_the_conversation_each_get_a_color() {
         t.shot("colors-light");
         open(t, "set-nav-layout");
         t.shot("colors-light-page");
+    });
+}
+
+/// A landscape with a sun, whose shape shows whether it was stretched.
+fn landscape(width: u32, height: u32) -> image::RgbaImage {
+    let (w, h) = (width as f32, height as f32);
+    let sun = (w * 0.72, h * 0.3, w.min(h) * 0.16);
+    image::RgbaImage::from_fn(width, height, |x, y| {
+        let (x, y) = (x as f32, y as f32);
+        let hill = h * (0.68 + 0.08 * (x / w * 9.0).sin());
+        let [r, g, b] = if (x - sun.0).hypot(y - sun.1) < sun.2 {
+            [255.0, 214.0, 120.0]
+        } else if y > hill {
+            [30.0, 90.0 + 60.0 * (y - hill) / h, 80.0]
+        } else {
+            [70.0 + 150.0 * y / h, 90.0 + 40.0 * y / h, 190.0 - 40.0 * y / h]
+        };
+        image::Rgba([r as u8, g as u8, b as u8, 255])
+    })
+}
+
+fn set_background(t: &mut E2e, name: &str, window: serde_json::Value) {
+    let mut window = window;
+    window["image"]["path"] = t.home.join(name).to_string_lossy().into();
+    let appearance = window["appearance"].take();
+    window.as_object_mut().unwrap().remove("appearance");
+    let text = serde_json::json!({
+        "appearance": appearance.as_str().unwrap_or("dark"),
+        "language": "zh",
+        "window": window,
+    });
+    std::fs::write(t.home.join("config/settings.jsonc"), text.to_string()).unwrap();
+    t.until("the picture", |t| {
+        t.app(|app, _| {
+            let image = app.cfg.window.image.as_ref();
+            image.is_some_and(|image| image.path.ends_with(name))
+                && (app.background.picture.is_some() || app.background.missing)
+        })
+    });
+    t.run(300);
+}
+
+#[test]
+fn a_background_image_lies_behind_the_whole_window_once() {
+    e2e(one_session, |t| {
+        landscape(1600, 1000).save(t.home.join("wide.png")).unwrap();
+        landscape(700, 1400).save(t.home.join("tall.png")).unwrap();
+        landscape(180, 120).save(t.home.join("small.png")).unwrap();
+        image::RgbaImage::from_pixel(1200, 800, image::Rgba([255; 4])).save(t.home.join("white.png")).unwrap();
+        let mut cutout = landscape(500, 500);
+        for (x, y, p) in cutout.enumerate_pixels_mut() {
+            if (x as f32 - 250.0).hypot(y as f32 - 250.0) > 230.0 {
+                p.0[3] = 0;
+            }
+        }
+        cutout.save(t.home.join("cutout.png")).unwrap();
+        t.until_text("Done.");
+        let plain = t.picture();
+        let fit = |t: &mut E2e| t.app(|app, _| app.background.picture.as_ref().map(|p| p.fit));
+        use crate::background::Fit;
+        for (name, usual) in [
+            ("wide.png", Fit::Cover),
+            ("tall.png", Fit::Contain),
+            ("small.png", Fit::Tile),
+            ("cutout.png", Fit::Corner),
+        ] {
+            set_background(t, name, serde_json::json!({ "image": {}, "opacity": 0.6 }));
+            assert_eq!(fit(t), Some(usual), "{name}");
+            assert!(difference(&plain, &t.picture()) > 20_000, "{name} can't be seen");
+            t.shot(name.trim_end_matches(".png"));
+        }
+        for (fit, appearance) in [("mirror", "dark"), ("cover", "light")] {
+            let window = serde_json::json!({ "image": { "fit": fit }, "appearance": appearance });
+            set_background(t, if fit == "mirror" { "small.png" } else { "wide.png" }, window);
+            t.shot(&format!("{fit}-{appearance}"));
+        }
+        set_background(t, "white.png", serde_json::json!({ "image": {} }));
+        t.shot("white");
+        // A picture that is gone leaves the window as it was, and the settings say so.
+        set_background(t, "none.png", serde_json::json!({ "image": {} }));
+        assert!(t.app(|app, _| app.background.missing && app.background.picture.is_none()));
+    });
+}
+
+#[test]
+fn the_part_of_the_background_that_shows_is_picked_with_the_mouse() {
+    e2e(one_session, |t| {
+        landscape(900, 1000).save(t.home.join("wide.png")).unwrap();
+        t.until_text("Done.");
+        open(t, "set-nav-layout");
+        t.click("set-nav-background");
+        t.bounds("set-bg-pick");
+        t.run(400);
+        t.shot("none");
+        t.keys("escape");
+        set_background(t, "wide.png", serde_json::json!({ "image": { "fit": "cover" } }));
+        open(t, "set-nav-layout");
+        t.click("set-nav-background");
+        t.run(400);
+        let preview = t.bounds("set-bg-preview");
+        t.drag(preview.center(), preview.center() + point(px(0.0), px(60.0)));
+        let y = t.app(|app, _| app.cfg.window.image.as_ref().unwrap().y).unwrap();
+        assert!(y < 0.45, "{y}");
+        t.until("the place to be saved", |t| saved(t).contains(&format!("\"y\": {y}")));
+        t.shot("picked");
+        t.click("set-bg-fit-3");
+        t.until("the corner", |t| saved(t).contains("\"corner\""));
+        t.run(300);
+        t.shot("corner");
+        t.click("set-bg-light");
+        t.until("one for light windows", |t| saved(t).contains("\"lightImage\""));
+        t.click("set-bg-remove");
+        t.until("it to be gone", |t| !saved(t).contains("mage\": {"));
+        assert!(t.app(|app, _| app.background.picture.is_none()));
     });
 }

@@ -8,12 +8,14 @@ use std::sync::{Arc, LazyLock};
 
 use chrono::DateTime;
 use gpui::{
-    AnyElement, CursorStyle, Div, HighlightStyle, Hsla, SharedString, StyledText, div, prelude::*, px,
-    relative,
+    AnimationExt, AnyElement, CursorStyle, Div, HighlightStyle, Hsla, SharedString, SpringAnimation,
+    StyledText, div, prelude::*, px, relative,
 };
 use karas_core::config::ExpandConfig;
 use karas_core::i18n::{Lang, tr};
-use karas_core::transcript::{ChatItem, ChatItemKind, Subagent, SubagentState, ToolCall, ToolKind};
+use karas_core::transcript::{
+    ChatItem, ChatItemKind, Command, CommandState, Commands, Subagent, SubagentState, ToolCall, ToolKind,
+};
 use parking_lot::Mutex;
 use serde_json::Value;
 
@@ -24,9 +26,9 @@ use crate::files_panel::{
     CodeRow, RowKind, code_rows, counts, edited_files, highlight_rows, render_code_row,
 };
 use crate::mark::Key;
-use crate::markdown::MONO_FONT;
-use crate::motion::{Reveal, rise_in, rotating_chevron, spinning_svg};
-use crate::theme::KarasTheme;
+use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
+use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron, spinning_svg};
+use crate::theme::{KarasTheme, with_alpha};
 
 /// How many lines of an output or a script show before the rest is asked for.
 const OUTPUT_LINES: usize = 6;
@@ -570,6 +572,8 @@ pub(crate) struct Steps<'a> {
     pub since: i64,
     /// What subagents at work did last, by their names.
     pub agent_steps: &'a HashMap<String, ToolCall>,
+    /// How far the shell calls that run are, by their ids.
+    pub running: &'a HashMap<String, Commands>,
     /// None may be left out, such as when a search found something among them.
     pub all: bool,
     pub size: f32,
@@ -704,14 +708,35 @@ impl Steps<'_> {
             Some(text) => (text.trim_end(), None),
             None => ("", None),
         };
+        let commands = if tc.done { Some(&tc.commands) } else { self.running.get(&tc.id) };
+        let commands = commands.filter(|c| is_command && !c.list.is_empty());
+        let several = commands.filter(|c| c.list.len() > 1);
+        // Each command shows what it printed, if that is known. A call that is over before its
+        // commands are, as it went on in the background or was stopped, says so in its result.
+        let own_outputs = several.is_some_and(|c| {
+            let cut_off = tc.done && c.list.iter().any(|c| c.state == CommandState::Running);
+            c.outputs_known
+                && !cut_off
+                && (output.starts_with("(no output") || c.list.iter().any(|c| c.output.is_some()))
+        });
+        let output = match commands {
+            _ if own_outputs => "",
+            Some(running) if !tc.done && several.is_none() => running.list[0].output.as_deref().unwrap_or(""),
+            _ => output,
+        };
         // An edit's output only repeats what it changed, unless it failed.
         let output = (!output.trim().is_empty()
             && changes.as_ref().is_none_or(|c| tc.is_error && !c.is_result))
         .then_some(output);
-        let command = command_of(tc).filter(|(_, fits)| is_command && !fits).map(|(c, _)| c);
+        let command = command_of(tc)
+            .filter(|(_, fits)| is_command && several.is_none() && !fits)
+            .map(|(c, _)| c);
 
         let (icon, verb) = tool_verb(tc, self.lang);
-        let (object, code) = tool_object(tc, self.cwd);
+        let (object, code) = match several {
+            Some(commands) => (self.group_title(tc, commands.list.len()), false),
+            None => tool_object(tc, self.cwd),
+        };
         let mut meta = Vec::new();
         if !tc.is_error && (tc.diff_added > 0 || tc.diff_removed > 0) {
             meta.push(counts(tc.diff_added, tc.diff_removed, th));
@@ -736,15 +761,17 @@ impl Steps<'_> {
             meta,
         };
 
-        // A script is no news while it runs: what it is for stands in the line.
-        let has_body = changes.is_some() || output.is_some() || command.is_some();
-        let by_itself = (tc.done || !is_command) && (tc.is_error || self.expand.tool(tc.kind()));
-        let (open, mounted) = self.is_open(&tc.id, by_itself);
+        let has_body =
+            changes.is_some() || output.is_some() || command.is_some() || several.is_some();
+        let (open, mounted) = self.is_open(&tc.id, self.expand.tool(tc.kind()));
         let body = (has_body && mounted).then(|| {
             let mut body = div().flex().flex_col();
             if let Some(command) = command {
                 let text = self.text(&format!("{}:cmd", tc.id), command, false, th.fg_secondary);
                 body = body.child(text);
+            }
+            for (n, command) in several.iter().flat_map(|c| c.list.iter().enumerate()) {
+                body = body.child(self.command(tc, n, command, own_outputs, now_ms));
             }
             if let Some(changes) = &changes {
                 body = body.child(self.changes(&tc.id, &changes.rows));
@@ -752,11 +779,93 @@ impl Steps<'_> {
             if let Some(output) = output {
                 let color = if tc.is_error && !is_command { th.danger } else { th.muted_fg };
                 let text = self.text(&format!("{}:out", tc.id), output, is_command, color);
-                body = body.child(text.when(command.is_some(), |d| d.mt(px(6.0))));
+                body = body.child(text.when(command.or(several.map(|_| "")).is_some(), |d| d.mt(px(6.0))));
             }
             body.into_any_element()
         });
         self.framed("tool", &tc.id, line, has_body, open, body)
+    }
+
+    /// What several commands are for.
+    fn group_title(&self, tc: &ToolCall, count: usize) -> String {
+        match (input_str(tc, &["i", "description"]), self.lang) {
+            (Some(intent), _) => intent.chars().take(SUMMARY_MAX_CHARS).collect(),
+            (_, Lang::Zh) => format!("{count} 条命令"),
+            _ => format!("{count} commands"),
+        }
+    }
+
+    /// One of the commands of a shell call. While they run, the one at work stands out.
+    fn command(
+        &self,
+        tc: &ToolCall,
+        n: usize,
+        command: &Command,
+        shows_output: bool,
+        now_ms: i64,
+    ) -> Div {
+        let th = self.theme;
+        let key = format!("{}:{n}", tc.id);
+        let running = self.live && !tc.done && command.state == CommandState::Running;
+        let sign = match command.state {
+            _ if running => spinning_svg("icons/loader.svg", 12.0, th.primary),
+            CommandState::Done => svg_icon("icons/check.svg", 12.0, th.muted_fg).into_any_element(),
+            CommandState::Failed => svg_icon("icons/x.svg", 12.0, th.danger).into_any_element(),
+            _ => div().size(px(4.0)).rounded_full().bg(with_alpha(th.muted_fg, 0.6)).into_any_element(),
+        };
+        let mut meta = Vec::new();
+        if let Some(code) = command.exit_code {
+            let label = match self.lang {
+                Lang::Zh => format!("退出码 {code}"),
+                _ => format!("exit {code}"),
+            };
+            meta.push(self.meta_text(label).text_color(th.danger));
+        }
+        let now = if running { tc.started_ms.map(|from| now_ms - from) } else { command.to_ms };
+        let took = command.from_ms.zip(now).map(|(from, to)| to - from);
+        // One that is over at once has nothing to tell.
+        meta.extend(took.filter(|ms| *ms >= 100).map(|ms| self.meta_text(format_duration(ms))));
+
+        let line_height = px(self.size + 7.0);
+        let lit = match command.state {
+            CommandState::Skipped => 0.5,
+            _ if tc.done || running => 1.0,
+            _ => 0.5,
+        };
+        let line = div()
+            .key(SharedString::from(format!("command-{key}")))
+            .w_full()
+            .min_w_0()
+            .pl(px(8.0))
+            .flex()
+            .items_start()
+            .child(
+                div()
+                    .w(px(12.0))
+                    .h(line_height)
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(sign),
+            )
+            .child(self.text(&format!("{key}:cmd"), &command.text, false, th.fg_secondary).min_w_0())
+            .child(
+                div().h(line_height).pl(px(8.0)).flex_shrink_0().flex().items_center().gap(px(8.0)).children(meta),
+            )
+            .with_spring(
+                SharedString::from(format!("command-lit-{key}")),
+                SpringAnimation::new(HDS_SPRING).to(lit),
+                |line, lit| line.opacity(lit),
+            );
+        let output = command.output.as_deref().filter(|_| shows_output).map(|output| {
+            let text = self.text(&format!("{key}:out"), output, true, th.muted_fg);
+            div().pl(px(20.0)).pb(px(4.0)).child(text).into_any_element()
+        });
+        let shown = output.is_some();
+        div()
+            .child(line)
+            .child(Reveal::new(SharedString::from(format!("command-out-{key}")), shown, output))
     }
 
     /// A call that handed work to subagents, and how each of them is doing.
@@ -1003,7 +1112,7 @@ impl Steps<'_> {
                 }
                 None => shown.push_str(line),
             }
-            if let Some(good) = line_verdict(line) {
+            if let Some(good) = line_verdict(line).filter(|_| !id.ends_with(":cmd")) {
                 // What went well only has its tick coloured: there may be many.
                 let (color, end) = if good {
                     let tick = line.len() - line.trim_start().len();
@@ -1013,6 +1122,12 @@ impl Steps<'_> {
                 };
                 marks.push((from..end, HighlightStyle::color(color)));
             }
+        }
+        if id.ends_with(":cmd") {
+            // Red is for what went wrong, not for options.
+            let calm = |style: &HighlightStyle| style.color.is_none_or(|c| (0.06..0.94).contains(&c.h));
+            let colors = highlight_code_syntect_cached(&shown, "bash", th.dark);
+            marks.extend(colors.iter().filter(|(_, style)| calm(style)).cloned());
         }
         let key = format!("tool-text-{id}");
         let selectable = if marks.is_empty() {

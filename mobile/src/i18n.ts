@@ -1,0 +1,54 @@
+import { getLocales } from 'expo-localization'
+
+const zh = getLocales()[0]?.languageCode === 'zh'
+
+export function tr(en: string, chinese: string): string {
+  return zh ? chinese : en
+}
+
+/** How long ago this was, in few letters. */
+export function ago(at: number, now = Date.now()): string {
+  if (!at) {
+    return ''
+  }
+  const minutes = Math.floor((now - at) / 60_000)
+  if (minutes < 1) {
+    return tr('now', '刚刚')
+  }
+  if (minutes < 60) {
+    return tr(`${minutes}m`, `${minutes} 分钟`)
+  }
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) {
+    return tr(`${hours}h`, `${hours} 小时`)
+  }
+  const days = Math.floor(hours / 24)
+  if (days < 7) {
+    return days === 1 ? tr('1d', '昨天') : tr(`${days}d`, `${days} 天`)
+  }
+  const date = new Date(at)
+  return tr(`${date.getMonth() + 1}/${date.getDate()}`, `${date.getMonth() + 1}月${date.getDate()}日`)
+}
+
+/** How long something took. */
+export function lasted(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+  const [m, s] = [Math.floor(seconds / 60), seconds % 60]
+  if (!m) {
+    return tr(`${s}s`, `${s} 秒`)
+  }
+  return tr(`${m}m ${s}s`, `${m} 分 ${s} 秒`)
+}
+
+export function agentName(agent: string): string {
+  const names: Record<string, string> = {
+    omp: 'omp',
+    claude: 'Claude',
+    codex: 'Codex',
+    opencode: 'OpenCode',
+    pi: 'pi',
+    grok: 'Grok',
+    amp: 'Amp'
+  }
+  return names[agent] ?? agent
+}

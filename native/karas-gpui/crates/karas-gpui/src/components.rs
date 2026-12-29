@@ -353,6 +353,8 @@ pub struct KarasTextInput {
     pub placeholder: SharedString,
     pub multiline: bool,
     pub monospace: bool,
+    /// A password: it is not shown, and can't be copied.
+    pub secret: bool,
     /// Colours the text as this language, by its syntect token.
     pub syntax: Option<&'static str>,
     dark: bool,
@@ -398,6 +400,7 @@ impl KarasTextInput {
             placeholder: placeholder.into(),
             multiline,
             monospace: false,
+            secret: false,
             syntax: None,
             dark: true,
             submit_on_enter,
@@ -677,6 +680,12 @@ impl KarasTextInput {
         self.select_to(n, window, cx);
     }
 
+    pub fn select_all(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        cx.notify();
+    }
+
     fn on_select_all(&mut self, _: &InputSelectAll, window: &mut Window, cx: &mut Context<Self>) {
         self.selected_range = 0..self.content.len();
         self.selection_reversed = false;
@@ -883,7 +892,7 @@ impl KarasTextInput {
     }
 
     fn on_copy(&mut self, _: &InputCopy, _window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.secret {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
@@ -891,7 +900,7 @@ impl KarasTextInput {
     }
 
     fn on_cut(&mut self, _: &InputCut, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.secret {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
@@ -1295,7 +1304,12 @@ impl gpui::Element for InputTextElement {
                 }
                 runs
             };
-            layout_rows(&input.content, font_size, wrap, runs, window)
+            if input.secret {
+                // As long in bytes as the text, so that the caret and clicks land where they should.
+                layout_rows(&"*".repeat(input.content.len()), font_size, wrap, runs, window)
+            } else {
+                layout_rows(&input.content, font_size, wrap, runs, window)
+            }
         };
 
         let caret_row = row_of(&lines, cursor);

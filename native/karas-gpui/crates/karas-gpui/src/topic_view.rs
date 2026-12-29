@@ -1,4 +1,4 @@
-//! Topics in the main area: the group chat, its members, and starting a new one.
+//! Topics in the main area: the group chat and its members.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -16,7 +16,6 @@ use karas_core::workspace::KarasBot;
 use crate::mark::Key;
 use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::components::{KarasTextInput, svg_icon};
-use crate::dialog::{dialog, folder_field, form_footer, input_field, labelled};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{render_overlay_scrollbar, spinning_svg, tooltip_view};
 use crate::rich_media::LightboxItem;
@@ -28,13 +27,7 @@ const PANEL_W: f32 = 236.0;
 
 #[derive(Clone)]
 pub enum TopicAction {
-    New,
     Open(String),
-    /// Closes the dialog for a new topic.
-    CancelNew,
-    TogglePick(String),
-    PickFolder,
-    Create,
     Send,
     /// Puts a member's name where the `@` is being typed.
     Mention(String),
@@ -57,15 +50,6 @@ pub enum TopicAction {
 }
 
 pub type OnTopic = Arc<dyn Fn(TopicAction) + 'static>;
-
-/// A topic being put together.
-#[derive(Debug, Clone, Default)]
-pub struct NewTopic {
-    pub folder: String,
-    /// Names of bots and agents; the first leads.
-    pub picked: Vec<String>,
-    pub creating: bool,
-}
 
 /// Someone who can be brought in.
 pub struct Candidate<'a> {
@@ -603,7 +587,7 @@ fn panel(p: &TopicPageProps<'_>) -> AnyElement {
             None => tr(lang, "not called yet", "还没叫过"),
         };
         let group = SharedString::from(format!("topic-member-{}", member.id));
-        let is_lead = p.topic.lead == member.id;
+        let is_lead = p.topic.is_led_by(member);
         let act = |icon, tip, action| {
             icon_btn(format!("{group}-{icon}"), icon, tip, th)
                 .size(px(20.0))
@@ -658,7 +642,7 @@ fn panel(p: &TopicPageProps<'_>) -> AnyElement {
                         .bg(th.popover)
                         .opacity(0.0)
                         .group_hover(group.clone(), |s| s.opacity(1.0))
-                        .when(!is_lead, |d| {
+                        .when(!is_lead && !member.bot.is_empty(), |d| {
                             let tip = tr(lang, "Let it lead", "设为带队");
                             d.child(act("icons/sparkles.svg", tip, TopicAction::Lead(member.id.clone())))
                         })
@@ -671,7 +655,7 @@ fn panel(p: &TopicPageProps<'_>) -> AnyElement {
                             let action = TopicAction::Mute(member.id.clone(), !member.muted);
                             act("icons/bell-off.svg", tip, action)
                         })
-                        .when(p.topic.members.len() > 1, |d| {
+                        .when(!is_lead, |d| {
                             let tip = tr(lang, "Remove", "移出话题");
                             d.child(act("icons/x.svg", tip, TopicAction::Remove(member.id.clone())))
                         }),
@@ -771,7 +755,7 @@ pub fn render_topic_page(p: TopicPageProps<'_>) -> AnyElement {
     let mut rows: Vec<AnyElement> =
         p.posts.iter().map(|post| column(post_row(&p, post, &open))).collect();
     if rows.is_empty() && !p.loading {
-        let lead = p.topic.member(&p.topic.lead).map(|m| m.name.as_str()).unwrap_or_default();
+        let lead = p.topic.leader().map(|m| m.name.as_str()).unwrap_or_default();
         let hint = match lang {
             Lang::Zh => format!("说说要做什么。@ 谁就叫谁，不 @ 的话由 {lead} 来接。"),
             _ => format!("Say what this is about. @ a member to call it; without one, {lead} takes it."),
@@ -834,76 +818,4 @@ pub fn render_topic_page(p: TopicPageProps<'_>) -> AnyElement {
         )
         .when(p.panel_open, |d| d.child(panel(&p)))
         .into_any_element()
-}
-
-pub fn render_new_topic(
-    new: &NewTopic,
-    candidates: &[Candidate<'_>],
-    title: &Entity<KarasTextInput>,
-    ready: bool,
-    notice: Option<&str>,
-    th: KarasTheme,
-    lang: Lang,
-    on: &OnTopic,
-) -> AnyElement {
-    let people = candidates.iter().map(|c| {
-        let at = new.picked.iter().position(|n| *n == c.name);
-        div()
-            .key(SharedString::from(format!("topic-pick-{}", c.name)))
-            .h(px(34.0))
-            .pl(px(6.0))
-            .pr(px(11.0))
-            .rounded(px(17.0))
-            .border_1()
-            .border_color(if at.is_some() { th.primary } else { th.border })
-            .bg(if at.is_some() { with_alpha(th.primary, 0.10) } else { th.muted })
-            .flex()
-            .items_center()
-            .gap(px(7.0))
-            .cursor(CursorStyle::PointingHand)
-            .active(|s| s.opacity(0.74))
-            .on_click(click(on, TopicAction::TogglePick(c.name.clone())))
-            .child(avatar(c.bot, &c.agent, 22.0, th))
-            .child(div().text_size(px(12.5)).text_color(th.fg).child(c.name.clone()))
-            .when(at == Some(0), |d| {
-                d.child(
-                    div()
-                        .text_size(px(10.5))
-                        .text_color(th.primary)
-                        .child(tr(lang, "leads", "带队")),
-                )
-            })
-    });
-    let mut body = vec![
-        labelled(tr(lang, "What is it about?", "聊什么"), th, input_field("topic-title", title, th))
-            .into_any_element(),
-        labelled(
-            tr(lang, "Who takes part? The first one leads.", "谁参加？先选的那个带队"),
-            th,
-            div().flex().flex_wrap().gap(px(8.0)).children(people),
-        )
-        .into_any_element(),
-        labelled(
-            tr(lang, "Where do they work?", "在哪个文件夹里做"),
-            th,
-            folder_field("topic-new-folder", &new.folder, th, lang, click(on, TopicAction::PickFolder)),
-        )
-        .into_any_element(),
-    ];
-    body.extend(notice.map(|text| banner(text, th)));
-    let close: Arc<dyn Fn()> = {
-        let on = on.clone();
-        Arc::new(move || on(TopicAction::CancelNew))
-    };
-    let footer = form_footer(
-        ("topic-new-cancel", "topic-new-create"),
-        None,
-        tr(lang, "Create", "创建"),
-        ready,
-        th,
-        lang,
-        close.clone(),
-        click(on, TopicAction::Create),
-    );
-    dialog("topic-new", tr(lang, "New topic", "新建话题"), body, footer, close, th)
 }

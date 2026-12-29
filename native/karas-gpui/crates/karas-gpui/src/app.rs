@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -39,6 +39,7 @@ mod feed;
 mod inspector;
 mod launch;
 mod notices;
+pub mod phones;
 mod sends;
 mod settings;
 mod topics;
@@ -49,6 +50,7 @@ use composer::DictationRun;
 use core_host::CoreHost;
 use feed::{Feed, FeedSlot, SidePending};
 use sends::{Asked, Origin, Sends};
+use phones::PhonesState;
 use topics::{TopicsState, bot_key};
 
 use crate::browser::BrowserPane;
@@ -68,6 +70,7 @@ use crate::motion::{LEAVE, REVEAL_CLOSE};
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
+use crate::background::{Background, Place};
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
 
@@ -82,9 +85,9 @@ enum ActiveModal {
     Settings,
     BotEditor,
     NewChat,
-    NewTopic,
     CommandPalette,
     CloseSession,
+    RenameSession,
 }
 
 pub struct KarasApp {
@@ -142,6 +145,9 @@ pub struct KarasApp {
     sidebar_context_menu: Option<(String, f32, f32)>,
     /// The session the close confirmation is about.
     closing_pane: Option<HerdrPane>,
+    /// The address of the session that is being given a name.
+    renaming: Option<String>,
+    session_name_input: Entity<KarasTextInput>,
     cmd_held: bool,
     resizing_sidebar: bool,
     resizing_split: bool,
@@ -240,8 +246,12 @@ pub struct KarasApp {
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
+    phones: PhonesState,
     core: CoreHost,
     update: updates::Update,
+    background: Background,
+    /// Where the picture in the settings was taken hold of, and how it lay then.
+    background_drag: Option<(gpui::Point<gpui::Pixels>, Place)>,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
 
@@ -295,12 +305,6 @@ impl KarasApp {
             inp.apply_theme(&theme);
             inp
         });
-        let topic_title_input = cx.new(|cx| {
-            let mut inp = KarasTextInput::new(cx, "", false, true);
-            inp.font_size = theme.ui_font(cfg.ui.font_size);
-            inp.apply_theme(&theme);
-            inp
-        });
         let search_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", false, false);
             inp.font_size = 12.0;
@@ -329,6 +333,12 @@ impl KarasApp {
             inp
         });
         let bot_name_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "", false, true);
+            inp.font_size = 13.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let session_name_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", false, true);
             inp.font_size = 13.0;
             inp.apply_theme(&theme);
@@ -517,17 +527,18 @@ impl KarasApp {
             _ => {}
         })
         .detach();
-        let wh = window.window_handle();
-        cx.subscribe(&topic_title_input, move |this, _, ev, cx| match ev {
-            InputEvent::Submitted(_) => this.create_topic(wh, cx),
-            _ => cx.notify(),
-        })
-        .detach();
         cx.subscribe(&bot_name_input, |this, _, ev, cx| match ev {
             InputEvent::Submitted(_) => this.save_bot(cx),
             _ => cx.notify(),
         })
         .detach();
+        cx.subscribe(&session_name_input, |this, _, ev, cx| {
+            if let InputEvent::Submitted(_) = ev {
+                this.rename_session(cx);
+            }
+        })
+        .detach();
+        let phones = PhonesState::new(&theme, window, cx);
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -573,6 +584,8 @@ impl KarasApp {
             search_open: false,
             sidebar_context_menu: None,
             closing_pane: None,
+            renaming: None,
+            session_name_input,
             cmd_held: false,
             resizing_sidebar: false,
             resizing_split: false,
@@ -642,6 +655,8 @@ impl KarasApp {
             terminal_view,
             core: CoreHost::default(),
             update: updates::Update::default(),
+            background: Background::default(),
+            background_drag: None,
             composer_input,
             search_input,
             chat_find_input,
@@ -653,14 +668,15 @@ impl KarasApp {
             bot_name_input,
             bot_prompt_input,
             side_input,
-            topics: TopicsState::new(topic_input, topic_title_input),
+            topics: TopicsState::new(topic_input),
+            phones,
             _bg_tasks: Vec::new(),
         };
 
         app.refresh_feed(FeedSlot::Main, cx);
         app.ensure_active_models_loaded(cx);
         app.refresh_inspector(cx);
-        app.listen_for_notices(wh, cx);
+        app.listen_for_notices(window.window_handle(), cx);
         cx.observe_window_activation(window, |app, window, _| {
             app.window_active = window.is_window_active();
         })
@@ -689,6 +705,7 @@ impl KarasApp {
 
         app.start_watching(cx);
         app.keep_up_to_date(cx);
+        app.reach_paired_phones(cx);
 
         app.sync_traffic_lights(window);
         app.apply_language(cx);
@@ -1206,9 +1223,11 @@ impl KarasApp {
             let first = match self.active_modal {
                 // The picker is worked with keys, which the composer would take otherwise.
                 ActiveModal::NewChat => Some(self.focus_handle.clone()),
-                ActiveModal::NewTopic => Some(self.topics.title.read(cx).focus_handle(cx)),
                 ActiveModal::BotEditor if self.bot_is_new => {
                     Some(self.bot_name_input.read(cx).focus_handle(cx))
+                }
+                ActiveModal::RenameSession => {
+                    Some(self.session_name_input.read(cx).focus_handle(cx))
                 }
                 _ => None,
             };
@@ -1237,7 +1256,12 @@ impl KarasApp {
                 ActiveSurface::Chat => terminal.is_focused(window),
                 ActiveSurface::Split => false,
             };
+        let hidden_phone_field = self.is_in_hidden_phone_field(window, cx);
+        if hidden_phone_field && self.active_modal != ActiveModal::None {
+            return window.focus(&self.focus_handle, cx);
+        }
         let stranded = misplaced
+            || hidden_phone_field
             || hidden_composer
             || window.focused(cx).is_none()
             || modal_closed
@@ -1248,7 +1272,7 @@ impl KarasApp {
                         &self.font_search_input,
                         &self.bot_name_input,
                         &self.bot_prompt_input,
-                        &self.topics.title,
+                        &self.session_name_input,
                     ]
                     .iter()
                     .any(|i| i.read(cx).focus_handle(cx).is_focused(window)));
@@ -1335,11 +1359,12 @@ impl KarasApp {
     /// Attaches the terminal to the shown session while it is on screen, and only then: an attached
     /// viewer decides the size other clients of the same terminal get.
     fn sync_terminal(&mut self, cx: &mut Context<Self>) {
-        let addr = matches!(self.shown_surface(), ActiveSurface::Terminal | ActiveSurface::Split)
-            .then(|| self.active_pane().map(|p| p.address.clone()))
-            .flatten();
+        let shown = matches!(self.shown_surface(), ActiveSurface::Terminal | ActiveSurface::Split);
+        let pane = shown.then(|| self.active_pane()).flatten();
+        let addr = pane.map(|p| p.address.clone());
+        let folder = pane.and_then(|p| p.local_folder()).map(str::to_string);
         self.terminal_view
-            .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+            .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), folder.as_deref(), cx));
     }
 
     fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {
@@ -1379,6 +1404,43 @@ impl KarasApp {
         if filed && let Some(bot_id) = bot_id {
             self.expanded_bots.insert(bot_id);
         }
+    }
+
+    fn ask_for_name(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        self.sidebar_context_menu = None;
+        if let Some(pane) = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id) {
+            self.renaming = Some(pane.address.clone());
+            let name = pane.conversation_title();
+            self.session_name_input.update(cx, |input, cx| {
+                input.set_text(name, cx);
+                input.select_all(cx);
+            });
+            self.active_modal = ActiveModal::RenameSession;
+        }
+        cx.notify();
+    }
+
+    /// Gives the session what was typed for a name. Without one its agent names it.
+    fn rename_session(&mut self, cx: &mut Context<Self>) {
+        self.active_modal = ActiveModal::None;
+        cx.notify();
+        let (Some(client), Some(address)) = (self.herdr.clone(), self.renaming.take()) else {
+            return;
+        };
+        let name = self.session_name_input.read(cx).text().trim().to_string();
+        self.sessions.change(&address, Field::Name, &name);
+        cx.spawn(async move |this, cx| {
+            let to = address.clone();
+            let renamed =
+                cx.background_executor().spawn(async move { client.rename(&to, &name) }).await;
+            if let Err(err) = renamed {
+                let _ = this.update(cx, |app, cx| {
+                    app.sessions.undo(&address, Field::Name);
+                    app.flash_error(err, cx);
+                });
+            }
+        })
+        .detach();
     }
 
     /// Asks before ending a session's terminal.
@@ -1522,13 +1584,6 @@ fn defer_win(
         });
     })
     .detach();
-}
-
-/// Whether omp attaches the file at `path` when its path is pasted.
-fn is_media(path: &str) -> bool {
-    const KINDS: [&str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "mp4", "mov", "webm", "m4v"];
-    let kind = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default();
-    KINDS.iter().any(|k| k.eq_ignore_ascii_case(kind))
 }
 
 trait UiFontExt {
