@@ -5,7 +5,6 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
   type SharedValue
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -21,10 +20,10 @@ import { Waits } from '../ui/avatar'
 import { Backdrop, Button, Fade, GlassButton, Press } from '../ui/basics'
 import { Icon } from '../ui/icon'
 import { FoldingGroup } from '../ui/list'
-import { Appear, GLIDE } from '../ui/motion'
+import { Appear } from '../ui/motion'
 import { BotLine, SessionLine, TopicLine } from '../ui/rows'
 import { openSheet } from '../ui/sheet'
-import { TabBar } from '../ui/tab-bar'
+import { glide, TabBar } from '../ui/tab-bar'
 import { Computers } from './computer'
 import { nameOf, NewSheet, reachText, ScopeSheet } from './sheets'
 import { Settings } from './settings'
@@ -68,7 +67,14 @@ function HomeTab({ computers, query, only }: { computers: Computer[]; query?: st
   const s = useStyles(make)
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { folded } = useSettings()
+  const { folded, opened } = useSettings()
+  // Rows move when their order changes. While one unfolds they must keep up with it instead.
+  const [settled, setSettled] = useState(opened)
+  const move = settled === opened ? MOVE : undefined
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(opened), 400)
+    return () => clearTimeout(timer)
+  }, [opened])
   const [pulling, setPulling] = useState(false)
   const words = (query ?? '').trim().toLowerCase()
   // A search looks on every computer.
@@ -123,7 +129,7 @@ function HomeTab({ computers, query, only }: { computers: Computer[]; query?: st
           onToggle={toggle('bots')}
         >
           {bots.map(({ computer, home, it }) => (
-            <Animated.View key={`${computer.id}/${it.id}`} layout={MOVE}>
+            <Animated.View key={`${computer.id}/${it.id}`} layout={move}>
               <BotLine computer={computer} home={home} bot={it} plain={!!words} />
             </Animated.View>
           ))}
@@ -138,7 +144,7 @@ function HomeTab({ computers, query, only }: { computers: Computer[]; query?: st
           onToggle={toggle('sessions')}
         >
           {sessions.map(({ computer, it }) => (
-            <Animated.View key={`${computer.id}/${it.id}`} layout={MOVE}>
+            <Animated.View key={`${computer.id}/${it.id}`} layout={move}>
               <SessionLine computer={computer} session={it} where={computers.length > 1} />
             </Animated.View>
           ))}
@@ -162,19 +168,15 @@ function HomeTab({ computers, query, only }: { computers: Computer[]; query?: st
 
 const MOVE = LinearTransition.duration(260)
 
-/** One of the three tabs. It lies where it is from the one that is shown. */
-function Tab({ at, index, width, tab, children }: {
-  at: SharedValue<number>
-  index: number
-  width: number
-  tab: number
-  children: ReactNode
-}) {
+type Sliding = { at: SharedValue<number>; over: SharedValue<boolean>; width: number; tab: number }
+
+/** One of the three tabs, or its title. It lies where it is from the one that is shown. */
+function Tab({ at, over, index, width, tab, children }: Sliding & { index: number; children: ReactNode }) {
   // The page only follows a part of the way, and fades, so that a tap over two tabs isn't a rush.
   const style = useAnimatedStyle(() => {
-    const away = index - at.value
+    const away = (index - at.value) / (over.value ? 2 : 1)
     return {
-      opacity: Math.max(0, 1 - Math.abs(away) * 1.6),
+      opacity: over.value && index === 1 ? 0 : Math.max(0, 1 - Math.abs(away) * 1.6),
       transform: [{ translateX: away * width * 0.22 }]
     }
   })
@@ -201,6 +203,8 @@ export function RootPage({ navigation }: PageProps<'Root'>) {
   const [query, setQuery] = useState<string>()
   const [width, setWidth] = useState(400)
   const at = useSharedValue(0)
+  const over = useSharedValue(false)
+  const sliding: Sliding = { at, over, width, tab }
   const scoped = computers.find((computer) => computer.id === only)
 
   const pick = useCallback((to: number) => {
@@ -215,13 +219,13 @@ export function RootPage({ navigation }: PageProps<'Root'>) {
       if (query !== undefined) {
         setQuery(undefined)
       } else {
-        at.value = still ? 0 : withSpring(0, GLIDE)
+        glide(at, over, 0, still)
         setTab(0)
       }
       return true
     })
     return () => back.remove()
-  }, [navigation, query, tab, at, still])
+  }, [navigation, query, tab, at, over, still])
 
   const titles = [
     scoped ? nameOf(scoped) : tr('All computers', '所有电脑'),
@@ -237,44 +241,52 @@ export function RootPage({ navigation }: PageProps<'Root'>) {
     <View style={s.page} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <Backdrop />
       <View style={[s.header, { paddingTop: insets.top + 12 }]}>
-        <View style={s.bar}>
-          {tab === 0 ? (
-            <Press
-              style={s.scope}
-              onPress={
-                computers.length < 2
-                  ? undefined
-                  : () =>
-                      openSheet(tr('Which computer', '看哪台电脑'), <ScopeSheet only={only} onPick={setOnly} />)
-              }
-            >
-              <Text style={s.name} numberOfLines={1}>
-                {computers.length === 1 ? nameOf(computers[0]!) : titles[0]}
-              </Text>
-              {offline && <Text style={s.offline}>{tr('offline', '离线')}</Text>}
-              {computers.length > 1 && <Icon name="ChevronDown" size={18} color={theme.textMuted} />}
-              {hidden && <Waits />}
-            </Press>
-          ) : (
-            <Text style={[s.name, s.scope]}>{titles[tab]}</Text>
-          )}
-          {tab === 0 && computers.length > 0 && (
-            <GlassButton
-              icon="Search"
-              label={tr('Search', '搜索')}
-              onPress={() => setQuery(query === undefined ? '' : undefined)}
-            />
-          )}
-          {tab === 0 && computers.length > 0 && (
-            <GlassButton
-              icon="Plus"
-              label={tr('New', '新建')}
-              onPress={() => openSheet(tr('New', '新建'), <NewSheet only={only} />)}
-            />
-          )}
-          {tab === 1 && (
-            <GlassButton icon="Plus" label={tr('Add a computer', '添加电脑')} onPress={() => go('Pair', undefined)} />
-          )}
+        <View style={s.bars}>
+          <Tab {...sliding} index={0}>
+            <View style={s.bar}>
+              <Press
+                style={s.scope}
+                onPress={
+                  computers.length < 2
+                    ? undefined
+                    : () =>
+                        openSheet(tr('Which computer', '看哪台电脑'), <ScopeSheet only={only} onPick={setOnly} />)
+                }
+              >
+                <Text style={s.name} numberOfLines={1}>
+                  {computers.length === 1 ? nameOf(computers[0]!) : titles[0]}
+                </Text>
+                {offline && <Text style={s.offline}>{tr('offline', '离线')}</Text>}
+                {computers.length > 1 && <Icon name="ChevronDown" size={18} color={theme.textMuted} />}
+                {hidden && <Waits />}
+              </Press>
+              {computers.length > 0 && (
+                <>
+                  <GlassButton
+                    icon="Search"
+                    label={tr('Search', '搜索')}
+                    onPress={() => setQuery(query === undefined ? '' : undefined)}
+                  />
+                  <GlassButton
+                    icon="Plus"
+                    label={tr('New', '新建')}
+                    onPress={() => openSheet(tr('New', '新建'), <NewSheet only={only} />)}
+                  />
+                </>
+              )}
+            </View>
+          </Tab>
+          <Tab {...sliding} index={1}>
+            <View style={s.bar}>
+              <Text style={[s.name, s.scope]}>{titles[1]}</Text>
+              <GlassButton icon="Plus" label={tr('Add a computer', '添加电脑')} onPress={() => go('Pair', undefined)} />
+            </View>
+          </Tab>
+          <Tab {...sliding} index={2}>
+            <View style={s.bar}>
+              <Text style={[s.name, s.scope]}>{titles[2]}</Text>
+            </View>
+          </Tab>
         </View>
         {query !== undefined && (
           <Appear style={s.search}>
@@ -295,18 +307,18 @@ export function RootPage({ navigation }: PageProps<'Root'>) {
         )}
       </View>
       <View style={s.tabs}>
-        <Tab at={at} index={0} width={width} tab={tab}>
+        <Tab {...sliding} index={0}>
           <HomeTab computers={computers} query={query} only={only} />
         </Tab>
-        <Tab at={at} index={1} width={width} tab={tab}>
+        <Tab {...sliding} index={1}>
           <Computers />
         </Tab>
-        <Tab at={at} index={2} width={width} tab={tab}>
+        <Tab {...sliding} index={2}>
           <Settings />
         </Tab>
       </View>
       <Fade height={116 + insets.bottom} color={theme.backdropBottom} />
-      <TabBar at={at} tab={tab} onPick={pick} labels={[tr('Home', '首页'), titles[1]!, titles[2]!]} />
+      <TabBar at={at} over={over} tab={tab} onPick={pick} labels={[tr('Home', '首页'), titles[1]!, titles[2]!]} />
     </View>
   )
 }
@@ -315,6 +327,7 @@ const make = (t: Theme) =>
   StyleSheet.create({
     page: { flex: 1, overflow: 'hidden' },
     header: { paddingHorizontal: 20, paddingBottom: 6 },
+    bars: { height: 44 },
     bar: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
     scope: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
     name: {

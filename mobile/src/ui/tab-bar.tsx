@@ -23,6 +23,13 @@ const LINE =
   'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"'
 const FULL = 'fill="currentColor" fill-rule="evenodd"'
 
+/** Goes to a tab. `over` says that the one between is only passed, and isn't to be seen. */
+export function glide(at: SharedValue<number>, over: SharedValue<boolean>, to: number, still: boolean): void {
+  'worklet'
+  over.value = Math.abs(to - at.value) > 1.5
+  at.value = still ? to : withSpring(to, GLIDE)
+}
+
 function Tab({ at, index }: { at: SharedValue<number>; index: number }) {
   const theme = useTheme()
   const on = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.abs(at.value - index)) }))
@@ -43,11 +50,13 @@ function Tab({ at, index }: { at: SharedValue<number>; index: number }) {
  * only while a finger drags. `at` is the tab that is shown, and between two on the way. */
 export function TabBar({
   at,
+  over,
   labels,
   tab,
   onPick
 }: {
   at: SharedValue<number>
+  over: SharedValue<boolean>
   labels: string[]
   tab: number
   onPick: (tab: number) => void
@@ -63,12 +72,13 @@ export function TabBar({
   }
   const settle = (to: number): void => {
     'worklet'
-    at.value = still ? to : withSpring(to, GLIDE)
+    glide(at, over, to, still)
     scheduleOnRN(onPick, to)
   }
   const pan = Gesture.Pan()
     .minDistance(6)
     .onStart(() => {
+      over.value = false
       dragged.value = withTiming(1, { duration: 140 })
     })
     .onUpdate((event) => {
@@ -96,7 +106,7 @@ export function TabBar({
             accessibilityLabel={label}
             accessibilityState={{ selected: index === tab }}
             onAccessibilityTap={() => {
-              at.value = index
+              glide(at, over, index, true)
               onPick(index)
             }}
           >

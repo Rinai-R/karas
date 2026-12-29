@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
   Easing,
@@ -48,16 +48,17 @@ export function Appear({
 export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   const still = useReducedMotion()
   const [there, setThere] = useState(open)
+  // Open from the start, it is in the flow until its height is known, so that nothing jumps.
+  const [flows, setFlows] = useState(open)
+  const [measured, setMeasured] = useState(false)
   const height = useSharedValue(0)
   const shown = useSharedValue(open ? 1 : 0)
-  const first = useRef(true)
   if (open && !there) {
     setThere(true)
   }
 
   useEffect(() => {
-    if (first.current) {
-      first.current = false
+    if (!measured) {
       return
     }
     const to = open ? 1 : 0
@@ -68,23 +69,28 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
       }
     }
     shown.value = withTiming(to, { duration: still ? 0 : 240, easing: EASE }, done)
-  }, [open, shown, still])
+  }, [open, measured, shown, still])
+  useEffect(() => {
+    if (measured && flows) {
+      const timer = setTimeout(() => setFlows(false), 50)
+      return () => clearTimeout(timer)
+    }
+  }, [measured, flows])
 
-  const style = useAnimatedStyle(() =>
-    // Free to grow by itself while it is open.
-    shown.value === 1
-      ? { height: 'auto', opacity: 1 }
-      : { height: height.value * shown.value, opacity: shown.value }
-  )
+  const style = useAnimatedStyle(() => ({
+    height: height.value ? height.value * shown.value : 'auto',
+    opacity: shown.value
+  }))
   if (!there) {
     return null
   }
   return (
     <Animated.View style={[styles.fold, style]}>
       <View
-        style={open ? undefined : styles.measured}
+        style={flows ? undefined : styles.measured}
         onLayout={(event) => {
           height.value = event.nativeEvent.layout.height
+          setMeasured(true)
         }}
       >
         {children}
