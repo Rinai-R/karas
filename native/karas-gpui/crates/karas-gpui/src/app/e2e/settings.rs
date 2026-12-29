@@ -157,6 +157,33 @@ fn the_conversation_gets_an_opacity_of_its_own() {
 }
 
 #[test]
+fn a_conversation_as_see_through_as_the_sidebar_keeps_its_own_color() {
+    e2e(one_session, |t| {
+        let file = t.home.join("config/settings.jsonc");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let mut colors = |opacity: f32| {
+            let window = format!(
+                r##"{{ "material": "frosted", "opacity": {opacity}, "mainOpacity": {opacity}, "sidebarColor": "#000000", "mainColor": "#16213d" }}"##
+            );
+            std::fs::write(&file, format!("{{ \"window\": {window} }}")).unwrap();
+            t.until("the opacity", |t| t.app(|app, _| app.cfg.window.opacity == opacity as f64));
+            t.move_to(point(px(700.0), px(5.0)), None);
+            t.run(400);
+            t.shot(&format!("see-through-{}", (opacity * 100.0) as u32));
+            let picture = t.picture();
+            let scale = picture.width() as f32 / 1440.0;
+            let at = |x: f32, y: f32| picture.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+            // Within the sidebar, in the gap above the conversation, and within that.
+            [at(100.0, 700.0), at(800.0, 3.0), at(800.0, 400.0)]
+        };
+        let [sidebar, gap, main] = colors(1.0);
+        assert!(sidebar == gap && main[2] > sidebar[2] + 50, "{sidebar:?} {gap:?} {main:?}");
+        let [sidebar, gap, main] = colors(0.5);
+        assert!(sidebar == gap && main[2] > sidebar[2] + 20, "{sidebar:?} {gap:?} {main:?}");
+    });
+}
+
+#[test]
 fn the_sidebar_and_the_conversation_each_get_a_color() {
     e2e(one_session, |t| {
         let colors = |t: &mut E2e| {

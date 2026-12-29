@@ -23,6 +23,8 @@ pub struct KarasTheme {
 
     pub primary: Hsla,
     pub primary_fg: Hsla,
+    /// The cursor of the terminal.
+    pub cursor: Hsla,
     pub muted: Hsla,
     pub hover: Hsla,
     pub selected: Hsla,
@@ -160,28 +162,36 @@ impl KarasTheme {
         )
     }
 
+    /// The colors of the Catppuccin Mocha theme people use in Herdr.
     pub fn catppuccin_mocha() -> Self {
-        Self::dark_preset(
+        let mocha = Self::dark_preset(
             "catppuccin-mocha",
             0x181825,
             0x1e1e2e,
             0x26263a,
-            0x2a2a40,
+            0x181825,
             0x252538,
             0x181825,
             0x313244,
             0xcdd6f4,
             0xbac2de,
             0x9399b2,
-            0x89b4fa,
-            0x11111b,
+            0xcba6f7,
+            0x1e1e2e,
+            0x2a2b3c,
             0x313244,
-            0x2b2c40,
-            0x363850,
-            0x3c3e56,
+            0x45475a,
             0x313244,
             0x313244,
-        )
+            0x313244,
+        );
+        Self {
+            cursor: hex(0xf5c2e7),
+            success: hex(0xa6e3a1),
+            warning: hex(0xf9e2af),
+            danger: hex(0xf38ba8),
+            ..mocha
+        }
     }
 
     pub fn graphite() -> Self {
@@ -298,6 +308,7 @@ impl KarasTheme {
             row_fg: hex(0x4b4b53),
             primary: hex(0x4078f2),
             primary_fg: hex(0xffffff),
+            cursor: hex(0x4078f2),
             muted: hex(0xf0f1f4),
             hover: hex(0xebedf1),
             selected: hex(0xe7ecf8),
@@ -351,6 +362,7 @@ impl KarasTheme {
             row_fg: hex(fg_secondary),
             primary: hex(primary),
             primary_fg: hex(primary_fg),
+            cursor: hex(primary),
             muted: hex(muted),
             hover: hex(hover),
             selected: hex(selected),
@@ -403,8 +415,7 @@ impl KarasTheme {
         matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
     }
 
-    /// The ground of the window. The sidebar is part of it, so that the main pane is the one card
-    /// on top.
+    /// The ground of the window, around the main pane. The sidebar is part of it.
     pub fn ground_fill(&self, cfg: &KarasConfig) -> Hsla {
         with_alpha(self.sidebar_bg, Self::ground_cover(cfg) as f32)
     }
@@ -420,8 +431,9 @@ impl KarasTheme {
         }
     }
 
-    /// How much the main pane covers together with the ground it lies on, so never less than that.
-    /// Left to itself it is more, for the text to read there.
+    /// How much of the blurred desktop the main pane covers. Left to itself it is more than the
+    /// ground, for the text to read there. As much as the ground keeps the two colors as far apart
+    /// as they are in the theme, whatever is behind the window.
     pub fn main_cover(cfg: &KarasConfig) -> f64 {
         let op = cfg.window.opacity.clamp(0.35, 1.0);
         let usual = match cfg.window.material.as_str() {
@@ -430,14 +442,11 @@ impl KarasTheme {
             "glass-clear" => op * 0.9,
             _ => return 1.0,
         };
-        cfg.window.main_opacity.unwrap_or(usual).clamp(Self::ground_cover(cfg), 1.0)
+        cfg.window.main_opacity.unwrap_or(usual).clamp(0.35, 1.0)
     }
 
-    /// The main pane's color, to be laid on the ground.
     pub fn main_fill(&self, cfg: &KarasConfig) -> Hsla {
-        let bare = 1.0 - Self::ground_cover(cfg);
-        let own = if bare > 0.0 { 1.0 - (1.0 - Self::main_cover(cfg)) / bare } else { 1.0 };
-        with_alpha(self.canvas_bg, own as f32)
+        with_alpha(self.canvas_bg, Self::main_cover(cfg) as f32)
     }
 
     /// Curated 16-color ANSI palette tailored for each of Karas's 7 authentic themes.
@@ -467,7 +476,7 @@ impl KarasTheme {
         match self.id {
             "catppuccin-mocha" => [
                 0x45475a, 0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xf5c2e7, 0x94e2d5, 0xbac2de,
-                0x585b70, 0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xf5c2e7, 0x94e2d5, 0xcdd6f4,
+                0x585b70, 0xf7aec2, 0xc2ecbf, 0xfcd682, 0xaeccfc, 0xf398da, 0xb1eae1, 0xa6adc8,
             ],
             "atom-one-dark" => [
                 0x4b5263, 0xe06c75, 0x98c379, 0xe5c07b, 0x61afef, 0xc678dd, 0x56b6c2, 0xabb2bf,

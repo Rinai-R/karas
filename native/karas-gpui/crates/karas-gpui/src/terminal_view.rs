@@ -513,7 +513,7 @@ impl GhosttyTerminalView {
     fn apply_terminal_palette(terminal: &mut Terminal, theme: KarasTheme) {
         let _ = terminal.set_default_fg_color(Some(hsla_to_rgb(theme.fg)));
         let _ = terminal.set_default_bg_color(Some(hsla_to_rgb(theme.canvas_bg)));
-        let _ = terminal.set_default_cursor_color(Some(hsla_to_rgb(theme.primary)));
+        let _ = terminal.set_default_cursor_color(Some(hsla_to_rgb(theme.cursor)));
         let _ = terminal.set_default_color_palette(Some(build_theme_palette(theme)));
     }
 
@@ -1946,7 +1946,7 @@ impl gpui::Element for GhosttyCanvasElement {
             if !cur.visible {
                 return None;
             }
-            let cursor_color = with_alpha(theme.primary, 0.85);
+            let cursor_color = with_alpha(theme.cursor, 0.85);
             let b = match cur.visual_style {
                 CursorVisualStyle::Bar => Bounds::new(point(cx_px, cy_px), size(px(2.0), px(cell_h))),
                 CursorVisualStyle::Underline => Bounds::new(

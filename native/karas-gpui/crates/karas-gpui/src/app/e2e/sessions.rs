@@ -233,13 +233,20 @@ fn new_sessions_start_from_every_entry() {
 fn row_actions_show_under_the_mouse_without_covering_each_other() {
     e2e(two_sessions, |t| {
         t.open_session("t1");
+        t.core.set("t2", "title", json!("A title much longer than the sidebar is wide"));
+        t.run(1200);
         t.hover("sb-pane-hc:t2");
+        t.run(300);
+        t.shot("hovered");
         let row = t.bounds("sb-pane-hc:t2");
         let actions = ["pin", "mute", "x"].map(|a| t.bounds(&format!("sb-pane-{a}-hc:t2")));
         for pair in actions.windows(2) {
             assert!(pair[0].right() <= pair[1].left(), "{actions:?}");
         }
         assert!(actions.iter().all(|a| row.contains(&a.center()) && a.right() <= row.right()));
+        // The title ends before them.
+        let end_of_title = t.bounds("sb-pane-trailing-hc:t2").left();
+        assert!(end_of_title <= actions[0].left(), "{end_of_title:?} {actions:?}");
 
         t.click("sb-pane-pin-hc:t2");
         t.until("the pinned row on top", |t| {
