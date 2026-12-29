@@ -665,13 +665,17 @@ impl KarasApp {
 
         let (tell, mut told) = futures::channel::mpsc::unbounded();
         let files = vec![settings_path(), workspace_path()];
-        let watched = std::fs::create_dir_all(karas_config_dir())
-            .map_err(Into::into)
-            .and_then(|()| watch::watch(files, move || tell.unbounded_send(()).is_ok()));
-        if let Err(err) = watched {
+        let watched = std::fs::create_dir_all(karas_config_dir()).map_err(Into::into).and_then(|()| {
+            watch::watch(files, Duration::from_millis(30), move || {
+                // Nobody listens once the window is gone.
+                let _ = tell.unbounded_send(());
+            })
+        });
+        if let Err(err) = &watched {
             log::error!("changed settings only count after a restart: {err:#}");
         }
         let watch_task = cx.spawn_in(window, async move |this, cx| {
+            let _watch = watched;
             while told.next().await.is_some() {
                 if this.update_in(cx, |app, window, cx| app.check_hot_reload(window, cx)).is_err() {
                     break;
@@ -714,20 +718,23 @@ impl KarasApp {
         let core_task = cx.spawn(async move |this, cx| {
             // The core's own word on its sessions, `None` while it is gone.
             let mut sessions: Option<HerdrSnapshot> = None;
+            let mut looked_at = Instant::now();
             loop {
-                let is_active_working = this
-                    .read_with(cx, |app, _| app.active_pane().is_some_and(HerdrPane::is_working))
-                    .unwrap_or(false);
-                // The core tells what changes in it at once. Transcripts, and the screen a
-                // question is on, have to be looked at.
-                let look = cx
-                    .background_executor()
-                    .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }));
+                // The core tells what changes in it at once, and the system which files do. For
+                // the rest, such as the screen a question is on, one has to look.
+                let look = cx.background_executor().timer(Duration::from_millis(900));
                 let mut next = match select(told.next(), look).await {
                     Either::Left((None, _)) => break,
                     Either::Left((update, _)) => update,
-                    Either::Right(_) => None,
+                    Either::Right(_) => {
+                        let needed = this.read_with(cx, |app, _| app.needs_look()).unwrap_or(true);
+                        if !needed && looked_at.elapsed() < Duration::from_secs(5) {
+                            continue;
+                        }
+                        None
+                    }
                 };
+                looked_at = Instant::now();
                 let mut updates = Vec::new();
                 while let Some(update) = next {
                     updates.push(update);

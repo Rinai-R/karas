@@ -15,6 +15,8 @@ use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::sessions::Field;
 use karas_core::transcript::{ChatItemKind, TranscriptLoad, TranscriptSnapshot};
+use karas_core::watch::{Watch, watch};
+use futures::StreamExt;
 
 use super::{KarasApp, Origin, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
@@ -27,6 +29,10 @@ use crate::side_chat::{
 
 const MAX_CACHED_FEEDS: usize = 8;
 const SIDE_FEED_ITEMS: usize = 200;
+/// How long lines of a conversation are gathered before they are read.
+const GATHER: Duration = Duration::from_millis(60);
+/// How long after it stopped an agent may still write its last lines.
+const LAST_LINES: i64 = 8000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FeedSlot {
@@ -44,6 +50,10 @@ pub(super) struct Feed {
     /// Unique per showing, so a read started for another one is dropped.
     seq: u64,
     reading: bool,
+    /// Asked for while it was being read, so it is read once more.
+    again: bool,
+    /// Tells when the file changes, for as long as the conversation is on screen.
+    watch: Option<(PathBuf, Watch)>,
     /// The first read finished, whether or not it found a transcript.
     resolved: bool,
     /// Changes whenever other content comes up, to fade it in.
@@ -109,6 +119,7 @@ impl KarasApp {
         };
         let feed = self.feed_mut(slot);
         if feed.reading {
+            feed.again = true;
             return;
         }
         feed.reading = true;
@@ -119,9 +130,63 @@ impl KarasApp {
                 .background_executor()
                 .spawn(async move { store.load(&pane, limit, known.as_ref()) })
                 .await;
-            let _ = this.update(cx, |app, cx| app.finish_read(slot, seq, load, cx));
+            let _ = this.update(cx, |app, cx| {
+                app.finish_read(slot, seq, load, cx);
+                let feed = app.feed_mut(slot);
+                if feed.seq == seq {
+                    let again = std::mem::take(&mut feed.again);
+                    app.watch_feed(slot, cx);
+                    if again {
+                        app.refresh_feed(slot, cx);
+                    }
+                }
+            });
         })
         .detach();
+    }
+
+    /// Has the file the panel shows read again as soon as it changes.
+    fn watch_feed(&mut self, slot: FeedSlot, cx: &mut Context<Self>) {
+        let feed = self.feed_mut(slot);
+        let path = feed.known.as_ref().map(|(path, _)| path.clone());
+        if feed.watch.as_ref().map(|(path, _)| path) == path.as_ref() {
+            return;
+        }
+        feed.watch = None;
+        let Some(path) = path else { return };
+        let (tell, mut told) = futures::channel::mpsc::unbounded();
+        let watched = watch(vec![path.clone()], GATHER, move || {
+            // Nobody listens once the watch has ended.
+            let _ = tell.unbounded_send(());
+        });
+        match watched {
+            Ok(watch) => feed.watch = Some((path, watch)),
+            Err(err) => return log::warn!("a conversation is only read now and then: {err:#}"),
+        }
+        cx.spawn(async move |this, cx| {
+            while told.next().await.is_some() {
+                if this.update(cx, |app, cx| app.refresh_feed(slot, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Something may be about to change that nobody tells of.
+    pub(super) fn needs_look(&self) -> bool {
+        let snapshot = self.sessions.snapshot();
+        let now = chrono::Utc::now().timestamp_millis();
+        let unread = |feed: &Feed| feed.pane_id.is_some() && feed.known.is_none();
+        !snapshot.online
+            || self.active_pane().is_some_and(|p| p.is_working() || p.needs_attention())
+            || snapshot.panes.iter().any(|p| !p.is_working() && now - p.last_active_ms < LAST_LINES)
+            || unread(&self.feed)
+            || unread(&self.side_feed)
+            || !self.sent.is_empty()
+            || !self.side_pending.is_empty()
+            || self.queued_prompts.values().any(|queue| !queue.is_empty())
+            || (self.inspector_open && self.inspector_stale)
     }
 
     /// Shows a message in the open conversation until the transcript has it.
@@ -156,7 +221,9 @@ impl KarasApp {
         next.seq = self.feed_seq;
         next.shown_seq = self.feed_seq;
         next.reading = false;
-        let prev = std::mem::replace(self.feed_mut(slot), next);
+        next.again = false;
+        let mut prev = std::mem::replace(self.feed_mut(slot), next);
+        prev.watch = None;
         if let Some(id) = prev.pane_id.clone()
             && prev.known.is_some()
         {

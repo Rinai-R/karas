@@ -5,58 +5,88 @@ use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 
 /// How long what can't be watched right now, such as a missing folder, is left alone.
 const RETRY: Duration = Duration::from_secs(5);
-/// Editors save in several steps; these are taken together.
-const SETTLE: Duration = Duration::from_millis(30);
 
-/// Calls `changed` whenever one of `files` may have changed, on a thread of its own, until it
-/// returns false. They needn't exist, but the folders they are in should.
-pub fn watch(files: Vec<PathBuf>, mut changed: impl FnMut() -> bool + Send + 'static) -> Result<()> {
+/// Files being watched, for as long as this is kept.
+pub struct Watch(Arc<Queue>);
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Err(err) = self.0.change(STOP, libc::EVFILT_USER, 0, libc::NOTE_TRIGGER) {
+            log::warn!("a file watch goes on: {err}");
+        }
+    }
+}
+
+/// Calls `changed` whenever one of `files` may have changed, on a thread of its own. They needn't
+/// exist, but the folders they are in should. Changes less than `settle` apart are taken together:
+/// editors save in several steps.
+pub fn watch(
+    files: Vec<PathBuf>,
+    settle: Duration,
+    mut changed: impl FnMut() + Send + 'static,
+) -> Result<Watch> {
+    let queue = Arc::new(Queue::new().context("can't watch files")?);
+    let watch = Watch(queue.clone());
     std::thread::Builder::new()
         .name("file-watch".into())
         .spawn(move || {
             loop {
-                let watched = Watched::new(&files);
+                let open = queue.open(&files);
                 // Also right after the start: a change before that went unnoticed.
-                if !changed() {
-                    return;
-                }
-                if let Err(err) = watched.and_then(|w| w.wait()) {
+                changed();
+                let retry = open.as_ref().err().map(|err| {
                     log::warn!("can't watch {files:?}: {err}");
-                    std::thread::sleep(RETRY);
+                    RETRY
+                });
+                match queue.wait(retry) {
+                    Ok(Woken::Stopped) => return,
+                    Ok(Woken::Changed) => {}
+                    Err(err) => return log::error!("{files:?} are no longer watched: {err}"),
                 }
-                std::thread::sleep(SETTLE);
+                std::thread::sleep(settle);
             }
         })
         .context("failed to start the thread that watches files")?;
-    Ok(())
+    Ok(watch)
 }
 
-/// The files and their folders, held open for as long as they are watched. A file replaced by
-/// another is a change of its folder, one written in place only its own.
-struct Watched {
-    queue: OwnedFd,
-    _open: Vec<OwnedFd>,
+/// What the event that ends a watch is called.
+const STOP: usize = 0;
+
+enum Woken {
+    Changed,
+    Stopped,
 }
 
-impl Watched {
-    fn new(files: &[PathBuf]) -> io::Result<Self> {
+struct Queue(OwnedFd);
+
+impl Queue {
+    fn new() -> io::Result<Self> {
         // SAFETY: takes no arguments; the result is checked before it is owned.
-        let queue = unsafe { owned(libc::kqueue())? };
+        let queue = Self(unsafe { owned(libc::kqueue())? });
+        queue.change(STOP, libc::EVFILT_USER, libc::EV_ADD, 0)?;
+        Ok(queue)
+    }
+
+    /// The files and their folders, watched for as long as they are held open. A file replaced by
+    /// another is a change of its folder, one written in place only its own.
+    fn open(&self, files: &[PathBuf]) -> io::Result<Vec<OwnedFd>> {
         let mut folders: Vec<&Path> = files.iter().filter_map(|f| f.parent()).collect();
         folders.sort();
         folders.dedup();
         let mut open = Vec::new();
         for folder in folders {
-            open.push(add(&queue, folder)?);
+            open.push(self.add(folder)?);
         }
         for file in files {
-            match add(&queue, file) {
+            match self.add(file) {
                 Ok(fd) => open.push(fd),
                 Err(err) if err.kind() == io::ErrorKind::NotFound => {}
                 Err(err) => return Err(err),
@@ -65,47 +95,54 @@ impl Watched {
             if let Ok(target) = file.canonicalize()
                 && let Some(folder) = target.parent()
             {
-                open.push(add(&queue, folder)?);
+                open.push(self.add(folder)?);
             }
         }
-        Ok(Self { queue, _open: open })
+        Ok(open)
     }
 
-    /// Blocks until something changes.
-    fn wait(&self) -> io::Result<()> {
-        // SAFETY: zeroed is a valid kevent, and there is room for the one asked for.
-        let got = unsafe {
-            let mut event: libc::kevent = std::mem::zeroed();
-            libc::kevent(self.queue.as_raw_fd(), std::ptr::null(), 0, &mut event, 1, std::ptr::null())
+    fn add(&self, path: &Path) -> io::Result<OwnedFd> {
+        let path = CString::new(path.as_os_str().as_bytes())?;
+        // SAFETY: the path ends in a zero byte, and the descriptor is checked before it is owned.
+        let fd = unsafe { owned(libc::open(path.as_ptr(), libc::O_EVTONLY | libc::O_CLOEXEC))? };
+        let kinds = libc::NOTE_WRITE | libc::NOTE_EXTEND | libc::NOTE_DELETE | libc::NOTE_RENAME
+            | libc::NOTE_ATTRIB;
+        let flags = libc::EV_ADD | libc::EV_CLEAR;
+        self.change(fd.as_raw_fd() as usize, libc::EVFILT_VNODE, flags, kinds)?;
+        Ok(fd)
+    }
+
+    fn change(&self, ident: usize, filter: i16, flags: u16, fflags: u32) -> io::Result<()> {
+        let change =
+            libc::kevent { ident, filter, flags, fflags, data: 0, udata: std::ptr::null_mut() };
+        // SAFETY: one change is read, and no events are asked for.
+        let done = unsafe {
+            libc::kevent(self.0.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null())
         };
-        match got {
-            0.. => Ok(()),
-            _ => match io::Error::last_os_error() {
-                err if err.kind() == io::ErrorKind::Interrupted => Ok(()),
-                err => Err(err),
-            },
-        }
+        if done < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
     }
-}
 
-fn add(queue: &OwnedFd, path: &Path) -> io::Result<OwnedFd> {
-    let path = CString::new(path.as_os_str().as_bytes())?;
-    // SAFETY: the path ends in a zero byte, and the descriptor is checked before it is owned.
-    let fd = unsafe { owned(libc::open(path.as_ptr(), libc::O_EVTONLY | libc::O_CLOEXEC))? };
-    let change = libc::kevent {
-        ident: fd.as_raw_fd() as usize,
-        filter: libc::EVFILT_VNODE,
-        flags: libc::EV_ADD | libc::EV_CLEAR,
-        fflags: libc::NOTE_WRITE | libc::NOTE_EXTEND | libc::NOTE_DELETE | libc::NOTE_RENAME
-            | libc::NOTE_ATTRIB,
-        data: 0,
-        udata: std::ptr::null_mut(),
-    };
-    // SAFETY: one change is read, and no events are asked for.
-    let added = unsafe {
-        libc::kevent(queue.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null())
-    };
-    if added < 0 { Err(io::Error::last_os_error()) } else { Ok(fd) }
+    /// Blocks until something changes, the watch ends, or `limit` has passed.
+    fn wait(&self, limit: Option<Duration>) -> io::Result<Woken> {
+        let limit = limit.map(|limit| libc::timespec {
+            tv_sec: limit.as_secs() as libc::time_t,
+            tv_nsec: limit.subsec_nanos().into(),
+        });
+        let limit = limit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+        // SAFETY: zeroed is a valid kevent, there is room for the one asked for, and `limit` is
+        // null or outlives the call.
+        let (got, event) = unsafe {
+            let mut event: libc::kevent = std::mem::zeroed();
+            let queue = self.0.as_raw_fd();
+            (libc::kevent(queue, std::ptr::null(), 0, &mut event, 1, limit), event)
+        };
+        if got < 0 {
+            let err = io::Error::last_os_error();
+            return if err.kind() == io::ErrorKind::Interrupted { Ok(Woken::Changed) } else { Err(err) };
+        }
+        let stopped = got > 0 && event.filter == libc::EVFILT_USER;
+        Ok(if stopped { Woken::Stopped } else { Woken::Changed })
+    }
 }
 
 /// # Safety
@@ -135,7 +172,10 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let files = [plain.clone(), linked.clone()];
         let read = move || files.each_ref().map(|f| fs::read_to_string(f).unwrap_or_default());
-        watch(vec![plain.clone(), linked], move || tx.send(read()).is_ok()).unwrap();
+        let settle = Duration::from_millis(20);
+        let watch = watch(vec![plain.clone(), linked], settle, move || {
+            let _ = tx.send(read());
+        });
         let sees = |a: &str, b: &str| {
             while rx.recv_timeout(Duration::from_secs(5)).expect("a change") != [a, b] {}
         };
@@ -158,7 +198,16 @@ mod tests {
         sees("4", "6");
         fs::remove_file(&plain).unwrap();
         sees("", "6");
-        drop(rx);
+
+        // Its thread ends with it, though nothing changes anymore.
+        drop(watch);
+        let ended = || loop {
+            match rx.recv_timeout(Duration::from_secs(5)) {
+                Ok(_) => {}
+                Err(err) => return err,
+            }
+        };
+        assert_eq!(ended(), mpsc::RecvTimeoutError::Disconnected);
         fs::remove_dir_all(&dir).unwrap();
     }
 }
