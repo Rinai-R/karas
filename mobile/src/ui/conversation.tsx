@@ -1,0 +1,106 @@
+import { useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { tr } from '../i18n'
+import { useStyles, type Theme } from '../theme'
+import { GlassButton } from './basics'
+import { Appear } from './motion'
+
+/** A page to talk on: what was said, which stays at its end unless one scrolls up, and below it
+ * what one answers with, over the keyboard. */
+export function Conversation<T>({
+  bar,
+  pinned,
+  items,
+  keyOf,
+  draw,
+  empty,
+  tail,
+  onOlder,
+  children
+}: {
+  bar: ReactNode
+  pinned?: ReactNode
+  items: T[]
+  keyOf: (item: T) => string
+  draw: (item: T) => ReactElement
+  empty?: ReactElement
+  /** Goes on below the last item. */
+  tail?: ReactElement
+  onOlder?: () => void
+  children: ReactNode
+}) {
+  const s = useStyles(make)
+  const insets = useSafeAreaInsets()
+  const keyboard = useReanimatedKeyboardAnimation()
+  const list = useRef<FlatList<T>>(null)
+  const [away, setAway] = useState(false)
+  // The newest comes first, as the list is upside down: what is new grows from its start.
+  const newest = [...items].reverse()
+  const scrolled = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setAway(event.nativeEvent.contentOffset.y > 260)
+  }, [])
+  const lift = useAnimatedStyle(() => ({
+    // Its height is below zero.
+    paddingBottom: Math.max(-keyboard.height.value, insets.bottom) + 8
+  }))
+  return (
+    <Animated.View style={[s.page, lift]}>
+      {bar}
+      {pinned}
+      <View style={s.grow}>
+        {items.length ? (
+          <FlatList
+            ref={list}
+            inverted
+            data={newest}
+            keyExtractor={keyOf}
+            renderItem={({ item }) => draw(item)}
+            ListHeaderComponent={tail}
+            contentContainerStyle={s.list}
+            // Reading further up isn't moved by what comes in below.
+            maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
+            onScroll={scrolled}
+            scrollEventThrottle={64}
+            onEndReached={onOlder}
+            onEndReachedThreshold={0.6}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={14}
+            windowSize={9}
+          />
+        ) : (
+          <View style={s.empty}>{empty}</View>
+        )}
+        {away && (
+          <Appear from="small" style={s.down}>
+            <GlassButton
+              icon="ArrowDown"
+              label={tr('To the end', '回到最新')}
+              onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+            />
+          </Appear>
+        )}
+      </View>
+      {children}
+    </Animated.View>
+  )
+}
+
+const make = (t: Theme) =>
+  StyleSheet.create({
+    page: { flex: 1, backgroundColor: t.chatCanvas },
+    grow: { flex: 1 },
+    list: { paddingHorizontal: 16, paddingVertical: 10 },
+    empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
+    down: {
+      position: 'absolute',
+      right: 16,
+      bottom: 10,
+      borderRadius: 22,
+      backgroundColor: t.bgPanel
+    }
+  })

@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Karas",
+    "slug": "karas-mobile",
+    "version": "0.3.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "karas",
+    "ios": {
+      "bundleIdentifier": "dev.karas.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "buildNumber": "1"
+    },
+    "android": {
+      "package": "dev.karas.app",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      }
+    },
+    "plugins": [
+      "expo-localization",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#11141B"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Karas scans the QR code on your computer to pair with it.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
+      "./plugins/release-signing.js"
+    ]
+  }
+}

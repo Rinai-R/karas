@@ -1,0 +1,107 @@
+import Constants from 'expo-constants'
+import * as SecureStore from 'expo-secure-store'
+import { useSyncExternalStore } from 'react'
+import { AppState } from 'react-native'
+import { forget, keep, load } from '../disk'
+import type { RemoteBinding } from '../link/contract'
+import { Computer } from './computer'
+import type { Home } from './types'
+
+const PAIRED = 'karas.paired'
+const phone = Constants.deviceName ?? 'Phone'
+
+let list: Computer[] = []
+let version = 0
+const listeners = new Set<() => void>()
+/** Homes that changed and are written down in a moment. */
+const unkept = new Set<Computer>()
+let keeping: ReturnType<typeof setTimeout> | undefined
+
+function changed(): void {
+  version++
+  listeners.forEach((listen) => listen())
+}
+
+function keepHomes(): void {
+  clearTimeout(keeping)
+  keeping = undefined
+  for (const computer of unkept) {
+    keep(`home-${computer.id}`, computer.home)
+  }
+  unkept.clear()
+}
+
+const secret = (id: string): string => `karas.binding.${id}`
+const saveBinding = (binding: RemoteBinding): Promise<void> =>
+  SecureStore.setItemAsync(secret(binding.peer.deviceId), JSON.stringify(binding))
+
+function make(binding: RemoteBinding): Computer {
+  const computer: Computer = new Computer(binding, phone, saveBinding, () => {
+    if (computer.reach === 'online') {
+      unkept.add(computer)
+      keeping ??= setTimeout(keepHomes, 2000)
+    }
+    changed()
+  })
+  computer.home = load<Home>(`home-${computer.id}`)
+  return computer
+}
+
+/** Brings back the computers this phone was paired with. */
+export function openDesks(): void {
+  const ids = JSON.parse(SecureStore.getItem(PAIRED) || '[]') as string[]
+  list = ids.flatMap((id) => {
+    const kept = SecureStore.getItem(secret(id))
+    return kept ? [make(JSON.parse(kept) as RemoteBinding)] : []
+  })
+  changed()
+  const follow = (state: string): void => {
+    if (state === 'active') {
+      list.forEach((computer) => computer.wake())
+    } else if (state === 'background') {
+      keepHomes()
+      list.forEach((computer) => computer.sleep())
+    }
+  }
+  AppState.addEventListener('change', follow)
+  follow(AppState.currentState ?? 'active')
+}
+
+const saveIds = (): Promise<void> =>
+  SecureStore.setItemAsync(PAIRED, JSON.stringify(list.map((computer) => computer.id)))
+
+export async function addComputer(binding: RemoteBinding): Promise<Computer> {
+  await saveBinding(binding)
+  const computer = make(binding)
+  list = [...list, computer]
+  await saveIds()
+  changed()
+  computer.wake()
+  return computer
+}
+
+/** The computer isn't told: it undoes its side itself, in its own settings. */
+export async function removeComputer(id: string): Promise<void> {
+  const computer = list.find((c) => c.id === id)
+  computer?.sleep()
+  list = list.filter((c) => c.id !== id)
+  await saveIds()
+  await SecureStore.deleteItemAsync(secret(id))
+  forget(`home-${id}`)
+  changed()
+}
+
+const listen = (on: () => void): (() => void) => {
+  listeners.add(on)
+  return () => listeners.delete(on)
+}
+
+/** All paired computers. The component is drawn again whenever anything about them changes. */
+export function useComputers(): Computer[] {
+  useSyncExternalStore(listen, () => version)
+  return list
+}
+
+export function useComputer(id: string): Computer | undefined {
+  return useComputers().find((computer) => computer.id === id)
+}
