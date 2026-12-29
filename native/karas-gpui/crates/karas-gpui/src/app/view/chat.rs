@@ -483,7 +483,7 @@ impl KarasApp {
                 });
                 let cur_cwd = active_pane
                     .as_ref()
-                    .map(|pn| pn.cwd.as_str())
+                    .and_then(|pn| pn.local_folder())
                     .unwrap_or("");
                 if !cur_cwd.is_empty() && self.cached_git_branch.0 != cur_cwd {
                     let br = karas_core::transcript::git_branch_of(Path::new(cur_cwd));

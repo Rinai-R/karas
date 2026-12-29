@@ -410,7 +410,7 @@ impl KarasApp {
         }
         match action {
             TopicAction::New => {
-                let folder = self.active_pane().map(|p| p.cwd.clone()).filter(|c| !c.is_empty());
+                let folder = self.active_pane().and_then(|p| Some(p.local_folder()?.to_string()));
                 let home = || dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
                 self.topics.new = NewTopic {
                     folder: folder.or_else(home).unwrap_or_else(|| "/".to_string()),

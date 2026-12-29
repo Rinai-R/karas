@@ -56,6 +56,7 @@ fn main() {
         None => {}
     }
     karas_core::logging::init();
+    std::thread::spawn(karas_core::far::remove_left_behind);
     application()
         .with_assets(KarasAssets)
         .run(move |cx| {

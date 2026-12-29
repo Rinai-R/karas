@@ -146,16 +146,11 @@ impl KarasApp {
         let Some((_, query)) = extract_at_mention_query(input) else {
             return Vec::new();
         };
-        let cwd = self
-            .active_pane()
-            .map(|p| p.cwd.as_str())
-            .filter(|s| !s.is_empty())
-            .or_else(|| self.sessions.snapshot().panes.first().map(|p| p.cwd.as_str()))
-            .unwrap_or("");
-        if cwd.is_empty() {
-            return Vec::new();
-        }
-        matching_workspace_files(cwd, query, 8)
+        let folder = match self.active_pane() {
+            Some(pane) => pane.local_folder().map(str::to_string),
+            None => Some(self.start_folder()),
+        };
+        folder.map(|cwd| matching_workspace_files(&cwd, query, 8)).unwrap_or_default()
     }
 
     pub(super) fn insert_file_mention(&mut self, rel_path: &str, cx: &mut Context<Self>) {

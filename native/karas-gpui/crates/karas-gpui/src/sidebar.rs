@@ -452,7 +452,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .map(|w| w.folder.clone())
         })
         .filter(|folder| !folder.is_empty())
-        .or_else(|| data.snapshot.panes.first().map(|p| p.cwd.clone()))
+        .or_else(|| data.snapshot.panes.iter().find_map(|p| p.local_folder()).map(str::to_string))
         .unwrap_or_default();
 
     // The first active row in the list reports where it was laid out, for the pill
@@ -1503,7 +1503,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let pid_pin = pane.id.clone();
         let pid_mute = pane.id.clone();
         let pid_close = pane.id.clone();
-        let cwd_reveal = pane.cwd.clone();
+        let folder_here = pane.local_folder().map(str::to_string);
         let cwd_copy = pane.cwd.clone();
         let is_pinned = data.pinned_panes.contains(&pane.id);
         let is_muted = data.muted_panes.contains(&pane.id);
@@ -1546,7 +1546,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let can_be_unread = pane.turns > 0 || is_unread;
         let menu_h = 112.0
             + if can_be_unread { 29.0 } else { 0.0 }
-            + if pane.cwd.is_empty() { 0.0 } else { 66.0 }
+            + if pane.cwd.is_empty() { 0.0 } else { 37.0 }
+            + if folder_here.is_some() { 29.0 } else { 0.0 }
             + if bot_rows.is_empty() { 0.0 } else { 34.0 + 28.0 * bot_rows.len().min(5) as f32 }
             + if owned { 29.0 } else { 0.0 };
         let top = (cy_pos - 8.0).min(data.viewport_h - menu_h - 8.0).max(48.0);
@@ -1609,7 +1610,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
                 .on_click(move |_, _, _| on_mute(pid_mute.clone())),
             )
-            .when(!cwd_reveal.is_empty(), |d| {
+            .when(!cwd_copy.is_empty(), |d| {
                 d.child(
                     div()
                         .h(px(1.0))
@@ -1617,7 +1618,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         .mx(px(4.0))
                         .bg(with_alpha(th.divider, 0.65)),
                 )
-                .child(
+                .children(folder_here.map(|folder| {
                     popover_menu_row(
                         "sb-ctx-reveal",
                         "icons/external-link.svg",
@@ -1625,8 +1626,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         false,
                         th,
                     )
-                    .on_click(move |_, _, _| on_reveal(cwd_reveal.clone())),
-                )
+                    .on_click(move |_, _, _| on_reveal(folder.clone()))
+                }))
                 .child(
                     popover_menu_row(
                         "sb-ctx-copy",
@@ -1807,8 +1808,9 @@ fn render_pane_row(
     // The row cuts its title off and has no room for where the session runs.
     let row_detail = (!pane.cwd.is_empty()).then(|| {
         let home = std::env::var("HOME").unwrap_or_default();
-        let cwd = match pane.cwd.strip_prefix(&home) {
-            Some(rest) if !home.is_empty() => format!("~{rest}"),
+        let cwd = match (pane.machine(), pane.cwd.strip_prefix(&home)) {
+            (Some(machine), _) => format!("{machine}:{}", pane.cwd),
+            (None, Some(rest)) if !home.is_empty() => format!("~{rest}"),
             _ => pane.cwd.clone(),
         };
         let error: String = pane.error.chars().take(240).collect();

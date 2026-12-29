@@ -152,6 +152,8 @@ pub struct OpenFile {
 
 #[derive(Debug, Clone, Default)]
 pub struct InspectorSnapshot {
+    /// The session is on another machine, whose files can't be looked at from here.
+    pub elsewhere: bool,
     /// None of the session's folders is in a git repository.
     pub no_git: bool,
     pub repos: Vec<RepoChanges>,
@@ -169,6 +171,7 @@ impl InspectorSnapshot {
 /// What to load, gathered on the main thread.
 #[derive(Default)]
 pub struct InspectorRequest {
+    pub elsewhere: bool,
     pub cwd: PathBuf,
     /// Files the session edited, latest first.
     pub touched: Vec<PathBuf>,
@@ -475,6 +478,9 @@ fn collect_tree(dir: &Path, depth: usize, expanded: &HashSet<PathBuf>, out: &mut
 }
 
 pub fn load_inspector_snapshot(req: &InspectorRequest) -> InspectorSnapshot {
+    if req.elsewhere {
+        return InspectorSnapshot { elsewhere: true, ..Default::default() };
+    }
     let mut roots: Vec<PathBuf> = Vec::new();
     for path in req.touched.iter().chain([&req.cwd]) {
         if let Some(root) = repo_root(path)
@@ -488,6 +494,7 @@ pub fn load_inspector_snapshot(req: &InspectorRequest) -> InspectorSnapshot {
         collect_tree(&req.cwd, 0, &req.expanded_dirs, &mut files);
     }
     InspectorSnapshot {
+        elsewhere: false,
         no_git: roots.is_empty(),
         repos: roots
             .iter()
@@ -923,7 +930,24 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
         .into_any_element()
 }
 
+fn elsewhere_state(p: &FilesPanelProps<'_>) -> AnyElement {
+    let (th, lang) = (p.theme, p.lang);
+    centered(empty_state(
+        "icons/folder.svg",
+        tr(lang, "On another computer", "在另一台电脑上"),
+        tr(
+            lang,
+            "Files and changes of this session can't be shown here yet.",
+            "暂时还不能在这里查看这个会话的文件和改动。",
+        ),
+        th,
+    ))
+}
+
 fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
+    if p.snap.elsewhere {
+        return elsewhere_state(p);
+    }
     let (th, lang) = (p.theme, p.lang);
     if p.snap.repos.is_empty() {
         return centered(if p.snap.no_git {
@@ -1016,6 +1040,9 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
 }
 
 fn render_tree(p: &FilesPanelProps<'_>) -> AnyElement {
+    if p.snap.elsewhere {
+        return elsewhere_state(p);
+    }
     let (th, lang) = (p.theme, p.lang);
     if p.snap.files.is_empty() {
         return centered(empty_state(

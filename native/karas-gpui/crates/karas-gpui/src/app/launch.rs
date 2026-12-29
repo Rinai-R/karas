@@ -163,10 +163,8 @@ impl KarasApp {
         }
         self.new_chat_cwd = cwd
             .filter(|c| !c.trim().is_empty())
-            .or_else(|| self.active_pane().map(|p| p.cwd.clone()).filter(|c| !c.is_empty()))
-            .or_else(|| self.sessions.snapshot().panes.first().map(|p| p.cwd.clone()))
-            .or_else(|| dirs::home_dir().map(|p| p.to_string_lossy().to_string()))
-            .unwrap_or_else(|| "/".to_string());
+            .or_else(|| self.active_pane()?.local_folder().map(str::to_string))
+            .unwrap_or_else(|| self.start_folder());
         self.new_chat_sel = launchable_agents(&self.sessions.snapshot().installed_agents)
             .iter()
             .position(|a| a == self.activity.last_agent())

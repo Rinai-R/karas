@@ -118,13 +118,15 @@ impl KarasApp {
 
     /// Runs git and walks the directory in the background; only the latest result counts.
     pub(super) fn refresh_inspector(&mut self, cx: &mut Context<Self>) {
-        let cwd = self
-            .active_pane()
-            .map(|p| p.cwd.clone())
-            .or_else(|| self.sessions.snapshot().panes.first().map(|p| p.cwd.clone()))
-            .unwrap_or_default();
+        // The files of a session on another machine can't be looked at from here.
+        let elsewhere = self.active_pane().is_some_and(|p| p.machine().is_some());
+        let cwd = match self.active_pane() {
+            Some(pane) => pane.local_folder().unwrap_or_default().to_string(),
+            None => self.start_folder(),
+        };
         let cwd = PathBuf::from(cwd);
         let request = InspectorRequest {
+            elsewhere,
             touched: touched_files(&self.feed.snapshot.items, &cwd),
             open_diffs: self
                 .inspector_diffs_open

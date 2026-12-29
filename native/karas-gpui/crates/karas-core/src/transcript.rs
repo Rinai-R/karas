@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
+use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
 
 #[derive(Debug, Clone, Default)]
@@ -112,6 +113,8 @@ pub struct AgentSettings {
 pub struct TranscriptSnapshot {
     pub session_id: String,
     pub file_path: Option<PathBuf>,
+    /// Where its agent has it, which may be on another machine.
+    pub agent_path: Option<PathBuf>,
     pub items: Vec<ChatItem>,
     pub todos: Vec<TodoItem>,
     pub settings: AgentSettings,
@@ -254,56 +257,40 @@ pub fn find_transcript_for_pane(pane: &HerdrPane) -> Option<PathBuf> {
 }
 
 fn find_transcript_in_home(home: &Path, tmp: &Path, pane: &HerdrPane) -> Option<PathBuf> {
-    let a = pane.agent.trim().to_ascii_lowercase();
-    let sa = pane.session_agent.trim().to_ascii_lowercase();
     let sid = pane.session_id.trim();
     let cwd = pane.cwd.trim();
     let since = pane.created_ms;
     let hint = normalize_title_hint(&pane.conversation_title());
+    agents_of(pane).into_iter().find_map(|kind| match kind {
+        "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint, since),
+        "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint, since),
+        "claude" => find_claude(home, sid, cwd, &hint, since),
+        _ => find_codex(home, sid, cwd, since),
+    })
+}
 
+/// Whose transcripts the pane's may be among, the likeliest first.
+fn agents_of(pane: &HerdrPane) -> Vec<&'static str> {
     let mut order: Vec<&'static str> = Vec::new();
-    let mut push_agent = |tag: &'static str| {
-        if !order.contains(&tag) {
-            order.push(tag);
-        }
-    };
-
-    for candidate in [&a, &sa] {
-        match candidate.as_str() {
-            "omp" => {
-                push_agent("omp");
-                push_agent("pi");
+    for candidate in [&pane.agent, &pane.session_agent] {
+        let tags: &[&'static str] = match candidate.trim().to_ascii_lowercase().as_str() {
+            "omp" => &["omp", "pi"],
+            "pi" => &["pi", "omp"],
+            "claude" | "claude-code" => &["claude"],
+            "codex" => &["codex"],
+            _ => &[],
+        };
+        for tag in tags {
+            if !order.contains(tag) {
+                order.push(tag);
             }
-            "pi" => {
-                push_agent("pi");
-                push_agent("omp");
-            }
-            "claude" | "claude-code" => push_agent("claude"),
-            "codex" => push_agent("codex"),
-            _ => {}
         }
     }
-    if order.is_empty() {
-        // A plain shell: what lies in its folder is some other session's.
-        if sid.is_empty() {
-            return None;
-        }
+    // A plain shell: without an id, what lies in its folder is some other session's.
+    if order.is_empty() && !pane.session_id.trim().is_empty() {
         order.extend(["omp", "pi", "claude", "codex"]);
     }
-
-    for kind in order {
-        let found = match kind {
-            "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint, since),
-            "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint, since),
-            "claude" => find_claude(home, sid, cwd, &hint, since),
-            "codex" => find_codex(home, sid, cwd, since),
-            _ => None,
-        };
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
+    order
 }
 
 fn normalize_title_hint(title: &str) -> String {
@@ -357,29 +344,18 @@ fn pi_session_dir_name(cwd: &str) -> String {
 }
 
 fn omp_session_dir_name(cwd: &Path, home: &Path, tmp: &Path) -> String {
-    let cwd_c = canonical_or_clean(cwd);
-    let home_c = canonical_or_clean(home);
-    let tmp_c = canonical_or_clean(tmp);
+    omp_dir_name_of(&canonical_or_clean(cwd), &canonical_or_clean(home), &canonical_or_clean(tmp))
+}
 
-    if let Ok(rel) = cwd_c.strip_prefix(&tmp_c) {
-        let rel_s = rel.to_string_lossy();
-        let enc = replace_path_seps(&rel_s);
-        return if enc.is_empty() {
-            "-tmp".to_string()
-        } else {
-            format!("-tmp-{enc}")
-        };
+/// The same for folders without links in them.
+fn omp_dir_name_of(cwd: &Path, home: &Path, tmp: &Path) -> String {
+    let below = |base: &Path| Some(replace_path_seps(&cwd.strip_prefix(base).ok()?.to_string_lossy()));
+    match (below(tmp), below(home)) {
+        (Some(rel), _) if rel.is_empty() => "-tmp".to_string(),
+        (Some(rel), _) => format!("-tmp-{rel}"),
+        (None, Some(rel)) => format!("-{rel}"),
+        (None, None) => pi_session_dir_name(&cwd.to_string_lossy()),
     }
-    if let Ok(rel) = cwd_c.strip_prefix(&home_c) {
-        let rel_s = rel.to_string_lossy();
-        let enc = replace_path_seps(&rel_s);
-        return if enc.is_empty() {
-            "-".to_string()
-        } else {
-            format!("-{enc}")
-        };
-    }
-    pi_session_dir_name(&cwd_c.to_string_lossy())
 }
 
 fn claude_project_dir_name(cwd: &str) -> String {
@@ -446,12 +422,13 @@ fn file_matches_session_id(path: &Path, session_id: &str) -> bool {
 }
 
 fn file_matches_title_hint(path: &Path, hint: &str) -> bool {
-    if hint.is_empty() {
-        return false;
-    }
+    !hint.is_empty() && head_has_title(&read_head_lines(path, 6), hint)
+}
+
+fn head_has_title(head: &[String], hint: &str) -> bool {
     let hint_lower = hint.to_ascii_lowercase();
-    for line in read_head_lines(path, 6) {
-        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+    for line in head {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
             continue;
         };
         if let Some(t) = v.get("title").and_then(Value::as_str) {
@@ -491,6 +468,75 @@ fn written_since(path: &Path, since_ms: i64) -> bool {
     fs::metadata(path)
         .and_then(|m| m.modified())
         .is_ok_and(|at| at >= since)
+}
+
+/// The folders of a machine that say where agents keep a session, without links in them.
+pub(crate) struct Places<'a> {
+    pub home: &'a Path,
+    pub tmp: &'a Path,
+    pub cwd: &'a Path,
+}
+
+/// A transcript on another machine: when it was written last, and its first lines.
+pub(crate) struct Found {
+    pub path: PathBuf,
+    pub written_ms: i64,
+    pub head: Vec<String>,
+}
+
+/// As [`find_transcript_for_pane`], where each look at the files is a call to another machine.
+/// `list` gives the last written files with such a name, so many levels down in these folders.
+pub(crate) fn pick_transcript(
+    pane: &HerdrPane,
+    places: &Places,
+    list: impl Fn(usize, &str, &[PathBuf]) -> Result<Vec<Found>>,
+) -> Result<Option<PathBuf>> {
+    let id = pane.session_id.trim();
+    let hint = normalize_title_hint(&pane.conversation_title());
+    let cwd = places.cwd.to_string_lossy();
+    for agent in agents_of(pane) {
+        let base = places.home.join(match agent {
+            "omp" => ".omp/agent/sessions",
+            "pi" => ".pi/agent/sessions",
+            "claude" => ".claude/projects",
+            _ => ".codex/sessions",
+        });
+        // Codex sorts them by day, the others by folder.
+        let by_day = agent == "codex";
+        let mut files = if !id.is_empty() {
+            list(if by_day { 4 } else { 2 }, &format!("*{id}*.jsonl"), &[base])?
+        } else {
+            let pi = base.join(pi_session_dir_name(&cwd));
+            let folders = match agent {
+                "omp" => vec![base.join(omp_dir_name_of(places.cwd, places.home, places.tmp)), pi],
+                "pi" => vec![pi],
+                "claude" => vec![base.join(claude_project_dir_name(&cwd))],
+                _ => vec![base],
+            };
+            list(if by_day { 4 } else { 1 }, "*.jsonl", &folders)?
+        };
+        files.sort_by_key(|f| std::cmp::Reverse(f.written_ms));
+        let titled = |f: &&Found| !by_day && !hint.is_empty() && head_has_title(&f.head, &hint);
+        let found = if !id.is_empty() {
+            files.first()
+        } else {
+            files.iter().find(titled).or_else(|| {
+                let mut recent = files.iter().take_while(|f| f.written_ms >= pane.created_ms);
+                recent.find(|f| !by_day || head_has_cwd(&f.head, places.cwd))
+            })
+        };
+        if let Some(found) = found {
+            return Ok(Some(found.path.clone()));
+        }
+    }
+    Ok(None)
+}
+
+fn head_has_cwd(head: &[String], cwd: &Path) -> bool {
+    head.iter().filter_map(|line| serde_json::from_str::<Value>(line).ok()).any(|v| {
+        let found = v["cwd"].as_str().or(v["payload"]["cwd"].as_str());
+        found.is_some_and(|c| Path::new(c) == cwd)
+    })
 }
 
 fn find_omp_or_pi(
@@ -814,10 +860,10 @@ impl TranscriptReader {
     }
 
     /// The last `limit` items (0 = all) with the session's current settings.
-    fn snapshot(&self, limit: usize, file_len: u64) -> TranscriptSnapshot {
+    fn snapshot(&self, limit: usize, file_len: u64, far: Option<PathBuf>) -> TranscriptSnapshot {
         let st = &self.state;
         let mut settings = st.settings.clone();
-        if settings.git_branch.is_empty() && !settings.cwd.is_empty() {
+        if far.is_none() && settings.git_branch.is_empty() && !settings.cwd.is_empty() {
             settings.git_branch = git_branch_of(Path::new(&settings.cwd));
         }
         let total_items = st.items.len();
@@ -829,6 +875,7 @@ impl TranscriptReader {
         TranscriptSnapshot {
             session_id: st.session_id.clone(),
             file_path: Some(self.path.clone()),
+            agent_path: Some(far.unwrap_or_else(|| self.path.clone())),
             items: st.items[skip..].to_vec(),
             todos: st.todos.clone(),
             settings,
@@ -855,17 +902,29 @@ pub struct TranscriptStore {
     readers: Mutex<Vec<TranscriptReader>>,
     /// How each session's last turn ended, and since when it is settled.
     last_turns: Mutex<HashMap<String, (i64, LastTurn)>>,
+    far: Mirrors,
 }
 
 impl TranscriptStore {
-    /// Loads `pane`'s transcript unless it is still at `known` (path and length).
+    /// Removes what was copied from other machines. Karas ends without dropping anything.
+    pub fn remove_copies(&self) {
+        self.far.clear();
+    }
+
+    /// Loads `pane`'s transcript unless it is still at `known` (path and length). `run` runs a
+    /// script on the pane's machine, if that is another one.
     pub fn load(
         &self,
         pane: &HerdrPane,
         limit: usize,
         known: Option<&(PathBuf, u64)>,
+        run: Run,
     ) -> TranscriptLoad {
-        let Some(path) = find_transcript_for_pane(pane) else {
+        let place = match pane.machine() {
+            Some(_) => self.far.update(pane, run).map(|(here, there)| (here, Some(there))),
+            None => find_transcript_for_pane(pane).map(|path| (path, None)),
+        };
+        let Some((path, far)) = place else {
             return TranscriptLoad::Missing;
         };
         if let Some((known_path, known_len)) = known
@@ -886,7 +945,7 @@ impl TranscriptStore {
         let Ok(len) = reader.advance() else {
             return TranscriptLoad::Missing;
         };
-        let snapshot = reader.snapshot(limit, len);
+        let snapshot = reader.snapshot(limit, len, far);
 
         let mut readers = self.readers.lock();
         readers.retain(|r| r.path != path);
@@ -902,7 +961,12 @@ impl TranscriptStore {
     pub fn mark_last_turns(&self, panes: &mut [HerdrPane]) {
         let now = chrono::Utc::now().timestamp_millis();
         for pane in panes {
-            if !pane.session_id.is_empty() && !pane.needs_attention() && !pane.is_working() {
+            // What lies here under the folder of a far one is another session's.
+            if pane.machine().is_none()
+                && !pane.session_id.is_empty()
+                && !pane.needs_attention()
+                && !pane.is_working()
+            {
                 let last = self.last_turn(pane, now);
                 pane.background = last.jobs.iter().filter(|job| job.runs(pane, now)).count();
                 pane.error = last.error;
@@ -2857,7 +2921,7 @@ mod tests {
     ) -> Result<TranscriptSnapshot> {
         let mut reader = TranscriptReader::new(path, agent);
         let len = reader.advance()?;
-        Ok(reader.snapshot(limit, len))
+        Ok(reader.snapshot(limit, len, None))
     }
 
     #[test]
@@ -2958,14 +3022,14 @@ mod tests {
 
         let mut reader = TranscriptReader::new(&file, "omp");
         let len = reader.advance().unwrap();
-        let first = reader.snapshot(0, len);
+        let first = reader.snapshot(0, len, None);
         assert_eq!(first.total_items, 1);
         assert!(matches!(&first.items[0].kind, ChatItemKind::Tool(tc) if !tc.done));
 
         let mut f = fs::OpenOptions::new().append(true).open(&file).unwrap();
         writeln!(f, "{tail}").unwrap();
         let len = reader.advance().unwrap();
-        let second = reader.snapshot(0, len);
+        let second = reader.snapshot(0, len, None);
         assert_eq!(second.total_items, 1);
         assert!(matches!(
             &second.items[0].kind,
@@ -2975,7 +3039,7 @@ mod tests {
         // Rewritten shorter (e.g. session reset): starts over instead of mixing both.
         fs::write(&file, r#"{"type":"message","id":"u1","message":{"role":"user","content":"hi"}}"#).unwrap();
         let len = reader.advance().unwrap();
-        let third = reader.snapshot(0, len);
+        let third = reader.snapshot(0, len, None);
         assert_eq!(third.total_items, 1);
         assert!(matches!(&third.items[0].kind, ChatItemKind::User { text, .. } if text == "hi"));
 

@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use karas_core::herdr::{
     FRAME_AUTOMATIC_INPUT, FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
 };
@@ -91,9 +93,20 @@ impl FakeCore {
         self.start(&json!({ "argv": [agent], "cwd": cwd }))
     }
 
+    /// A session on another machine called `box`, whose home is the folder `box` of this one.
+    pub fn add_far_session(&self, agent: &str, folder: &str) -> String {
+        let cwd = self.0.lock().home.join("box").join(folder);
+        fs::create_dir_all(&cwd).unwrap();
+        self.start(&json!({ "argv": [agent], "cwd": cwd, "on": "box" }))
+    }
+
     fn start(&self, params: &Value) -> String {
         let mut state = self.0.lock();
-        let address = format!("t{}", state.terminals.len() + 1);
+        let number = state.terminals.len() + 1;
+        let address = match params["on"].as_str() {
+            Some(machine) => format!("{machine}/t{number}"),
+            None => format!("t{number}"),
+        };
         let argv: Vec<&str> =
             params["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         let agent = argv.first().copied().unwrap_or("");
@@ -167,15 +180,19 @@ impl FakeCore {
 
     fn transcript(&self, address: &str) -> PathBuf {
         let cwd = PathBuf::from(self.terminal(address)["cwd"].as_str().unwrap_or(""));
-        let home = self.0.lock().home.clone();
+        let mut home = self.0.lock().home.clone();
+        if let Some((machine, _)) = address.split_once('/') {
+            home.push(machine);
+        }
         let name = cwd.strip_prefix(&home).unwrap().to_string_lossy().replace('/', "-");
         let folder = home.join(".omp/agent/sessions").join(format!("-{name}"));
         fs::create_dir_all(&folder).unwrap();
-        let file = folder.join(format!("session_{address}.jsonl"));
+        let file = folder.join(format!("session_{}.jsonl", address.replace('/', "-")));
         if !file.exists() {
             let head = json!({ "type": "session", "version": 3, "id": address, "cwd": cwd });
             fs::write(&file, format!("{head}\n")).unwrap();
-            self.set(address, "session_id", json!(format!("session_{address}")));
+            let id = file.file_stem().unwrap().to_string_lossy().into_owned();
+            self.set(address, "session_id", json!(id));
         }
         file
     }
@@ -382,7 +399,10 @@ impl FakeCore {
     }
 
     fn answer(&self, method: &str, params: &Value) -> Value {
-        let reads = matches!(method, "hello" | "terminal.list" | "terminal.get" | "doc.get" | "terminal.read");
+        let reads = matches!(
+            method,
+            "hello" | "terminal.list" | "terminal.get" | "doc.get" | "terminal.read" | "machine.exec"
+        );
         if !reads {
             self.0.lock().calls.push((method.to_string(), params.clone()));
         }
@@ -427,6 +447,18 @@ impl FakeCore {
                 }
                 self.set(&address, "labels", labels);
                 json!({})
+            }
+            "machine.exec" => {
+                let argv: Vec<&str> =
+                    params["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+                let there = self.0.lock().home.join(params["on"].as_str().unwrap());
+                let mut program = std::process::Command::new(argv[0]);
+                let out = program.args(&argv[1..]).env("HOME", there).output().unwrap();
+                json!({
+                    "code": out.status.code(),
+                    "stdout": BASE64.encode(out.stdout),
+                    "stderr": BASE64.encode(out.stderr),
+                })
             }
             "terminal.keys" => json!({}),
             "terminal.read" => json!({ "text": self.terminal(&address)["screen"] }),

@@ -124,11 +124,19 @@ impl KarasApp {
         }
         feed.reading = true;
         let (seq, known) = (feed.seq, feed.known.clone());
-        let store = self.transcripts.clone();
+        let (store, client) = (self.transcripts.clone(), self.herdr.clone());
         cx.spawn(async move |this, cx| {
             let load = cx
                 .background_executor()
-                .spawn(async move { store.load(&pane, limit, known.as_ref()) })
+                .spawn(async move {
+                    let run = |script: &str, args: &[&str]| {
+                        let far = client.as_ref().zip(pane.machine());
+                        let (client, machine) =
+                            far.ok_or_else(|| anyhow::anyhow!("herdr-core isn't there"))?;
+                        client.run_script(machine, script, args)
+                    };
+                    store.load(&pane, limit, known.as_ref(), &run)
+                })
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.finish_read(slot, seq, load, cx);
@@ -466,7 +474,7 @@ impl KarasApp {
         }
 
         let shown = &self.feed.snapshot;
-        let prompt = first_message(&shown.items, shown.file_path.as_deref(), &question);
+        let prompt = first_message(&shown.items, shown.agent_path.as_deref(), &question);
         // Agents known to take their first message as an argument.
         let agent = match main.display_agent() {
             known @ ("omp" | "pi" | "claude" | "codex") => known.to_string(),

@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod config;
 pub mod core_setup;
+pub mod far;
 pub mod herdr;
 pub mod i18n;
 pub mod live;

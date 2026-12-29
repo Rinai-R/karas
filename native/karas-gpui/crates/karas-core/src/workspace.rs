@@ -128,7 +128,11 @@ pub fn arrange_workspaces(snapshot: &mut HerdrSnapshot, defined: &[KarasWorkspac
         }
     }
     let defined = defined.iter().map(|w| (&w.name, &w.path));
-    let used = snapshot.panes.iter().map(|p| (&p.workspace_label, &p.cwd));
+    // Without a folder, new sessions in it start where others do.
+    let none = String::new();
+    let used = snapshot.panes.iter().map(|p| {
+        (&p.workspace_label, if p.machine().is_none() { &p.cwd } else { &none })
+    });
     let mut seen = HashSet::new();
     snapshot.workspaces = defined
         .chain(used)

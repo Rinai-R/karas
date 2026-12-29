@@ -180,6 +180,16 @@ pub struct Ended {
 }
 
 impl HerdrPane {
+    /// The machine it runs on, as this core calls it, unless that is this one.
+    pub fn machine(&self) -> Option<&str> {
+        Some(self.address.split_once('/')?.0)
+    }
+
+    /// Its folder, if that is on this machine.
+    pub fn local_folder(&self) -> Option<&str> {
+        (self.machine().is_none() && !self.cwd.is_empty()).then_some(&self.cwd)
+    }
+
     pub fn is_working(&self) -> bool {
         matches!(self.status.as_str(), "working" | "running")
     }
@@ -408,6 +418,20 @@ impl HerdrClient {
         Ok(resp.get("result").cloned().unwrap_or(Value::Null))
     }
 
+    /// Runs a shell script on a machine this core added and gives what it printed.
+    pub fn run_script(&self, machine: &str, script: &str, args: &[&str]) -> Result<Vec<u8>> {
+        const LIMIT: u64 = 30;
+        let argv: Vec<&str> = ["sh", "-c", script, "sh"].into_iter().chain(args.iter().copied()).collect();
+        let params = json!({ "on": machine, "argv": argv, "timeout": LIMIT });
+        let done = self.call("machine.exec", params, Duration::from_secs(LIMIT + 5))?;
+        let written = |at: &str| BASE64.decode(done[at].as_str().unwrap_or_default());
+        if done["code"] != 0 {
+            let err = String::from_utf8_lossy(&written("stderr")?).trim().to_string();
+            bail!("a script on {machine} ended with {}: {err}", done["code"]);
+        }
+        Ok(written("stdout")?)
+    }
+
     /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.
     pub fn fetch_snapshot(&self) -> Result<HerdrSnapshot> {
         let list = self.call("terminal.list", json!({ "all": true }), Duration::from_secs(5))?;
@@ -566,12 +590,17 @@ impl HerdrClient {
         prompt: &str,
     ) -> Result<HerdrPane> {
         let mut argv = build_agent_argv(agent, model, effort, None);
-        let note = agent_note(&load_config().0.skills).unwrap_or_default();
+        // Next to its session, which may be on another machine. Karas isn't there.
+        let machine = parent.split_once('/').map(|(machine, _)| machine);
+        let note = match machine {
+            Some(_) => String::new(),
+            None => agent_note(&load_config().0.skills).unwrap_or_default(),
+        };
         argv.extend(instruction_args(agent, "", &note)?);
         argv.push(prompt.to_string());
         let mut labels = serde_json::Map::new();
         labels.insert(SIDE_OF_LABEL.to_string(), json!(parent));
-        self.run_terminal(json!({ "argv": argv, "labels": labels }), cwd)
+        self.run_terminal(json!({ "argv": argv, "labels": labels, "on": machine }), cwd)
     }
 
     /// Turns a side chat into an ordinary session.

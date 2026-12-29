@@ -706,6 +706,7 @@ impl KarasApp {
         self._bg_tasks.push(drafts_task);
         cx.on_app_quit(|app, cx| {
             app.persist_drafts(cx);
+            app.transcripts.remove_copies();
             async {}
         })
         .detach();
@@ -847,8 +848,8 @@ impl KarasApp {
 
     /// Where a session starts that isn't given a folder.
     fn start_folder(&self) -> String {
-        let first = self.sessions.snapshot().panes.first().map(|p| p.cwd.clone());
-        first.unwrap_or_else(|| {
+        let first = self.sessions.snapshot().panes.iter().find_map(|p| p.local_folder());
+        first.map(str::to_string).unwrap_or_else(|| {
             dirs::home_dir().map_or_else(|| "/".to_string(), |p| p.to_string_lossy().into_owned())
         })
     }
