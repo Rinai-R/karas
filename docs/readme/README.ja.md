@@ -4,7 +4,7 @@
 
 Karas は、コーディングエージェントを実行・管理するための macOS ネイティブアプリです。Rust と [GPUI](https://www.gpui.rs) で書かれ、ターミナルの描画には [libghostty](https://ghostty.org) を使います。エージェントは [Herdr](https://herdr.dev) の `herdr-core` で動くため、ウィンドウを閉じても作業は続きます。
 
-OMP、Pi、Claude Code、Codex のセッションは、会話として読むことも、ターミナルで操作することもできます。両方を並べて表示することもできます。画面の言語は英語と簡体字中国語です。
+OMP、Pi、Claude Code、Codex、OpenCode のセッションは、会話として読むことも、ターミナルで操作することもできます。両方を並べて表示することもできます。画面の言語は英語と簡体字中国語です。
 
 ## ビルドと起動
 

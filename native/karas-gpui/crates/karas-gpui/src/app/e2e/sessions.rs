@@ -43,6 +43,41 @@ fn a_session_started_in_a_terminal_shows_up_and_can_be_talked_to() {
 }
 
 #[test]
+fn a_session_on_another_computer_shows_its_conversation() {
+    fn one_here_one_there(core: &FakeCore) {
+        let here = core.add_session("omp", "work");
+        core.reply(&here, "Answer from here.");
+        let there = core.add_far_session("omp", "work");
+        core.reply(&there, "Answer from there.");
+    }
+    e2e(one_here_one_there, |t| {
+        t.open_session("box/t2");
+        t.until_text("Answer from there.");
+        t.send("And now?");
+        t.until_text("And now?");
+        t.core.reply("box/t2", "Now as well.");
+        t.until_text("Now as well.");
+        assert!(!t.text().contains("Answer from here."));
+        t.keys("cmd-shift-i");
+        t.until("the panel to know", |t| t.app(|app, _| app.inspector_snap.elsewhere));
+        t.shot("panel");
+
+        // Beside it, and not on this computer.
+        t.keys("cmd-alt-s");
+        t.click("side-input");
+        t.type_text("Why?");
+        t.keys("enter");
+        t.until("the side chat", |t| t.core.calls("terminal.run").len() == 1);
+        assert_eq!(t.core.calls("terminal.run")[0]["on"], "box");
+
+        // A new session starts here, in a folder there is here.
+        let folder = t.home.join("work").to_string_lossy().into_owned();
+        t.keys("cmd-n");
+        assert_eq!(t.app(|app, _| app.new_chat_cwd.clone()), folder);
+    });
+}
+
+#[test]
 fn closing_a_session_asks_and_then_ends_it() {
     e2e(two_sessions, |t| {
         t.open_session("t1");

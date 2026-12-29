@@ -1,5 +1,5 @@
 //! What the app keeps of topics and what it does with them. They live in herdr-core, so agents and
-//! other devices change them too; a poll brings that in.
+//! other devices change them too; the core says when, and they are read again.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,6 +37,8 @@ pub(super) struct TopicsState {
     answering: Option<u64>,
     sending: bool,
     polling: bool,
+    /// Something changed since the last read began, or that read failed.
+    stale: bool,
     /// The list was read once. What was there before isn't news.
     loaded: bool,
 }
@@ -58,8 +60,14 @@ impl TopicsState {
             answering: None,
             sending: false,
             polling: false,
+            stale: false,
             loaded: false,
         }
+    }
+
+    /// This document in the core changed; without a name, any may have.
+    pub(super) fn note_change(&mut self, doc: Option<&str>) {
+        self.stale |= doc.is_none_or(|name| name.starts_with("karas.topic"));
     }
 
     /// The main area is a topic's.
@@ -110,8 +118,16 @@ impl KarasApp {
             })
     }
 
+    pub(super) fn refresh_changed_topics(&mut self, cx: &mut Context<Self>) {
+        if self.topics.stale {
+            self.poll_topics(cx);
+        }
+    }
+
     pub(super) fn poll_topics(&mut self, cx: &mut Context<Self>) {
+        self.topics.stale = true;
         let Some(client) = self.herdr.clone().filter(|_| !self.topics.polling) else { return };
+        self.topics.stale = false;
         self.topics.polling = true;
         let open = self.topics.open.clone();
         let mut seen: HashMap<String, u64> =
@@ -127,8 +143,16 @@ impl KarasApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.topics.polling = false;
-                if let Ok(news) = news {
-                    app.take_topics(news, cx);
+                match news {
+                    Ok(news) => {
+                        app.take_topics(news, cx);
+                        app.refresh_changed_topics(cx);
+                    }
+                    // Tried again with the next look at the core.
+                    Err(err) => {
+                        log::warn!("topics can't be read: {err:#}");
+                        app.topics.stale = true;
+                    }
                 }
             });
         })
@@ -241,7 +265,7 @@ impl KarasApp {
                 .spawn(async move { change(&Topics::new(client)) })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                let done = done.inspect_err(|err| app.flash_banner(format!("{err:#}"), cx)).ok();
+                let done = done.map_err(|err| app.flash_error(err, cx)).ok();
                 then(app, done, cx);
                 app.poll_topics(cx);
                 cx.notify();
@@ -338,7 +362,7 @@ impl KarasApp {
                 });
                 if let Some((name, why)) = failed {
                     let what = tr(app.lang, "couldn't be called", "没叫到");
-                    app.flash_banner(format!("{name} {what}: {why}"), cx);
+                    app.flash_error(format!("{name} {what}: {why}"), cx);
                 }
             },
         );
@@ -364,11 +388,11 @@ impl KarasApp {
                 // Asked for now: the sidebar may not know of one that was just started.
                 let sessions = match client.fetch_snapshot() {
                     Ok(snapshot) => snapshot.panes,
-                    Err(err) => return eprintln!("[karas] sessions of topic {id} go on: {err:#}"),
+                    Err(err) => return log::warn!("sessions of topic {id} go on: {err:#}"),
                 };
                 for pane in sessions.iter().filter(|p| p.topic == id) {
                     if let Err(err) = client.kill_terminal(&pane.address) {
-                        eprintln!("[karas] {} didn't end: {err:#}", pane.address);
+                        log::warn!("{} didn't end: {err:#}", pane.address);
                     }
                 }
             })
@@ -386,7 +410,7 @@ impl KarasApp {
         }
         match action {
             TopicAction::New => {
-                let folder = self.active_pane().map(|p| p.cwd.clone()).filter(|c| !c.is_empty());
+                let folder = self.active_pane().and_then(|p| Some(p.local_folder()?.to_string()));
                 let home = || dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
                 self.topics.new = NewTopic {
                     folder: folder.or_else(home).unwrap_or_else(|| "/".to_string()),
@@ -435,7 +459,7 @@ impl KarasApp {
                 let address =
                     self.topics.topic().and_then(|t| t.member(&member)).map(|m| m.address.clone());
                 let pane = address
-                    .and_then(|a| self.snapshot.panes.iter().find(|p| p.address == a))
+                    .and_then(|a| self.sessions.snapshot().panes.iter().find(|p| p.address == a))
                     .map(|p| p.id.clone());
                 if let Some(pane) = pane {
                     self.select_pane(pane, cx);
@@ -454,7 +478,7 @@ impl KarasApp {
                 Ok(member) => self.change_open_topic(cx, move |topics, id| {
                     topics.add_member(id, &member).map(|_| ())
                 }),
-                Err(err) => self.flash_banner(format!("{err:#}"), cx),
+                Err(err) => self.flash_error(err, cx),
             },
             TopicAction::Archive => {
                 let Some(id) = self.topics.open.clone() else { return };
@@ -520,7 +544,7 @@ impl KarasApp {
             new.picked.iter().map(|name| find_member(name, &self.workspace.bots)).collect();
         let members = match members {
             Ok(members) => members,
-            Err(err) => return self.flash_banner(format!("{err:#}"), cx),
+            Err(err) => return self.flash_error(err, cx),
         };
         new.creating = true;
         let folder = new.folder.clone();
@@ -557,7 +581,7 @@ impl KarasApp {
         let bots = self.workspace.bots.iter().filter(|b| !b.name.trim().is_empty()).map(|b| {
             Candidate { name: b.name.trim().to_string(), agent: "omp".to_string(), bot: Some(b) }
         });
-        let agents = launchable_agents(&self.snapshot.installed_agents).into_iter();
+        let agents = launchable_agents(&self.sessions.snapshot().installed_agents).into_iter();
         let agents = agents
             .filter(|agent| agent != "shell")
             .map(|agent| Candidate { name: agent_name(&agent), agent, bot: None });
@@ -596,7 +620,7 @@ impl KarasApp {
             .members
             .iter()
             .filter_map(|m| {
-                let pane = self.snapshot.panes.iter().find(|p| p.address == m.address)?;
+                let pane = self.sessions.snapshot().panes.iter().find(|p| p.address == m.address)?;
                 Some((m.id.clone(), pane))
             })
             .collect();

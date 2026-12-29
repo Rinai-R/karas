@@ -126,7 +126,7 @@ const TOPIC_LABEL: &str = "karas.topic";
 /// Terminal label with the last turn a person looked at. Herdr's own apps share it.
 const SEEN_LABEL: &str = "herdr.seen";
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrPane {
     pub id: String,
     pub address: String,
@@ -180,6 +180,16 @@ pub struct Ended {
 }
 
 impl HerdrPane {
+    /// The machine it runs on, as this core calls it, unless that is this one.
+    pub fn machine(&self) -> Option<&str> {
+        Some(self.address.split_once('/')?.0)
+    }
+
+    /// Its folder, if that is on this machine.
+    pub fn local_folder(&self) -> Option<&str> {
+        (self.machine().is_none() && !self.cwd.is_empty()).then_some(&self.cwd)
+    }
+
     pub fn is_working(&self) -> bool {
         matches!(self.status.as_str(), "working" | "running")
     }
@@ -290,14 +300,14 @@ pub fn strip_title_lead(raw: &str) -> &str {
     s
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrWorkspace {
     pub id: String,
     pub label: String,
     pub folder: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrSnapshot {
     pub online: bool,
     pub host_name: String,
@@ -306,6 +316,8 @@ pub struct HerdrSnapshot {
     pub installed_agents: Vec<String>,
     pub core_version: String,
     pub core_fit: CoreFit,
+    /// Every terminal the core told of, also those that are over.
+    pub known: HashSet<String>,
 }
 
 /// A session to start.
@@ -406,51 +418,26 @@ impl HerdrClient {
         Ok(resp.get("result").cloned().unwrap_or(Value::Null))
     }
 
+    /// Runs a shell script on a machine this core added and gives what it printed.
+    pub fn run_script(&self, machine: &str, script: &str, args: &[&str]) -> Result<Vec<u8>> {
+        const LIMIT: u64 = 30;
+        let argv: Vec<&str> = ["sh", "-c", script, "sh"].into_iter().chain(args.iter().copied()).collect();
+        let params = json!({ "on": machine, "argv": argv, "timeout": LIMIT });
+        let done = self.call("machine.exec", params, Duration::from_secs(LIMIT + 5))?;
+        let written = |at: &str| BASE64.decode(done[at].as_str().unwrap_or_default());
+        if done["code"] != 0 {
+            let err = String::from_utf8_lossy(&written("stderr")?).trim().to_string();
+            bail!("a script on {machine} ended with {}: {err}", done["code"]);
+        }
+        Ok(written("stdout")?)
+    }
+
     /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.
     pub fn fetch_snapshot(&self) -> Result<HerdrSnapshot> {
-        let list = self.call("terminal.list", json!({}), Duration::from_secs(5))?;
-
-        let hello = self.call("hello", json!({}), Duration::from_secs(2)).ok();
-        let said = |at: &str| {
-            let text = hello.as_ref()?.pointer(at)?.as_str()?.trim();
-            (!text.is_empty()).then(|| text.to_owned())
-        };
-        let host_name = said("/core/name").unwrap_or_else(local_host_name);
-
-        let raw_terminals = list
-            .get("terminals")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-
-        let home = dirs::home_dir();
-        let mut panes = Vec::with_capacity(raw_terminals.len());
-        let mut workspaces = Vec::new();
-        let mut seen_workspaces = HashSet::new();
-
-        for term in raw_terminals {
-            let Some(pane) = parse_terminal_pane(term, home.as_deref()) else {
-                continue;
-            };
-            if !pane.workspace_id.is_empty() && seen_workspaces.insert(pane.workspace_id.clone()) {
-                workspaces.push(HerdrWorkspace {
-                    id: pane.workspace_id.clone(),
-                    label: pane.workspace_label.clone(),
-                    folder: pane.cwd.clone(),
-                });
-            }
-            panes.push(pane);
-        }
-
-        Ok(HerdrSnapshot {
-            online: true,
-            host_name,
-            panes,
-            workspaces,
-            installed_agents: detect_installed_agents(),
-            core_version: said("/version").unwrap_or_default(),
-            core_fit: hello.as_ref().map(CoreFit::of).unwrap_or_default(),
-        })
+        let list = self.call("terminal.list", json!({ "all": true }), Duration::from_secs(5))?;
+        let hello = self.call("hello", json!({}), Duration::from_secs(2)).unwrap_or_default();
+        let terminals = list["terminals"].as_array().map(Vec::as_slice).unwrap_or_default();
+        Ok(snapshot_of(terminals, &hello, detect_installed_agents()))
     }
 
     /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`). Returns the
@@ -563,8 +550,8 @@ impl HerdrClient {
         self.set_label(address, SEEN_LABEL, &turn.to_string())
     }
 
-    /// Starts a session and returns the address of its terminal (e.g. `"t42"`).
-    pub fn run_agent(&self, start: &AgentStart) -> Result<String> {
+    /// Starts a session.
+    pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
         let mut argv =
             build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
         let note = agent_note(&load_config().0.skills).unwrap_or_default();
@@ -601,14 +588,19 @@ impl HerdrClient {
         model: Option<&str>,
         effort: Option<&str>,
         prompt: &str,
-    ) -> Result<String> {
+    ) -> Result<HerdrPane> {
         let mut argv = build_agent_argv(agent, model, effort, None);
-        let note = agent_note(&load_config().0.skills).unwrap_or_default();
+        // Next to its session, which may be on another machine. Karas isn't there.
+        let machine = parent.split_once('/').map(|(machine, _)| machine);
+        let note = match machine {
+            Some(_) => String::new(),
+            None => agent_note(&load_config().0.skills).unwrap_or_default(),
+        };
         argv.extend(instruction_args(agent, "", &note)?);
         argv.push(prompt.to_string());
         let mut labels = serde_json::Map::new();
         labels.insert(SIDE_OF_LABEL.to_string(), json!(parent));
-        self.run_terminal(json!({ "argv": argv, "labels": labels }), cwd)
+        self.run_terminal(json!({ "argv": argv, "labels": labels, "on": machine }), cwd)
     }
 
     /// Turns a side chat into an ordinary session.
@@ -632,15 +624,16 @@ impl HerdrClient {
         Ok(())
     }
 
-    fn run_terminal(&self, mut params: Value, cwd: &str) -> Result<String> {
+    fn run_terminal(&self, mut params: Value, cwd: &str) -> Result<HerdrPane> {
         if !cwd.trim().is_empty() {
             params["cwd"] = json!(cwd);
         }
-        let res = self.call("terminal.run", params, Duration::from_secs(20))?;
-        res.get("address")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
+        let mut started = self.call("terminal.run", params, Duration::from_secs(20))?;
+        // As it was started, whatever has become of it by now.
+        if let Some(record) = started.as_object_mut() {
+            record.remove("state");
+        }
+        parse_terminal_pane(&started, dirs::home_dir().as_deref())
             .ok_or_else(|| anyhow!("herdr-core terminal.run returned no terminal address"))
     }
 
@@ -1082,6 +1075,45 @@ pub(crate) fn runs_agent(terminal: &Value) -> bool {
     parse_terminal_pane(terminal, None).is_some_and(|pane| pane.has_agent())
 }
 
+/// The sessions in the core's terminal records. `hello` is its greeting, null if it gave none.
+pub(crate) fn snapshot_of(
+    terminals: &[Value],
+    hello: &Value,
+    installed_agents: Vec<String>,
+) -> HerdrSnapshot {
+    let said = |at: &str| {
+        let text = hello.pointer(at)?.as_str()?.trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    };
+    let home = dirs::home_dir();
+    let mut panes = Vec::with_capacity(terminals.len());
+    let mut workspaces = Vec::new();
+    let mut seen_workspaces = HashSet::new();
+    for term in terminals {
+        let Some(pane) = parse_terminal_pane(term, home.as_deref()) else {
+            continue;
+        };
+        if !pane.workspace_id.is_empty() && seen_workspaces.insert(pane.workspace_id.clone()) {
+            workspaces.push(HerdrWorkspace {
+                id: pane.workspace_id.clone(),
+                label: pane.workspace_label.clone(),
+                folder: pane.cwd.clone(),
+            });
+        }
+        panes.push(pane);
+    }
+    HerdrSnapshot {
+        online: true,
+        host_name: said("/core/name").unwrap_or_else(local_host_name),
+        panes,
+        workspaces,
+        installed_agents,
+        core_version: said("/version").unwrap_or_default(),
+        core_fit: if hello.is_null() { CoreFit::default() } else { CoreFit::of(hello) },
+        known: terminals.iter().filter_map(|t| Some(t["address"].as_str()?.to_owned())).collect(),
+    }
+}
+
 fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
     let obj = term.as_object()?;
     if let Some(state) = obj.get("state").and_then(Value::as_str) {
@@ -1151,17 +1183,14 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
 
     let (status, blocked_kind, status_title) = parse_status_fields(obj, &agent);
 
-    let title = obj
-        .get("title")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    // Without the spinner agents turn in it, which would make every frame of it a change.
+    let title = strip_title_lead(obj.get("title").and_then(Value::as_str).unwrap_or("")).to_string();
     let turn_title = obj
         .get("turn_title")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or(status_title);
+        .unwrap_or(&status_title);
+    let turn_title = strip_title_lead(turn_title).to_string();
     let label = obj
         .get("name")
         .and_then(Value::as_str)
@@ -1637,7 +1666,7 @@ fn codex_has_instructions() -> bool {
         .is_some_and(|text| text.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
 
-fn detect_installed_agents() -> Vec<String> {
+pub(crate) fn detect_installed_agents() -> Vec<String> {
     let search_dirs = augmented_path_dirs();
     let mut found = Vec::new();
     for &cli in KNOWN_AGENT_CLIS {

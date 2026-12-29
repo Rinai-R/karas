@@ -44,7 +44,7 @@ impl KarasApp {
     pub(super) fn open_notice(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.notices.remove(tag);
         let known = if let Some(id) = tag.strip_prefix(SESSION) {
-            let known = self.snapshot.panes.iter().any(|p| p.id == id);
+            let known = self.sessions.snapshot().panes.iter().any(|p| p.id == id);
             if known {
                 self.select_pane(id.to_string(), cx);
                 self.activity.mark_read(id);
@@ -115,9 +115,11 @@ impl KarasApp {
     }
 
     /// Says what happened in the sessions since the last snapshot, and what of it is still news.
-    pub(super) fn note_activity(&mut self, snap: &HerdrSnapshot, cx: &mut Context<Self>) {
+    pub(super) fn note_activity(&mut self, cx: &mut Context<Self>) {
         let looking_at = self.looking_at().map(str::to_string);
+        let snap = self.sessions.snapshot();
         for event in self.activity.ingest_snapshot(snap, looking_at.as_deref()) {
+            let snap = self.sessions.snapshot();
             let (pane_id, title, body) = match event {
                 NotificationEvent::NeedsAttention { pane_id, title, kind } => {
                     let ended = snap.panes.iter().find(|p| p.id == pane_id).and_then(|p| p.ended.as_ref());
@@ -152,11 +154,7 @@ impl KarasApp {
     pub(super) fn share_seen(&mut self, cx: &mut Context<Self>) {
         let mut notes = self.activity.take_notes();
         // The core has nothing to say about these anymore.
-        for pane in &mut self.ended {
-            if let Some(turn) = notes.remove(&pane.address) {
-                pane.seen = Some(turn);
-            }
-        }
+        notes.retain(|address, turn| !self.sessions.see_ended(address, *turn));
         let Some(client) = self.herdr.clone().filter(|_| !notes.is_empty()) else { return };
         cx.spawn(async move |this, cx| {
             let failed = cx
@@ -191,26 +189,11 @@ impl KarasApp {
     /// The sessions with an agent as they are known, to find out what became of one that is gone.
     pub(super) fn watched_sessions(&self) -> Vec<HerdrPane> {
         let watched = |p: &&HerdrPane| p.has_agent() && p.topic.is_empty() && p.ended.is_none();
-        self.snapshot.panes.iter().filter(watched).cloned().collect()
-    }
-
-    /// Keeps sessions whose program ended by itself in the list until they are closed.
-    pub(super) fn keep_ended(&mut self, ended: Vec<HerdrPane>) {
-        for mut pane in ended {
-            if self.ended.iter().any(|p| p.id == pane.id) {
-                continue;
-            }
-            pane.error = pane.ended.as_ref().map(|e| ended_note(e, self.lang)).unwrap_or_default();
-            pane.status = "done".to_string();
-            pane.blocked_kind.clear();
-            pane.background = 0;
-            self.ended.push(pane);
-        }
+        self.sessions.snapshot().panes.iter().filter(watched).cloned().collect()
     }
 
     pub(super) fn close_ended(&mut self, pane_id: &str, cx: &mut Context<Self>) {
-        self.ended.retain(|p| p.id != pane_id);
-        self.snapshot.panes.retain(|p| p.id != pane_id);
+        self.sessions.close_ended(pane_id);
         self.queued_prompts.remove(pane_id);
         self.recompute_partition();
         self.leave_gone_session(cx);
@@ -223,13 +206,21 @@ pub(super) fn find_ended(
     client: &karas_core::herdr::HerdrClient,
     snap: &HerdrSnapshot,
     watched: Vec<HerdrPane>,
+    lang: Lang,
 ) -> Vec<HerdrPane> {
     watched
         .into_iter()
         .filter(|was| !snap.panes.iter().any(|p| p.address == was.address))
-        .filter_map(|mut pane| {
-            pane.ended = Some(client.ended(&pane.address)?);
-            Some(pane)
+        .filter_map(|pane| {
+            let ended = client.ended(&pane.address)?;
+            Some(HerdrPane {
+                error: ended_note(&ended, lang),
+                status: "done".to_string(),
+                blocked_kind: String::new(),
+                background: 0,
+                ended: Some(ended),
+                ..pane
+            })
         })
         .collect()
 }

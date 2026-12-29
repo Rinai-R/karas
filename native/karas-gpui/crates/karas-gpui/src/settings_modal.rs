@@ -19,7 +19,9 @@ use karas_core::topic_cli::agent_name;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::app::core_host::CoreHost;
+use crate::app::updates::Update;
 use crate::mark::Key;
+use crate::command::{COMMANDS, Command};
 use crate::components::{KarasTextInput, svg_icon};
 use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled};
 use crate::mascot::corner;
@@ -130,6 +132,7 @@ pub struct SettingsModalCallbacks {
     pub on_restore_defaults: Arc<dyn Fn() + 'static>,
     pub on_restore_version: Arc<dyn Fn(String) + 'static>,
     pub on_update_core: Arc<dyn Fn() + 'static>,
+    pub on_update: Arc<dyn Fn() + 'static>,
 }
 
 pub struct SettingsModalProps<'a> {
@@ -147,6 +150,7 @@ pub struct SettingsModalProps<'a> {
     pub core: &'a CoreHost,
     /// Empty while it isn't running.
     pub core_version: &'a str,
+    pub update: &'a Update,
     pub fonts: &'a Rc<[String]>,
     pub font_search: Entity<KarasTextInput>,
     pub font_query: &'a str,
@@ -777,7 +781,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
             "set-nav-shortcuts",
             th,
             tr(lang, "Keyboard shortcuts", "快捷键"),
-            kbd_badge(th, "⌘/"),
+            kbd_badge(th, Command::Shortcuts.shortcut()),
             nav_shortcuts,
         ));
 
@@ -1546,23 +1550,13 @@ fn render_shortcuts_page(p: &SettingsModalProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
 
-    let rows: [(&'static str, &'static str); 12] = [
-        (tr(lang, "Settings", "设置"), "⌘,"),
-        (tr(lang, "Edit configuration", "编辑配置文件"), "⇧⌘,"),
-        (tr(lang, "Search", "搜索"), "⌘K"),
-        (tr(lang, "Toggle sidebar", "切换侧栏"), "⌘B"),
-        (tr(lang, "New session", "新建会话"), "⌘N"),
-        (tr(lang, "Split view", "分屏视图"), "⌘\\"),
-        (tr(lang, "Toggle terminal", "切换终端"), "⇧⌘T"),
-        (tr(lang, "Files inspector", "文件检查器"), "⇧⌘I"),
-        (tr(lang, "Back", "后退"), "⌘["),
-        (tr(lang, "Forward", "前进"), "⌘]"),
-        (tr(lang, "Quick jump", "快速切换"), "⌘1..9"),
-        (tr(lang, "Shortcuts", "快捷键"), "⌘/"),
-    ];
+    let commands = COMMANDS.iter().map(|def| (def.title(lang), def.command.shortcut()));
+    let rows = commands
+        .filter(|(_, keys)| !keys.is_empty())
+        .chain([(tr(lang, "Jump to a Session", "跳到某个会话"), "⌘1..9")]);
 
     let mut group = settings_group(th);
-    for (idx, (label, keys)) in rows.into_iter().enumerate() {
+    for (idx, (label, keys)) in rows.enumerate() {
         if idx > 0 {
             group = group.child(row_sep(th));
         }
@@ -1814,6 +1808,24 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
     };
 
     let version = format!("{} {}", karas_core::APP_NAME, karas_core::version());
+    let version_row = row(tr(lang, "Version", "版本")).child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .child(value(version.into()))
+            .children(p.update.text(lang).map(|text| value(text.into())))
+            .children(p.update.action(lang).map(|label| {
+                pill_btn("set-update", th, label, false, p.cb.on_update.clone())
+            })),
+    );
+    let update_error = match p.update {
+        Update::Failed(why) => Some(why.clone()),
+        _ => None,
+    };
+    let failure = |why: String| {
+        div().px(px(12.0)).pb(px(8.0)).text_size(px(11.5)).text_color(th.danger).child(why)
+    };
     let core_text = match (p.core.busy, p.core_version) {
         (Some(job), _) => job.doing(lang).to_string(),
         (None, "") => tr(lang, "herdr-core isn't running", "herdr-core 未运行").to_string(),
@@ -1840,7 +1852,17 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
     );
 
     let info_group = settings_group(th)
-        .child(row(tr(lang, "Version", "版本")).child(value(version.into())))
+        .child(version_row)
+        .children(update_error.map(failure))
+        .child(row_sep(th))
+        .child(switch_row(
+            "set-updates",
+            th,
+            tr(lang, "Update by itself", "自动更新"),
+            Some(tr(lang, "New versions start when Karas is next opened", "新版本会在下次打开 Karas 时启用")),
+            p.cfg.updates,
+            p.edit(|c| c.updates = !c.updates),
+        ))
         .child(row_sep(th))
         .child(
             row(tr(lang, "Terminal Engine", "终端引擎"))
@@ -1848,16 +1870,7 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
         )
         .child(row_sep(th))
         .child(core_row)
-        .when_some(p.core.error.clone(), |d, why| {
-            d.child(
-                div()
-                    .px(px(12.0))
-                    .pb(px(8.0))
-                    .text_size(px(11.5))
-                    .text_color(th.danger)
-                    .child(why),
-            )
-        })
+        .children(p.core.error.clone().map(failure))
         .child(row_sep(th))
         .child(
             row(tr(lang, "Config File", "配置文件")).child(
@@ -2355,21 +2368,9 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
 
 #[derive(Debug, Clone)]
 pub enum PaletteAction {
+    Run(Command),
     SelectPane(String),
     SelectBot(String),
-    SwitchSurface(crate::chat_view::ActiveSurface),
-    ToggleSidebar,
-    ToggleInspector,
-    OpenFilesTree,
-    OpenSettings,
-    OpenSettingsConfig,
-    OpenNewChat,
-    OpenFind,
-    CompactContext,
-    JumpNextAttention,
-    SideChat,
-    GroupByWorkspace,
-    MarkAllRead,
     ApplyTheme(String),
 }
 
@@ -2617,7 +2618,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                 .text_size(px(10.5))
                 .text_color(with_alpha(th.muted_fg, 0.65))
                 .child(tr(lang, "↑↓ Navigate · ↵ Run · Esc Close", "↑↓ 选择 · ↵ 执行 · Esc 关闭"))
-                .child("⌘⇧P"),
+                .child(Command::Palette.shortcut()),
         );
 
     let backdrop = div()
@@ -2649,7 +2650,7 @@ mod palette_tests {
                 subtitle: "preferences".into(),
                 shortcut: Some("⌘,"),
                 icon: "icons/settings.svg",
-                action: PaletteAction::OpenSettings,
+                action: PaletteAction::Run(Command::Settings),
             },
             PaletteItem {
                 id: "2".into(),
@@ -2658,7 +2659,7 @@ mod palette_tests {
                 subtitle: "chat terminal".into(),
                 shortcut: Some("⌘\\"),
                 icon: "icons/columns-2.svg",
-                action: PaletteAction::SwitchSurface(crate::chat_view::ActiveSurface::Split),
+                action: PaletteAction::Run(Command::SplitView),
             },
             PaletteItem {
                 id: "3".into(),

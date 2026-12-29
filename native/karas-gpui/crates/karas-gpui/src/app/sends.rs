@@ -153,8 +153,7 @@ impl KarasApp {
                 }
                 Err(err) => {
                     let failed = tr(app.lang, "The answer didn't get there", "回答没有送达");
-                    app.status_banner = Some(format!("{failed}: {err}"));
-                    cx.notify();
+                    app.show_error(failed, &err, cx);
                 }
             });
         })
@@ -207,7 +206,7 @@ impl KarasApp {
     ) {
         // omp makes an attachment of a picture or a video whose path is pasted by itself. Any
         // other file it reads where it is mentioned.
-        let pane = self.snapshot.panes.iter().find(|p| p.address == address);
+        let pane = self.sessions.snapshot().panes.iter().find(|p| p.address == address);
         let pane_id = pane.map_or_else(|| format!("hc:{address}"), |p| p.id.clone());
         let size = pane
             .filter(|p| p.display_agent() == "omp" && p.blocked_kind.is_empty())
@@ -276,7 +275,7 @@ impl KarasApp {
                             "Not sent, your message is back",
                             "没有发出去，内容已放回",
                         );
-                        app.status_banner = Some(format!("{failed}: {err}"));
+                        app.show_error(failed, &err, cx);
                     }
                 }
                 cx.notify();
@@ -400,9 +399,7 @@ impl KarasApp {
                 && !self.sends.held.contains(&p.id)
                 && self.queued_prompts.contains_key(&p.id)
         };
-        let free: Vec<_> = self
-            .snapshot
-            .panes
+        let free: Vec<_> = self.sessions.snapshot().panes
             .iter()
             .filter(free)
             .map(|p| (p.id.clone(), p.address.clone()))

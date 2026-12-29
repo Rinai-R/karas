@@ -1,15 +1,21 @@
 pub mod activity;
 pub mod config;
 pub mod core_setup;
+pub mod far;
 pub mod herdr;
 pub mod i18n;
+pub mod live;
+pub mod logging;
 pub mod models;
 pub mod openui;
 pub mod prompt;
+pub mod sessions;
 pub mod skills;
 pub mod topic;
 pub mod topic_cli;
 pub mod transcript;
+pub mod updates;
+pub mod watch;
 pub mod workspace;
 pub mod workspace_cli;
 

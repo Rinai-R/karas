@@ -90,6 +90,24 @@ fn cmd_backspace_deletes_the_line_and_a_copied_file_goes_in_as_its_path() {
 }
 
 #[test]
+fn plus_and_minus_change_the_size_of_the_terminal_while_it_has_the_focus() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.click("ghostty-terminal-root");
+        let usual = t.core.screen_size("t1").0;
+        let size = t.app(|app, _| app.cfg.chat.font_size);
+        t.keys("cmd-= cmd-+");
+        t.until("fewer columns", |t| t.core.screen_size("t1").0 < usual);
+        assert_eq!(t.app(|app, _| app.cfg.chat.font_size), size);
+        t.keys("cmd-0");
+        t.until("as many as before", |t| t.core.screen_size("t1").0 == usual);
+        // The other commands go past it.
+        t.keys("cmd-shift-t");
+        t.until("the conversation", |t| !t.sees("ghostty-terminal-root"));
+    });
+}
+
+#[test]
 fn a_redraw_never_shows_half_a_frame() {
     e2e(with_screen, |t| {
         show_terminal(t);

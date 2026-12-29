@@ -14,121 +14,20 @@ use karas_core::i18n::{Lang, tr};
 
 use crate::mark::Key;
 use crate::chat_view::PendingAttachment;
+use crate::command::{Command, Def};
 use crate::components::svg_icon;
 use crate::image_cache::load_local_file_image;
 use crate::theme::{KarasTheme, with_alpha};
+
 const MAX_HISTORY_PER_PANE: usize = 50;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SlashCommandDef {
-    pub cmd: &'static str,
-    pub label_en: &'static str,
-    pub label_zh: &'static str,
-    pub desc_en: &'static str,
-    pub desc_zh: &'static str,
-    pub icon: &'static str,
-}
-
-pub static SLASH_COMMANDS: &[SlashCommandDef] = &[
-    SlashCommandDef {
-        cmd: "/compact",
-        label_en: "Compact",
-        label_zh: "压缩上下文",
-        desc_en: "Summarize conversation to save context",
-        desc_zh: "压缩当前会话以节省上下文",
-        icon: "icons/sparkles.svg",
-    },
-    SlashCommandDef {
-        cmd: "/clear",
-        label_en: "Clear",
-        label_zh: "清空对话",
-        desc_en: "Clear current conversation transcript",
-        desc_zh: "清空当前对话记录",
-        icon: "icons/trash-2.svg",
-    },
-    SlashCommandDef {
-        cmd: "/model",
-        label_en: "Model",
-        label_zh: "切换模型",
-        desc_en: "Switch active model",
-        desc_zh: "切换当前使用的模型",
-        icon: "icons/bot.svg",
-    },
-    SlashCommandDef {
-        cmd: "/effort",
-        label_en: "Effort",
-        label_zh: "思考强度",
-        desc_en: "Adjust reasoning effort level",
-        desc_zh: "调整推理思考强度",
-        icon: "icons/signal.svg",
-    },
-    SlashCommandDef {
-        cmd: "/new",
-        label_en: "New Session",
-        label_zh: "新建会话",
-        desc_en: "Start a new conversation session",
-        desc_zh: "新建一个对话会话",
-        icon: "icons/plus.svg",
-    },
-    SlashCommandDef {
-        cmd: "/split",
-        label_en: "Split View",
-        label_zh: "分屏视图",
-        desc_en: "Show Chat and Terminal side by side",
-        desc_zh: "并排显示对话与原生终端",
-        icon: "icons/columns-2.svg",
-    },
-    SlashCommandDef {
-        cmd: "/terminal",
-        label_en: "Terminal",
-        label_zh: "切换终端",
-        desc_en: "Toggle embedded terminal surface",
-        desc_zh: "切换内嵌终端视图",
-        icon: "icons/terminal.svg",
-    },
-    SlashCommandDef {
-        cmd: "/files",
-        label_en: "Files",
-        label_zh: "文件面板",
-        desc_en: "Toggle workspace files & git inspector",
-        desc_zh: "切换工作区文件与变更面板",
-        icon: "icons/folder.svg",
-    },
-    SlashCommandDef {
-        cmd: "/settings",
-        label_en: "Settings",
-        label_zh: "打开设置",
-        desc_en: "Open Karas preferences",
-        desc_zh: "打开 Karas 偏好设置",
-        icon: "icons/settings.svg",
-    },
-];
-
-/// Returns slash commands matching `input` when it starts with `/` and has no spaces or newlines.
-pub fn matching_slash_commands(input: &str) -> Vec<&'static SlashCommandDef> {
-    if !input.starts_with('/') || input.contains('\n') || input.contains(' ') {
-        return Vec::new();
-    }
-    let query = input[1..].to_ascii_lowercase();
-    SLASH_COMMANDS
-        .iter()
-        .filter(|def| {
-            if query.is_empty() {
-                return true;
-            }
-            def.cmd[1..].to_ascii_lowercase().contains(&query)
-                || def.label_en.to_ascii_lowercase().contains(&query)
-        })
-        .collect()
-}
 
 /// Renders the calm floating slash-command completion popover above the composer.
 pub fn render_slash_popover(
-    matches: &[&'static SlashCommandDef],
+    matches: &[&'static Def],
     selected_idx: usize,
     th: KarasTheme,
     lang: Lang,
-    on_pick: Arc<dyn Fn(&'static str) + 'static>,
+    on_pick: Arc<dyn Fn(Command) + 'static>,
 ) -> AnyElement {
     let clamped_selected = if matches.is_empty() {
         0
@@ -139,8 +38,8 @@ pub fn render_slash_popover(
     for (idx, def) in matches.iter().enumerate() {
         let is_selected = idx == clamped_selected;
         let pick = on_pick.clone();
-        let cmd = def.cmd;
-        let desc = tr(lang, def.desc_en, def.desc_zh);
+        let command = def.command;
+        let desc = def.about(lang);
         rows.push(
             div()
                 .key(SharedString::from(format!("slash-cmd-{idx}")))
@@ -164,7 +63,7 @@ pub fn render_slash_popover(
                         th.hover
                     })
                 })
-                .on_click(move |_, _, _| pick(cmd))
+                .on_click(move |_, _, _| pick(command))
                 .child(
                     div()
                         .flex()
@@ -182,7 +81,7 @@ pub fn render_slash_popover(
                                 .text_size(px(12.5))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(th.fg)
-                                .child(def.cmd),
+                                .child(def.slash),
                         ),
                 )
                 .child(
@@ -875,36 +774,6 @@ pub fn render_file_mention_popover(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn slash_command_matching_filters_correctly() {
-        let all = matching_slash_commands("/");
-        assert_eq!(all.len(), SLASH_COMMANDS.len());
-
-        let c_matches: Vec<&str> = matching_slash_commands("/c")
-            .into_iter()
-            .map(|d| d.cmd)
-            .collect();
-        assert_eq!(c_matches, vec!["/compact", "/clear"]);
-
-        let upper: Vec<&str> = matching_slash_commands("/MOD")
-            .into_iter()
-            .map(|d| d.cmd)
-            .collect();
-        assert_eq!(upper, vec!["/model"]);
-
-        let by_label: Vec<&str> = matching_slash_commands("/view")
-            .into_iter()
-            .map(|d| d.cmd)
-            .collect();
-        assert_eq!(by_label, vec!["/split"]);
-
-        assert!(matching_slash_commands("").is_empty());
-        assert!(matching_slash_commands("hello").is_empty());
-        assert!(matching_slash_commands("/compact now").is_empty());
-        assert!(matching_slash_commands("/compact\nnext").is_empty());
-        assert!(matching_slash_commands("/nonexistent").is_empty());
-    }
 
     #[test]
     fn composer_memory_drafts_save_take_and_clear() {

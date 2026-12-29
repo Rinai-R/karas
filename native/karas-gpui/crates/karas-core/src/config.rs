@@ -22,6 +22,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
     "paneGap",
     "voice",
     "skills",
+    "updates",
 ];
 
 const VALID_LANGUAGES: &[&str] = &["system", "zh", "en"];
@@ -272,6 +273,8 @@ pub struct KarasConfig {
     pub pane_gap: u32,
     pub voice: VoiceConfig,
     pub skills: SkillsConfig,
+    /// Karas looks for new versions of itself and installs them.
+    pub updates: bool,
 }
 
 impl Default for KarasConfig {
@@ -288,6 +291,7 @@ impl Default for KarasConfig {
             pane_gap: 8,
             voice: VoiceConfig::default(),
             skills: SkillsConfig::default(),
+            updates: true,
         }
     }
 }
@@ -771,6 +775,11 @@ pub(crate) fn write_file_atomic(
     file_name: &str,
     bytes: &[u8],
 ) -> anyhow::Result<Option<SystemTime>> {
+    replace_file(dir, file_name, bytes)
+        .inspect_err(|err| log::warn!("{file_name} can't be saved: {}", err.root_cause()))
+}
+
+fn replace_file(dir: &Path, file_name: &str, bytes: &[u8]) -> anyhow::Result<Option<SystemTime>> {
     ensure_private_dir(dir)?;
     let target = dir.join(file_name);
     let tmp = dir.join(format!(".{file_name}.{}.tmp", Uuid::new_v4()));

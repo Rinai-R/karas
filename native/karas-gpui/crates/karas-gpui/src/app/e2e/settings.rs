@@ -23,6 +23,73 @@ fn open(t: &mut E2e, page: &str) {
 }
 
 #[test]
+fn plus_and_minus_change_the_size_of_the_conversation() {
+    e2e(one_session, |t| {
+        t.until_text("Done.");
+        // As usual, the composer has the focus.
+        t.click("composer-input");
+        t.run(300);
+        let usual = t.picture();
+        let size = |t: &mut E2e| t.app(|app, _| app.cfg.chat.font_size);
+        t.keys("cmd-= cmd-= cmd-+");
+        t.run(300);
+        assert_eq!(size(t), 16);
+        t.until("the size to be saved", |t| saved(t).contains("\"fontSize\": 16"));
+        assert!(difference(&usual, &t.picture()) > 200, "the text looks the same");
+        t.shot("larger");
+        t.keys("cmd-0");
+        assert_eq!(size(t), 13);
+        t.keys("cmd--");
+        assert_eq!(size(t), 12);
+        assert!(t.app(|app, cx| app.composer_input.read(cx).text().is_empty()));
+    });
+}
+
+#[test]
+fn enter_in_the_command_palette_does_what_a_click_does() {
+    e2e(one_session, |t| {
+        let pick = |t: &mut E2e, name: &str| {
+            t.keys("cmd-shift-p");
+            t.run(300);
+            t.type_text(name);
+            t.shot(&format!("palette-{}", name.replace(' ', "-")));
+            t.keys("enter");
+            t.until("the palette to go", |t| {
+                t.app(|app, _| app.active_modal == crate::app::ActiveModal::None)
+            });
+            t.run(300);
+        };
+        pick(t, "paper");
+        t.until("the theme to be saved", |t| saved(t).contains("\"paper\""));
+        assert!(t.app(|app, _| !app.theme.dark && app.cfg_raw.contains("\"paper\"")));
+
+        pick(t, "find in");
+        t.type_text("done");
+        let (find, composer) = t.app(|app, cx| {
+            let text = |i: &gpui::Entity<_>| -> String {
+                let input: &crate::components::KarasTextInput = i.read(cx);
+                input.text().to_string()
+            };
+            (text(&app.chat_find_input), text(&app.composer_input))
+        });
+        assert_eq!((find.as_str(), composer.as_str()), ("done", ""));
+        t.keys("escape");
+
+        // The same command from the composer and from the keyboard.
+        t.click("composer-input");
+        t.type_text("/settings");
+        t.keys("enter");
+        t.bounds("settings-modal-card");
+        t.keys("cmd-,");
+        t.until("the settings to go", |t| !t.sees("settings-modal-card"));
+        t.keys("cmd-/");
+        t.bounds("settings-modal-card");
+        t.run(400);
+        t.shot("shortcuts");
+    });
+}
+
+#[test]
 fn choosing_chinese_changes_the_window_at_once_and_stays() {
     e2e(one_session, |t| {
         t.run(300);
@@ -136,6 +203,41 @@ fn a_skill_that_is_off_is_kept_from_new_sessions() {
         t.until("the settings to go", |t| !t.sees("settings-modal-backdrop"));
         let fewer = told(t);
         assert!(!fewer.contains("- openui:") && fewer.contains("- diagrams:"), "{fewer}");
+    });
+}
+
+#[test]
+fn a_newer_karas_is_told_of_where_it_cannot_be_installed() {
+    e2e(one_session, |t| {
+        let folder = t.home.join("karas-releases");
+        let release = |version: &str| {
+            let zip = |arch: &str| {
+                let name = format!("Karas-macOS-{arch}.zip");
+                serde_json::json!({ "name": name, "browser_download_url": "https://zip" })
+            };
+            let assets = [zip("arm64"), zip("x86_64")];
+            serde_json::json!({ "tag_name": version, "html_url": "https://page", "assets": assets })
+        };
+        let text = |t: &mut E2e| t.app(|app, _| app.update.text(app.lang).unwrap_or_default());
+        open(t, "set-nav-about");
+        t.click("set-update");
+        t.until("the failure", |t| text(t) == "The update failed");
+        t.run(300);
+        t.shot("failed");
+
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("latest"), release("v0.0.1").to_string()).unwrap();
+        t.click("set-update");
+        t.until("nothing newer", |t| text(t) == "Up to date");
+        assert!(!t.sees("sb-update"));
+
+        std::fs::write(folder.join("latest"), release("v99.0.0").to_string()).unwrap();
+        t.click("set-update");
+        t.until("the newer one", |t| text(t) == "Karas 99.0.0 is out");
+        t.run(300);
+        t.shot("about");
+        t.keys("escape");
+        t.bounds("sb-update-action");
     });
 }
 

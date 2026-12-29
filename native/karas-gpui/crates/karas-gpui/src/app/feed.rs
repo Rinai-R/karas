@@ -1,8 +1,8 @@
 //! What the chat panels show: transcripts read off the main thread, and the side chat
 //! that lives beside the active session.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,10 +10,15 @@ use gpui::{
     AnimationExt, AnyElement, AnyWindowHandle, ClipboardItem, Context, Focusable, SpringAnimation,
     Window, div, prelude::*, px,
 };
-use karas_core::herdr::{HerdrPane, HerdrSnapshot};
+use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
-use karas_core::transcript::{ChatItemKind, TranscriptLoad, TranscriptSnapshot};
+use karas_core::sessions::Field;
+use karas_core::transcript::{
+    ChatItemKind, ToolCall, TranscriptLoad, TranscriptSnapshot, TranscriptStore,
+};
+use karas_core::watch::{Watch, watch};
+use futures::StreamExt;
 
 use super::{KarasApp, Origin, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
@@ -26,6 +31,10 @@ use crate::side_chat::{
 
 const MAX_CACHED_FEEDS: usize = 8;
 const SIDE_FEED_ITEMS: usize = 200;
+/// How long lines of a conversation are gathered before they are read.
+const GATHER: Duration = Duration::from_millis(60);
+/// How long after it stopped an agent may still write its last lines.
+const LAST_LINES: i64 = 8000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FeedSlot {
@@ -38,11 +47,17 @@ pub(super) enum FeedSlot {
 pub(super) struct Feed {
     pane_id: Option<String>,
     pub(super) snapshot: TranscriptSnapshot,
+    /// What its subagents at work did last, by their names.
+    pub(super) agent_steps: HashMap<String, ToolCall>,
     /// File and length `snapshot` was read at, `None` before the first read.
     known: Option<(PathBuf, u64)>,
     /// Unique per showing, so a read started for another one is dropped.
     seq: u64,
     reading: bool,
+    /// Asked for while it was being read, so it is read once more.
+    again: bool,
+    /// Tells when the file changes, for as long as the conversation is on screen.
+    watch: Option<(PathBuf, Watch)>,
     /// The first read finished, whether or not it found a transcript.
     resolved: bool,
     /// Changes whenever other content comes up, to fade it in.
@@ -67,7 +82,6 @@ pub(super) struct SidePending {
     after: usize,
     /// The terminal started for it, once herdr answered.
     pub(super) address: Option<String>,
-    since: Instant,
 }
 
 /// A message to a session that isn't in its transcript yet.
@@ -89,9 +103,6 @@ impl KarasApp {
     /// Brings a panel to its pane's conversation: at once when it was shown before, and
     /// in the background for whatever the file has gained since.
     pub(super) fn refresh_feed(&mut self, slot: FeedSlot, cx: &mut Context<Self>) {
-        if self.demo_rich {
-            return;
-        }
         let (pane, limit) = match slot {
             FeedSlot::Main => (
                 self.active_pane().cloned(),
@@ -112,19 +123,105 @@ impl KarasApp {
         };
         let feed = self.feed_mut(slot);
         if feed.reading {
+            feed.again = true;
             return;
         }
         feed.reading = true;
         let (seq, known) = (feed.seq, feed.known.clone());
-        let store = self.transcripts.clone();
+        let (store, client) = (self.transcripts.clone(), self.herdr.clone());
         cx.spawn(async move |this, cx| {
             let load = cx
                 .background_executor()
-                .spawn(async move { store.load(&pane, limit, known.as_ref()) })
+                .spawn(async move {
+                    let run = |script: &str, args: &[&str]| {
+                        let far = client.as_ref().zip(pane.machine());
+                        let (client, machine) =
+                            far.ok_or_else(|| anyhow::anyhow!("herdr-core isn't there"))?;
+                        client.run_script(machine, script, args)
+                    };
+                    store.load(&pane, limit, known.as_ref(), &run)
+                })
                 .await;
-            let _ = this.update(cx, |app, cx| app.finish_read(slot, seq, load, cx));
+            let _ = this.update(cx, |app, cx| {
+                app.finish_read(slot, seq, load, cx);
+                let feed = app.feed_mut(slot);
+                if feed.seq == seq {
+                    let again = std::mem::take(&mut feed.again);
+                    app.watch_feed(slot, cx);
+                    if again {
+                        app.refresh_feed(slot, cx);
+                    }
+                }
+            });
         })
         .detach();
+    }
+
+    /// Has the file the panel shows read again as soon as it changes.
+    fn watch_feed(&mut self, slot: FeedSlot, cx: &mut Context<Self>) {
+        let feed = self.feed_mut(slot);
+        let path = feed.known.as_ref().map(|(path, _)| path.clone());
+        if feed.watch.as_ref().map(|(path, _)| path) == path.as_ref() {
+            return;
+        }
+        feed.watch = None;
+        let Some(path) = path else { return };
+        let (tell, mut told) = futures::channel::mpsc::unbounded();
+        let watched = watch(TranscriptStore::files_of(&path), GATHER, move || {
+            // Nobody listens once the watch has ended.
+            let _ = tell.unbounded_send(());
+        });
+        match watched {
+            Ok(watch) => feed.watch = Some((path, watch)),
+            Err(err) => return log::warn!("a conversation is only read now and then: {err:#}"),
+        }
+        cx.spawn(async move |this, cx| {
+            while told.next().await.is_some() {
+                if this.update(cx, |app, cx| app.refresh_feed(slot, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The transcript of the open conversation and which of its subagents are at work.
+    pub(super) fn agents_at_work(&self) -> Option<(PathBuf, Vec<String>)> {
+        let pane = self.active_pane().filter(|p| self.feed.pane_id.as_ref() == Some(&p.id))?;
+        let (path, _) = self.feed.known.as_ref()?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut ids = Vec::new();
+        for item in &self.feed.snapshot.items {
+            if let ChatItemKind::Tool(tc) = &item.kind {
+                let running = tc.agents.iter().filter(|a| a.runs(pane.created_ms, now));
+                ids.extend(running.map(|a| a.id.clone()));
+            }
+        }
+        (!ids.is_empty()).then(|| (path.clone(), ids))
+    }
+
+    /// Takes what the subagents of the conversation at `path` did last.
+    pub(super) fn take_agent_steps(&mut self, path: &Path, steps: HashMap<String, ToolCall>) {
+        if self.feed.known.as_ref().is_some_and(|(known, _)| known == path) {
+            self.feed.agent_steps = steps;
+        }
+    }
+
+    /// Something may be about to change that nobody tells of.
+    pub(super) fn needs_look(&self) -> bool {
+        let snapshot = self.sessions.snapshot();
+        let now = chrono::Utc::now().timestamp_millis();
+        let unread = |feed: &Feed| feed.pane_id.is_some() && feed.known.is_none();
+        !snapshot.online
+            || self.active_pane().is_some_and(|p| p.is_working() || p.needs_attention())
+            || self.agents_at_work().is_some()
+            || snapshot.panes.iter().any(|p| !p.is_working() && now - p.last_active_ms < LAST_LINES)
+            || unread(&self.feed)
+            || unread(&self.side_feed)
+            || !self.sent.is_empty()
+            || !self.side_pending.is_empty()
+            || self.queued_prompts.values().any(|queue| !queue.is_empty())
+            || (self.inspector_open && self.inspector_stale)
     }
 
     /// Shows a message in the open conversation until the transcript has it.
@@ -159,7 +256,9 @@ impl KarasApp {
         next.seq = self.feed_seq;
         next.shown_seq = self.feed_seq;
         next.reading = false;
-        let prev = std::mem::replace(self.feed_mut(slot), next);
+        next.again = false;
+        let mut prev = std::mem::replace(self.feed_mut(slot), next);
+        prev.watch = None;
         if let Some(id) = prev.pane_id.clone()
             && prev.known.is_some()
         {
@@ -281,6 +380,19 @@ impl KarasApp {
         .detach();
     }
 
+    /// Says for a moment what went wrong. The log keeps it.
+    pub(super) fn flash_error(&mut self, err: impl std::fmt::Display, cx: &mut Context<Self>) {
+        log::warn!("{err:#}");
+        self.flash_banner(format!("{err:#}"), cx);
+    }
+
+    /// Says what went wrong until something else is said. The log keeps it.
+    pub(super) fn show_error(&mut self, what: &str, err: &anyhow::Error, cx: &mut Context<Self>) {
+        log::warn!("{what}: {err:#}");
+        self.status_banner = Some(format!("{what}: {err}"));
+        cx.notify();
+    }
+
     pub(super) fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(text) = selected_text() else {
             return false;
@@ -321,37 +433,7 @@ impl KarasApp {
     /// The side chat opened beside the active session, once its terminal is up.
     pub(super) fn side_pane(&self) -> Option<&HerdrPane> {
         let main = &self.active_pane()?.address;
-        self.side_panes.iter().rev().find(|p| p.side_of == *main)
-    }
-
-    /// Moves side chats out of `snapshot`, so nothing else lists them. One whose main
-    /// session is gone stays in, or it would run on with no way to reach it.
-    pub(super) fn split_side_panes(&mut self, snapshot: &mut HerdrSnapshot) {
-        let mains: std::collections::HashSet<String> = snapshot
-            .panes
-            .iter()
-            .filter(|p| p.side_of.is_empty())
-            .map(|p| p.address.clone())
-            .collect();
-        let (side, main): (Vec<_>, Vec<_>) = std::mem::take(&mut snapshot.panes)
-            .into_iter()
-            .partition(|p| mains.contains(&p.side_of));
-        snapshot.panes = main;
-        self.side_ended
-            .retain(|address| side.iter().any(|p| p.address == *address));
-        self.side_panes = side;
-        self.side_panes
-            .retain(|p| !self.side_ended.contains(&p.address));
-
-        // A side chat that ended before writing its question down will never show it.
-        let live = &self.side_panes;
-        self.side_pending.retain(|_, pending| {
-            let Some(address) = &pending.address else {
-                return true;
-            };
-            pending.since.elapsed() < Duration::from_secs(5)
-                || live.iter().any(|p| p.address == *address)
-        });
+        self.sessions.side_chat(main)
     }
 
     pub(super) fn open_side_chat(
@@ -409,7 +491,6 @@ impl KarasApp {
                 text: question.clone(),
                 after: side.as_ref().map_or(0, |_| self.side_feed.questions()),
                 address: side.as_ref().map(|p| p.address.clone()),
-                since: Instant::now(),
             },
         );
         self.side_scroll.scroll_to_bottom();
@@ -420,7 +501,7 @@ impl KarasApp {
         }
 
         let shown = &self.feed.snapshot;
-        let prompt = first_message(&shown.items, shown.file_path.as_deref(), &question);
+        let prompt = first_message(&shown.items, shown.agent_path.as_deref(), &question);
         // Agents known to take their first message as an argument.
         let agent = match main.display_agent() {
             known @ ("omp" | "pi" | "claude" | "codex") => known.to_string(),
@@ -451,18 +532,19 @@ impl KarasApp {
                 })
                 .await;
             let _ = this.update(cx, |app, cx| match started {
-                Ok(address) => {
+                Ok(pane) => {
                     if let Some(pending) = app.side_pending.get_mut(&main.id) {
-                        pending.address = Some(address);
-                        pending.since = Instant::now();
+                        pending.address = Some(pane.address.clone());
                     }
+                    app.sessions.started(pane);
+                    app.refresh_feed(FeedSlot::Side, cx);
+                    cx.notify();
                 }
                 Err(err) => {
                     app.side_pending.remove(&main.id);
                     app.side_quotes.insert(main.id, quotes);
                     app.side_input.update(cx, |input, cx| input.set_text(text, cx));
-                    app.status_banner = Some(app.side_chat_failed(&err));
-                    cx.notify();
+                    app.show_error(tr(app.lang, "Side chat failed", "侧边对话失败"), &err, cx);
                 }
             });
         })
@@ -475,14 +557,22 @@ impl KarasApp {
             self.side_pending.remove(main);
         }
         if let Some(address) = self.side_pane().map(|p| p.address.clone()) {
-            self.side_panes.retain(|p| p.address != address);
-            self.side_ended.insert(address.clone());
+            self.sessions.ending(&address);
             if let Some(client) = self.herdr.clone() {
-                cx.background_executor()
-                    .spawn(async move {
-                        let _ = client.kill_terminal(&address);
-                    })
-                    .detach();
+                cx.spawn(async move |this, cx| {
+                    let side = address.clone();
+                    let killed = cx
+                        .background_executor()
+                        .spawn(async move { client.kill_terminal(&side) })
+                        .await;
+                    if let Err(err) = killed {
+                        let _ = this.update(cx, |app, cx| {
+                            app.sessions.goes_on(&address);
+                            app.flash_error(err, cx);
+                        });
+                    }
+                })
+                .detach();
             }
         }
         clear_selection();
@@ -491,7 +581,7 @@ impl KarasApp {
     }
 
     fn promote_side_chat(&mut self, cx: &mut Context<Self>) {
-        let (Some(mut pane), Some(client)) = (self.side_pane().cloned(), self.herdr.clone()) else {
+        let (Some(pane), Some(client)) = (self.side_pane().cloned(), self.herdr.clone()) else {
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -503,17 +593,12 @@ impl KarasApp {
             let _ = this.update(cx, |app, cx| match detached {
                 Ok(()) => {
                     app.side_open = false;
-                    app.side_panes.retain(|p| p.id != pane.id);
-                    pane.side_of.clear();
-                    let id = pane.id.clone();
-                    if !app.snapshot.panes.iter().any(|p| p.id == id) {
-                        app.snapshot.panes.push(pane);
-                    }
-                    app.select_pane(id, cx);
+                    app.sessions.change(&pane.address, Field::SideOf, "");
+                    app.sessions_changed(cx);
+                    app.select_pane(pane.id, cx);
                 }
                 Err(err) => {
-                    app.status_banner = Some(app.side_chat_failed(&err));
-                    cx.notify();
+                    app.show_error(tr(app.lang, "Side chat failed", "侧边对话失败"), &err, cx);
                 }
             });
         })

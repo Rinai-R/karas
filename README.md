@@ -4,7 +4,7 @@
 
 Karas is a native macOS app for running and managing coding agents. It is written in Rust with [GPUI](https://www.gpui.rs) and draws terminals with [libghostty](https://ghostty.org). Agents run in [Herdr](https://herdr.dev)'s `herdr-core`, so they keep working after you close the window.
 
-- **Chat or terminal.** Read an OMP, Pi, Claude Code or Codex session as a conversation, use its real terminal, or show both side by side. Other agents open in their terminal.
+- **Chat or terminal.** Read an OMP, Pi, Claude Code, Codex or OpenCode session as a conversation, use its real terminal, or show both side by side. Other agents open in their terminal.
 - **Bots and chats.** Give a bot a name, a picture and an optional base prompt, and keep its sessions under it.
 - **Workspaces.** Group sessions in the sidebar. Agents can create and arrange workspaces too, with `Karas workspace`.
 - **Topics.** Let several bots and agents work on one thing together in a group chat.

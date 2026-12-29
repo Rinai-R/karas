@@ -93,7 +93,7 @@ impl Sessions for Runner {
         } else if !prompt.is_empty() {
             start.task = format!("{prompt}\n\n{text}");
         }
-        self.client.run_agent(&start)
+        Ok(self.client.run_agent(&start)?.address)
     }
 }
 

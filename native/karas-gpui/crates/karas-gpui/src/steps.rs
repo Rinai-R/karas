@@ -13,7 +13,7 @@ use gpui::{
 };
 use karas_core::config::ExpandConfig;
 use karas_core::i18n::{Lang, tr};
-use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
+use karas_core::transcript::{ChatItem, ChatItemKind, Subagent, SubagentState, ToolCall, ToolKind};
 use parking_lot::Mutex;
 use serde_json::Value;
 
@@ -566,6 +566,10 @@ pub(crate) struct Steps<'a> {
     pub expand: &'a ExpandConfig,
     /// The session goes on, so what isn't done is running.
     pub live: bool,
+    /// When its terminal was started. Subagents from before are gone.
+    pub since: i64,
+    /// What subagents at work did last, by their names.
+    pub agent_steps: &'a HashMap<String, ToolCall>,
     /// None may be left out, such as when a search found something among them.
     pub all: bool,
     pub size: f32,
@@ -611,6 +615,9 @@ impl Steps<'_> {
     fn step(&self, step: &Step<'_>, now_ms: i64) -> AnyElement {
         let (item, id, drawn) = match step {
             Step::Thinking(item, text) => (item, &item.id, self.thinking(item, text)),
+            Step::Tool(item, tc) if !tc.agents.is_empty() => {
+                (item, &tc.id, self.delegated(tc, now_ms))
+            }
             Step::Tool(item, tc) => (item, &tc.id, self.tool(tc, now_ms)),
             Step::Reads(item, reads) => match reads.as_slice() {
                 [one] => (item, &one.id, self.tool(one, now_ms)),
@@ -750,6 +757,74 @@ impl Steps<'_> {
             body.into_any_element()
         });
         self.framed("tool", &tc.id, line, has_body, open, body)
+    }
+
+    /// A call that handed work to subagents, and how each of them is doing.
+    fn delegated(&self, tc: &ToolCall, now_ms: i64) -> Div {
+        let (icon, verb) = tool_verb(tc, self.lang);
+        let count = tc.agents.len();
+        let object = match (input_str(tc, &["i"]), self.lang) {
+            (Some(intent), _) => intent.chars().take(SUMMARY_MAX_CHARS).collect(),
+            (_, Lang::Zh) => format!("{count} 个子智能体"),
+            _ if count == 1 => "1 subagent".to_string(),
+            _ => format!("{count} subagents"),
+        };
+        let running = tc.agents.iter().filter(|a| a.runs(self.since, now_ms)).count();
+        let mut meta = Vec::new();
+        if running > 0 && count > 1 {
+            meta.push(self.meta_text(format!("{}/{count}", count - running)));
+        }
+        let line = Line {
+            icon,
+            verb,
+            object,
+            code: false,
+            bad: tc.is_error,
+            running: running > 0,
+            strong: false,
+            meta,
+        };
+        let (open, mounted) = self.is_open(&tc.id, true);
+        let body = mounted.then(|| {
+            let agents = tc.agents.iter().map(|agent| self.subagent(&tc.id, agent, now_ms));
+            div().pl(px(8.0)).flex().flex_col().children(agents).into_any_element()
+        });
+        self.framed("tool", &tc.id, line, true, open, body)
+    }
+
+    fn subagent(&self, call: &str, agent: &Subagent, now_ms: i64) -> Div {
+        let th = self.theme;
+        let running = agent.runs(self.since, now_ms);
+        let step = self.agent_steps.get(&agent.id).filter(|_| running);
+        let object = step.map_or_else(String::new, |step| {
+            let (_, verb) = tool_verb(step, self.lang);
+            format!("{verb} {}", tool_object(step, self.cwd).0)
+        });
+        let bad = agent.state == SubagentState::Failed;
+        let mut meta = Vec::new();
+        if bad {
+            let label = tr(self.lang, "failed", "失败").to_string();
+            meta.push(self.meta_text(label).text_color(th.danger));
+        } else if !running && agent.state != SubagentState::Done {
+            meta.push(self.meta_text(tr(self.lang, "stopped", "已中断").to_string()));
+        }
+        let until = if running { Some(now_ms) } else { agent.ended_ms };
+        let took = agent.started_ms.zip(until).map(|(from, to)| (to - from).max(0));
+        meta.extend(took.map(|ms| self.meta_text(format_duration(ms))));
+        let line = Line {
+            icon: match agent.state {
+                SubagentState::Done => "icons/check-circle.svg",
+                _ => "icons/bot.svg",
+            },
+            verb: agent.id.clone().into(),
+            object,
+            code: false,
+            bad,
+            running,
+            strong: false,
+            meta,
+        };
+        self.framed("agent", &format!("{call}:{}", agent.id), line, false, false, None)
     }
 
     fn meta_text(&self, text: String) -> Div {

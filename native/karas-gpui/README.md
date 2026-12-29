@@ -23,7 +23,11 @@ cargo test -p karas-core -p karas-gpui      # test
 
 Every build except the packaged Karas is Karas Dev. It keeps its settings, bots, workspaces and drafts in `~/.config/karas-dev`, so both can be open at once. They show the same sessions. To give Karas Dev a `herdr-core` of its own, start it with `HC_SESSION=dev` and without `HC_TERMINAL_SOCKET`, which is set in Herdr's terminals.
 
-The packaged app is ad-hoc signed and not notarized. To update the installed one, run `install` again and reopen Karas.
+The app is not notarized. Built like this it is ad-hoc signed as well, and doesn't update itself: run `install` again and reopen Karas.
+
+## Releases
+
+Pushing a tag such as `v0.4.0`, the version in `Cargo.toml`, runs the tests and publishes a zip signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
 
 ## Settings
 
@@ -50,7 +54,8 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 },
   "paneGap": 8, // 0, 4, 8, 12
   "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
-  "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true }
+  "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
+  "updates": true
 }
 ```
 
@@ -66,7 +71,7 @@ Agents started from Karas (omp, Claude Code, Codex and pi) are told which built-
 
 - `openui`: cards, tables, charts and forms in a reply. In the terminal view they appear above the terminal.
 - `diagrams`: Mermaid, SVG, formulas and pictures in a reply
-- `workspace`: arrange the sidebar
+- `workspace`: arrange the sidebar, and open or close parts of the window
 - `topic`: group chats of several agents
 
 Sessions and scripts can use the app's own binary too:
@@ -75,6 +80,7 @@ Sessions and scripts can use the app's own binary too:
 dist/Karas.app/Contents/MacOS/Karas skill
 dist/Karas.app/Contents/MacOS/Karas workspace help
 dist/Karas.app/Contents/MacOS/Karas topic help
+dist/Karas.app/Contents/MacOS/Karas app help
 ```
 
 ## Layout

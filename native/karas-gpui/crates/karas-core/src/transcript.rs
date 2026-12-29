@@ -10,7 +10,10 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
+use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
+
+mod opencode;
 
 #[derive(Debug, Clone, Default)]
 pub struct ToolCall {
@@ -28,6 +31,38 @@ pub struct ToolCall {
     /// When it began and ended, in Unix milliseconds, as far as the transcript says.
     pub started_ms: Option<i64>,
     pub ended_ms: Option<i64>,
+    /// Those it handed work to.
+    pub agents: Vec<Subagent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subagent {
+    /// What it is called, which is also its transcript's name.
+    pub id: String,
+    pub state: SubagentState,
+    pub started_ms: Option<i64>,
+    pub ended_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubagentState {
+    Running,
+    Done,
+    Failed,
+    /// It ended with its session.
+    Stopped,
+}
+
+/// How long a subagent is believed to be at work without a word.
+const SUBAGENT_LIMIT_MS: i64 = 2 * 3600 * 1000;
+
+impl Subagent {
+    /// Whether it is at work in a terminal started at `since`. An omp that was killed never
+    /// writes how it ended.
+    pub fn runs(&self, since: i64, now: i64) -> bool {
+        self.state == SubagentState::Running
+            && self.started_ms.is_some_and(|at| at >= since && now - at < SUBAGENT_LIMIT_MS)
+    }
 }
 
 /// The changes to one file, in the format of the agent that made them.
@@ -112,6 +147,8 @@ pub struct AgentSettings {
 pub struct TranscriptSnapshot {
     pub session_id: String,
     pub file_path: Option<PathBuf>,
+    /// Where its agent has it, which may be on another machine.
+    pub agent_path: Option<PathBuf>,
     pub items: Vec<ChatItem>,
     pub todos: Vec<TodoItem>,
     pub settings: AgentSettings,
@@ -254,56 +291,40 @@ pub fn find_transcript_for_pane(pane: &HerdrPane) -> Option<PathBuf> {
 }
 
 fn find_transcript_in_home(home: &Path, tmp: &Path, pane: &HerdrPane) -> Option<PathBuf> {
-    let a = pane.agent.trim().to_ascii_lowercase();
-    let sa = pane.session_agent.trim().to_ascii_lowercase();
     let sid = pane.session_id.trim();
     let cwd = pane.cwd.trim();
     let since = pane.created_ms;
     let hint = normalize_title_hint(&pane.conversation_title());
+    agents_of(pane).into_iter().find_map(|kind| match kind {
+        "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint, since),
+        "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint, since),
+        "claude" => find_claude(home, sid, cwd, &hint, since),
+        _ => find_codex(home, sid, cwd, since),
+    })
+}
 
+/// Whose transcripts the pane's may be among, the likeliest first.
+fn agents_of(pane: &HerdrPane) -> Vec<&'static str> {
     let mut order: Vec<&'static str> = Vec::new();
-    let mut push_agent = |tag: &'static str| {
-        if !order.contains(&tag) {
-            order.push(tag);
-        }
-    };
-
-    for candidate in [&a, &sa] {
-        match candidate.as_str() {
-            "omp" => {
-                push_agent("omp");
-                push_agent("pi");
+    for candidate in [&pane.agent, &pane.session_agent] {
+        let tags: &[&'static str] = match candidate.trim().to_ascii_lowercase().as_str() {
+            "omp" => &["omp", "pi"],
+            "pi" => &["pi", "omp"],
+            "claude" | "claude-code" => &["claude"],
+            "codex" => &["codex"],
+            _ => &[],
+        };
+        for tag in tags {
+            if !order.contains(tag) {
+                order.push(tag);
             }
-            "pi" => {
-                push_agent("pi");
-                push_agent("omp");
-            }
-            "claude" | "claude-code" => push_agent("claude"),
-            "codex" => push_agent("codex"),
-            _ => {}
         }
     }
-    if order.is_empty() {
-        // A plain shell: what lies in its folder is some other session's.
-        if sid.is_empty() {
-            return None;
-        }
+    // A plain shell: without an id, what lies in its folder is some other session's.
+    if order.is_empty() && !pane.session_id.trim().is_empty() {
         order.extend(["omp", "pi", "claude", "codex"]);
     }
-
-    for kind in order {
-        let found = match kind {
-            "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint, since),
-            "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint, since),
-            "claude" => find_claude(home, sid, cwd, &hint, since),
-            "codex" => find_codex(home, sid, cwd, since),
-            _ => None,
-        };
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
+    order
 }
 
 fn normalize_title_hint(title: &str) -> String {
@@ -357,29 +378,18 @@ fn pi_session_dir_name(cwd: &str) -> String {
 }
 
 fn omp_session_dir_name(cwd: &Path, home: &Path, tmp: &Path) -> String {
-    let cwd_c = canonical_or_clean(cwd);
-    let home_c = canonical_or_clean(home);
-    let tmp_c = canonical_or_clean(tmp);
+    omp_dir_name_of(&canonical_or_clean(cwd), &canonical_or_clean(home), &canonical_or_clean(tmp))
+}
 
-    if let Ok(rel) = cwd_c.strip_prefix(&tmp_c) {
-        let rel_s = rel.to_string_lossy();
-        let enc = replace_path_seps(&rel_s);
-        return if enc.is_empty() {
-            "-tmp".to_string()
-        } else {
-            format!("-tmp-{enc}")
-        };
+/// The same for folders without links in them.
+fn omp_dir_name_of(cwd: &Path, home: &Path, tmp: &Path) -> String {
+    let below = |base: &Path| Some(replace_path_seps(&cwd.strip_prefix(base).ok()?.to_string_lossy()));
+    match (below(tmp), below(home)) {
+        (Some(rel), _) if rel.is_empty() => "-tmp".to_string(),
+        (Some(rel), _) => format!("-tmp-{rel}"),
+        (None, Some(rel)) => format!("-{rel}"),
+        (None, None) => pi_session_dir_name(&cwd.to_string_lossy()),
     }
-    if let Ok(rel) = cwd_c.strip_prefix(&home_c) {
-        let rel_s = rel.to_string_lossy();
-        let enc = replace_path_seps(&rel_s);
-        return if enc.is_empty() {
-            "-".to_string()
-        } else {
-            format!("-{enc}")
-        };
-    }
-    pi_session_dir_name(&cwd_c.to_string_lossy())
 }
 
 fn claude_project_dir_name(cwd: &str) -> String {
@@ -446,12 +456,13 @@ fn file_matches_session_id(path: &Path, session_id: &str) -> bool {
 }
 
 fn file_matches_title_hint(path: &Path, hint: &str) -> bool {
-    if hint.is_empty() {
-        return false;
-    }
+    !hint.is_empty() && head_has_title(&read_head_lines(path, 6), hint)
+}
+
+fn head_has_title(head: &[String], hint: &str) -> bool {
     let hint_lower = hint.to_ascii_lowercase();
-    for line in read_head_lines(path, 6) {
-        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+    for line in head {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
             continue;
         };
         if let Some(t) = v.get("title").and_then(Value::as_str) {
@@ -491,6 +502,75 @@ fn written_since(path: &Path, since_ms: i64) -> bool {
     fs::metadata(path)
         .and_then(|m| m.modified())
         .is_ok_and(|at| at >= since)
+}
+
+/// The folders of a machine that say where agents keep a session, without links in them.
+pub(crate) struct Places<'a> {
+    pub home: &'a Path,
+    pub tmp: &'a Path,
+    pub cwd: &'a Path,
+}
+
+/// A transcript on another machine: when it was written last, and its first lines.
+pub(crate) struct Found {
+    pub path: PathBuf,
+    pub written_ms: i64,
+    pub head: Vec<String>,
+}
+
+/// As [`find_transcript_for_pane`], where each look at the files is a call to another machine.
+/// `list` gives the last written files with such a name, so many levels down in these folders.
+pub(crate) fn pick_transcript(
+    pane: &HerdrPane,
+    places: &Places,
+    list: impl Fn(usize, &str, &[PathBuf]) -> Result<Vec<Found>>,
+) -> Result<Option<PathBuf>> {
+    let id = pane.session_id.trim();
+    let hint = normalize_title_hint(&pane.conversation_title());
+    let cwd = places.cwd.to_string_lossy();
+    for agent in agents_of(pane) {
+        let base = places.home.join(match agent {
+            "omp" => ".omp/agent/sessions",
+            "pi" => ".pi/agent/sessions",
+            "claude" => ".claude/projects",
+            _ => ".codex/sessions",
+        });
+        // Codex sorts them by day, the others by folder.
+        let by_day = agent == "codex";
+        let mut files = if !id.is_empty() {
+            list(if by_day { 4 } else { 2 }, &format!("*{id}*.jsonl"), &[base])?
+        } else {
+            let pi = base.join(pi_session_dir_name(&cwd));
+            let folders = match agent {
+                "omp" => vec![base.join(omp_dir_name_of(places.cwd, places.home, places.tmp)), pi],
+                "pi" => vec![pi],
+                "claude" => vec![base.join(claude_project_dir_name(&cwd))],
+                _ => vec![base],
+            };
+            list(if by_day { 4 } else { 1 }, "*.jsonl", &folders)?
+        };
+        files.sort_by_key(|f| std::cmp::Reverse(f.written_ms));
+        let titled = |f: &&Found| !by_day && !hint.is_empty() && head_has_title(&f.head, &hint);
+        let found = if !id.is_empty() {
+            files.first()
+        } else {
+            files.iter().find(titled).or_else(|| {
+                let mut recent = files.iter().take_while(|f| f.written_ms >= pane.created_ms);
+                recent.find(|f| !by_day || head_has_cwd(&f.head, places.cwd))
+            })
+        };
+        if let Some(found) = found {
+            return Ok(Some(found.path.clone()));
+        }
+    }
+    Ok(None)
+}
+
+fn head_has_cwd(head: &[String], cwd: &Path) -> bool {
+    head.iter().filter_map(|line| serde_json::from_str::<Value>(line).ok()).any(|v| {
+        let found = v["cwd"].as_str().or(v["payload"]["cwd"].as_str());
+        found.is_some_and(|c| Path::new(c) == cwd)
+    })
 }
 
 fn find_omp_or_pi(
@@ -727,6 +807,8 @@ struct ParseState {
     session_id: String,
     /// Tool call id -> index in `items`, so a later result finds its call.
     tool_idx: HashMap<String, usize>,
+    /// The same for the subagents a call started, by their name.
+    agent_idx: HashMap<String, usize>,
     records_seen: usize,
     meta_cwd: String,
     meta_branch: String,
@@ -814,10 +896,10 @@ impl TranscriptReader {
     }
 
     /// The last `limit` items (0 = all) with the session's current settings.
-    fn snapshot(&self, limit: usize, file_len: u64) -> TranscriptSnapshot {
+    fn snapshot(&self, limit: usize, file_len: u64, far: Option<PathBuf>) -> TranscriptSnapshot {
         let st = &self.state;
         let mut settings = st.settings.clone();
-        if settings.git_branch.is_empty() && !settings.cwd.is_empty() {
+        if far.is_none() && settings.git_branch.is_empty() && !settings.cwd.is_empty() {
             settings.git_branch = git_branch_of(Path::new(&settings.cwd));
         }
         let total_items = st.items.len();
@@ -829,6 +911,7 @@ impl TranscriptReader {
         TranscriptSnapshot {
             session_id: st.session_id.clone(),
             file_path: Some(self.path.clone()),
+            agent_path: Some(far.unwrap_or_else(|| self.path.clone())),
             items: st.items[skip..].to_vec(),
             todos: st.todos.clone(),
             settings,
@@ -855,17 +938,37 @@ pub struct TranscriptStore {
     readers: Mutex<Vec<TranscriptReader>>,
     /// How each session's last turn ended, and since when it is settled.
     last_turns: Mutex<HashMap<String, (i64, LastTurn)>>,
+    /// Which session each of OpenCode's panes has, by address.
+    opencode: Mutex<HashMap<String, String>>,
+    far: Mirrors,
 }
 
 impl TranscriptStore {
-    /// Loads `pane`'s transcript unless it is still at `known` (path and length).
+    /// Removes what was copied from other machines. Karas ends without dropping anything.
+    pub fn remove_copies(&self) {
+        self.far.clear();
+    }
+
+    /// Loads `pane`'s transcript unless it is still at `known` (path and length). `run` runs a
+    /// script on the pane's machine, if that is another one.
     pub fn load(
         &self,
         pane: &HerdrPane,
         limit: usize,
         known: Option<&(PathBuf, u64)>,
+        run: Run,
     ) -> TranscriptLoad {
-        let Some(path) = find_transcript_for_pane(pane) else {
+        if pane.machine().is_none()
+            && opencode::is_opencode(pane)
+            && let Some(home) = dirs::home_dir()
+        {
+            return opencode::load(opencode::database(&home), pane, limit, known);
+        }
+        let place = match pane.machine() {
+            Some(_) => self.far.update(pane, run).map(|(here, there)| (here, Some(there))),
+            None => find_transcript_for_pane(pane).map(|path| (path, None)),
+        };
+        let Some((path, far)) = place else {
             return TranscriptLoad::Missing;
         };
         if let Some((known_path, known_len)) = known
@@ -886,7 +989,7 @@ impl TranscriptStore {
         let Ok(len) = reader.advance() else {
             return TranscriptLoad::Missing;
         };
-        let snapshot = reader.snapshot(limit, len);
+        let snapshot = reader.snapshot(limit, len, far);
 
         let mut readers = self.readers.lock();
         readers.retain(|r| r.path != path);
@@ -900,9 +1003,18 @@ impl TranscriptStore {
     /// Notes on every settled pane whether its last turn ended in an error and what it left
     /// running. The core reports such a session as done like any other.
     pub fn mark_last_turns(&self, panes: &mut [HerdrPane]) {
+        if let Some(home) = dirs::home_dir() {
+            opencode::mark(&opencode::database(&home), panes, &mut self.opencode.lock());
+        }
         let now = chrono::Utc::now().timestamp_millis();
         for pane in panes {
-            if !pane.session_id.is_empty() && !pane.needs_attention() && !pane.is_working() {
+            // What lies here under the folder of a far one is another session's.
+            if pane.machine().is_none()
+                && !opencode::is_opencode(pane)
+                && !pane.session_id.is_empty()
+                && !pane.needs_attention()
+                && !pane.is_working()
+            {
                 let last = self.last_turn(pane, now);
                 pane.background = last.jobs.iter().filter(|job| job.runs(pane, now)).count();
                 pane.error = last.error;
@@ -928,6 +1040,49 @@ impl TranscriptStore {
         }
         last
     }
+
+    /// The files that change when the conversation read from `path` goes on.
+    pub fn files_of(path: &Path) -> Vec<PathBuf> {
+        if path.extension().is_some_and(|ext| ext == "db") {
+            return opencode::files_of(path);
+        }
+        vec![path.to_path_buf()]
+    }
+
+    /// What each of these subagents of a session did last, as far as its own transcript says.
+    pub fn last_steps(transcript: &Path, ids: &[String]) -> HashMap<String, ToolCall> {
+        let folder = transcript.with_extension("");
+        let step = |id: &String| {
+            // It is a name, and nothing that leads elsewhere.
+            if id.contains(['/', '\\']) || id.starts_with('.') {
+                return None;
+            }
+            Some((id.clone(), last_step(&folder.join(format!("{id}.jsonl")))?))
+        };
+        ids.iter().filter_map(step).collect()
+    }
+}
+
+fn last_step(path: &Path) -> Option<ToolCall> {
+    let records: Vec<Value> = read_tail(path, 256 * 1024)?
+        .split(|&b| b == b'\n')
+        .filter_map(|line| serde_json::from_slice(line).ok())
+        .collect();
+    let mut state = ParseState::default();
+    parse_pi_records(&records, &mut state);
+    state.items.into_iter().rev().find_map(|item| match item.kind {
+        ChatItemKind::Tool(call) => Some(call),
+        _ => None,
+    })
+}
+
+fn read_tail(path: &Path, most: u64) -> Option<Vec<u8>> {
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(most))).ok()?;
+    let mut tail = Vec::new();
+    file.take(most).read_to_end(&mut tail).ok()?;
+    Some(tail)
 }
 
 /// What the end of a transcript tells about a session that stopped working.
@@ -955,12 +1110,7 @@ impl Job {
 }
 
 fn read_last_turn(path: &Path) -> Option<LastTurn> {
-    const TAIL: u64 = 512 * 1024;
-    let mut file = File::open(path).ok()?;
-    let len = file.metadata().ok()?.len();
-    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
-    let mut tail = Vec::new();
-    file.take(TAIL).read_to_end(&mut tail).ok()?;
+    let tail = read_tail(path, 512 * 1024)?;
     Some(LastTurn {
         error: last_turn_error(&tail).unwrap_or_default(),
         jobs: open_jobs(&String::from_utf8_lossy(&tail)),
@@ -991,8 +1141,6 @@ fn last_turn_error(tail: &[u8]) -> Option<String> {
 
 /// The jobs that were started and haven't told how they ended.
 fn open_jobs(tail: &str) -> Vec<Job> {
-    /// How long a subagent is believed to be at work without a word.
-    const SUBAGENT_LIMIT_MS: i64 = 2 * 3600 * 1000;
     let mut jobs: Vec<Job> = Vec::new();
     for line in tail.lines() {
         if !["\"async\"", "\"jobs\"", "\"session_exit\""].iter().any(|word| line.contains(word)) {
@@ -1023,8 +1171,13 @@ fn open_jobs(tail: &str) -> Vec<Job> {
                 Some(seconds) => seconds * 1000,
                 None => SUBAGENT_LIMIT_MS,
             };
-            jobs.retain(|job| job.id != id);
-            jobs.push(Job { id: id.to_string(), started: at, until: at + lasts });
+            // One call may start several subagents, each of which tells for itself how it ended.
+            let agents = details["progress"].as_array().into_iter().flatten();
+            let ids: Vec<&str> = agents.filter_map(|a| a["id"].as_str()).collect();
+            for id in if ids.is_empty() { vec![id] } else { ids } {
+                jobs.retain(|job| job.id != id);
+                jobs.push(Job { id: id.to_string(), started: at, until: at + lasts });
+            }
         }
     }
     jobs
@@ -1102,6 +1255,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
         settings,
         session_id,
         tool_idx,
+        agent_idx,
         records_seen,
         ..
     } = state;
@@ -1144,6 +1298,18 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                     tc.started_ms = Some(at);
                 }
             }
+            "custom" if e.get("customType").and_then(Value::as_str) == Some("session_exit") => {
+                let ended = record_ms(e.get("timestamp"));
+                for (_, idx) in agent_idx.drain() {
+                    let Some(ChatItemKind::Tool(tc)) = items.get_mut(idx).map(|it| &mut it.kind)
+                    else {
+                        continue;
+                    };
+                    for agent in tc.agents.iter_mut().filter(|a| a.state == SubagentState::Running) {
+                        (agent.state, agent.ended_ms) = (SubagentState::Stopped, ended);
+                    }
+                }
+            }
             "compaction" => {
                 settings.context_tokens = 0;
                 items.push(ChatItem {
@@ -1155,6 +1321,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 });
             }
             "custom_message" => {
+                settle_agents(e.get("details"), record_ms(e.get("timestamp")), items, agent_idx);
                 if e.get("display").and_then(Value::as_bool) == Some(true) {
                     let (text, images) = extract_pi_text_and_images(e.get("content"));
                     let (cleaned, sender) = user_message(&text);
@@ -1306,6 +1473,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                             diffs: Vec::new(),
                                             started_ms: record_ms(e.get("timestamp")),
                                             ended_ms: None,
+                                            agents: Vec::new(),
                                         }),
                                     });
                                 }
@@ -1338,6 +1506,8 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                         let (text, _) = extract_pi_text_and_images(m.get("content"));
                         let details = m.get("details");
                         let is_error = m.get("isError").and_then(Value::as_bool).unwrap_or(false);
+                        let at = record_ms(e.get("timestamp"));
+                        settle_agents(details, at, items, agent_idx);
 
                         // The whole list after the call. Its input may only add to the list.
                         let next_todos = details
@@ -1372,6 +1542,12 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            if tc.name.eq_ignore_ascii_case("task") {
+                                tc.agents = started_agents(details, at);
+                                for agent in &tc.agents {
+                                    agent_idx.insert(agent.id.clone(), idx);
+                                }
+                            }
                         }
                     }
                     "bashExecution" => {
@@ -1423,6 +1599,56 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+fn agent_state(status: &str) -> SubagentState {
+    match status {
+        "completed" => SubagentState::Done,
+        "failed" => SubagentState::Failed,
+        "cancelled" | "aborted" => SubagentState::Stopped,
+        _ => SubagentState::Running,
+    }
+}
+
+/// The subagents a call started, going by what its result tells at `at`.
+fn started_agents(details: Option<&Value>, at: Option<i64>) -> Vec<Subagent> {
+    let Some(details) = details else { return Vec::new() };
+    let goes_on = details["async"]["state"] == "running";
+    let agents = details["progress"].as_array().into_iter().flatten();
+    let agents = agents.filter_map(|agent| {
+        let state = match agent_state(agent["status"].as_str()?) {
+            // The call waited for them, and is over.
+            SubagentState::Running if !goes_on => SubagentState::Done,
+            state => state,
+        };
+        let ended_ms = at.filter(|_| state != SubagentState::Running);
+        let took = agent["durationMs"].as_i64().unwrap_or(0);
+        let started_ms = at.map(|at| if ended_ms.is_some() { at - took } else { at });
+        Some(Subagent { id: agent["id"].as_str()?.to_string(), state, started_ms, ended_ms })
+    });
+    agents.collect()
+}
+
+/// Notes which subagents have ended, as omp tells it at `at`.
+fn settle_agents(
+    details: Option<&Value>,
+    at: Option<i64>,
+    items: &mut [ChatItem],
+    agent_idx: &HashMap<String, usize>,
+) {
+    for job in details.and_then(|d| d["jobs"].as_array()).into_iter().flatten() {
+        let state = agent_state(job["status"].as_str().unwrap_or_default());
+        let Some(id) = job["jobId"].as_str().or(job["id"].as_str()) else { continue };
+        if state != SubagentState::Running
+            && let Some(&idx) = agent_idx.get(id)
+            && let Some(ChatItemKind::Tool(tc)) = items.get_mut(idx).map(|it| &mut it.kind)
+            && let Some(agent) = tc.agents.iter_mut().find(|a| a.id == id)
+            && agent.state == SubagentState::Running
+        {
+            let took = agent.started_ms.zip(job["durationMs"].as_i64()).map(|(at, ms)| at + ms);
+            (agent.state, agent.ended_ms) = (state, took.or(at));
         }
     }
 }
@@ -1853,6 +2079,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                             diffs: Vec::new(),
                             started_ms: record_ms(e.get("timestamp")),
                             ended_ms: None,
+                            agents: Vec::new(),
                         }),
                     });
                 }
@@ -1941,6 +2168,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
         records_seen,
         meta_cwd,
         meta_branch,
+        agent_idx: _,
     } = state;
 
     for (offset, e) in records.iter().enumerate() {
@@ -2140,6 +2368,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                                 diffs: Vec::new(),
                                 started_ms: record_ms(e.get("timestamp")),
                                 ended_ms: None,
+                                agents: Vec::new(),
                             }),
                         });
                     }
@@ -2857,7 +3086,7 @@ mod tests {
     ) -> Result<TranscriptSnapshot> {
         let mut reader = TranscriptReader::new(path, agent);
         let len = reader.advance()?;
-        Ok(reader.snapshot(limit, len))
+        Ok(reader.snapshot(limit, len, None))
     }
 
     #[test]
@@ -2897,6 +3126,9 @@ mod tests {
         assert_eq!(open(&[&one, &two, waited]), ["bg_1"]);
         assert!(open(&[&one, told]).is_empty());
         assert!(open(&[&one, &two, exit]).is_empty());
+        // The first of several may be done long before the others.
+        let several = two.replace(r#""details":{"#, r#""details":{"progress":[{"id":"Scout"},{"id":"Other"}],"#);
+        assert_eq!(open(&[&several, waited]), ["Other"]);
 
         let job = &open_jobs(&one)[0];
         let began = job.started;
@@ -2904,6 +3136,50 @@ mod tests {
         assert!(job.runs(&pane(began - 1), began + 299_000));
         assert!(!job.runs(&pane(began - 1), began + 300_000), "its time was up");
         assert!(!job.runs(&pane(began + 1), began + 2), "it was started in an earlier terminal");
+    }
+
+    #[test]
+    fn subagents_are_followed_to_their_end() {
+        use std::io::Write;
+        let dir = temp_dir("agents");
+        let file = dir.join("s_x.jsonl");
+        let call = r#"{"type":"message","id":"a","timestamp":"2026-12-28T01:00:00.000Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"c","name":"task","arguments":{"i":"Reading both","tasks":[]}}]}}"#;
+        let started = r#"{"type":"message","id":"r","timestamp":"2026-12-28T01:00:01.000Z","message":{"role":"toolResult","toolCallId":"c","content":[],"details":{"progress":[{"id":"One","status":"pending"},{"id":"Two","status":"pending"},{"id":"Three","status":"pending"}],"async":{"state":"running","jobId":"One","type":"task"}}}}"#;
+        let told = r#"{"type":"custom_message","customType":"async-result","timestamp":"2026-12-28T01:02:00.000Z","details":{"jobs":[{"jobId":"One","status":"completed","durationMs":90000}]}}"#;
+        let waited = r#"{"type":"message","id":"w","timestamp":"2026-12-28T01:03:00.000Z","message":{"role":"toolResult","toolCallId":"other","content":[],"details":{"jobs":[{"id":"Two","status":"failed"},{"id":"Three","status":"running"}]}}}"#;
+        let exit = r#"{"type":"custom","customType":"session_exit","timestamp":"2026-12-28T01:04:00.000Z"}"#;
+        fs::write(&file, [call, started, told, waited].join("\n") + "\n").unwrap();
+
+        let mut reader = TranscriptReader::new(&file, "omp");
+        let mut agents = || {
+            let len = reader.advance().unwrap();
+            match &reader.snapshot(0, len, None).items[0].kind {
+                ChatItemKind::Tool(tc) => tc.agents.clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let now = agents();
+        let took = |a: &Subagent| Some((a.ended_ms? - a.started_ms?) / 1000);
+        assert_eq!(now.iter().map(|a| a.state).collect::<Vec<_>>(), [
+            SubagentState::Done, SubagentState::Failed, SubagentState::Running,
+        ]);
+        assert_eq!(now.iter().map(took).collect::<Vec<_>>(), [Some(90), Some(179), None]);
+        let began = now[2].started_ms.unwrap();
+        assert!(now[2].runs(began - 1, began + 1000) && !now[2].runs(began + 1, began + 1000));
+
+        // Told in a later read, and ended with the session.
+        let mut log = fs::OpenOptions::new().append(true).open(&file).unwrap();
+        writeln!(log, "{exit}").unwrap();
+        assert_eq!(agents()[2].state, SubagentState::Stopped);
+
+        let own = dir.join("s_x");
+        fs::create_dir(&own).unwrap();
+        fs::write(own.join("Two.jsonl"), format!("half a line\n{call}\n")).unwrap();
+        let ids = ["Two", "One", "../s_x"].map(str::to_string);
+        let steps = TranscriptStore::last_steps(&file, &ids);
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps["Two"].input["i"], "Reading both");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -2958,14 +3234,14 @@ mod tests {
 
         let mut reader = TranscriptReader::new(&file, "omp");
         let len = reader.advance().unwrap();
-        let first = reader.snapshot(0, len);
+        let first = reader.snapshot(0, len, None);
         assert_eq!(first.total_items, 1);
         assert!(matches!(&first.items[0].kind, ChatItemKind::Tool(tc) if !tc.done));
 
         let mut f = fs::OpenOptions::new().append(true).open(&file).unwrap();
         writeln!(f, "{tail}").unwrap();
         let len = reader.advance().unwrap();
-        let second = reader.snapshot(0, len);
+        let second = reader.snapshot(0, len, None);
         assert_eq!(second.total_items, 1);
         assert!(matches!(
             &second.items[0].kind,
@@ -2975,7 +3251,7 @@ mod tests {
         // Rewritten shorter (e.g. session reset): starts over instead of mixing both.
         fs::write(&file, r#"{"type":"message","id":"u1","message":{"role":"user","content":"hi"}}"#).unwrap();
         let len = reader.advance().unwrap();
-        let third = reader.snapshot(0, len);
+        let third = reader.snapshot(0, len, None);
         assert_eq!(third.total_items, 1);
         assert!(matches!(&third.items[0].kind, ChatItemKind::User { text, .. } if text == "hi"));
 

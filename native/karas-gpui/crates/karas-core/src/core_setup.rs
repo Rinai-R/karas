@@ -32,6 +32,7 @@ pub const METHODS: &[&str] = &[
     "terminal.put",
     "doc.get",
     "doc.set",
+    "events.subscribe",
 ];
 const START_LIMIT: Duration = Duration::from_secs(30);
 const ANSWER_LIMIT: Duration = Duration::from_secs(15);
@@ -152,7 +153,7 @@ fn answering() -> Result<HerdrClient, String> {
 }
 
 /// Runs a command to its end. Returns what it printed, or why it failed.
-fn run(mut command: Command, limit: Duration) -> Result<String, String> {
+pub(crate) fn run(mut command: Command, limit: Duration) -> Result<String, String> {
     let name = command.get_program().to_string_lossy().into_owned();
     // What only concerns this process and the terminal it was started in: a core would pass it
     // on to every session.

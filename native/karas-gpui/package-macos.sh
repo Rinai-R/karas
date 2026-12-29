@@ -4,6 +4,9 @@
 #   ./package-macos.sh          Karas, and a zip of it
 #   ./package-macos.sh install  the same, then puts it in /Applications
 #   ./package-macos.sh dev      Karas Dev, which has its own settings and runs beside Karas
+#
+# KARAS_SIGN_IDENTITY names the certificate to sign with. Only an app signed with one updates
+# itself, to versions signed with the same.
 set -euo pipefail
 cd "$(dirname "$0")"
 kind=${1:-stable}
@@ -13,6 +16,7 @@ case "$kind" in
   *) echo "usage: $0 [dev|install]" >&2; exit 2 ;;
 esac
 register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
 
 cargo build --release --bin Karas
 app="dist/$name.app"
@@ -29,7 +33,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>$id</string>
   <key>CFBundleExecutable</key><string>Karas</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleIconFile</key><string>Karas</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -49,7 +53,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign - "$app"
+codesign --force --timestamp=none --sign "${KARAS_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 
 case "$kind" in
