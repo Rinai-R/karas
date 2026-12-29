@@ -23,6 +23,29 @@ fn open(t: &mut E2e, page: &str) {
 }
 
 #[test]
+fn plus_and_minus_change_the_size_of_the_conversation() {
+    e2e(one_session, |t| {
+        t.until_text("Done.");
+        // As usual, the composer has the focus.
+        t.click("composer-input");
+        t.run(300);
+        let usual = t.picture();
+        let size = |t: &mut E2e| t.app(|app, _| app.cfg.chat.font_size);
+        t.keys("cmd-= cmd-= cmd-+");
+        t.run(300);
+        assert_eq!(size(t), 16);
+        t.until("the size to be saved", |t| saved(t).contains("\"fontSize\": 16"));
+        assert!(difference(&usual, &t.picture()) > 200, "the text looks the same");
+        t.shot("larger");
+        t.keys("cmd-0");
+        assert_eq!(size(t), 13);
+        t.keys("cmd--");
+        assert_eq!(size(t), 12);
+        assert!(t.app(|app, cx| app.composer_input.read(cx).text().is_empty()));
+    });
+}
+
+#[test]
 fn enter_in_the_command_palette_does_what_a_click_does() {
     e2e(one_session, |t| {
         let pick = |t: &mut E2e, name: &str| {

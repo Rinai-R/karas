@@ -27,6 +27,9 @@ pub enum Command {
     Back,
     Forward,
     SideChat,
+    LargerText,
+    SmallerText,
+    DefaultText,
     MarkAllRead,
     GroupByWorkspace,
     Settings,
@@ -85,7 +88,10 @@ impl Def {
 
     /// Whether it needs shift and alt, and its key.
     fn chord(&self) -> Option<(bool, bool, &'static str)> {
-        let (held, key) = self.keys.rsplit_once('-')?;
+        let (held, key) = match self.keys.strip_suffix("--") {
+            Some(held) => (held, "-"),
+            None => self.keys.rsplit_once('-')?,
+        };
         Some((held.contains("shift"), held.contains("alt"), key))
     }
 }
@@ -143,6 +149,17 @@ pub static COMMANDS: &[Def] = &[
         .keys("cmd-]")
         .unlisted(),
     Def::new(Command::SideChat, "Side Chat", "侧聊", "icons/message-square.svg").keys("cmd-alt-s"),
+    Def::new(Command::LargerText, "Larger Conversation Text", "放大对话文字", "icons/message-square.svg")
+        .keys("cmd-="),
+    Def::new(Command::SmallerText, "Smaller Conversation Text", "缩小对话文字", "icons/message-square.svg")
+        .keys("cmd--"),
+    Def::new(
+        Command::DefaultText,
+        "Default Conversation Text Size",
+        "恢复对话文字大小",
+        "icons/message-square.svg",
+    )
+    .keys("cmd-0"),
     Def::new(Command::MarkAllRead, "Mark All Read", "全部标为已读", "icons/check-circle.svg"),
     Def::new(
         Command::GroupByWorkspace,
@@ -169,6 +186,7 @@ static SHOWN: LazyLock<Vec<String>> = LazyLock::new(|| {
         let key = match key {
             "up" => "↑".to_string(),
             "down" => "↓".to_string(),
+            "=" => "+".to_string(),
             key => key.to_uppercase(),
         };
         format!("⌘{}{}{key}", if shift { "⇧" } else { "" }, if alt { "⌥" } else { "" })
@@ -187,11 +205,18 @@ impl Command {
     /// make it another one.
     pub fn of(pressed: &Keystroke) -> Option<Self> {
         let held = &pressed.modifiers;
+        // macOS tells the character shift makes, and no longer that shift is held.
+        let (key, shifted) = match pressed.key.as_str() {
+            "+" => ("=", true),
+            "_" => ("-", true),
+            "<" => (",", true),
+            key => (key, held.shift),
+        };
         COMMANDS
             .iter()
             .filter_map(|def| Some((def.command, def.chord()?)))
-            .filter(|(_, (shift, alt, key))| {
-                held.platform && *key == pressed.key && (held.shift || !shift) && (held.alt || !alt)
+            .filter(|(_, (shift, alt, wanted))| {
+                held.platform && *wanted == key && (shifted || !shift) && (held.alt || !alt)
             })
             .max_by_key(|(_, (shift, alt, _))| u8::from(*shift) + u8::from(*alt))
             .map(|(command, _)| command)
@@ -225,6 +250,10 @@ mod tests {
         assert_eq!((of("cmd-t"), of("b"), of("cmd-up")), (None, None, None));
         assert_eq!(Command::SideChat.shortcut(), "⌘⌥S");
         assert_eq!((Command::EditConfig.shortcut(), Command::Clear.shortcut()), ("⌘⇧,", ""));
+        assert_eq!(Command::LargerText.shortcut(), "⌘+");
+        // As a keyboard tells them with shift.
+        assert_eq!(of("cmd-+"), Some(Command::LargerText));
+        assert_eq!((of("cmd-_"), of("cmd-<")), (Some(Command::SmallerText), Some(Command::EditConfig)));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Carries out commands, and what the keyboard and the command palette ask for besides them.
 
 use gpui::{Context, Focusable, KeyDownEvent, Window};
+use karas_core::config::ChatConfig;
 use karas_core::i18n::tr;
 use karas_core::logging::log_path;
 use karas_core::models::compact_command;
@@ -61,6 +62,15 @@ impl KarasApp {
             Command::Back => self.go_back(cx),
             Command::Forward => self.go_forward(cx),
             Command::SideChat => self.toggle_side_chat(window, cx),
+            Command::LargerText => self.mutate_config(window, cx, |c| {
+                c.chat.font_size = (c.chat.font_size + 1).min(24);
+            }),
+            Command::SmallerText => self.mutate_config(window, cx, |c| {
+                c.chat.font_size = c.chat.font_size.saturating_sub(1).max(10);
+            }),
+            Command::DefaultText => self.mutate_config(window, cx, |c| {
+                c.chat.font_size = ChatConfig::default().font_size;
+            }),
             Command::MarkAllRead => {
                 self.activity.mark_all_read();
                 self.share_seen(cx);
