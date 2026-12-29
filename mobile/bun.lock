@@ -24,6 +24,7 @@
         "expo-localization": "~58.0.5",
         "expo-navigation-bar": "~58.0.4",
         "expo-secure-store": "~58.0.4",
+        "expo-speech-recognition": "~58.2.0",
         "expo-splash-screen": "~58.0.15",
         "expo-status-bar": "~58.0.6",
         "expo-system-ui": "~58.0.0",
@@ -709,6 +710,8 @@
     "expo-secure-store": ["expo-secure-store@58.0.4", "https://registry.npmmirror.com/expo-secure-store/-/expo-secure-store-58.0.4.tgz", { "peerDependencies": { "expo": "*" } }, "sha512-NOsccElIP6A/uVli0qLKgM4LJfvJgrz7fFgV72F1dAPgKnYDpiG5ppNK88k1MZxwb1DCDSKYKA+qMI4kxPPzMg=="],
 
     "expo-server": ["expo-server@58.1.2", "https://registry.npmmirror.com/expo-server/-/expo-server-58.1.2.tgz", {}, "sha512-scpiqNAaRtWYfLIgRPECPg5qsclbLZrdGyVCZH7yFZPZBA1jEwxswyOqo6cNUlr0kfjL/4RpENldrvxYqvrJIg=="],
+
+    "expo-speech-recognition": ["expo-speech-recognition@58.2.0", "https://registry.npmmirror.com/expo-speech-recognition/-/expo-speech-recognition-58.2.0.tgz", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }, "sha512-Ti/kJPB1LDCvvoa1uBcQRCl3q1mKki0fHWsf/KPeS7WD8ecTNHCDtb2L54EnlxbSff3DtOV9trxqdJ9N3xX7wA=="],
 
     "expo-splash-screen": ["expo-splash-screen@58.0.16", "https://registry.npmmirror.com/expo-splash-screen/-/expo-splash-screen-58.0.16.tgz", { "dependencies": { "@expo/config-plugins": "~58.0.15", "@expo/image-utils": "^0.12.7", "xml2js": "0.6.0" }, "peerDependencies": { "expo": "*" } }, "sha512-CJhjQ9Qlu3PwV7E0T4ehrvKnSNLsIeMe2vZFd/NkqiEZuRd6l5tFjhxG83kccsqOLVToQPk8txpyBidHTHYCXg=="],
 

@@ -2,13 +2,15 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState } from 'react'
 import { Linking, StyleSheet, Text, View } from 'react-native'
-import { addComputer } from '../desk/desks'
+import { addComputer, useComputers } from '../desk/desks'
+import { askToNotify, canStay } from '../desk/stay'
 import { readInvite } from '../desk/invite'
 import { tr } from '../i18n'
 import type { RemoteInvite } from '../link/contract'
 import { pairPhone } from '../link/pairing'
 import { PairingAccountError } from '../link/pairing-wire'
 import { nav, type PageProps } from '../nav'
+import { setSettings } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Button } from '../ui/basics'
 import { Icon } from '../ui/icon'
@@ -38,6 +40,7 @@ export function PairPage(_: PageProps<'Pair'>) {
   const s = useStyles(make)
   const theme = useTheme()
   const [permission, ask] = useCameraPermissions()
+  const first = useComputers().length === 0
   const [step, setStep] = useState<Step>({ at: 'scan' })
   const running = useRef<AbortController>(undefined)
   /** The camera tells the same code many times. */
@@ -58,6 +61,10 @@ export function PairPage(_: PageProps<'Pair'>) {
         controller.signal
       )
       await addComputer(binding)
+      // With the first one it is clear what for. Later it is found in the settings.
+      if (canStay && first && (await askToNotify())) {
+        setSettings({ notify: 'asks' })
+      }
       toast(tr('Paired', '配对成功'))
       nav.goBack()
     } catch (error) {

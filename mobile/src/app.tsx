@@ -9,6 +9,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { useReducedMotion } from 'react-native-reanimated'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { followLinks } from './desk/stay'
 import { nav, type Pages } from './nav'
 import { BotPage, BotSettingsPage } from './screens/bot'
 import { BotForm } from './screens/bot-form'
@@ -17,19 +18,23 @@ import { ComputerPage } from './screens/computer'
 import { PairPage } from './screens/pair'
 import { RootPage } from './screens/root'
 import { TopicPage } from './screens/topic'
-import { useSettings } from './settings'
+import { useSettings, type TextSize } from './settings'
 import { ThemeContext, themes } from './theme'
 import { Overlays } from './ui/sheet'
 
 void SplashScreen.preventAutoHideAsync()
 
 const Stack = createNativeStackNavigator<Pages>()
+const TEXT: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.18 }
 
 export function App() {
   const system = useColorScheme()
-  const { appearance } = useSettings()
+  const { appearance, textSize } = useSettings()
   const dark = appearance === 'system' ? system !== 'light' : appearance === 'dark'
-  const theme = dark ? themes.dark : themes.light
+  const theme = useMemo(
+    () => ({ ...(dark ? themes.dark : themes.light), text: TEXT[textSize] }),
+    [dark, textSize]
+  )
   const still = useReducedMotion()
   const navigation = useMemo(() => {
     const base = dark ? DarkTheme : DefaultTheme
@@ -45,7 +50,7 @@ export function App() {
           <ThemeContext.Provider value={theme}>
             <StatusBar style={dark ? 'light' : 'dark'} />
             <NavigationBar style={dark ? 'light' : 'dark'} />
-            <NavigationContainer ref={nav} theme={navigation}>
+            <NavigationContainer ref={nav} theme={navigation} onReady={followLinks}>
               <Stack.Navigator
                 screenOptions={{
                   headerShown: false,

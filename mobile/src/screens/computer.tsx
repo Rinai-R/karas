@@ -15,6 +15,9 @@ import { BotLine, SessionLine } from '../ui/rows'
 import { closeSheet, openSheet } from '../ui/sheet'
 import { confirm, nameOf, reachText } from './sheets'
 
+const wayText = (way: Computer['way']): string =>
+  way === 'direct' ? tr('Same network', '局域网直连') : tr('Relay', '中继')
+
 export function Computers() {
   const s = useStyles(make)
   const insets = useSafeAreaInsets()
@@ -30,7 +33,7 @@ export function Computers() {
         title={nameOf(computer)}
         detail={
           computer.reach === 'online'
-            ? tr(`Relay · ${count} sessions`, `中继 · ${count} 个会话`)
+            ? `${wayText(computer.way)} · ${tr(`${count} sessions`, `${count} 个会话`)}`
             : `${reachText(computer)} · ${tr(`${count} sessions`, `${count} 个会话`)}`
         }
         end={waits(computer) && <Waits />}
@@ -109,6 +112,7 @@ export function ComputerPage({ route }: PageProps<'Computer'>) {
       </Card>
     )
   const sessions = home ? loose(home) : []
+  const used = <Icon name="Check" size={16} color={theme.statusGreen} />
   return (
     <Page title={name} end={<GlassButton icon="Ellipsis" label={tr('More', '更多')} onPress={more} />}>
       <View style={s.id}>
@@ -122,12 +126,22 @@ export function ComputerPage({ route }: PageProps<'Computer'>) {
         </View>
       </View>
       <Heading title={tr('Connection', '连接方式')} />
-      <Card>
+      <Card lines>
+        <Item
+          icon="Wifi"
+          title={wayText('direct')}
+          detail={
+            computer.near.length
+              ? tr('Used by itself on the same network', '在同一网络时自动使用')
+              : tr('This Karas is too old for it', '电脑上的 Karas 版本太旧，还不支持')
+          }
+          end={online && computer.way === 'direct' && used}
+        />
         <Item
           icon="Server"
-          title={tr('Relay', '中继')}
+          title={wayText('relay')}
           detail={`${computer.binding.server.replace(/^https?:\/\//, '')} · ${tr('encrypted end to end', '内容端到端加密')}`}
-          end={online && <Icon name="Check" size={16} color={theme.statusGreen} />}
+          end={online && computer.way === 'relay' && used}
         />
       </Card>
       {!!home?.bots.length && (

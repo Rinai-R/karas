@@ -2,9 +2,12 @@
 
 Works with the sessions, bots and topics of a computer that runs Karas. Pair it in Settings > Phones on the computer.
 
-- `src/link`: the encrypted connection through a DSH relay, and pairing
+- `src/link`: the encrypted connection to a computer, directly or through a DSH relay, and pairing
 - `src/desk`: paired computers and what they tell, as made in `karas-core`'s `remote/desk.rs`
 - `src/screens` and `src/ui`: the pages, and what they are built from
+- `modules/karas-stay`: keeps the app connected in the background on Android, and shows notifications
+
+Notifications don't come from a push service: the phone stays connected and makes them itself. An iPhone doesn't let an app do that, so there are none on it.
 
 `android` and `ios` are made by Expo from `app.json` and aren't in the repository.
 

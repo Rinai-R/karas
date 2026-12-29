@@ -4,8 +4,9 @@ import { tr } from '../i18n'
 import { draftOf, setDraft } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Press } from './basics'
+import { canDictate, useDictation } from './dictation'
 import { Icon, type IconName } from './icon'
-import { Appear } from './motion'
+import { Appear, Pulse } from './motion'
 
 export function useDraft(key: string): [string, (text: string) => void] {
   const [text, setText] = useState(() => draftOf(key))
@@ -54,11 +55,24 @@ export function Composer({
   const theme = useTheme()
   const ready = !!text.trim() || files.length > 0
   const stops = !ready && !!onStop
+  const dictation = useDictation(text, onText)
+  const { listening } = dictation
   // Once the text wraps it gets the whole width, until it is shorter again than when it did.
   const [wrapped, setWrapped] = useState<number>()
   const tall = text.includes('\n') || (wrapped !== undefined && text.length >= wrapped)
   let action: ReactNode
-  if (stops) {
+  const kind = listening ? 'listen' : stops ? 'stop' : ready || !canDictate() ? 'send' : 'speak'
+  if (listening) {
+    action = (
+      <Press style={[s.round, s.send]} onPress={dictation.stop} accessibilityLabel={tr('Stop listening', '说完了')}>
+        <Pulse>
+          <Icon name="Mic" size={20} color={theme.onActionFill} />
+        </Pulse>
+      </Press>
+    )
+  } else if (kind === 'speak') {
+    action = <Round icon="Mic" label={tr('Dictate', '语音输入')} onPress={() => void dictation.start()} />
+  } else if (stops) {
     action = (
       <Press style={[s.round, s.stop]} onPress={onStop} accessibilityLabel={tr('Stop', '停止')}>
         <View style={s.square} />
@@ -101,7 +115,7 @@ export function Composer({
             setWrapped(text.length)
           }
         }}
-        placeholder={hint}
+        placeholder={listening ? tr('Listening…', '正在听…') : hint}
         placeholderTextColor={theme.textMuted}
         multiline
         {...input}
@@ -112,7 +126,7 @@ export function Composer({
           <Round icon="SlidersHorizontal" label={tr('Model and effort', '模型与强度')} onPress={onOptions} />
         )}
       </View>
-      <Appear key={stops ? 'stop' : 'send'} from="small" style={s.end}>
+      <Appear key={kind} from="small" style={s.end}>
         {action}
       </Appear>
     </View>

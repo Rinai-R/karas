@@ -23,7 +23,7 @@ import { openSession } from '../ui/rows'
 import { closeSheet, openSheet, said, toast } from '../ui/sheet'
 import { BlockView, Bubble, Working } from './chat-items'
 import { PromptCard } from './prompt-card'
-import { confirm, nameOf } from './sheets'
+import { confirm, nameOf, openName } from './sheets'
 
 const STEP = 80
 
@@ -166,6 +166,18 @@ function About({ computer, session, branch }: { computer: Computer; session: Ses
           closeSheet()
           go('Computer', { computer: computer.id })
         }}
+      />
+      <Item
+        icon="Pencil"
+        title={tr('Rename', '改名字')}
+        onPress={() =>
+          openName(
+            tr('Rename', '改名字'),
+            titleOf(session),
+            tr('Named by its agent', '留空就由智能体自己起名'),
+            (name) => computer.ask('rename', { session: session.id, name })
+          )
+        }
       />
       {!!computer.home?.bots.length && (
         <Item

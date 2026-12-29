@@ -5,6 +5,7 @@ import { useComputers } from '../desk/desks'
 import { waits } from '../desk/look'
 import { agentName, tr } from '../i18n'
 import { go } from '../nav'
+import { toggled } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Waits } from '../ui/avatar'
 import { Button, Pills } from '../ui/basics'
@@ -99,7 +100,7 @@ function Confirm({ text, action, act }: { text: string; action: string; act: () 
   )
 }
 
-/** What a new thing can be. Topics are for bots to start. */
+/** What a new thing can be. */
 export function NewSheet({ only }: { only?: string }) {
   const computers = useComputers().filter((computer) => computer.reach === 'online')
   const first = computers.find((computer) => computer.id === only) ?? computers[0]
@@ -123,6 +124,14 @@ export function NewSheet({ only }: { only?: string }) {
           go('BotForm', { computer: first.id })
         }}
       />
+      {!!first.home?.bots.length && (
+        <Item
+          icon="Users"
+          title={tr('Topic', '话题')}
+          detail={tr('A bot leads it, and others work on it together', '由一个机器人带队，拉别人一起做')}
+          onPress={() => openTopicForm(first.id)}
+        />
+      )}
     </Card>
   )
 }
@@ -154,6 +163,137 @@ export function openBegin(computer?: string, bot?: string): void {
   openSheet(tr('New session', '新会话'), <BeginSheet computer={computer} bot={bot} />)
 }
 
+/** Asks for a line of text. `empty` says what it means to leave it so, if that is possible. */
+export function openName(title: string, now: string, empty: string | undefined, save: (name: string) => Promise<unknown>): void {
+  openSheet(title, <NameSheet now={now} empty={empty} save={save} />)
+}
+
+function NameSheet({ now, empty, save }: { now: string; empty?: string; save: (name: string) => Promise<unknown> }) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  const [name, setName] = useState(now)
+  const [busy, setBusy] = useState(false)
+  const run = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      await save(name.trim())
+      closeSheet()
+    } catch (error) {
+      setBusy(false)
+      toast(said(error))
+    }
+  }
+  return (
+    <>
+      <TextInput
+        style={s.field}
+        value={name}
+        onChangeText={setName}
+        placeholder={empty}
+        placeholderTextColor={theme.textMuted}
+        autoFocus
+        selectTextOnFocus
+        maxLength={80}
+        returnKeyType="done"
+        onSubmitEditing={() => void run()}
+      />
+      <Button
+        label={tr('Save', '保存')}
+        disabled={busy || (!name.trim() && empty === undefined)}
+        style={s.wide}
+        onPress={() => void run()}
+      />
+    </>
+  )
+}
+
+export function openTopicForm(computer: string, lead?: string): void {
+  openSheet(tr('New topic', '新话题'), <TopicSheet computer={computer} lead={lead} />)
+}
+
+/** A topic: what it is about, the bot that leads it, and who else is in it. */
+function TopicSheet({ computer: wanted, lead: first }: { computer: string; lead?: string }) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  const computers = useComputers().filter((c) => c.reach === 'online' && c.home?.bots.length)
+  const [picked, setPicked] = useState(wanted)
+  const computer = computers.find((c) => c.id === picked) ?? computers[0]
+  const home = computer?.home
+  const [title, setTitle] = useState('')
+  const [chosen, setLead] = useState(first)
+  const [others, setOthers] = useState<string[]>([])
+  const [folder, setFolder] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!computer || !home) {
+    return <NoComputer />
+  }
+  const lead = home.bots.find((bot) => bot.id === chosen) ?? home.bots[0]!
+  const at = home.folders.includes(folder) ? folder : (home.folders[0] ?? '')
+  // Bots and agents may be called the same.
+  const guests = [
+    ...home.bots.filter((bot) => bot !== lead).map((bot) => ({ value: `bot:${bot.id}`, label: bot.name })),
+    ...home.agents.map((agent) => ({ value: `agent:${agent}`, label: agentName(agent) }))
+  ]
+  const of = (kind: string): string[] =>
+    guests
+      .filter(({ value }) => others.includes(value) && value.startsWith(kind))
+      .map(({ value }) => value.slice(kind.length))
+
+  const start = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      const { topic } = await computer.ask<{ topic: string }>('topic.create', {
+        title: title.trim(),
+        folder: at,
+        bots: [lead.id, ...of('bot:')],
+        agents: of('agent:')
+      })
+      closeSheet()
+      go('Topic', { computer: computer.id, topic })
+    } catch (error) {
+      setBusy(false)
+      toast(said(error))
+    }
+  }
+  return (
+    <>
+      <TextInput
+        style={s.field}
+        value={title}
+        onChangeText={setTitle}
+        placeholder={tr('What is it about?', '要商量什么？')}
+        placeholderTextColor={theme.textMuted}
+        maxLength={80}
+      />
+      {computers.length > 1 && (
+        <>
+          <Text style={s.head}>{tr('Computer', '哪台电脑')}</Text>
+          <Pills items={computers.map((c) => ({ value: c.id, label: nameOf(c) }))} value={computer.id} onPick={setPicked} />
+        </>
+      )}
+      <Text style={s.head}>{tr('Led by', '谁带队')}</Text>
+      <Pills items={home.bots.map((bot) => ({ value: bot.id, label: bot.name }))} value={lead.id} onPick={setLead} />
+      <Text style={s.head}>{tr('With', '还有谁')}</Text>
+      <Pills items={guests} value={others} onPick={(id) => setOthers(toggled(others, id))} />
+      {home.folders.length > 1 && (
+        <>
+          <Text style={s.head}>{tr('Folder', '文件夹')}</Text>
+          <Pills items={home.folders.map((f) => ({ value: f, label: nameIn(f) }))} value={at} onPick={setFolder} />
+        </>
+      )}
+      <Button
+        label={tr('Start', '开始')}
+        disabled={busy || !title.trim()}
+        style={s.wide}
+        onPress={() => void start()}
+      />
+    </>
+  )
+}
+
+/** The last part of a path. */
+const nameIn = (path: string): string => path.split('/').filter(Boolean).at(-1) ?? path
+
 const NOBODY = ''
 
 function BeginSheet({ computer: wanted, bot: owner }: { computer?: string; bot?: string }) {
@@ -175,7 +315,6 @@ function BeginSheet({ computer: wanted, bot: owner }: { computer?: string; bot?:
   const chosen = agents.includes(agent) ? agent : (agents[0] ?? 'omp')
   const folders = home.folders
   const at = folders.includes(folder) ? folder : (folders[0] ?? '')
-  const names = (path: string): string => path.split('/').filter(Boolean).at(-1) ?? path
 
   const begin = async (): Promise<void> => {
     setBusy(true)
@@ -226,7 +365,7 @@ function BeginSheet({ computer: wanted, bot: owner }: { computer?: string; bot?:
         <>
           <Text style={s.head}>{tr('Folder', '文件夹')}</Text>
           <Pills
-            items={folders.map((f) => ({ value: f, label: names(f) }))}
+            items={folders.map((f) => ({ value: f, label: nameIn(f) }))}
             value={at}
             onPick={setFolder}
           />

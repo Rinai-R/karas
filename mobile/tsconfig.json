@@ -1,6 +1,6 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": { "strict": true, "noUnusedLocals": true, "types": ["react-native"] },
-  "include": ["index.ts", "src"],
+  "include": ["index.ts", "src", "modules"],
   "exclude": ["**/*.test.ts"]
 }

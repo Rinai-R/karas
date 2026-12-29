@@ -1,5 +1,6 @@
 import { openRemoteControl } from '../link/control'
-import type { RemoteBinding, RemoteControlSocket, RemoteStream } from '../link/contract'
+import type { RemoteBinding, RemoteControlSocket, RemoteLink, RemoteStream } from '../link/contract'
+import { openDirect } from '../link/direct'
 import { createRemoteStreams } from '../link/streams'
 import { pieces, type Picked } from './files'
 import type { Home } from './types'
@@ -22,6 +23,13 @@ export type Following = { say(value: object): void; close(): void }
 const LONGEST_WAIT = 30_000
 /** The computer has to answer the first request within this, or the way to it is broken. */
 const GREET_WITHIN = 12_000
+/** How long only the way without the relay is tried, if there may be one, and how long it may take
+ * then, or once the computer has told of a new one. */
+const HEAD_START = 600
+const TRY_WITHIN = 5000
+const TRY_NEW_WITHIN = 1500
+/** How long the computer may take to show that it is still there. */
+const STILL_THERE_WITHIN = 5000
 
 export class Lost extends Error {
   constructor() {
@@ -44,10 +52,20 @@ function connect(url: string): RemoteControlSocket {
   return ends
 }
 
-/** A paired computer, kept connected as long as the app is in front. */
+/** What a computer tells the rest of the app. */
+type Ties = {
+  keep: (binding: RemoteBinding) => Promise<void>
+  keepNear: (addresses: string[]) => void
+  changed: () => void
+  news: (before: Home, now: Home) => void
+}
+
+/** A paired computer, kept connected as long as the app is in front or stays connected. */
 export class Computer {
   reach: Reach = 'connecting'
   home: Home | undefined
+  /** How it is connected, or was last. */
+  way: 'direct' | 'relay' = 'relay'
 
   private streams: ReturnType<typeof createRemoteStreams> | undefined
   private hangUp: (() => void) | undefined
@@ -60,12 +78,17 @@ export class Computer {
   constructor(
     readonly binding: RemoteBinding,
     private readonly phone: string,
-    private readonly keep: (binding: RemoteBinding) => Promise<void>,
-    private readonly changed: () => void
+    /** Where it can be reached on the same network, as it said last. */
+    public near: string[],
+    private readonly on: Ties
   ) {
     this.follow<Home>('home', () => ({}), (home) => {
+      const before = this.home
       this.home = home
-      this.changed()
+      if (before) {
+        on.news(before, home)
+      }
+      on.changed()
     })
   }
 
@@ -80,6 +103,18 @@ export class Computer {
       this.tries = 0
       this.dial()
     }
+  }
+
+  /** Makes sure that it still answers. While the phone slept the connection may have broken without
+   * a word. */
+  check(): void {
+    const { streams } = this
+    if (this.reach !== 'online' || !streams) {
+      return this.wake()
+    }
+    const silent = setTimeout(() => this.streams === streams && this.reconnect(), STILL_THERE_WITHIN)
+    const answered = (): void => clearTimeout(silent)
+    this.ask('hello', { name: this.phone }).then(answered, answered)
   }
 
   sleep(): void {
@@ -160,7 +195,7 @@ export class Computer {
   private set(reach: Reach): void {
     if (this.reach !== reach) {
       this.reach = reach
-      this.changed()
+      this.on.changed()
     }
   }
 
@@ -178,13 +213,20 @@ export class Computer {
 
   private dial(): void {
     clearTimeout(this.retry)
-    const current = {}
-    let mine: object | undefined = current
+    let over = false
+    const ways = new Set<() => void>()
+    const hangUp = (): void => {
+      over = true
+      clearTimeout(later)
+      ways.forEach((end) => end())
+      ways.clear()
+    }
+    this.hangUp = hangUp
     const lost = (reason: string): void => {
-      if (!mine) {
+      if (over) {
         return
       }
-      mine = undefined
+      hangUp()
       this.drop()
       if (reason === 'AUTH_INVALID' || reason === 'DEVICE_REVOKED') {
         return this.set('over')
@@ -195,32 +237,102 @@ export class Computer {
         this.retry = setTimeout(() => this.dial(), wait * (0.7 + Math.random() * 0.3))
       }
     }
-    const hangUp = openRemoteControl({
-      role: 'client',
-      binding: this.binding,
-      socket: connect,
-      saveTokens: async (tokens) => {
-        this.binding.tokens = tokens
-        await this.keep(this.binding)
-      },
-      onClose: lost,
-      onLink: (link) => {
-        this.streams = createRemoteStreams(link, () => lost('LINK_CLOSED'))
-        this.greeting = setTimeout(() => lost('NO_ANSWER'), GREET_WITHIN)
-        this.ask('hello', { name: this.phone }).then(
-          () => {
-            clearTimeout(this.greeting)
+
+    /** The first link there is counts. The other way to it is given up. */
+    const met = (link: RemoteLink, tried: string[]): void => {
+      if (over || this.streams) {
+        return link.close()
+      }
+      clearTimeout(later)
+      const mine = () => link.close()
+      ways.forEach((end) => end !== ends.get(link.path) && end())
+      ways.add(mine)
+      const streams = createRemoteStreams(link, () => this.streams === streams && lost('LINK_CLOSED'))
+      this.streams = streams
+      this.greeting = setTimeout(() => lost('NO_ANSWER'), GREET_WITHIN)
+      this.ask<{ direct?: string[] }>('hello', { name: this.phone }).then(
+        ({ direct = [] }) => {
+          clearTimeout(this.greeting)
+          if (over) {
+            return
+          }
+          if (direct.join() !== this.near.join()) {
+            this.near = direct
+            this.on.keepNear(direct)
+          }
+          const greeted = (): void => {
+            this.way = link.path === 'direct' ? 'direct' : 'relay'
             this.tries = 0
             this.set('online')
             this.follows.forEach((follow) => this.begin(follow))
-          },
-          () => lost('NO_ANSWER')
-        )
+          }
+          if (link.path === 'direct' || direct.every((address) => tried.includes(address))) {
+            return greeted()
+          }
+          // Only now it is known where it is. Nothing goes over the relay yet, so nothing is lost.
+          near(direct, TRY_NEW_WITHIN, greeted, () => {
+            this.streams = undefined
+            ends.get('relay')?.()
+            streams.close()
+          })
+        },
+        () => lost('NO_ANSWER')
+      )
+    }
+
+    const ends = new Map<RemoteLink['path'], () => void>()
+    let trying = false
+    /** Why the relay leads nowhere, while there may still be a way without it. */
+    let blocked: string | undefined
+    const near = (addresses: string[], within: number, failed: () => void, found = () => {}): void => {
+      const end = openDirect({
+        binding: this.binding,
+        addresses,
+        within,
+        socket: connect,
+        onLink: (link) => {
+          found()
+          met(link, addresses)
+        },
+        onFail: () => {
+          trying = false
+          if (!over) {
+            failed()
+          }
+        }
+      })
+      trying = true
+      ends.set('direct', end)
+      ways.add(end)
+    }
+    const far = (): void => {
+      clearTimeout(later)
+      if (over || ends.has('relay')) {
+        return
       }
-    })
-    this.hangUp = () => {
-      mine = undefined
-      hangUp()
+      const end = openRemoteControl({
+        role: 'client',
+        binding: this.binding,
+        socket: connect,
+        saveTokens: async (tokens) => {
+          this.binding.tokens = tokens
+          await this.on.keep(this.binding)
+        },
+        onClose: (reason) => {
+          if (trying && !this.streams) {
+            blocked = reason
+          } else {
+            lost(reason)
+          }
+        },
+        onLink: (link) => met(link, this.near)
+      })
+      ends.set('relay', end)
+      ways.add(end)
+    }
+    const later = setTimeout(far, this.near.length ? HEAD_START : 0)
+    if (this.near.length) {
+      near(this.near, TRY_WITHIN, () => (blocked ? lost(blocked) : far()))
     }
   }
 

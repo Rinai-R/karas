@@ -124,21 +124,21 @@ export function Button({
   )
 }
 
-/** Choices beside each other, of which one is taken. */
+/** Choices beside each other, of which one is taken, or several if `value` is a list. */
 export function Pills<T extends string>({
   items,
   value,
   onPick
 }: {
   items: { value: T; label: string }[]
-  value: T
+  value: T | T[]
   onPick: (value: T) => void
 }) {
   const s = useStyles(make)
   return (
     <View style={s.pills}>
       {items.map((item) => {
-        const on = item.value === value
+        const on = Array.isArray(value) ? value.includes(item.value) : item.value === value
         return (
           <Press
             key={item.value}

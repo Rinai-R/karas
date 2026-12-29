@@ -242,23 +242,23 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 const make = (t: Theme) =>
   StyleSheet.create({
     grow: { flex: 1, minWidth: 0 },
-    text: { fontSize: 15.5, lineHeight: 23.5, color: t.textPrimary },
+    text: { fontSize: 15.5 * t.text, lineHeight: 23.5 * t.text, color: t.textPrimary },
     apart: { marginVertical: 5 },
-    heading: { marginTop: 14, marginBottom: 4, fontWeight: '600', fontSize: 16 },
-    h1: { fontSize: 20, lineHeight: 28 },
-    h2: { fontSize: 18, lineHeight: 26 },
+    heading: { marginTop: 14, marginBottom: 4, fontWeight: '600', fontSize: 16 * t.text },
+    h1: { fontSize: 20 * t.text, lineHeight: 28 * t.text },
+    h2: { fontSize: 18 * t.text, lineHeight: 26 * t.text },
     strong: { fontWeight: '600' },
     em: { fontStyle: 'italic' },
     struck: { textDecorationLine: 'line-through' },
     link: { color: t.actionText },
-    code: { fontFamily: MONO, fontSize: 13.5, color: t.inlineCodeText, backgroundColor: t.inlineCodeSurface },
+    code: { fontFamily: MONO, fontSize: 13.5 * t.text, color: t.inlineCodeText, backgroundColor: t.inlineCodeSurface },
     listItem: { flexDirection: 'row', gap: 8, marginVertical: 2 },
-    bullet: { minWidth: 14, fontSize: 15.5, lineHeight: 23.5, color: t.textSecondary },
+    bullet: { minWidth: 14, fontSize: 15.5 * t.text, lineHeight: 23.5 * t.text, color: t.textSecondary },
     quote: { marginVertical: 6, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: t.floatingCardBorder },
     rule: { height: 1, marginVertical: 14, backgroundColor: t.separator },
     block: { marginVertical: 8, borderRadius: 12, backgroundColor: t.chatPanel, overflow: 'hidden' },
     blockText: { padding: 12, paddingRight: 44 },
-    mono: { fontFamily: MONO, fontSize: 13, lineHeight: 20, color: t.textPrimary },
+    mono: { fontFamily: MONO, fontSize: 13 * t.text, lineHeight: 20 * t.text, color: t.textPrimary },
     copy: {
       position: 'absolute',
       right: 0,
@@ -271,5 +271,5 @@ const make = (t: Theme) =>
     table: { marginVertical: 8, borderRadius: 12, backgroundColor: t.chatPanel },
     tableRow: { flexDirection: 'row' },
     tableLine: { borderTopWidth: 1, borderTopColor: t.separator },
-    cell: { paddingHorizontal: 12, paddingVertical: 8, fontSize: 14, lineHeight: 20, color: t.textPrimary }
+    cell: { paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 * t.text, lineHeight: 20 * t.text, color: t.textPrimary }
   })

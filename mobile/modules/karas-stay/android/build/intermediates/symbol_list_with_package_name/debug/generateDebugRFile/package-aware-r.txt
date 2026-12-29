@@ -1,0 +1,6 @@
+dev.karas.stay
+drawable karas_feather
+string done_channel
+string stay_channel
+string stay_text
+string waits_channel

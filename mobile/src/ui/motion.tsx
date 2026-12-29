@@ -115,6 +115,20 @@ export function Chevron({ open, size = 16, color }: { open: boolean; size?: numb
   )
 }
 
+/** Fades and comes back for as long as it is there. */
+export function Pulse({ children }: { children: ReactNode }) {
+  const still = useReducedMotion()
+  const shown = useSharedValue(1)
+  useEffect(() => {
+    if (!still) {
+      shown.value = withRepeat(withTiming(0.35, { duration: 700, easing: Easing.inOut(Easing.quad) }), -1, true)
+    }
+    return () => cancelAnimation(shown)
+  }, [shown, still])
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return <Animated.View style={style}>{children}</Animated.View>
+}
+
 export function Spinner({ size = 16 }: { size?: number }) {
   const theme = useTheme()
   const still = useReducedMotion()

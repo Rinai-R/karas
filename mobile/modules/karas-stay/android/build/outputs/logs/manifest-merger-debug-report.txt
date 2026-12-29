@@ -1,0 +1,62 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:1:1-19:12
+INJECTED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:1:1-19:12
+	package
+		INJECTED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:1:11-69
+uses-permission#android.permission.FOREGROUND_SERVICE
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:2:3-74
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:2:20-72
+uses-permission#android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:3:3-91
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:3:20-89
+uses-permission#android.permission.POST_NOTIFICATIONS
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:4:3-74
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:4:20-72
+uses-permission#android.permission.RECEIVE_BOOT_COMPLETED
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:5:3-78
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:5:20-76
+uses-permission#android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:6:3-92
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:6:20-90
+application
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:7:3-18:17
+service#dev.karas.stay.StayService
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:8:5-11:56
+	android:exported
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:10:7-31
+	android:foregroundServiceType
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:11:7-54
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:9:7-48
+receiver#dev.karas.stay.StartReceiver
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:12:5-17:16
+	android:exported
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:12:59-83
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:12:15-58
+intent-filter#action:name:android.intent.action.BOOT_COMPLETED+action:name:android.intent.action.MY_PACKAGE_REPLACED
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:13:7-16:23
+action#android.intent.action.BOOT_COMPLETED
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:14:9-70
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:14:17-68
+action#android.intent.action.MY_PACKAGE_REPLACED
+ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:15:9-75
+	android:name
+		ADDED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml:15:17-73
+uses-sdk
+INJECTED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml
+INJECTED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /Users/rinai/project/worktrees/karas-rust-only/mobile/modules/karas-stay/android/src/main/AndroidManifest.xml

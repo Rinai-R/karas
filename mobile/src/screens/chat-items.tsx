@@ -4,6 +4,7 @@ import type { Computer } from '../desk/computer'
 import { written, type Block } from '../desk/items'
 import type { Item, Step, StepDetail, Subagent } from '../desk/types'
 import { lasted, tr } from '../i18n'
+import { useSettings } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Press } from '../ui/basics'
 import { Icon, type IconName } from '../ui/icon'
@@ -152,7 +153,9 @@ function StepRow({ source, item }: { source: Source; item: Item }) {
 function Steps({ source, items }: { source: Source; items: Item[] }) {
   const s = useStyles(make)
   const theme = useTheme()
-  const [open, setOpen] = useState(false)
+  const { steps } = useSettings()
+  const [turned, setTurned] = useState<boolean>()
+  const open = turned ?? steps
   const last = items.at(-1)
   const running = last?.kind === 'step' && !last.done ? last : undefined
   if (items.length === 1) {
@@ -161,7 +164,7 @@ function Steps({ source, items }: { source: Source; items: Item[] }) {
   const icon = items.find((item) => item.kind === 'step')
   return (
     <View>
-      <Press style={s.step} onPress={() => setOpen(!open)} accessibilityState={{ expanded: open }}>
+      <Press style={s.step} onPress={() => setTurned(!open)} accessibilityState={{ expanded: open }}>
         {running ? (
           <Spinner size={15} />
         ) : (
@@ -326,23 +329,23 @@ const make = (t: Theme) =>
       backgroundColor: t.chatUserSurface
     },
     faint: { opacity: 0.6 },
-    bubbleText: { fontSize: 15.5, lineHeight: 23, color: t.textPrimary },
-    fileName: { flexShrink: 1, fontSize: 14, lineHeight: 20, color: t.textSecondary },
+    bubbleText: { fontSize: 15.5 * t.text, lineHeight: 23 * t.text, color: t.textPrimary },
+    fileName: { flexShrink: 1, fontSize: 14 * t.text, lineHeight: 20 * t.text, color: t.textSecondary },
     more: { paddingTop: 8 },
-    moreText: { fontSize: 14, lineHeight: 19, color: t.actionText },
+    moreText: { fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.actionText },
     images: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     answer: { marginVertical: 5 },
-    notice: { marginVertical: 8, fontSize: 13, lineHeight: 19, textAlign: 'center', color: t.textMuted },
+    notice: { marginVertical: 8, fontSize: 13 * t.text, lineHeight: 19 * t.text, textAlign: 'center', color: t.textMuted },
     error: { marginVertical: 8, padding: 12, borderRadius: 12, backgroundColor: t.answerCardInset },
-    errorText: { fontSize: 14, lineHeight: 20, color: t.statusRed },
+    errorText: { fontSize: 14 * t.text, lineHeight: 20 * t.text, color: t.statusRed },
     step: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34 },
-    stepText: { flex: 1, fontSize: 14, lineHeight: 19, color: t.textSecondary },
+    stepText: { flex: 1, fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
     stepWhat: { color: t.textMuted },
     small: { fontSize: 12.5, lineHeight: 17, color: t.textMuted, fontVariant: ['tabular-nums'] },
-    agent: { flex: 1, fontSize: 14, fontWeight: '500', color: t.textPrimary },
+    agent: { flex: 1, fontSize: 14 * t.text, fontWeight: '500', color: t.textPrimary },
     inside: { marginLeft: 7, paddingLeft: 15, borderLeftWidth: 1, borderLeftColor: t.separator },
     loading: { padding: 12 },
-    quiet: { paddingVertical: 8, fontSize: 13, color: t.textMuted },
-    thought: { paddingVertical: 6, fontSize: 14, lineHeight: 21, color: t.textSecondary },
+    quiet: { paddingVertical: 8, fontSize: 13 * t.text, color: t.textMuted },
+    thought: { paddingVertical: 6, fontSize: 14 * t.text, lineHeight: 21 * t.text, color: t.textSecondary },
     path: { marginTop: 4, fontSize: 12.5, color: t.textMuted }
   })

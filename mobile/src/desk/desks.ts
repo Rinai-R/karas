@@ -5,6 +5,7 @@ import { AppState } from 'react-native'
 import { forget, keep, load } from '../disk'
 import type { RemoteBinding } from '../link/contract'
 import { Computer } from './computer'
+import { forgetNews, keepStaying, stayAgain, stays, tellNews } from './stay'
 import type { Home } from './types'
 
 const PAIRED = 'karas.paired'
@@ -19,6 +20,7 @@ let keeping: ReturnType<typeof setTimeout> | undefined
 
 function changed(): void {
   version++
+  keepStaying(list)
   listeners.forEach((listen) => listen())
 }
 
@@ -31,17 +33,24 @@ function keepHomes(): void {
   unkept.clear()
 }
 
+const near = (id: string): string => `near-${id}`
 const secret = (id: string): string => `karas.binding.${id}`
 const saveBinding = (binding: RemoteBinding): Promise<void> =>
   SecureStore.setItemAsync(secret(binding.peer.deviceId), JSON.stringify(binding))
 
 function make(binding: RemoteBinding): Computer {
-  const computer: Computer = new Computer(binding, phone, saveBinding, () => {
-    if (computer.reach === 'online') {
-      unkept.add(computer)
-      keeping ??= setTimeout(keepHomes, 2000)
-    }
-    changed()
+  const at = near(binding.peer.deviceId)
+  const computer: Computer = new Computer(binding, phone, load<string[]>(at) ?? [], {
+    keep: saveBinding,
+    keepNear: (addresses) => keep(at, addresses),
+    changed() {
+      if (computer.reach === 'online') {
+        unkept.add(computer)
+        keeping ??= setTimeout(keepHomes, 2000)
+      }
+      changed()
+    },
+    news: (before, now) => tellNews(computer, before, now)
   })
   computer.home = load<Home>(`home-${computer.id}`)
   return computer
@@ -57,10 +66,13 @@ export function openDesks(): void {
   changed()
   const follow = (state: string): void => {
     if (state === 'active') {
-      list.forEach((computer) => computer.wake())
+      forgetNews()
+      stayAgain()
+      list.forEach((computer) => computer.check())
     } else if (state === 'background') {
       keepHomes()
-      list.forEach((computer) => computer.sleep())
+      // Android may also have started the app for this alone.
+      list.forEach((computer) => (stays() ? computer.wake() : computer.sleep()))
     }
   }
   AppState.addEventListener('change', follow)
@@ -88,6 +100,7 @@ export async function removeComputer(id: string): Promise<void> {
   await saveIds()
   await SecureStore.deleteItemAsync(secret(id))
   forget(`home-${id}`)
+  forget(near(id))
   changed()
 }
 

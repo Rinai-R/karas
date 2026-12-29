@@ -1,6 +1,8 @@
 import { createContext, useContext, useMemo } from 'react'
 
 const dark = {
+  /** How much larger than normal the text of conversations is. */
+  text: 1,
   bgPanel: '#1A202C',
   bgRaised: '#252C3A',
   borderSubtle: 'rgba(220, 232, 255, 0.09)',
@@ -53,6 +55,7 @@ const dark = {
 export type Theme = typeof dark
 
 const light: Theme = {
+  text: 1,
   bgPanel: '#F7F9FC',
   bgRaised: '#E4EAF3',
   borderSubtle: 'rgba(15, 23, 42, 0.08)',

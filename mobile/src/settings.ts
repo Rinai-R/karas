@@ -2,16 +2,45 @@ import { useSyncExternalStore } from 'react'
 import { keep, load } from './disk'
 
 export type Appearance = 'system' | 'dark' | 'light'
+/** What the phone tells of while the app isn't open: also what is done, only what waits for the
+ * user, or nothing. */
+export type Notify = 'all' | 'asks' | 'none'
+export type TextSize = 'small' | 'normal' | 'large'
 
 type Settings = {
   appearance: Appearance
   /** Groups on the home page that are folded, and bots whose sessions are shown, by their ids. */
   folded: string[]
   opened: string[]
+  notify: Notify
+  /** Bots for which it is different, by their ids. */
+  notifyBots: Record<string, Notify>
+  textSize: TextSize
+  /** Steps are listed one by one, not summed up in a line. */
+  steps: boolean
+  /** What is dictated in, such as `en-US`. Empty for the phone's language. */
+  speech: string
 }
 
-let settings: Settings = { appearance: 'system', folded: [], opened: [], ...load<Settings>('settings') }
+let settings: Settings = {
+  appearance: 'system',
+  folded: [],
+  opened: [],
+  notify: 'none',
+  notifyBots: {},
+  textSize: 'normal',
+  steps: false,
+  speech: '',
+  ...load<Settings>('settings')
+}
 const listeners = new Set<() => void>()
+
+export const getSettings = (): Settings => settings
+
+export function onSettings(on: () => void): () => void {
+  listeners.add(on)
+  return () => listeners.delete(on)
+}
 
 export function setSettings(change: Partial<Settings>): void {
   settings = { ...settings, ...change }
@@ -20,13 +49,7 @@ export function setSettings(change: Partial<Settings>): void {
 }
 
 export function useSettings(): Settings {
-  return useSyncExternalStore(
-    (on) => {
-      listeners.add(on)
-      return () => listeners.delete(on)
-    },
-    () => settings
-  )
+  return useSyncExternalStore(onSettings, getSettings)
 }
 
 export const toggled = (list: string[], id: string): string[] =>
