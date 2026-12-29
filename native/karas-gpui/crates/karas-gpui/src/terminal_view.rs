@@ -6,7 +6,8 @@
 //! - Official `ghostty_vt::key::Encoder` (Kitty Keyboard Protocol, DECCKM, modifyOtherKeys, F1–F12)
 //! - Official `ghostty_vt::mouse::Encoder` (SGR/X10/UTF8 mouse tracking + Shift-bypass selection)
 //! - Native macOS CJK/IME input via `EntityInputHandler` + `ElementInputHandler`
-//! - Alternate-screen scroll wheel translation, double/triple-click selection, bracketed paste, and exit/scrollback HUD
+//! - Ghostty's own selection and search, so both follow the text and reach into scrollback
+//! - Alternate-screen scroll wheel translation, bracketed paste, and exit/scrollback HUD
 
 use std::cell::Cell as StdCell;
 use std::collections::HashMap;
@@ -29,16 +30,25 @@ use ghostty_vt::render::{
     KittyPlacementKind, RenderState, RowIterator,
 };
 use ghostty_vt::screen::{CellWide, Screen};
+use ghostty_vt::search::{Search, Status as SearchStatus};
+use ghostty_vt::selection::FormatOptions;
+use ghostty_vt::selection::gesture::{
+    Autoscroll, AutoscrollTickEvent, DragEvent, Geometry, Gesture, PressEvent, ReleaseEvent,
+};
 use ghostty_vt::style::{Palette, RgbColor, StyleColor, Underline};
-use ghostty_vt::terminal::{Mode, ScrollViewport, Scrollbar};
-use ghostty_vt::{Event as VtEvent, Terminal, TerminalOptions};
+use ghostty_vt::terminal::{
+    ClipboardLocation, ClipboardWrite, Mode, Point as VtPoint, PointCoordinate, PointSpace,
+    ScrollViewport, Scrollbar,
+};
+use ghostty_vt::{Event as VtEvent, Terminal, TerminalOptions, paste as vt_paste};
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, Corners, CursorStyle, ElementId, ElementInputHandler,
     Entity, EntityInputHandler, FocusHandle, Focusable, Font, FontStyle, FontWeight,
-    GlobalElementId, Hsla, KeyDownEvent, Keystroke, LayoutId, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent,
-    ShapedLine, SharedString, StrikethroughStyle, Style, TextRun, UTF16Selection, UnderlineStyle,
-    Window, div, fill, hsla, point, prelude::*, px, relative, rgba, size,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, KeyDownEvent, Keystroke, LayoutId, Modifiers,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
+    RenderImage, ScrollDelta, ScrollEvent, ShapedLine, SharedString, StrikethroughStyle, Style,
+    TextRun, UTF16Selection, UnderlineStyle, Window, div, fill, hsla, point, prelude::*, px,
+    relative, rgba, size,
 };
 use image::{Frame, RgbaImage};
 use karas_core::config::KarasConfig;
@@ -48,10 +58,13 @@ use smallvec::SmallVec;
 
 use crate::mark::Key;
 use crate::command::{Command, Run};
-use crate::components::{InputCopy, InputEvent, InputPaste, KarasTextInput, svg_icon};
-use crate::macos_chrome::open_external_path;
+use crate::components::{
+    InputCopy, InputEvent, InputPaste, InputSelectAll, KarasTextInput, svg_icon,
+};
 use crate::motion::{popover_entrance, tooltip_view};
+use crate::terminal_links::{TerminalLink, link_at};
 use crate::theme::{KarasTheme, with_alpha};
+
 const MIN_CONTRAST_RATIO: f32 = 3.5;
 /// The same over a picture, which is brighter in places than the color reckoned with.
 const MIN_CONTRAST_OVER_PICTURE: f32 = 5.0;
@@ -59,6 +72,13 @@ const PAD_X: f32 = 10.0;
 /// The header above has room of its own.
 const PAD_TOP: f32 = 3.0;
 const PAD_BOTTOM: f32 = 8.0;
+/// Double-clicking selects up to one of these: Ghostty's own, and the marks of Chinese text.
+const WORD_ENDS: &[char] = &[
+    '\0', ' ', '\t', '\'', '"', '│', '`', '|', ':', ';', ',', '(', ')', '[', ']', '{', '}', '<',
+    '>', '$', '，', '。', '：', '；', '、', '！', '？', '（', '）', '「', '」', '《', '》', '“', '”',
+];
+/// How long searching the scrollback may hold up a frame.
+const SEARCH_SLICE: Duration = Duration::from_millis(4);
 /// Resizes settle this long before the program hears of them. Every step of a dragged or animated
 /// pane edge would otherwise make it repaint, and leave another copy of its screen in scrollback.
 /// Has to outlast the end of a pane's spring, whose last few pixels take some 150 ms.
@@ -281,9 +301,18 @@ struct GridFrame {
     bg: Option<RgbColor>,
 }
 
+/// A mouse button that went down on the terminal and is still held.
+struct Press {
+    button: MouseButton,
+    /// The program was told, so it hears of the rest too. Otherwise the press selects text.
+    reported: bool,
+}
+
 pub struct GhosttyTerminalView {
     herdr: Option<HerdrClient>,
     pane_id: Option<String>,
+    /// Where the session's relative paths start, `None` if its files are on another machine.
+    folder: Option<String>,
     stream: Option<AttachSession>,
     terminal: Terminal,
     render_state: RenderState,
@@ -329,9 +358,16 @@ pub struct GhosttyTerminalView {
     cell_w: f32,
     cell_h: f32,
     last_bounds: Option<Bounds<Pixels>>,
-    selection: Option<((usize, usize), (usize, usize))>,
-    selecting: bool,
-    mouse_button_down: Option<MouseButton>,
+    gesture: Gesture,
+    press: Option<Press>,
+    /// Where the mouse last was while a button was held.
+    pointer: Point<Pixels>,
+    /// The mouse is over the terminal, with nothing in between.
+    hovered: bool,
+    /// A link is underlined because ⌘ is held over it.
+    link_shown: bool,
+    /// The last thing the program was told of the mouse.
+    mouse_told: Vec<u8>,
     scroll_accum: f32,
     scrolled_up_lines: isize,
     scrollbar_state: Option<Scrollbar>,
@@ -340,9 +376,8 @@ pub struct GhosttyTerminalView {
     session_exited: bool,
     status_line: Option<String>,
     ime_preedit: String,
-    last_grid_text: Vec<Vec<String>>,
-    find_open: bool,
-    find_idx: usize,
+    /// Set while the find bar is open.
+    search: Option<Search>,
     find_input: Entity<KarasTextInput>,
     lang: Lang,
     _pump_task: gpui::Task<()>,
@@ -387,7 +422,8 @@ impl GhosttyTerminalView {
                     if view.fit_changed_at.is_some_and(|t| t.elapsed() >= RESIZE_SETTLE) {
                         view.apply_fit();
                     }
-                    if view.drain_stream() {
+                    let news = view.drain_stream(cx);
+                    if view.autoscroll() | view.search_on() | news {
                         cx.notify();
                     }
                 });
@@ -406,10 +442,7 @@ impl GhosttyTerminalView {
             inp
         });
         cx.subscribe(&find_input, |this, _, ev: &InputEvent, cx| match ev {
-            InputEvent::Changed(_) => {
-                this.find_idx = 0;
-                cx.notify();
-            }
+            InputEvent::Changed(_) => this.start_search(cx),
             InputEvent::Submitted(_) => {
                 this.find_next(cx);
             }
@@ -420,6 +453,7 @@ impl GhosttyTerminalView {
         Self {
             herdr,
             pane_id: None,
+            folder: None,
             stream: None,
             terminal,
             render_state,
@@ -453,9 +487,12 @@ impl GhosttyTerminalView {
             cell_w: 8.2,
             cell_h: 18.0,
             last_bounds: None,
-            selection: None,
-            selecting: false,
-            mouse_button_down: None,
+            gesture: Gesture::new().expect("ghostty selection Gesture::new"),
+            press: None,
+            pointer: Point::default(),
+            hovered: false,
+            link_shown: false,
+            mouse_told: Vec::new(),
             scroll_accum: 0.0,
             scrolled_up_lines: 0,
             scrollbar_state: None,
@@ -464,9 +501,7 @@ impl GhosttyTerminalView {
             session_exited: false,
             status_line: None,
             ime_preedit: String::new(),
-            last_grid_text: Vec::new(),
-            find_open: false,
-            find_idx: 0,
+            search: None,
             find_input,
             lang,
             _pump_task: pump_task,
@@ -476,21 +511,28 @@ impl GhosttyTerminalView {
     /// The rows shown, without the blanks at their ends.
     #[cfg(test)]
     pub fn screen(&self) -> Vec<String> {
-        self.last_grid_text.iter().map(|row| row.concat().trim_end().to_string()).collect()
+        let text = |row: &Vec<CachedCell>| row.iter().map(|cell| cell.text.as_str()).collect::<String>();
+        self.frame.rows.iter().map(|row| text(row).trim_end().to_string()).collect()
+    }
+
+    /// The middle of a cell, in the window.
+    #[cfg(test)]
+    pub fn cell_center(&self, col: usize, row: usize) -> Point<Pixels> {
+        let at = |n: usize, size: f32| px((n as f32 + 0.5) * size);
+        self.last_bounds.unwrap().origin + point(at(col, self.cell_w), at(row, self.cell_h))
     }
 
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.find_open = true;
-        self.find_idx = 0;
+        if self.search.is_none() {
+            self.search = Search::new(&self.terminal).ok();
+        }
         let fh = self.find_input.read(cx).focus_handle(cx);
         window.focus(&fh, cx);
         cx.notify();
     }
 
     pub fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.find_open {
-            self.find_open = false;
-            self.find_idx = 0;
+        if self.search.take().is_some() {
             self.find_input.update(cx, |i, cx| i.clear(cx));
             window.focus(&self.focus_handle, cx);
             cx.notify();
@@ -498,21 +540,90 @@ impl GhosttyTerminalView {
     }
 
     pub fn is_find_open(&self) -> bool {
-        self.find_open
+        self.search.is_some()
     }
 
-    pub fn find_next(&mut self, cx: &mut Context<Self>) {
-        self.find_idx = self.find_idx.saturating_add(1);
+    /// Searches for what the find bar says, from the start.
+    fn start_search(&mut self, cx: &mut Context<Self>) {
+        if self.search.is_none() {
+            return;
+        }
+        let query = self.find_input.read(cx).text().to_string();
+        self.search = Search::new(&self.terminal).ok();
+        if let Some(search) = &mut self.search {
+            let _ = search.set_needle(&self.terminal, (!query.is_empty()).then_some(&query));
+        }
+        self.search_on();
         cx.notify();
+    }
+
+    /// Goes on searching for a moment. True when there is more to show.
+    fn search_on(&mut self) -> bool {
+        let Some(search) = &mut self.search else { return false };
+        if !matches!(search.needle(), Ok(Some(_))) {
+            return false;
+        }
+        let found = |search: &Search| (search.total_matches().ok(), search.selected_index().ok());
+        let before = found(search);
+        let start = Instant::now();
+        let _ = search.feed(&self.terminal);
+        while start.elapsed() < SEARCH_SLICE {
+            match search.tick() {
+                Ok(SearchStatus::Running) => {}
+                Ok(SearchStatus::FeedRequired) if search.feed(&self.terminal).is_ok() => {}
+                _ => break,
+            }
+        }
+        // The newest is shown first, which is the closest to where one was reading.
+        if matches!(search.selected_index(), Ok(None)) && search.total_matches().unwrap_or(0) > 0 {
+            let _ = search.select_next(&self.terminal);
+        }
+        let news = found(search) != before;
+        if news {
+            self.refresh_scrollbar_state();
+        }
+        news
+    }
+
+    /// Goes to the next older match.
+    pub fn find_next(&mut self, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            let _ = search.select_next(&self.terminal);
+            self.refresh_scrollbar_state();
+            cx.notify();
+        }
     }
 
     pub fn find_prev(&mut self, cx: &mut Context<Self>) {
-        let q = self.find_input.read(cx).text().to_string();
-        let total = find_terminal_grid_matches(&self.last_grid_text, &q).len();
-        if total > 0 {
-            self.find_idx = (self.find_idx + total - 1) % total;
+        if let Some(search) = &mut self.search {
+            let _ = search.select_prev(&self.terminal);
+            self.refresh_scrollbar_state();
+            cx.notify();
         }
-        cx.notify();
+    }
+
+    /// The matches on screen: row, columns, and whether it is the one gone to.
+    fn matches_shown(&mut self) -> Vec<(usize, Range<usize>, bool)> {
+        let Some(search) = &mut self.search else { return Vec::new() };
+        // What was found before the terminal last changed may be gone.
+        let _ = search.feed(&self.terminal);
+        let terminal = &self.terminal;
+        let current = search.selected_match(terminal).ok().flatten();
+        let mut shown = Vec::new();
+        for found in search.viewport_matches(terminal).unwrap_or_default() {
+            let (start, end) = (found.start(), found.end());
+            let place = |at| terminal.point_from_grid_ref(at, PointSpace::Viewport).ok().flatten();
+            let (Some(from), Some(to)) = (place(&start), place(&end)) else { continue };
+            let is_current =
+                current.as_ref().is_some_and(|c| c.equals(terminal, &found).unwrap_or(false));
+            let wide = end.cell().and_then(|cell| cell.wide()) == Ok(CellWide::Wide);
+            for y in from.y..=to.y.min(u32::from(self.rows)) {
+                let first = if y == from.y { from.x as usize } else { 0 };
+                let last = if y == to.y { to.x as usize + usize::from(wide) } else { self.cols as usize - 1 };
+                shown.push((y as usize, first..last + 1, is_current));
+            }
+        }
+        shown
     }
 
     fn apply_terminal_palette(terminal: &mut Terminal, theme: KarasTheme) {
@@ -544,9 +655,10 @@ impl GhosttyTerminalView {
         self.herdr = herdr;
     }
 
-    /// Shows `pane_id`'s terminal; `None` lets go of it, which gives the size back to whichever
-    /// other client has it open.
-    pub fn attach_pane(&mut self, pane_id: Option<&str>, cx: &mut Context<Self>) {
+    /// Shows `pane_id`'s terminal, whose session is in `folder`; `None` lets go of it, which gives
+    /// the size back to whichever other client has it open.
+    pub fn attach_pane(&mut self, pane_id: Option<&str>, folder: Option<&str>, cx: &mut Context<Self>) {
+        self.folder = folder.map(str::to_string);
         let pane_id = pane_id.filter(|s| !s.is_empty());
         let same = self.pane_id.as_deref() == pane_id;
         if same && (pane_id.is_none() || self.attach_when_fit || self.stream.is_some()) {
@@ -554,15 +666,15 @@ impl GhosttyTerminalView {
         }
         self.stream = None;
         self.pane_id = pane_id.map(str::to_string);
-        self.selection = None;
-        self.selecting = false;
-        self.mouse_button_down = None;
+        self.gesture.reset(&self.terminal);
+        self.press = None;
         self.scrolled_up_lines = 0;
         self.scrollbar_state = None;
         self.session_exited = false;
         self.ime_preedit.clear();
         self.image_cache.clear();
         self.terminal.reset();
+        self.start_search(cx);
         self.connected = false;
         self.status_line = None;
         self.was_focused = false;
@@ -612,8 +724,8 @@ impl GhosttyTerminalView {
     }
 
     pub fn reconnect(&mut self, cx: &mut Context<Self>) {
-        let target = self.pane_id.take();
-        self.attach_pane(target.as_deref(), cx);
+        let (target, folder) = (self.pane_id.take(), self.folder.take());
+        self.attach_pane(target.as_deref(), folder.as_deref(), cx);
     }
 
     fn refresh_scrollbar_state(&mut self) {
@@ -625,7 +737,7 @@ impl GhosttyTerminalView {
     }
 
     /// Feeds what arrived to the emulator. True when the screen should be painted again.
-    fn drain_stream(&mut self) -> bool {
+    fn drain_stream(&mut self, cx: &mut Context<Self>) -> bool {
         let mut got_any = false;
         let mut closed = false;
         let events: Vec<AttachEvent> = self
@@ -659,6 +771,11 @@ impl GhosttyTerminalView {
                 for ev in self.terminal.events() {
                     match (ev, &mut self.resized) {
                         (VtEvent::PtyWrite(data), _) => replies.push(data),
+                        (VtEvent::ClipboardWrite(write), _) => {
+                            if let Some(text) = written_text(write) {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                            }
+                        }
                         (VtEvent::RenderHold(true), Some((_, redrawing))) => *redrawing = true,
                         (VtEvent::RenderHold(false), Some((_, true))) => self.resized = None,
                         _ => {}
@@ -785,96 +902,81 @@ impl GhosttyTerminalView {
         position: Point<Pixels>,
         mods: &Modifiers,
     ) {
-        let Some(bounds) = self.last_bounds else {
-            return;
-        };
-        let sx = f32::from(position.x - bounds.left()).max(0.0);
-        let sy = f32::from(position.y - bounds.top()).max(0.0);
-
+        let ((x, y), (cell_width, cell_height)) = (self.vt_position(position), self.vt_cell());
         self.mouse_encoder.set_options_from_terminal(&self.terminal);
         self.mouse_encoder.set_size(VtMouseEncoderSize {
-            screen_width: f32::from(bounds.size.width).round().max(1.0) as u32,
-            screen_height: f32::from(bounds.size.height).round().max(1.0) as u32,
-            cell_width: self.cell_w.round().max(1.0) as u32,
-            cell_height: self.cell_h.round().max(1.0) as u32,
+            screen_width: u32::from(self.cols) * cell_width,
+            screen_height: u32::from(self.rows) * cell_height,
+            cell_width,
+            cell_height,
             padding_top: 0,
             padding_bottom: 0,
             padding_right: 0,
             padding_left: 0,
         });
-        let _ = self
-            .mouse_encoder
-            .set_any_button_pressed(self.mouse_button_down.is_some());
+        self.mouse_encoder.set_any_button_pressed(self.press.is_some());
 
         if let Ok(mut ev) = VtMouseEvent::new() {
             ev.set_action(action)
                 .set_button(button)
                 .set_mods(gpui_mods_to_vt(mods))
-                .set_position(VtMousePos { x: sx, y: sy });
+                .set_position(VtMousePos { x: x.max(0.0), y: y.max(0.0) });
             let mut buf = Vec::with_capacity(32);
-            if self.mouse_encoder.encode_to_vec(&ev, &mut buf).is_ok() && !buf.is_empty() {
-                self.send_bytes(&buf);
+            let _ = self.mouse_encoder.encode_to_vec(&ev, &mut buf);
+            // The mouse moves many times within a cell, which would all say the same.
+            if buf.is_empty() || (action == VtMouseAction::Motion && buf == self.mouse_told) {
+                return;
             }
+            self.send_bytes(&buf);
+            self.mouse_told = buf;
         }
     }
 
-    fn normalized_selection(&self) -> Option<((usize, usize), (usize, usize))> {
-        let (a, b) = self.selection?;
-        if a == b {
-            return None;
-        }
-        if (a.1, a.0) <= (b.1, b.0) {
-            Some((a, b))
-        } else {
-            Some((b, a))
-        }
+    /// The size of a cell as Ghostty is told, which only takes whole pixels.
+    fn vt_cell(&self) -> (u32, u32) {
+        (self.cell_w.round().max(1.0) as u32, self.cell_h.round().max(1.0) as u32)
+    }
+
+    /// Where a point of the window is on a grid of such cells. With its place in pixels instead,
+    /// the difference to the real width would add up to several columns at the right.
+    fn vt_position(&self, position: Point<Pixels>) -> (f32, f32) {
+        let Some(bounds) = self.last_bounds else { return (0.0, 0.0) };
+        let (w, h) = self.vt_cell();
+        (
+            f32::from(position.x - bounds.left()) / self.cell_w * w as f32,
+            f32::from(position.y - bounds.top()) / self.cell_h * h as f32,
+        )
     }
 
     fn selected_text(&self) -> Option<String> {
-        let ((sc, sr), (ec, er)) = self.normalized_selection()?;
-        let mut out = String::new();
-        for row in sr..=er {
-            let Some(line) = self.last_grid_text.get(row) else {
-                continue;
-            };
-            let start_c = if row == sr { sc } else { 0 };
-            let end_c = if row == er {
-                ec.min(line.len().saturating_sub(1))
-            } else {
-                line.len().saturating_sub(1)
-            };
-            let mut row_s = String::new();
-            for c in start_c..=end_c {
-                if let Some(cell) = line.get(c) {
-                    if cell.is_empty() {
-                        row_s.push(' ');
-                    } else {
-                        row_s.push_str(cell);
-                    }
-                }
-            }
-            out.push_str(row_s.trim_end());
-            if row < er {
-                out.push('\n');
-            }
-        }
-        if out.is_empty() { None } else { Some(out) }
+        let options = FormatOptions::new().with_unwrap(true).with_trim(true);
+        let text = self.terminal.format_selection_alloc(options).ok()??;
+        Some(String::from_utf8_lossy(&text).into_owned()).filter(|text| !text.is_empty())
     }
 
-    fn word_bounds_at(&self, col: usize, row: usize) -> Option<(usize, usize)> {
-        let line = self.last_grid_text.get(row)?;
-        word_bounds_in_row(line, col)
+    fn clear_selection(&mut self) {
+        let _ = self.terminal.set_selection(None);
     }
 
-    fn cell_at_point(&self, pos: Point<Pixels>) -> (usize, usize) {
-        let Some(bounds) = self.last_bounds else {
-            return (0, 0);
+    /// The cell under a point, or the closest one.
+    fn cell_at_point(&self, pos: Point<Pixels>) -> PointCoordinate {
+        let Some(bounds) = self.last_bounds else { return PointCoordinate { x: 0, y: 0 } };
+        let at = |distance: Pixels, size: f32, count: u16| {
+            ((f32::from(distance).max(0.0) / size) as u16).min(count.saturating_sub(1))
         };
-        let rx = f32::from((pos.x - bounds.left()).max(px(0.0)));
-        let ry = f32::from((pos.y - bounds.top()).max(px(0.0)));
-        let col = ((rx / self.cell_w).floor() as usize).min(self.cols.saturating_sub(1) as usize);
-        let row = ((ry / self.cell_h).floor() as usize).min(self.rows.saturating_sub(1) as usize);
-        (col, row)
+        PointCoordinate {
+            x: at(pos.x - bounds.left(), self.cell_w, self.cols),
+            y: at(pos.y - bounds.top(), self.cell_h, self.rows).into(),
+        }
+    }
+
+    fn link_at(&self, position: Point<Pixels>) -> Option<TerminalLink> {
+        let (x, y) = self.vt_position(position);
+        let (w, h) = self.vt_cell();
+        let on_grid = (0.0..(u32::from(self.cols) * w) as f32).contains(&x)
+            && (0.0..(u32::from(self.rows) * h) as f32).contains(&y);
+        let at = on_grid.then(|| self.cell_at_point(position))?;
+        link_at(&self.terminal, at.x.into(), at.y as usize, self.folder.as_deref())
     }
 
     fn on_mouse_down(
@@ -884,97 +986,137 @@ impl GhosttyTerminalView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
-        // Cmd+Click opens HTTP(S) URLs or existing local file paths cleanly even over TUI apps.
-        if event.button == MouseButton::Left && event.modifiers.platform {
-            let (col, row) = self.cell_at_point(event.position);
-            if let Some(line) = self.last_grid_text.get(row)
-                && let Some(target) =
-                    extract_url_at(line, col).or_else(|| extract_file_link_at(line, col))
-            {
-                self.selecting = false;
-                self.mouse_button_down = None;
-                open_external_path(&target);
-                cx.stop_propagation();
-                return;
-            }
+        // With ⌘ either button opens what is under it, also in programs that take the mouse.
+        if event.modifiers.platform
+            && matches!(event.button, MouseButton::Left | MouseButton::Right)
+            && let Some(link) = self.link_at(event.position)
+        {
+            link.open();
+            cx.stop_propagation();
+            return;
         }
 
-        self.mouse_button_down = Some(event.button);
-
-        if self.is_mouse_reporting(&event.modifiers) {
+        let reported = self.is_mouse_reporting(&event.modifiers);
+        if !reported && event.button != MouseButton::Left {
+            return;
+        }
+        self.press = Some(Press { button: event.button, reported });
+        self.pointer = event.position;
+        if reported {
+            self.clear_selection();
             self.encode_and_send_mouse(
                 VtMouseAction::Press,
                 gpui_button_to_vt(event.button),
                 event.position,
                 &event.modifiers,
             );
-            return;
-        }
-
-        if event.button != MouseButton::Left {
-            return;
-        }
-        let (col, row) = self.cell_at_point(event.position);
-        match event.click_count {
-            2 => {
-                self.selecting = false;
-                if let Some((s, e)) = self.word_bounds_at(col, row) {
-                    self.selection = Some(((s, row), (e, row)));
-                }
-            }
-            3.. => {
-                self.selecting = false;
-                let max_col = self
-                    .last_grid_text
-                    .get(row)
-                    .map(|r| r.len())
-                    .unwrap_or(self.cols as usize)
-                    .saturating_sub(1);
-                self.selection = Some(((0, row), (max_col, row)));
-            }
-            _ => {
-                self.selecting = true;
-                self.selection = Some(((col, row), (col, row)));
-            }
+        } else if self.start_selection(event).is_none() {
+            self.clear_selection();
         }
         cx.notify();
     }
 
-    fn on_mouse_move(
-        &mut self,
-        event: &MouseMoveEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_mouse_reporting(&event.modifiers) {
-            let btn = event.pressed_button.and_then(gpui_button_to_vt);
-            self.encode_and_send_mouse(VtMouseAction::Motion, btn, event.position, &event.modifiers);
-            return;
+    /// Selects a word or a line on the second and third click. The first only marks where a drag
+    /// starts.
+    fn start_selection(&mut self, event: &MouseDownEvent) -> Option<()> {
+        if event.click_count == 1 {
+            self.gesture.reset(&self.terminal);
         }
-        if self.selecting {
-            let cell = self.cell_at_point(event.position);
-            if let Some((start, _)) = self.selection {
-                self.selection = Some((start, cell));
-                cx.notify();
-            }
+        let (x, y) = self.vt_position(event.position);
+        let at = self.terminal.grid_ref(VtPoint::Viewport(self.cell_at_point(event.position))).ok()?;
+        let mut press = PressEvent::new().ok()?;
+        press.set_position(x.into(), y.into()).ok()?;
+        press.set_time(self.started_at.elapsed()).ok()?;
+        // macOS has already told which clicks belong together.
+        press.set_repeat_interval(Duration::from_secs(60)).ok()?;
+        press.set_repeat_distance(f64::from(self.cell_w * 2.0)).ok()?;
+        press.set_word_boundary_codepoints(WORD_ENDS).ok()?;
+        let selected = press.apply(&mut self.gesture, &self.terminal, at).ok()??;
+        self.terminal.set_selection(Some(&selected)).ok().map(|_| ())
+    }
+
+    fn drag_geometry(&self) -> Geometry {
+        let (cell_width, cell_height) = self.vt_cell();
+        Geometry {
+            columns: self.cols.into(),
+            cell_width,
+            padding_left: 0,
+            screen_height: u32::from(self.rows) * cell_height,
         }
     }
 
-    fn on_mouse_up(&mut self, event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
-        let was_down = self.mouse_button_down.take();
-        if self.is_mouse_reporting(&event.modifiers) {
-            let btn = was_down
-                .or(Some(event.button))
-                .and_then(gpui_button_to_vt);
-            self.encode_and_send_mouse(
-                VtMouseAction::Release,
-                btn,
-                event.position,
-                &event.modifiers,
-            );
-            return;
+    fn drag_selection(&mut self) -> Option<()> {
+        let (x, y) = self.vt_position(self.pointer);
+        let geometry = self.drag_geometry();
+        let at = self.terminal.grid_ref(VtPoint::Viewport(self.cell_at_point(self.pointer))).ok()?;
+        let mut drag = DragEvent::new().ok()?;
+        drag.set_position(x.into(), y.into()).ok()?;
+        drag.set_word_boundary_codepoints(WORD_ENDS).ok()?;
+        let selected = drag.apply(&mut self.gesture, &self.terminal, at, geometry).ok()?;
+        self.terminal.set_selection(selected.as_ref()).ok().map(|_| ())
+    }
+
+    /// Scrolls on while text is selected past the top or the bottom.
+    fn autoscroll(&mut self) -> bool {
+        if !self.press.as_ref().is_some_and(|press| !press.reported) {
+            return false;
         }
-        self.selecting = false;
+        let lines = match self.gesture.autoscroll(&self.terminal) {
+            Ok(Autoscroll::Up) => -1,
+            Ok(Autoscroll::Down) => 1,
+            _ => return false,
+        };
+        self.terminal.scroll_viewport(ScrollViewport::Delta(lines));
+        self.refresh_scrollbar_state();
+        let (x, y) = self.vt_position(self.pointer);
+        let (geometry, at) = (self.drag_geometry(), self.cell_at_point(self.pointer));
+        let selected = AutoscrollTickEvent::new().and_then(|mut tick| {
+            tick.set_position(x.into(), y.into())?;
+            tick.set_word_boundary_codepoints(WORD_ENDS)?;
+            tick.apply(&mut self.gesture, &self.terminal, at, geometry)
+        });
+        if let Ok(Some(selected)) = selected {
+            let _ = self.terminal.set_selection(Some(&selected));
+        }
+        true
+    }
+
+    /// Hears of the mouse all over the window, so a drag may leave the terminal.
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, hovered: bool, cx: &mut Context<Self>) {
+        self.hovered = hovered;
+        if self.link_shown || (hovered && event.modifiers.platform) {
+            cx.notify();
+        }
+        match &self.press {
+            // Let go where the window didn't hear of it.
+            Some(press) if event.pressed_button != Some(press.button) => {
+                let button = press.button;
+                self.let_go(button, event.position, &event.modifiers, cx);
+            }
+            Some(press) if press.reported => {
+                let button = gpui_button_to_vt(press.button);
+                self.encode_and_send_mouse(VtMouseAction::Motion, button, event.position, &event.modifiers);
+            }
+            Some(_) => {
+                self.pointer = event.position;
+                self.drag_selection();
+                cx.notify();
+            }
+            None if hovered && self.is_mouse_reporting(&event.modifiers) => {
+                self.encode_and_send_mouse(VtMouseAction::Motion, None, event.position, &event.modifiers);
+            }
+            None => {}
+        }
+    }
+
+    fn let_go(&mut self, button: MouseButton, at: Point<Pixels>, mods: &Modifiers, cx: &mut Context<Self>) {
+        let Some(press) = self.press.take_if(|press| press.button == button) else { return };
+        if press.reported {
+            self.encode_and_send_mouse(VtMouseAction::Release, gpui_button_to_vt(button), at, mods);
+        } else if let Ok(mut release) = ReleaseEvent::new() {
+            let cell = self.terminal.grid_ref(VtPoint::Viewport(self.cell_at_point(at))).ok();
+            let _ = release.apply(&mut self.gesture, &self.terminal, cell);
+        }
         cx.notify();
     }
 
@@ -1053,7 +1195,14 @@ impl GhosttyTerminalView {
     fn copy(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(text) = self.selected_text() else { return false };
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.selection = None;
+        self.clear_selection();
+        cx.notify();
+        true
+    }
+
+    fn select_all(&mut self, cx: &mut Context<Self>) -> bool {
+        let all = self.terminal.select_all().ok().flatten();
+        let _ = self.terminal.set_selection(all.as_ref());
         cx.notify();
         true
     }
@@ -1064,7 +1213,7 @@ impl GhosttyTerminalView {
         };
         self.terminal.scroll_viewport(ScrollViewport::Bottom);
         self.scrolled_up_lines = 0;
-        self.selection = None;
+        self.clear_selection();
         self.refresh_scrollbar_state();
         let bracketed = self.terminal.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
         self.send_bytes(&encode_paste_bytes(&text, bracketed));
@@ -1083,7 +1232,11 @@ impl GhosttyTerminalView {
         cx.notify();
     }
 
-    fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // Keys pressed in the find bar pass by here too.
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
         // Deletes to the start of the line, as in any text field. Programs know that as Ctrl+U.
         let delete_line;
         let ks = if event.keystroke.key == "backspace"
@@ -1099,6 +1252,7 @@ impl GhosttyTerminalView {
             let done = match ks.key.as_str() {
                 "c" => self.copy(cx),
                 "v" => self.paste(cx),
+                "a" => self.select_all(cx),
                 _ => return,
             };
             if done {
@@ -1120,7 +1274,7 @@ impl GhosttyTerminalView {
         self.terminal.scroll_viewport(ScrollViewport::Bottom);
         self.scrolled_up_lines = 0;
         self.refresh_scrollbar_state();
-        self.selection = None;
+        self.clear_selection();
 
         if let Some(seq) = encode_keystroke_ghostty(&mut self.key_encoder, &self.terminal, ks) {
             self.send_bytes(&seq);
@@ -1353,7 +1507,7 @@ impl EntityInputHandler for GhosttyTerminalView {
             self.terminal.scroll_viewport(ScrollViewport::Bottom);
             self.scrolled_up_lines = 0;
             self.refresh_scrollbar_state();
-            self.selection = None;
+            self.clear_selection();
             self.send_bytes(text.as_bytes());
         }
         cx.notify();
@@ -1425,6 +1579,10 @@ struct GhosttyPrepaint {
     cursor_quad: Option<PaintQuad>,
     ime_overlay: Option<(PaintQuad, Point<Pixels>, ShapedLine)>,
     scrollbar_thumb: Option<PaintQuad>,
+    /// Where the link under the mouse goes, if its text needn't say so.
+    link_target: Option<(PaintQuad, Point<Pixels>, ShapedLine)>,
+    over_link: bool,
+    hitbox: Hitbox,
     cell_w: f32,
     cell_h: f32,
 }
@@ -1510,9 +1668,9 @@ impl gpui::Element for GhosttyCanvasElement {
         let inner_h = (f32::from(bounds.size.height) - PAD_TOP - PAD_BOTTOM).max(80.0);
         let fit_cols = ((inner_w / cell_w).floor() as u16).clamp(20, 400);
         let fit_rows = ((inner_h / cell_h).floor() as u16).clamp(6, 200);
-        let scale = self.view.update(cx, |view, _| {
+        let scale = self.view.update(cx, |view, cx| {
             view.set_fit(fit_cols, fit_rows);
-            let _ = view.drain_stream();
+            let _ = view.drain_stream(cx);
             view.foreign_scale(inner_w, inner_h, cell_w, cell_h)
         });
         if scale < 1.0 {
@@ -1529,14 +1687,13 @@ impl gpui::Element for GhosttyCanvasElement {
             scrolled_up_lines,
             term_rows,
             find_matches,
-            find_active_idx,
-        ) = self.view.update(cx, |view, cx| {
+            link,
+        ) = self.view.update(cx, |view, _| {
             view.last_bounds = Some(Bounds::new(origin, size(px(inner_w), px(inner_h))));
             view.cell_w = cell_w;
             view.cell_h = cell_h;
 
             let mut grid_rows: Vec<Vec<CachedCell>> = Vec::new();
-            let mut plain_grid: Vec<Vec<String>> = Vec::new();
             let mut below_bg = Vec::new();
             let mut below_text = Vec::new();
             let mut above_text = Vec::new();
@@ -1544,7 +1701,6 @@ impl gpui::Element for GhosttyCanvasElement {
             let mut default_bg_rgb = hsla_to_rgb(theme.canvas_bg);
             let mut default_fg_rgb = hsla_to_rgb(theme.fg);
             let mut palette_snapshot: Option<[RgbColor; 256]> = None;
-            let norm_sel = view.normalized_selection();
             let held = view.is_held();
 
             if !held && let Ok(snapshot) = view.render_state.update(&view.terminal) {
@@ -1602,7 +1758,10 @@ impl gpui::Element for GhosttyCanvasElement {
                             continue;
                         }
                         let mut cells = Vec::with_capacity(view.cols as usize);
-                        let mut plain = Vec::with_capacity(view.cols as usize);
+                        let selected = row.selection().ok().flatten();
+                        let is_selected = |col: usize| {
+                            selected.as_ref().is_some_and(|s| (s.start_x as usize..=s.end_x as usize).contains(&col))
+                        };
                         if let Ok(mut cell_it) = view.cell_iter.update(row) {
                             let mut col_idx = 0usize;
                             while let Some(cell) = cell_it.next() {
@@ -1616,7 +1775,6 @@ impl gpui::Element for GhosttyCanvasElement {
                                 if is_kitty_placeholder {
                                     text.clear();
                                 }
-                                plain.push(text.clone());
                                 let style = cell.style().unwrap_or_default();
                                 let mut fg_rgb = cell
                                     .fg_color()
@@ -1647,7 +1805,7 @@ impl gpui::Element for GhosttyCanvasElement {
                                 let mut fg = rgb_to_hsla(fg_rgb);
                                 let mut bg = bg_rgb.map(rgb_to_hsla);
 
-                                if selection_contains(norm_sel, col_idx, row_idx) {
+                                if is_selected(col_idx) {
                                     bg = Some(with_alpha(theme.primary, 0.38));
                                 }
                                 if style.faint {
@@ -1676,7 +1834,7 @@ impl gpui::Element for GhosttyCanvasElement {
                                     text,
                                     wide,
                                     fg,
-                                    bg: if is_kitty_placeholder && !selection_contains(norm_sel, col_idx, row_idx) {
+                                    bg: if is_kitty_placeholder && !is_selected(col_idx) {
                                         None
                                     } else {
                                         bg
@@ -1699,13 +1857,11 @@ impl gpui::Element for GhosttyCanvasElement {
                             }
                         }
                         grid_rows.push(cells);
-                        plain_grid.push(plain);
                         row_idx += 1;
                     }
                 }
             }
             if !held {
-                view.last_grid_text = plain_grid;
                 view.frame = Rc::new(GridFrame {
                     rows: grid_rows,
                     cursor: cursor_out,
@@ -1715,24 +1871,16 @@ impl gpui::Element for GhosttyCanvasElement {
                     bg: Some(default_bg_rgb),
                 });
             }
-            let find_matches = if view.find_open {
-                let q = view.find_input.read(cx).text().to_string();
-                find_terminal_grid_matches(&view.last_grid_text, &q)
-            } else {
-                Vec::new()
-            };
-            let find_active_idx = if find_matches.is_empty() {
-                0
-            } else {
-                view.find_idx % find_matches.len()
-            };
+            let wants_link = view.hovered && view.press.is_none() && window.modifiers().platform;
+            let link = wants_link.then(|| view.link_at(window.mouse_position())).flatten();
+            view.link_shown = link.is_some();
             (
                 view.frame.clone(),
                 view.scrollbar_state,
                 view.scrolled_up_lines,
                 view.rows,
-                find_matches,
-                find_active_idx,
+                view.matches_shown(),
+                link,
             )
         });
 
@@ -1764,18 +1912,17 @@ impl gpui::Element for GhosttyCanvasElement {
             }
 
             // 1b. Paint Terminal Cmd+F search match highlights on Metal GPU.
-            for (m_idx, &(mr, mc0, mc1)) in find_matches.iter().enumerate() {
-                if mr == r_idx && mc1 > mc0 {
-                    let is_active = m_idx == find_active_idx;
-                    let hl_col = if is_active {
+            for (found_row, cols, is_active) in &find_matches {
+                if *found_row == r_idx {
+                    let hl_col = if *is_active {
                         with_alpha(theme.warning, if theme.dark { 0.58 } else { 0.48 })
                     } else {
                         with_alpha(theme.warning, if theme.dark { 0.26 } else { 0.22 })
                     };
                     cell_bg_quads.push(fill(
                         Bounds::new(
-                            point(origin.x + px(mc0 as f32 * cell_w), row_y),
-                            size(px((mc1 - mc0) as f32 * cell_w), px(cell_h)),
+                            point(origin.x + px(cols.start as f32 * cell_w), row_y),
+                            size(px(cols.len() as f32 * cell_w), px(cell_h)),
                         ),
                         hl_col,
                     ));
@@ -1995,6 +2142,45 @@ impl gpui::Element for GhosttyCanvasElement {
                     .corner_radii(Corners::all(px(1.5)))
             });
 
+        let mut link_target = None;
+        if let Some(link) = &link {
+            for (row, cols) in &link.spans {
+                if (0..i64::from(term_rows)).contains(row) {
+                    let x = origin.x + px(cols.start as f32 * cell_w);
+                    let y = origin.y + px((*row + 1) as f32 * cell_h - 2.0);
+                    let width = px(cols.len() as f32 * cell_w);
+                    decoration_quads.push(fill(Bounds::new(point(x, y), size(width, px(1.0))), theme.primary));
+                }
+            }
+            if link.hidden {
+                let fits = ((inner_w - 24.0) / m_w) as usize;
+                let mut text: String = link.target.chars().filter(|c| !c.is_control()).take(fits).collect();
+                if link.target.chars().count() > fits {
+                    text.pop();
+                    text.push('…');
+                }
+                let run = TextRun {
+                    len: text.len(),
+                    font: base_font.clone(),
+                    color: theme.fg,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped = window.text_system().shape_line(text.into(), px(base_size), &[run], None);
+                let at = point(bounds.left() + px(8.0), bounds.bottom() - px(cell_h + 12.0));
+                let pill = fill(
+                    Bounds::new(at, size(shaped.width + px(16.0), px(cell_h + 6.0))),
+                    theme.popover,
+                );
+                link_target = Some((
+                    pill.corner_radii(Corners::all(px(6.0))),
+                    at + point(px(8.0), px(3.0)),
+                    shaped,
+                ));
+            }
+        }
+
         GhosttyPrepaint {
             bg_quad,
             cell_bg_quads,
@@ -2004,6 +2190,9 @@ impl gpui::Element for GhosttyCanvasElement {
             cursor_quad,
             ime_overlay,
             scrollbar_thumb,
+            link_target,
+            over_link: link.is_some(),
+            hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
             cell_w,
             cell_h,
         }
@@ -2022,6 +2211,24 @@ impl gpui::Element for GhosttyCanvasElement {
         // Register native IME handler while terminal is focused so CJK/Pinyin/Kana commits cleanly.
         let fh = self.view.read(cx).focus_handle.clone();
         window.handle_input(&fh, ElementInputHandler::new(bounds, self.view.clone()), cx);
+        if prepaint.over_link {
+            window.set_cursor_style(CursorStyle::PointingHand, &prepaint.hitbox);
+        }
+        let (view, hitbox) = (self.view.clone(), prepaint.hitbox.clone());
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase.bubble() {
+                let hovered = hitbox.is_hovered(window);
+                view.update(cx, |view, cx| view.on_mouse_move(event, hovered, cx));
+            }
+        });
+        let view = self.view.clone();
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+            if phase.bubble() {
+                view.update(cx, |view, cx| {
+                    view.let_go(event.button, event.position, &event.modifiers, cx);
+                });
+            }
+        });
 
         let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_TOP));
 
@@ -2079,6 +2286,10 @@ impl gpui::Element for GhosttyCanvasElement {
         }
         if let Some(thumb) = &prepaint.scrollbar_thumb {
             window.paint_quad(thumb.clone());
+        }
+        if let Some((pill, pos, line)) = &prepaint.link_target {
+            window.paint_quad(pill.clone());
+            let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
         }
     }
 }
@@ -2203,7 +2414,8 @@ impl Render for GhosttyTerminalView {
         let view = cx.entity().clone();
         let (th, lang) = (self.theme, self.lang);
         let scrolled_up = self.scrolled_up_lines.max(0);
-        let show_scroll_pill = scrolled_up > 0;
+        // The find bar takes its place.
+        let show_scroll_pill = scrolled_up > 0 && self.search.is_none();
         let show_exit_pill = self.session_exited;
         let exit_msg = self
             .status_line
@@ -2225,14 +2437,12 @@ impl Render for GhosttyTerminalView {
             .on_action(cx.listener(|this, _: &InputPaste, _, cx| {
                 this.paste(cx);
             }))
+            .on_action(cx.listener(|this, _: &InputSelectAll, _, cx| {
+                this.select_all(cx);
+            }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_up(MouseButton::Right, cx.listener(Self::on_mouse_up))
-            .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_scroll(cx.listener(Self::on_scroll_wheel))
             .child(GhosttyCanvasElement { view })
             .when(show_scroll_pill, |d| {
@@ -2263,17 +2473,11 @@ impl Render for GhosttyTerminalView {
                         .child(label),
                 )
             })
-            .when(self.find_open, |d| {
-                let q = self.find_input.read(cx).text().to_string();
-                let matches = find_terminal_grid_matches(&self.last_grid_text, &q);
-                let total = matches.len();
-                let active_pos = if total > 0 { self.find_idx % total } else { 0 };
-                let has_q = !q.trim().is_empty();
-                let badge = if total == 0 {
-                    "0 / 0".to_string()
-                } else {
-                    format!("{} / {}", active_pos + 1, total)
-                };
+            .when_some(self.search.as_ref(), |d, search| {
+                let total = search.total_matches().unwrap_or(0);
+                let current = search.selected_index().ok().flatten().map_or(0, |index| index + 1);
+                let has_q = matches!(search.needle(), Ok(Some(_)));
+                let badge = format!("{current} / {total}");
                 let bar = div()
                     .key("term-find-bar")
                     .w(px(310.0))
@@ -2407,77 +2611,17 @@ fn find_placeholder(lang: Lang) -> &'static str {
     tr(lang, "Find in terminal…", "在终端中查找…")
 }
 
-fn selection_contains(
-    sel: Option<((usize, usize), (usize, usize))>,
-    col: usize,
-    row: usize,
-) -> bool {
-    let Some(((sc, sr), (ec, er))) = sel else {
-        return false;
-    };
-    if row < sr || row > er {
-        return false;
-    }
-    if sr == er {
-        col >= sc && col <= ec
-    } else if row == sr {
-        col >= sc
-    } else if row == er {
-        col <= ec
-    } else {
-        true
-    }
-}
-
 /// Returns true when a cell grapheme is a Kitty Graphics Protocol Unicode placeholder (`U+10EEEE`),
 /// whose fg/underline colors encode image/placement IDs and must never be painted as text.
 pub(crate) fn is_kitty_placeholder_grapheme(text: &str) -> bool {
     text.chars().next() == Some('\u{10EEEE}')
 }
 
-/// Case-insensitive substring search across the terminal viewport grid.
-/// Returns `(row, start_col, end_col_exclusive)` tuples for Metal GPU cell highlight quads.
-pub(crate) fn find_terminal_grid_matches(
-    grid: &[Vec<String>],
-    query: &str,
-) -> Vec<(usize, usize, usize)> {
-    let needle = query.trim().to_lowercase();
-    if needle.is_empty() {
-        return Vec::new();
-    }
-    let needle_chars: Vec<char> = needle.chars().collect();
-    let nlen = needle_chars.len();
-    let mut out = Vec::new();
-    for (r_idx, row) in grid.iter().enumerate() {
-        // Flatten cells into (col_idx, lower_char) pairs so multi-width/empty cells map cleanly.
-        let mut flat: Vec<(usize, char)> = Vec::with_capacity(row.len());
-        for (c_idx, cell) in row.iter().enumerate() {
-            if cell.is_empty() {
-                flat.push((c_idx, ' '));
-            } else {
-                for ch in cell.chars() {
-                    for lc in ch.to_lowercase() {
-                        flat.push((c_idx, lc));
-                    }
-                }
-            }
-        }
-        if flat.len() < nlen {
-            continue;
-        }
-        let mut i = 0usize;
-        while i + nlen <= flat.len() {
-            if (0..nlen).all(|k| flat[i + k].1 == needle_chars[k]) {
-                let c0 = flat[i].0;
-                let c1 = flat[i + nlen - 1].0 + 1;
-                out.push((r_idx, c0, c1));
-                i += nlen;
-            } else {
-                i += 1;
-            }
-        }
-    }
-    out
+/// The text a program puts on the clipboard, as those on other machines have to do it (OSC 52).
+fn written_text(write: ClipboardWrite) -> Option<String> {
+    let text = write.contents.into_iter().find(|content| content.mime.starts_with("text/plain"))?;
+    let text = String::from_utf8(text.data).ok()?;
+    (write.location == ClipboardLocation::Standard && !text.is_empty()).then_some(text)
 }
 
 /// What pasting `item` types. Copied files go in as their quoted paths, which agents attach: the
@@ -2497,169 +2641,14 @@ pub(crate) fn quote_path(path: &str) -> String {
     format!("'{}'", path.replace('\'', r"'\''"))
 }
 
-/// Encodes clipboard text for terminal paste, wrapping in bracketed paste markers
-/// (`\x1b[200~` .. `\x1b[201~`) and stripping any embedded end marker when mode 2004 is active.
+/// Encodes clipboard text for the program: line ends as the return key sends them, or between
+/// markers for a program that takes pastes. Control characters in it can't pose as keys.
 pub(crate) fn encode_paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
-    if !bracketed {
-        return text.as_bytes().to_vec();
-    }
-    let sanitized = text.replace("\x1b[201~", "");
-    let mut payload = Vec::with_capacity(sanitized.len() + 12);
-    payload.extend_from_slice(b"\x1b[200~");
-    payload.extend_from_slice(sanitized.as_bytes());
-    payload.extend_from_slice(b"\x1b[201~");
-    payload
-}
-
-/// Computes inclusive `(start_col, end_col)` word bounds around `col` in a terminal row.
-pub(crate) fn word_bounds_in_row(row_cells: &[String], col: usize) -> Option<(usize, usize)> {
-    if col >= row_cells.len() {
-        return None;
-    }
-    let is_word = |s: &str| {
-        s.chars()
-            .next()
-            .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '~'))
-    };
-    if !is_word(&row_cells[col]) {
-        return Some((col, col));
-    }
-    let mut s = col;
-    while s > 0 && is_word(&row_cells[s - 1]) {
-        s -= 1;
-    }
-    let mut e = col;
-    while e + 1 < row_cells.len() && is_word(&row_cells[e + 1]) {
-        e += 1;
-    }
-    Some((s, e))
-}
-
-fn is_blank_cell(cell: &str) -> bool {
-    cell.is_empty() || cell.chars().all(char::is_whitespace)
-}
-
-fn contiguous_token_at(row_cells: &[String], col: usize) -> Option<(String, usize, usize)> {
-    if col >= row_cells.len() || is_blank_cell(&row_cells[col]) {
-        return None;
-    }
-    let mut start = col;
-    while start > 0 && !is_blank_cell(&row_cells[start - 1]) {
-        start -= 1;
-    }
-    let mut end = col;
-    while end + 1 < row_cells.len() && !is_blank_cell(&row_cells[end + 1]) {
-        end += 1;
-    }
-    let mut token = String::new();
-    let mut col_byte_start = 0usize;
-    let mut col_byte_end = 0usize;
-    for (idx, cell) in row_cells.iter().enumerate().take(end + 1).skip(start) {
-        let b0 = token.len();
-        token.push_str(cell);
-        if idx == col {
-            col_byte_start = b0;
-            col_byte_end = token.len();
-        }
-    }
-    Some((token, col_byte_start, col_byte_end))
-}
-
-/// Trims trailing sentence/wrapper punctuation from a URL candidate while preserving balanced
-/// parentheses/brackets inside URLs such as Wikipedia links.
-fn trim_url_trailing_punctuation(mut url: &str) -> &str {
-    loop {
-        let Some(last) = url.chars().last() else {
-            break;
-        };
-        let should_trim = match last {
-            '.' | ',' | '\'' | '"' | ';' | '>' | '}' | ':' => true,
-            ')' => {
-                let opens = url.bytes().filter(|&b| b == b'(').count();
-                let closes = url.bytes().filter(|&b| b == b')').count();
-                closes > opens
-            }
-            ']' => {
-                let opens = url.bytes().filter(|&b| b == b'[').count();
-                let closes = url.bytes().filter(|&b| b == b']').count();
-                closes > opens
-            }
-            _ => false,
-        };
-        if should_trim {
-            url = &url[..url.len() - last.len_utf8()];
-        } else {
-            break;
-        }
-    }
-    url
-}
-
-/// Extracts an `https://` or `http://` URL covering `col` in a terminal row, trimming trailing
-/// punctuation such as `.`, `,`, `)`, `]`, `'`, and `"`.
-pub(crate) fn extract_url_at(row_cells: &[String], col: usize) -> Option<String> {
-    let (token, col_b0, col_b1) = contiguous_token_at(row_cells, col)?;
-    let mut search_from = 0usize;
-    while search_from < token.len() {
-        let rest = &token[search_from..];
-        let next_https = rest.find("https://").map(|i| (i, 8usize));
-        let next_http = rest.find("http://").map(|i| (i, 7usize));
-        let Some((rel_idx, scheme_len)) = (match (next_https, next_http) {
-            (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        }) else {
-            break;
-        };
-        let abs_start = search_from + rel_idx;
-        let raw = &token[abs_start..];
-        let trimmed = trim_url_trailing_punctuation(raw);
-        let abs_end = abs_start + trimmed.len();
-        if trimmed.len() > scheme_len && col_b0 < abs_end && col_b1 > abs_start {
-            return Some(trimmed.to_string());
-        }
-        search_from = abs_start + scheme_len;
-    }
-    None
-}
-
-/// Extracts an existing local filesystem path (`/...`, `~/...`, or `file://...`) at `col`,
-/// stripping optional `:line[:col]` suffixes and surrounding quotes/brackets.
-fn extract_file_link_at(row_cells: &[String], col: usize) -> Option<String> {
-    let (token, _, _) = contiguous_token_at(row_cells, col)?;
-    let cleaned = token.trim_matches(|c: char| {
-        matches!(
-            c,
-            '"' | '\'' | '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';' | ':'
-        )
-    });
-    if cleaned.is_empty() {
-        return None;
-    }
-    let stripped = cleaned.strip_prefix("file://").unwrap_or(cleaned);
-    // Strip trailing `:line` or `:line:col` markers common in compiler/grep diagnostics.
-    let mut path_part = stripped;
-    for _ in 0..2 {
-        if let Some((head, tail)) = path_part.rsplit_once(':')
-            && !head.is_empty()
-            && !tail.is_empty()
-            && tail.bytes().all(|b| b.is_ascii_digit())
-        {
-            path_part = head;
-        } else {
-            break;
-        }
-    }
-    let resolved = if let Some(rest) = path_part.strip_prefix("~/") {
-        let home = std::env::var("HOME").ok()?;
-        format!("{home}/{rest}")
-    } else if path_part.starts_with('/') {
-        path_part.to_string()
-    } else {
-        return None;
-    };
-    std::path::Path::new(&resolved).exists().then_some(resolved)
+    let mut text = text.replace("\r\n", "\n").into_bytes();
+    let mut out = vec![0; text.len() + 16];
+    let len = vt_paste::encode(&mut text, bracketed, &mut out).unwrap_or(0);
+    out.truncate(len);
+    out
 }
 
 /// Computes `(thumb_y, thumb_height)` inside `[track_top, track_top + track_height]` when
@@ -2892,77 +2881,13 @@ mod tests {
         assert_eq!(out, b"\x1b[<0;3;3M");
     }
 
-    fn row_cells(s: &str) -> Vec<String> {
-        s.chars().map(|c| c.to_string()).collect()
-    }
-
     #[test]
-    fn extract_url_at_detects_http_https_and_trims_trailing_punctuation() {
-        let cells = row_cells("See (https://example.com/docs/v1), and http://localhost:8080/api.");
-        // Click inside the https URL
-        let https_col = "See (https://".len();
-        assert_eq!(
-            extract_url_at(&cells, https_col).as_deref(),
-            Some("https://example.com/docs/v1")
-        );
-        // Click on the leading '(' outside the URL should return None
-        assert_eq!(extract_url_at(&cells, 4), None);
-        // Click inside the http URL with trailing period
-        let http_col = "See (https://example.com/docs/v1), and http://local".len();
-        assert_eq!(
-            extract_url_at(&cells, http_col).as_deref(),
-            Some("http://localhost:8080/api")
-        );
-
-        // Quoted & bracketed URLs
-        let quoted = row_cells("url=[\"https://karas.dev/guide\"];");
-        assert_eq!(
-            extract_url_at(&quoted, 10).as_deref(),
-            Some("https://karas.dev/guide")
-        );
-
-        // Balanced parentheses inside Wikipedia-style URLs are preserved
-        let wiki = row_cells("https://en.wikipedia.org/wiki/Rust_(lang).");
-        assert_eq!(
-            extract_url_at(&wiki, 12).as_deref(),
-            Some("https://en.wikipedia.org/wiki/Rust_(lang)")
-        );
-
-        // Non-URL text and bare scheme return None
-        let plain = row_cells("hello world https://");
-        assert_eq!(extract_url_at(&plain, 2), None);
-        assert_eq!(extract_url_at(&plain, 14), None);
-    }
-
-    #[test]
-    fn word_bounds_in_row_selects_contiguous_word_and_paths() {
-        let cells = row_cells("cargo test crates/karas-gpui/src/terminal_view.rs --nocapture");
-        // Click inside "cargo"
-        assert_eq!(word_bounds_in_row(&cells, 2), Some((0, 4)));
-        // Click on space returns single cell
-        assert_eq!(word_bounds_in_row(&cells, 5), Some((5, 5)));
-        // Click inside file path selects the whole contiguous path token
-        let path_start = "cargo test ".len();
-        let path_end = path_start + "crates/karas-gpui/src/terminal_view.rs".len() - 1;
-        assert_eq!(
-            word_bounds_in_row(&cells, path_start + 10),
-            Some((path_start, path_end))
-        );
-        // Out-of-bounds returns None
-        assert_eq!(word_bounds_in_row(&cells, cells.len()), None);
-    }
-
-    #[test]
-    fn encode_paste_bytes_wraps_bracketed_mode_and_sanitizes_end_sequence() {
+    fn a_paste_is_typed_as_lines_or_marked_and_cant_pose_as_keys() {
         assert_eq!(encode_paste_bytes("ls -la", false), b"ls -la");
-        assert_eq!(
-            encode_paste_bytes("ls -la\n", true),
-            b"\x1b[200~ls -la\n\x1b[201~"
-        );
-        assert_eq!(
-            encode_paste_bytes("foo\x1b[201~rm -rf /", true),
-            b"\x1b[200~foorm -rf /\x1b[201~"
-        );
+        assert_eq!(encode_paste_bytes("a\nb\r\nc", false), b"a\rb\rc");
+        assert_eq!(encode_paste_bytes("a\r\nb\n", true), b"\x1b[200~a\nb\n\x1b[201~");
+        let posing = encode_paste_bytes("foo\x1b[201~rm -rf /", true);
+        assert_eq!(posing.iter().filter(|byte| **byte == 0x1b).count(), 2);
     }
 
     #[test]
@@ -2988,23 +2913,6 @@ mod tests {
         .unwrap();
         assert!((bot_h - 50.0).abs() < 0.01);
         assert!(((bot_y + bot_h) - 208.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn find_terminal_grid_matches_finds_case_insensitive_columns() {
-        let grid = vec![
-            vec!["h", "e", "l", "l", "o", " ", "K", "a", "r", "a", "s"]
-                .into_iter()
-                .map(String::from)
-                .collect(),
-            vec!["k", "a", "r", "a", "s", "!", " ", "K", "A", "R", "A", "S"]
-                .into_iter()
-                .map(String::from)
-                .collect(),
-        ];
-        let m = find_terminal_grid_matches(&grid, "karas");
-        assert_eq!(m, vec![(0, 6, 11), (1, 0, 5), (1, 7, 12)]);
-        assert!(find_terminal_grid_matches(&grid, "   ").is_empty());
     }
 
     #[test]

@@ -1341,11 +1341,12 @@ impl KarasApp {
     /// Attaches the terminal to the shown session while it is on screen, and only then: an attached
     /// viewer decides the size other clients of the same terminal get.
     fn sync_terminal(&mut self, cx: &mut Context<Self>) {
-        let addr = matches!(self.shown_surface(), ActiveSurface::Terminal | ActiveSurface::Split)
-            .then(|| self.active_pane().map(|p| p.address.clone()))
-            .flatten();
+        let shown = matches!(self.shown_surface(), ActiveSurface::Terminal | ActiveSurface::Split);
+        let pane = shown.then(|| self.active_pane()).flatten();
+        let addr = pane.map(|p| p.address.clone());
+        let folder = pane.and_then(|p| p.local_folder()).map(str::to_string);
         self.terminal_view
-            .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+            .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), folder.as_deref(), cx));
     }
 
     fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {

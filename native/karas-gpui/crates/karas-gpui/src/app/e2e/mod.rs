@@ -43,6 +43,9 @@ echo '{"models":[
 ]}'
 "#;
 
+/// Notes what it was asked to open.
+const OPEN: &str = "#!/bin/sh\necho \"$@\" >> \"$HOME/opened\"\n";
+
 struct E2e {
     cx: HeadlessAppContext,
     window: WindowHandle<KarasApp>,
@@ -92,7 +95,7 @@ fn run_apart(name: &str, core_given: bool) {
     }
     // Neither which other agents this machine has may matter, nor may a test open something.
     let nothing = "#!/bin/sh\n";
-    for (name, script) in [("omp", OMP), ("claude", nothing), ("open", nothing)] {
+    for (name, script) in [("omp", OMP), ("claude", nothing), ("open", OPEN)] {
         let program = home.join("bin").join(name);
         std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -345,6 +348,12 @@ impl E2e {
         self.until_text(text);
         let mut runs = crate::chat_selection::painted().into_iter();
         runs.find(|(run, _)| run.contains(text)).unwrap().1
+    }
+
+    /// What macOS was asked to open so far.
+    fn opened(&self) -> Vec<String> {
+        let opened = std::fs::read_to_string(self.home.join("opened")).unwrap_or_default();
+        opened.lines().map(str::to_string).collect()
     }
 
     fn clipboard(&mut self) -> String {
