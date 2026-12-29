@@ -355,7 +355,8 @@ const make = (t: Theme) =>
     input: { flex: 1, minWidth: 0, fontSize: 16, color: t.textPrimary, paddingVertical: 0 },
     clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     tabs: { flex: 1 },
-    list: { paddingHorizontal: 16 },
+    // A heading that folds is taller, so this puts the first one where it is on the other tabs.
+    list: { paddingHorizontal: 16, paddingTop: 8 },
     note: { margin: 20, fontSize: 14, lineHeight: 22, color: t.textSecondary },
     welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 36, paddingBottom: 150 },
     welcomeIcon: {
