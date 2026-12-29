@@ -83,7 +83,6 @@ enum ActiveModal {
     Settings,
     BotEditor,
     NewChat,
-    NewTopic,
     CommandPalette,
     CloseSession,
 }
@@ -295,12 +294,6 @@ impl KarasApp {
         });
         let topic_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
-            inp.font_size = theme.ui_font(cfg.ui.font_size);
-            inp.apply_theme(&theme);
-            inp
-        });
-        let topic_title_input = cx.new(|cx| {
-            let mut inp = KarasTextInput::new(cx, "", false, true);
             inp.font_size = theme.ui_font(cfg.ui.font_size);
             inp.apply_theme(&theme);
             inp
@@ -521,12 +514,6 @@ impl KarasApp {
             _ => {}
         })
         .detach();
-        let wh = window.window_handle();
-        cx.subscribe(&topic_title_input, move |this, _, ev, cx| match ev {
-            InputEvent::Submitted(_) => this.create_topic(wh, cx),
-            _ => cx.notify(),
-        })
-        .detach();
         cx.subscribe(&bot_name_input, |this, _, ev, cx| match ev {
             InputEvent::Submitted(_) => this.save_bot(cx),
             _ => cx.notify(),
@@ -659,14 +646,14 @@ impl KarasApp {
             bot_name_input,
             bot_prompt_input,
             side_input,
-            topics: TopicsState::new(topic_input, topic_title_input),
+            topics: TopicsState::new(topic_input),
             _bg_tasks: Vec::new(),
         };
 
         app.refresh_feed(FeedSlot::Main, cx);
         app.ensure_active_models_loaded(cx);
         app.refresh_inspector(cx);
-        app.listen_for_notices(wh, cx);
+        app.listen_for_notices(window.window_handle(), cx);
         cx.observe_window_activation(window, |app, window, _| {
             app.window_active = window.is_window_active();
         })
@@ -1212,7 +1199,6 @@ impl KarasApp {
             let first = match self.active_modal {
                 // The picker is worked with keys, which the composer would take otherwise.
                 ActiveModal::NewChat => Some(self.focus_handle.clone()),
-                ActiveModal::NewTopic => Some(self.topics.title.read(cx).focus_handle(cx)),
                 ActiveModal::BotEditor if self.bot_is_new => {
                     Some(self.bot_name_input.read(cx).focus_handle(cx))
                 }
@@ -1254,7 +1240,6 @@ impl KarasApp {
                         &self.font_search_input,
                         &self.bot_name_input,
                         &self.bot_prompt_input,
-                        &self.topics.title,
                     ]
                     .iter()
                     .any(|i| i.read(cx).focus_handle(cx).is_focused(window)));

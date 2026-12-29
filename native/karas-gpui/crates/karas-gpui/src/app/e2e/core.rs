@@ -413,6 +413,7 @@ impl FakeCore {
         let reads = matches!(
             method,
             "hello" | "terminal.list" | "terminal.get" | "doc.get" | "terminal.read" | "machine.exec"
+                | "machine.list"
         );
         if !reads {
             self.0.lock().calls.push((method.to_string(), params.clone()));
@@ -432,6 +433,7 @@ impl FakeCore {
                 "methods": karas_core::core_setup::METHODS,
             }),
             "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
+            "machine.list" => json!({ "machines": [{ "name": "win" }, { "name": "linux" }] }),
             "terminal.get" => self.terminal(&address),
             "terminal.run" => {
                 let address = self.start(params);

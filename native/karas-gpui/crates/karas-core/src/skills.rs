@@ -37,18 +37,19 @@ pub const SKILLS: &[Skill] = &[
     },
     Skill {
         id: "topic",
-        about: "group chats in which several agents work with the user",
+        about: "group chats for jobs in which several agents have to know what the others found",
         text: topic_cli::HELP,
         enabled: |s| s.topic,
     },
 ];
 
-/// What an agent started by Karas is told, `None` if every skill is off.
-pub fn agent_note(on: &SkillsConfig) -> Option<String> {
+/// What an agent started by Karas is told, `None` if every skill is off. Only bots and those they
+/// brought into a topic have a use for topics.
+pub fn agent_note(on: &SkillsConfig, topics: bool) -> Option<String> {
     let karas = workspace_cli::own_command()?;
     let list: Vec<String> = SKILLS
         .iter()
-        .filter(|s| (s.enabled)(on))
+        .filter(|s| (s.enabled)(on) && (topics || s.id != "topic"))
         .map(|s| format!("- {}: {}", s.id, s.about))
         .collect();
     (!list.is_empty()).then(|| {
@@ -89,12 +90,13 @@ mod tests {
     #[test]
     fn agents_only_hear_of_skills_that_are_on() {
         let mut on = SkillsConfig { openui: false, ..Default::default() };
-        let note = agent_note(&on).unwrap();
+        let note = agent_note(&on, true).unwrap();
         assert!(!note.contains("- openui") && note.contains("- diagrams") && note.contains("- topic"));
+        assert!(!agent_note(&on, false).unwrap().contains("- topic"));
         assert!(show(&["openui".to_string()], &on).is_err());
         assert!(show(&["diagrams".to_string()], &on).unwrap().contains("flowchart"));
         on = SkillsConfig { openui: false, diagrams: false, workspace: false, topic: false };
-        assert_eq!(agent_note(&on), None);
+        assert_eq!(agent_note(&on, true), None);
     }
 
     #[test]

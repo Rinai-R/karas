@@ -76,7 +76,7 @@ Agents started from Karas (omp, Claude Code, Codex and pi) are told which built-
 - `openui`: cards, tables, charts and forms in a reply. In the terminal view they appear above the terminal.
 - `diagrams`: Mermaid, SVG, formulas and pictures in a reply
 - `workspace`: arrange the sidebar, and open or close parts of the window
-- `topic`: group chats of several agents
+- `topic`: group chats of several agents. Only bots and the members of a topic are told of it.
 
 Sessions and scripts can use the app's own binary too:
 
@@ -86,6 +86,14 @@ dist/Karas.app/Contents/MacOS/Karas workspace help
 dist/Karas.app/Contents/MacOS/Karas topic help
 dist/Karas.app/Contents/MacOS/Karas app help
 ```
+
+## Topics
+
+A topic is a group chat for the few jobs in which several agents have to know what the others found. Bots start topics when a job needs one, so ask a bot for it. A topic is listed under the bot that leads it.
+
+- A bot always leads. Only that bot, or you, can bring members in, remove them and archive the topic. Other sessions can't start topics. This keeps agents to their part; it isn't a security boundary.
+- It is an inbox beside the members' work. Only an `@` wakes a member, in the one session it has: a bot in its main conversation, a worker in the session it already works in. An agent brought in by name gets a new session. The call brings that post, and one line each of up to 12 others. Members can call each other 60 times until you speak again.
+- The others hear of new posts in passing: up to 8 headlines, only when there is something new, and at most every three minutes while they work. A decision is told right away. omp and Claude Code get this from a hook that Karas passes when it starts them. Codex and the others get it only with the topic commands they run.
 
 ## Layout
 

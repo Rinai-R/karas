@@ -287,7 +287,6 @@ impl KarasApp {
                     on_delete,
                 }))
             }
-            ActiveModal::NewTopic => Some(self.render_new_topic(wh, cx)),
             ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
                 agents: &launchable_agents(&self.sessions.snapshot().installed_agents),
                 selected: self.new_chat_sel,

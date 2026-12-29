@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use crate::config::load_config;
 use crate::core_setup::CoreFit;
 use crate::skills::agent_note;
+use crate::topic_hook;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
 pub const FRAME_DATA: u8 = 0;
@@ -335,6 +336,8 @@ pub struct AgentStart {
     pub workspace: String,
     /// The topic it is a member's session in.
     pub topic: String,
+    /// It is a bot's main session.
+    pub is_bot: bool,
     /// What the agent is asked right away.
     pub task: String,
 }
@@ -550,12 +553,36 @@ impl HerdrClient {
         self.set_label(address, SEEN_LABEL, &turn.to_string())
     }
 
+    /// What a bot is told of the machines added to this core, as it can't know of them otherwise.
+    fn machines_note(&self) -> Option<String> {
+        let list = self.call("machine.list", json!({}), Duration::from_secs(5)).ok()?;
+        let names: Vec<&str> =
+            list["machines"].as_array()?.iter().filter_map(|m| m["name"].as_str()).collect();
+        (!names.is_empty()).then(|| {
+            format!(
+                "Other machines are connected to this computer: {}. `hc exec --on <machine> <command>` \
+                 runs a command there, `hc run --bg --on <machine> <agent> \"<task>\"` starts an agent \
+                 there, and `hc wait --children all` waits for those you started. `hc machine ls` \
+                 lists the machines as they are now, `hc --skill` has the rest.",
+                names.join(", ")
+            )
+        })
+    }
+
     /// Starts a session.
     pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
         let mut argv =
             build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
-        let note = agent_note(&load_config().0.skills).unwrap_or_default();
+        let skills = load_config().0.skills;
+        let topics = start.is_bot || !start.topic.is_empty();
+        let mut note = agent_note(&skills, topics).unwrap_or_default();
+        if topics && let Some(machines) = self.machines_note() {
+            note = format!("{note}\n\n{machines}").trim_start().to_string();
+        }
         argv.extend(instruction_args(&start.agent, &start.instructions, &note)?);
+        if topics && skills.topic {
+            argv.extend(topic_hook::args(&start.agent));
+        }
         let task = start.task.trim();
         if !task.is_empty() {
             if argv.is_empty() {
@@ -594,7 +621,7 @@ impl HerdrClient {
         let machine = parent.split_once('/').map(|(machine, _)| machine);
         let note = match machine {
             Some(_) => String::new(),
-            None => agent_note(&load_config().0.skills).unwrap_or_default(),
+            None => agent_note(&load_config().0.skills, false).unwrap_or_default(),
         };
         argv.extend(instruction_args(agent, "", &note)?);
         argv.push(prompt.to_string());

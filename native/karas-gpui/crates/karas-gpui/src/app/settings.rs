@@ -73,7 +73,6 @@ impl KarasApp {
                 &self.topics.input,
                 tr(lang, "Message everyone, @ calls a member…", "说点什么，@ 可以叫某个成员…"),
             ),
-            (&self.topics.title, tr(lang, "e.g. Release 0.4", "比如：0.4 发版")),
             (&self.search_input, tr(lang, "Filter chats…", "筛选会话…")),
             (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
             (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
@@ -122,12 +121,10 @@ impl KarasApp {
             i.font_size = ui_f - 0.5;
             i.apply_theme(&th);
         });
-        for input in [&self.topics.input, &self.topics.title] {
-            input.update(cx, |i, _| {
-                i.font_size = ui_f;
-                i.apply_theme(&th);
-            });
-        }
+        self.topics.input.update(cx, |i, _| {
+            i.font_size = ui_f;
+            i.apply_theme(&th);
+        });
         if let Some(browser) = &self.browser {
             let lang = self.lang;
             browser.update(cx, |b, cx| b.apply_theme(th, lang, cx));

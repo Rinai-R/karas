@@ -95,6 +95,24 @@ pub struct KarasProfileSession {
     pub local_only: bool,
 }
 
+impl KarasProfileSession {
+    /// The record of a session that was just started for a bot: its main one, or a worker's.
+    pub fn of_bot(bot: &str, base_prompt: &str, home: bool, address: &str) -> Self {
+        Self {
+            id: format!("s-{}", Uuid::new_v4()),
+            title: if home { "Home" } else { "Worker" }.to_string(),
+            owner: bot.to_string(),
+            home,
+            agent: "omp".to_string(),
+            base_prompt: base_prompt.to_string(),
+            address: address.to_string(),
+            created: chrono::Utc::now().timestamp_millis(),
+            source: "karas-gpui".to_string(),
+            ..Default::default()
+        }
+    }
+}
+
 /// A group of sessions in the sidebar.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -158,6 +176,18 @@ pub struct KarasWorkspaceFile {
 }
 
 impl KarasWorkspaceFile {
+    /// Where the bot's main sessions were started, the latest first.
+    pub fn homes_of(&self, bot: &str) -> Vec<&str> {
+        let mut homes: Vec<_> = self.sessions.iter().filter(|s| s.home && s.owner == bot).collect();
+        homes.sort_by_key(|s| std::cmp::Reverse(s.created));
+        homes.into_iter().map(|s| s.address.strip_prefix("hc:").unwrap_or(&s.address)).collect()
+    }
+
+    /// The bot whose main session is at `address`.
+    pub fn bot_at(&self, address: &str) -> Option<&KarasBot> {
+        self.bots.iter().find(|b| !address.is_empty() && self.homes_of(&b.id).contains(&address))
+    }
+
     /// Files the session at `address` under a bot, as one of its workers, or with `None` back
     /// among the chats.
     pub fn assign_session(&mut self, address: &str, title: &str, agent: &str, bot_id: Option<&str>) {
