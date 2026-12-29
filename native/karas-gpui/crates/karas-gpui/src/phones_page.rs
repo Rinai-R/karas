@@ -71,8 +71,11 @@ fn qr_code(image: Rc<QrImage>) -> impl IntoElement {
         .child(modules.size(side))
 }
 
-fn state_text(state: State, lang: Lang) -> &'static str {
-    match state {
+fn state_text(phone: &Phone, lang: Lang) -> &'static str {
+    match phone.state {
+        State::Connected if phone.direct => {
+            tr(lang, "Connected over this network", "已通过同一网络直连")
+        }
         State::Connecting => tr(lang, "Connecting to the relay…", "正在连接中继…"),
         State::Reachable => tr(lang, "Not connected right now", "当前未连接"),
         State::Connected => tr(lang, "Connected", "已连接"),
@@ -121,7 +124,7 @@ fn phone_row(p: &SettingsModalProps<'_>, phone: &Phone) -> Div {
                 .gap(px(2.0))
                 .child(div().truncate().text_size(px(13.0)).text_color(th.fg).child(name))
                 .child(
-                    hint(th, format!("{} · {relay}", state_text(phone.state, lang))).truncate(),
+                    hint(th, format!("{} · {relay}", state_text(phone, lang))).truncate(),
                 ),
         )
         .child(

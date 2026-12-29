@@ -38,7 +38,8 @@ export type RemoteStream = {
   onClose: () => void
 }
 export type RemoteLink = {
-  path: RemotePath
+  /** Through the relay, or beside it on the same network. */
+  path: RemotePath | 'direct'
   send(data: Uint8Array): void
   close(): void
   onData: (data: Uint8Array) => void

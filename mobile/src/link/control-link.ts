@@ -156,7 +156,7 @@ export function createConnection({
       lease?.start()
     }
     if (!closed) {
-      diagnose?.({ event: 'link', state: 'connected', path: link.path })
+      diagnose?.({ event: 'link', state: 'connected', path })
       options.onLink(link)
     }
   }

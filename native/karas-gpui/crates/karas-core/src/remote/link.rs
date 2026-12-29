@@ -25,7 +25,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_conf
 use super::noise::{Ends, Noise, Role};
 use super::pairing::{Ask, Binding, CLIENT_VERSION, Refusal, Tokens, ask, refresh, relay_origin};
 use super::streams::{Event, Message, Streams};
-use super::wire::{Frame, Limits, decode, decode_bytes, encode, encode_bytes};
+use super::wire::{Frame, Limits, Payload, decode, decode_bytes, encode, encode_bytes};
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(20);
 /// How long a phone may take from connecting to being understood.
@@ -40,7 +40,7 @@ const DATA_SILENCE: Duration = Duration::from_secs(75);
 const TOKEN_MARGIN_MS: i64 = 60_000;
 const MAX_CONNECTIONS: usize = 8;
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -59,6 +59,8 @@ pub trait Host: Send + Sync + 'static {
     /// Keeps new credentials. The old ones are of no use afterwards.
     fn keep(&self, tokens: &Tokens) -> Result<()>;
     fn state(&self, state: State);
+    /// The phone connected without the relay, or such a connection ended.
+    fn direct(&self, on: bool);
     fn asked(&self, request: Request);
 }
 
@@ -173,11 +175,14 @@ async fn gateway(binding: &Binding) -> Result<String> {
     Ok(socket)
 }
 
-async fn open(url: &str) -> Result<Socket> {
+pub(super) fn socket_config() -> WebSocketConfig {
     let most = Limits::default().relay;
-    let config =
-        WebSocketConfig::default().max_message_size(Some(most)).max_frame_size(Some(most));
-    match timeout(CONNECT_LIMIT, connect_async_with_config(url, Some(config), true)).await {
+    WebSocketConfig::default().max_message_size(Some(most)).max_frame_size(Some(most))
+}
+
+async fn open(url: &str) -> Result<Socket> {
+    let config = Some(socket_config());
+    match timeout(CONNECT_LIMIT, connect_async_with_config(url, config, true)).await {
         Ok(Ok((socket, _))) => Ok(socket),
         Ok(Err(err)) => Err(anyhow::Error::new(err).context(Refusal::Lost)),
         Err(_) => bail!(Refusal::Lost),
@@ -185,7 +190,7 @@ async fn open(url: &str) -> Result<Socket> {
 }
 
 /// The next frame. Nothing is lost if this is given up while it waits.
-async fn read(socket: &mut Socket, limits: Limits) -> Result<Frame> {
+pub(super) async fn read(socket: &mut Socket, limits: Limits) -> Result<Frame> {
     loop {
         match socket.next().await {
             Some(Ok(Raw::Text(text))) => return decode(text.as_str(), limits),
@@ -205,7 +210,12 @@ async fn read_if(socket: &mut Option<Socket>, limits: Limits) -> Result<Frame> {
     }
 }
 
-async fn write(socket: &mut Socket, kind: &str, payload: Value, limits: Limits) -> Result<()> {
+pub(super) async fn write(
+    socket: &mut Socket,
+    kind: &str,
+    payload: Value,
+    limits: Limits,
+) -> Result<()> {
     Ok(socket.send(Raw::text(encode(kind, payload, limits)?)).await?)
 }
 
@@ -346,7 +356,7 @@ async fn session(binding: &mut Binding, host: &Arc<dyn Host>, renew: bool) -> Re
 }
 
 /// A phone that connects.
-struct Connection {
+pub(super) struct Connection {
     id: String,
     binding: Binding,
     invitation: Frame,
@@ -359,15 +369,40 @@ struct Connection {
 }
 
 /// What carries packets between both ends once they have met.
-struct Line {
+pub(super) struct Line {
     noise: Noise,
-    /// The other server, if it isn't the socket everything else goes over.
+    /// The other server, or the phone itself, if it isn't the socket everything else goes over.
     data: Option<Socket>,
     sent: u64,
     received: u64,
 }
 
+impl Line {
+    pub(super) fn new(noise: Noise, data: Option<Socket>) -> Self {
+        Self { noise, data, sent: 0, received: 0 }
+    }
+}
+
 impl Connection {
+    /// One the relay has no part in, once both ends have met.
+    pub(super) fn direct(id: String, binding: Binding, host: Arc<dyn Host>) -> Self {
+        // Neither ever says anything.
+        let ((tell, _), (_, frames)) = (unbounded_channel(), unbounded_channel());
+        let invitation = Frame { kind: String::new(), payload: Payload::new() };
+        let limits = Limits::default();
+        Self { id, binding, invitation, limits, attaches: false, frames, tell, host }
+    }
+
+    pub(super) async fn run_direct(mut self, line: Line) {
+        self.host.direct(true);
+        let ended = self.host.clone();
+        // Also when this is given up, as the phone was removed.
+        let _end = OnDrop(move || ended.direct(false));
+        if let Err(err) = self.carry(line).await {
+            log::info!("a phone that was connected directly is gone: {err:#}");
+        }
+    }
+
     async fn run(mut self) -> (String, bool) {
         let line = match timeout(GREETING_LIMIT, self.meet()).await {
             Ok(Ok(line)) => line,
@@ -450,7 +485,7 @@ impl Connection {
         let reply = encode_bytes(&noise.greet()?);
         let to = &self.binding.peer.device_id;
         self.tell("secure.handshake", json!({ "step": 2, "data": reply, "targetDeviceId": to }))?;
-        Ok(Line { noise, data, sent: 0, received: 0 })
+        Ok(Line::new(noise, data))
     }
 
     fn is_for_us(&self, frame: &Frame) -> Result<()> {
@@ -500,6 +535,8 @@ impl Connection {
     }
 
     async fn carry(&mut self, mut line: Line) -> Result<()> {
+        // The relay has nothing to say about it then.
+        let direct = self.invitation.kind.is_empty();
         let mut streams = Streams::new(Role::Host);
         let mut requests: HashMap<u32, UnboundedSender<Message>> = HashMap::new();
         let (replies, mut replied) = unbounded_channel();
@@ -508,7 +545,7 @@ impl Connection {
         let mut heard = Instant::now();
         loop {
             let frame = tokio::select! {
-                frame = self.frames.recv() => {
+                frame = self.frames.recv(), if !direct => {
                     let frame = frame.ok_or(Refusal::Lost)?;
                     self.is_for_us(&frame)?;
                     // What comes over the other server doesn't come here too.
@@ -583,6 +620,14 @@ impl Connection {
             Some(data) => write(data, "relay", payload, self.limits).await,
             None => self.tell("relay", payload),
         }
+    }
+}
+
+struct OnDrop<F: FnMut()>(F);
+
+impl<F: FnMut()> Drop for OnDrop<F> {
+    fn drop(&mut self) {
+        self.0();
     }
 }
 

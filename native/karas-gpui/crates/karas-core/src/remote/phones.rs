@@ -8,8 +8,10 @@ use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::{Builder, Handle};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
+use super::direct::{self, Known};
 use super::link::{Host, Request, State, serve};
 use super::pairing::{Binding, Refusal, Tokens, Trouble, forget};
 use crate::config::write_file_atomic;
@@ -29,6 +31,8 @@ pub struct Phone {
     pub relay: String,
     pub paired_ms: i64,
     pub state: State,
+    /// It is connected without the relay.
+    pub direct: bool,
 }
 
 /// A pairing as it is on disk. The file is only for the user to read: it has the keys.
@@ -43,8 +47,12 @@ struct Record {
 
 struct Entry {
     record: Record,
+    /// How it is with the relay.
     state: State,
     task: AbortHandle,
+    /// How many connections it has that don't go through the relay, which end with this.
+    direct: usize,
+    until: watch::Sender<()>,
 }
 
 impl Entry {
@@ -59,6 +67,8 @@ struct Inner {
     service: Arc<dyn Service>,
     changed: Box<dyn Fn() + Send + Sync>,
     connections: Handle,
+    /// The port phones on the same network connect to, once there are any.
+    port: Mutex<Option<u16>>,
     /// Ends the thread of the connections when it is dropped.
     _running: tokio::sync::oneshot::Sender<()>,
     /// The relay takes a computer once, so a second Karas would only cut off the first.
@@ -99,6 +109,7 @@ impl Phones {
             service,
             changed: Box::new(changed),
             connections,
+            port: Mutex::default(),
             _running: running,
             _lock: lock,
         }));
@@ -115,7 +126,8 @@ impl Phones {
             name: entry.record.name.clone(),
             relay: entry.record.binding.server.clone(),
             paired_ms: entry.record.paired_ms,
-            state: entry.state,
+            state: if entry.direct > 0 { State::Connected } else { entry.state },
+            direct: entry.direct > 0,
         };
         entries.iter().map(phone).collect()
     }
@@ -129,6 +141,11 @@ impl Phones {
         self.start(record);
         (self.0.changed)();
         Ok(())
+    }
+
+    /// Where a phone on the same network can connect to.
+    pub fn addresses(&self) -> Vec<String> {
+        self.0.port.lock().map(direct::addresses).unwrap_or_default()
     }
 
     /// The phone tells what it is called.
@@ -170,14 +187,53 @@ impl Phones {
         Ok(())
     }
 
+    /// Lets phones on the same network connect. Without that they still can through the relay.
+    fn listen(&self) {
+        let mut port = self.0.port.lock();
+        if port.is_some() {
+            return;
+        }
+        let known = Arc::downgrade(&self.0);
+        let find = move |computer: &str, phone: &str| {
+            let inner = known.upgrade()?;
+            let entries = inner.entries.lock();
+            let entry = entries.iter().find(|entry| {
+                let binding = &entry.record.binding;
+                binding.local.device_id == computer && binding.peer.device_id == phone
+            })?;
+            let host = PhoneHost { phones: known.clone(), id: phone.to_string() };
+            (!matches!(entry.state, State::Over(_))).then(|| Known {
+                binding: entry.record.binding.clone(),
+                host: Arc::new(host),
+                until: entry.until.subscribe(),
+            })
+        };
+        let listening = direct::listen().and_then(|listener| {
+            *port = Some(listener.local_addr()?.port());
+            Ok(listener)
+        });
+        match listening {
+            Ok(listener) => {
+                self.0.connections.spawn(async move {
+                    if let Err(err) = direct::serve(listener, Arc::new(find)).await {
+                        log::warn!("phones only connect through the relay: {err:#}");
+                    }
+                });
+            }
+            Err(err) => log::warn!("phones only connect through the relay: {err:#}"),
+        }
+    }
+
     fn start(&self, record: Record) {
+        self.listen();
         let id = record.binding.peer.device_id.clone();
         let host = PhoneHost { phones: Arc::downgrade(&self.0), id };
         let binding = record.binding.clone();
         // Its first state must find it here.
         let mut entries = self.0.entries.lock();
         let task = self.0.connections.spawn(serve(binding, Arc::new(host))).abort_handle();
-        entries.push(Entry { record, state: State::Connecting, task });
+        let until = watch::Sender::new(());
+        entries.push(Entry { record, state: State::Connecting, task, direct: 0, until });
     }
 }
 
@@ -235,8 +291,24 @@ impl Host for PhoneHost {
     }
 
     fn state(&self, state: State) {
-        let old = self.change(|_, entry| std::mem::replace(&mut entry.state, state));
+        let old = self.change(|_, entry| {
+            if matches!(state, State::Over(_)) {
+                entry.until = watch::Sender::new(());
+            }
+            std::mem::replace(&mut entry.state, state)
+        });
         if old.is_some_and(|old| old != state)
+            && let Some(inner) = self.phones.upgrade()
+        {
+            (inner.changed)();
+        }
+    }
+
+    fn direct(&self, on: bool) {
+        let changed = self.change(|_, entry| {
+            entry.direct = if on { entry.direct + 1 } else { entry.direct.saturating_sub(1) };
+        });
+        if changed.is_some()
             && let Some(inner) = self.phones.upgrade()
         {
             (inner.changed)();
@@ -273,6 +345,102 @@ mod tests {
             },
         }))
         .unwrap()
+    }
+
+    /// Answers whatever is asked with the same words.
+    struct Echo;
+
+    impl Service for Echo {
+        fn asked(&self, _: &Phones, _: &str, mut request: Request) {
+            tokio::spawn(async move {
+                request.next().await;
+                request.say(&serde_json::json!("it answers"));
+            });
+        }
+    }
+
+    #[test]
+    fn only_the_paired_phone_connects_directly_and_only_until_it_is_removed() {
+        use super::super::noise::{Ends, Noise, Role, new_key};
+        use super::super::streams::{Event, Message, Streams};
+        use super::super::wire::{Limits, decode, decode_bytes, encode, encode_bytes};
+        use serde_json::json;
+        use tokio_tungstenite::tungstenite::{Message as Raw, connect};
+
+        let (mac, phone, other) = (new_key().unwrap(), new_key().unwrap(), new_key().unwrap());
+        let mut paired = binding("phone");
+        paired.local.private_key = encode_bytes(&mac.0);
+        paired.peer.identity_key = encode_bytes(&phone.1);
+        let dir = std::env::temp_dir().join(format!("karas-direct-{}", uuid::Uuid::new_v4()));
+        let phones = Phones::open(dir.clone(), Arc::new(Echo), || {}).unwrap();
+        assert!(phones.addresses().is_empty(), "nobody is paired yet");
+        phones.add(paired).unwrap();
+        let port = phones.0.port.lock().unwrap();
+
+        let limits = Limits::default();
+        let greet = |secret: &[u8]| {
+            let ends = Ends {
+                role: Role::Client,
+                connection: "c",
+                own_id: "phone",
+                own_secret: secret,
+                peer_id: "mac",
+                peer_key: &mac.1,
+            };
+            let mut noise = Noise::new(&ends).unwrap();
+            let (mut socket, _) = connect(format!("ws://127.0.0.1:{port}")).unwrap();
+            let hello = json!({ "connectionId": "c", "hostDeviceId": "mac",
+                "clientDeviceId": "phone", "data": encode_bytes(&noise.greet().unwrap()) });
+            socket.send(Raw::text(encode("direct.hello", hello, limits).unwrap())).unwrap();
+            (noise, socket)
+        };
+        let (_, mut stranger) = greet(&other.0);
+        assert!(!matches!(stranger.read(), Ok(Raw::Text(_))), "a stranger got an answer");
+
+        let (mut noise, mut socket) = greet(&phone.0);
+        let mut next = || match socket.read() {
+            Ok(Raw::Text(text)) => Some(decode(text.as_str(), limits).unwrap()),
+            _ => None,
+        };
+        let ready = next().unwrap();
+        assert_eq!(ready.kind, "direct.ready");
+        noise.meet(&decode_bytes(ready.text("data").unwrap()).unwrap()).unwrap();
+        assert!(next().is_some_and(|frame| frame.kind == "ping"));
+        assert!(phones.list()[0].direct && phones.list()[0].state == State::Connected);
+
+        let mut streams = Streams::new(Role::Client);
+        let (id, open) = streams.open().unwrap();
+        let ask = streams.say(id, &Message::Text("hi".into())).unwrap();
+        for (counter, packet) in std::iter::once(open).chain(ask).enumerate() {
+            let sealed = encode_bytes(&noise.encrypt(&packet).unwrap());
+            let payload = json!({ "connectionId": "c", "targetDeviceId": "mac",
+                "counter": counter, "ciphertext": sealed });
+            socket.send(Raw::text(encode("relay", payload, limits).unwrap())).unwrap();
+        }
+        let mut next = || match socket.read() {
+            Ok(Raw::Text(text)) => Some(decode(text.as_str(), limits).unwrap()),
+            _ => None,
+        };
+        let said = loop {
+            let frame = next().unwrap();
+            if frame.kind != "relay" {
+                continue;
+            }
+            let sealed = decode_bytes(frame.text("ciphertext").unwrap()).unwrap();
+            if let Some(Event::Said(_, message)) =
+                streams.receive(&noise.decrypt(&sealed).unwrap()).unwrap()
+            {
+                break message;
+            }
+        };
+        assert_eq!(said, Message::Text("\"it answers\"".into()));
+
+        phones.remove("phone").unwrap();
+        while next().is_some() {}
+        let (_, mut late) = greet(&phone.0);
+        assert!(!matches!(late.read(), Ok(Raw::Text(_))), "it got in after it was removed");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_file(dir.with_extension("lock")).unwrap();
     }
 
     #[test]
