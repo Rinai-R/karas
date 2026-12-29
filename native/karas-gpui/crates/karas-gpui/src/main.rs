@@ -1,6 +1,7 @@
 mod app;
 mod assets;
 mod backdrop;
+mod background;
 mod browser;
 mod chat_selection;
 mod chat_view;

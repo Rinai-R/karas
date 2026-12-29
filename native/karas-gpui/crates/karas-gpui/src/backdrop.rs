@@ -6,8 +6,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, Div, Hsla, PathBuilder, Pixels, Window, canvas, fill, point, prelude::*, px,
+    Bounds, Div, Hsla, PathBuilder, Pixels, Window, canvas, fill, point, prelude::*, px, size,
 };
+
+use crate::background::Laid;
+use crate::theme::with_alpha;
 
 /// Where the panes were laid out in this frame.
 #[derive(Clone, Default)]
@@ -33,12 +36,29 @@ impl Panes {
     }
 
     /// Draws the ground and the panes on it. Has to be the first thing in the window.
-    pub fn backdrop(&self, ground: Hsla, pane: Hsla, radius: f32) -> impl IntoElement + use<> {
+    /// `picture` lies under both of their colors.
+    pub fn backdrop(
+        &self,
+        ground: Hsla,
+        pane: Hsla,
+        radius: f32,
+        picture: Option<Laid>,
+    ) -> impl IntoElement + use<> {
         let panes = self.0.clone();
         canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
                 let panes = panes.borrow();
+                if let Some(laid) = &picture {
+                    // Where there is no picture it looks as it does without one.
+                    window.paint_quad(fill(bounds, with_alpha(ground, 1.0)));
+                    for bounds in panes.iter() {
+                        let pane = fill(*bounds, with_alpha(pane, 1.0));
+                        window.paint_quad(pane.corner_radii(px(radius)));
+                    }
+                    let whole = bounds.size;
+                    laid.paint(bounds, size(whole.width.into(), whole.height.into()), window);
+                }
                 if ground.a >= 1.0 {
                     window.paint_quad(fill(bounds, ground));
                 } else {
@@ -54,7 +74,8 @@ impl Panes {
     }
 }
 
-fn paint_around(
+/// Fills `bounds` but for the panes in it.
+pub fn paint_around(
     bounds: Bounds<Pixels>,
     panes: &[Bounds<Pixels>],
     radius: Pixels,

@@ -10,6 +10,7 @@ use karas_core::config::ChatConfig;
 use karas_core::i18n::tr;
 
 use super::{KarasApp, app_callbacks};
+use crate::theme::KarasTheme;
 use crate::backdrop::Panes;
 use crate::chat_view::header_icon_btn;
 use crate::column::ColumnDrag;
@@ -229,7 +230,14 @@ impl Render for KarasApp {
         };
         let panes = Panes::default();
         let (radius, frame) = if pane_gap > 0.0 { (10.0, 1.0) } else { (0.0, 0.0) };
-        let backdrop = panes.backdrop(th.ground_fill(&self.cfg), th.main_fill(&self.cfg), radius);
+        self.sync_background(cx);
+        let (sticker, picture) = match self.laid_background() {
+            Some(laid) if laid.is_sticker() => (Some(laid), None),
+            laid => (None, laid),
+        };
+        let sticker = sticker.map(|laid| laid.sticker(KarasTheme::main_cover(&self.cfg)));
+        let backdrop =
+            panes.backdrop(th.ground_fill(&self.cfg), th.main_fill(&self.cfg), radius, picture);
         let card = move |d: gpui::Div| {
             panes.add(d, frame).when(pane_gap > 0.0, |d| {
                 d.rounded(gpui::px(radius))
@@ -324,6 +332,7 @@ impl Render for KarasApp {
         });
 
         root.child(backdrop)
+        .children(sticker)
         .child(sidebar)
         .child(main_pane)
         .children(panel)

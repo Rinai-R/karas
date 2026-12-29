@@ -53,6 +53,8 @@ use crate::macos_chrome::open_external_path;
 use crate::motion::{popover_entrance, tooltip_view};
 use crate::theme::{KarasTheme, with_alpha};
 const MIN_CONTRAST_RATIO: f32 = 3.5;
+/// The same over a picture, which is brighter in places than the color reckoned with.
+const MIN_CONTRAST_OVER_PICTURE: f32 = 5.0;
 const PAD_X: f32 = 10.0;
 /// The header above has room of its own.
 const PAD_TOP: f32 = 3.0;
@@ -295,6 +297,7 @@ pub struct GhosttyTerminalView {
     theme: KarasTheme,
     font_size: f32,
     default_font_size: f32,
+    min_contrast: f32,
     line_height: f32,
     font_weight: f32,
     font_family: SharedString,
@@ -430,6 +433,7 @@ impl GhosttyTerminalView {
             theme,
             font_size: default_font_size,
             default_font_size,
+            min_contrast: min_contrast(cfg),
             line_height: (cfg.terminal.line_height as f32).clamp(1.0, 2.0),
             font_weight: (cfg.terminal.font_weight as f32).clamp(200.0, 700.0),
             font_family: resolve_terminal_font(&cfg.terminal.font),
@@ -522,6 +526,7 @@ impl GhosttyTerminalView {
         self.theme = theme;
         self.default_font_size = (cfg.terminal.font_size as f32).clamp(10.0, 26.0);
         self.font_size = self.default_font_size;
+        self.min_contrast = min_contrast(cfg);
         self.line_height = (cfg.terminal.line_height as f32).clamp(1.0, 2.0);
         self.font_weight = (cfg.terminal.font_weight as f32).clamp(200.0, 700.0);
         self.lang = resolve_lang(&cfg.language);
@@ -1635,7 +1640,7 @@ impl gpui::Element for GhosttyCanvasElement {
                                     fg_rgb = enforce_contrast(
                                         fg_rgb,
                                         effective_bg_rgb,
-                                        MIN_CONTRAST_RATIO,
+                                        view.min_contrast,
                                     );
                                 }
 
@@ -1663,7 +1668,7 @@ impl gpui::Element for GhosttyCanvasElement {
                                     rgb_to_hsla(enforce_contrast(
                                         c,
                                         effective_bg_rgb,
-                                        MIN_CONTRAST_RATIO,
+                                        view.min_contrast,
                                     ))
                                 });
 
@@ -2392,6 +2397,10 @@ impl Render for GhosttyTerminalView {
                 )
             })
     }
+}
+
+fn min_contrast(cfg: &KarasConfig) -> f32 {
+    if cfg.window.image.is_some() { MIN_CONTRAST_OVER_PICTURE } else { MIN_CONTRAST_RATIO }
 }
 
 fn find_placeholder(lang: Lang) -> &'static str {

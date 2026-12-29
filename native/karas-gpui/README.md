@@ -43,6 +43,10 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   // stay as far apart as in the theme, whatever is behind the window.
   // "sidebarColor" and "mainColor" take a color such as "#16213d". It is made as dark, or in a
   // light theme as light, as the text on it needs.
+  // "image" puts a picture behind the window, such as { "path": "~/Pictures/sea.jpg", "fit": "auto" }.
+  // It is never stretched. fit: cover, contain, corner, tile, mirror, or auto to go by its shape.
+  // "x" and "y" (0 to 1) say which part stays in view or where it lies, "zoom" 0.25 to 4, "blur"
+  // 0 to 60. "lightImage" takes its place in a light window.
   "window": { "material": "none", "opacity": 0.78 },
   "ui": { "font": "System", "fontSize": 13 },
   "chat": {

@@ -28,6 +28,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
 const VALID_LANGUAGES: &[&str] = &["system", "zh", "en"];
 const VALID_APPEARANCES: &[&str] = &["system", "light", "dark"];
 const VALID_MATERIALS: &[&str] = &["none", "sidebar", "frosted", "glass", "glass-clear"];
+const VALID_IMAGE_FITS: &[&str] = &["auto", "cover", "contain", "corner", "tile", "mirror"];
 const VALID_PANE_GAPS: &[u32] = &[0, 4, 8, 12];
 const VALID_VOICE_MODES: &[&str] = &["hold", "toggle"];
 const MAX_VERSION_HISTORY: usize = 20;
@@ -108,6 +109,46 @@ pub struct WindowConfig {
     /// The same for the main pane.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub main_color: Option<String>,
+    /// A picture behind the whole window, in place of the desktop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<BackgroundImage>,
+    /// Takes the place of `image` while the window is light.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light_image: Option<BackgroundImage>,
+}
+
+impl WindowConfig {
+    pub fn image_for(&self, dark: bool) -> Option<&BackgroundImage> {
+        let light = self.light_image.as_ref().filter(|_| !dark);
+        light.or(self.image.as_ref()).filter(|_| self.image.is_some())
+    }
+
+    pub fn image_for_mut(&mut self, dark: bool) -> Option<&mut BackgroundImage> {
+        let light = self.light_image.as_mut().filter(|_| !dark && self.image.is_some());
+        light.or(self.image.as_mut())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackgroundImage {
+    pub path: String,
+    /// How it is laid out. Never by stretching it.
+    pub fit: String,
+    /// The part that stays in view, or where in the window it lies: 0 is left, 1 right. The
+    /// middle unless given, for a picture in the corner the bottom right.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+    pub zoom: f64,
+    pub blur: u32,
+}
+
+impl Default for BackgroundImage {
+    fn default() -> Self {
+        Self { path: String::new(), fit: "auto".into(), x: None, y: None, zoom: 1.0, blur: 0 }
+    }
 }
 
 impl Default for WindowConfig {
@@ -118,6 +159,8 @@ impl Default for WindowConfig {
             main_opacity: None,
             sidebar_color: None,
             main_color: None,
+            image: None,
+            light_image: None,
         }
     }
 }
@@ -542,6 +585,31 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
         }
     }
 
+    for (key, image) in
+        [("window.image", &cfg.window.image), ("window.lightImage", &cfg.window.light_image)]
+    {
+        let Some(image) = image else { continue };
+        let part = |at: Option<f64>| at.is_none_or(|at| (0.0..=1.0).contains(&at));
+        let mistake = if image.path.trim().is_empty() {
+            tr(lang, ".path expects an image file", ".path 应为图片文件的路径")
+        } else if !VALID_IMAGE_FITS.contains(&image.fit.as_str()) {
+            tr(
+                lang,
+                ".fit expects auto / cover / contain / corner / tile / mirror",
+                ".fit 应为 auto / cover / contain / corner / tile / mirror",
+            )
+        } else if !part(image.x) || !part(image.y) {
+            tr(lang, ".x and .y expect 0–1", ".x 和 .y 应为 0–1")
+        } else if !(0.25..=4.0).contains(&image.zoom) {
+            tr(lang, ".zoom expects 0.25–4", ".zoom 应为 0.25–4")
+        } else if image.blur > 60 {
+            tr(lang, ".blur expects 0–60", ".blur 应为 0–60")
+        } else {
+            continue;
+        };
+        return Err(format!("{key}{mistake}"));
+    }
+
     if !(10..=22).contains(&cfg.ui.font_size) {
         return Err(tr(
             lang,
@@ -907,6 +975,17 @@ mod tests {
         assert!(inspect_config(r#"{"window": {"sidebarColor": "blue"}}"#, Lang::En).is_err());
         assert!(inspect_config(r##"{"window": {"mainColor": "#12345"}}"##, Lang::En).is_err());
         assert!(inspect_config(r##"{"window": {"mainColor": "#16213D"}}"##, Lang::En).is_ok());
+        for (image, valid) in [
+            (r#"{"path": "a.png"}"#, true),
+            (r#"{"path": "a.png", "fit": "corner", "x": 0, "y": 1, "zoom": 4, "blur": 60}"#, true),
+            (r#"{"path": ""}"#, false),
+            (r#"{"path": "a.png", "fit": "stretch"}"#, false),
+            (r#"{"path": "a.png", "x": 1.1}"#, false),
+            (r#"{"path": "a.png", "zoom": 0}"#, false),
+        ] {
+            let text = format!(r#"{{"window": {{"image": {image}}}}}"#);
+            assert_eq!(inspect_config(&text, Lang::En).is_ok(), valid, "{image}");
+        }
         assert!(inspect_config(r#"{"ui": {"fontSize": 9}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"ui": {"fontSize": 23}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"sidebar": {"width": 159}}"#, Lang::En).is_err());

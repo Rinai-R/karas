@@ -13,7 +13,7 @@ use crate::app::core_host::CoreJob;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::rich_media::render_lightbox_modal;
 use crate::settings_modal::{
-    BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
+    BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
     SettingsModalCallbacks, SettingsModalProps, filter_palette_items, launchable_agents,
     render_bot_editor_modal, render_close_session_modal, render_command_palette_modal,
     render_new_chat_modal, render_settings_modal,
@@ -152,6 +152,18 @@ impl KarasApp {
                     },
                     on_update_core: cb_app(|a, cx| a.run_core_job(CoreJob::Update, cx)),
                     on_update: cb_app(KarasApp::act_on_update),
+                    on_background: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |path| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.pick_background(path, win, cx));
+                        })
+                    },
+                    on_background_drag: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |drag| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.drag_background(drag, win, cx));
+                        })
+                    },
                 };
                 Some(render_settings_modal(SettingsModalProps {
                     cfg: &self.cfg,
@@ -171,6 +183,13 @@ impl KarasApp {
                     core: &self.core,
                     core_version: &self.sessions.snapshot().core_version,
                     update: &self.update,
+                    background: BackgroundPreview {
+                        laid: self.laid_background(),
+                        missing: self.background.missing,
+                        dragging: self.background_drag.is_some(),
+                        ground: self.theme.ground_fill(&self.cfg),
+                        main: self.theme.main_fill(&self.cfg),
+                    },
                     cb,
                 }))
             }

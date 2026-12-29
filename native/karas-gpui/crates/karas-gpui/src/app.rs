@@ -68,6 +68,7 @@ use crate::motion::{LEAVE, REVEAL_CLOSE};
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
+use crate::background::{Background, Place};
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
 
@@ -242,6 +243,9 @@ pub struct KarasApp {
     topics: TopicsState,
     core: CoreHost,
     update: updates::Update,
+    background: Background,
+    /// Where the picture in the settings was taken hold of, and how it lay then.
+    background_drag: Option<(gpui::Point<gpui::Pixels>, Place)>,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
 
@@ -642,6 +646,8 @@ impl KarasApp {
             terminal_view,
             core: CoreHost::default(),
             update: updates::Update::default(),
+            background: Background::default(),
+            background_drag: None,
             composer_input,
             search_input,
             chat_find_input,
