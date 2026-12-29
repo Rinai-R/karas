@@ -771,6 +771,11 @@ pub(crate) fn write_file_atomic(
     file_name: &str,
     bytes: &[u8],
 ) -> anyhow::Result<Option<SystemTime>> {
+    replace_file(dir, file_name, bytes)
+        .inspect_err(|err| log::warn!("{file_name} can't be saved: {}", err.root_cause()))
+}
+
+fn replace_file(dir: &Path, file_name: &str, bytes: &[u8]) -> anyhow::Result<Option<SystemTime>> {
     ensure_private_dir(dir)?;
     let target = dir.join(file_name);
     let tmp = dir.join(format!(".{file_name}.{}.tmp", Uuid::new_v4()));

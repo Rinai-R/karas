@@ -54,12 +54,13 @@ fn main() {
         }
         None => {}
     }
+    karas_core::logging::init();
     application()
         .with_assets(KarasAssets)
         .run(move |cx| {
             // Load bundled JetBrains Mono Nerd Font (Regular + Bold) into GPUI text system.
             if let Err(err) = cx.text_system().add_fonts(bundled_fonts()) {
-                eprintln!("[karas] add_fonts warning: {err:?}");
+                log::error!("the bundled fonts can't be used: {err:#}");
             }
             register_input_keybindings(cx);
             cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);

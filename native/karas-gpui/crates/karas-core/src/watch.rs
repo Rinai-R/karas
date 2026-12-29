@@ -27,7 +27,7 @@ pub fn watch(files: Vec<PathBuf>, mut changed: impl FnMut() -> bool + Send + 'st
                     return;
                 }
                 if let Err(err) = watched.and_then(|w| w.wait()) {
-                    eprintln!("[karas] can't watch {files:?}: {err}");
+                    log::warn!("can't watch {files:?}: {err}");
                     std::thread::sleep(RETRY);
                 }
                 std::thread::sleep(SETTLE);

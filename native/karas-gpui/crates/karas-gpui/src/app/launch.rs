@@ -146,7 +146,7 @@ impl KarasApp {
                     then(app, Some(&address), cx);
                 }
                 Err(err) => {
-                    app.flash_banner(err.to_string(), cx);
+                    app.flash_error(err, cx);
                     then(app, None, cx);
                 }
             });

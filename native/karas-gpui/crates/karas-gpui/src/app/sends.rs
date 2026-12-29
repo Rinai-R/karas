@@ -153,8 +153,7 @@ impl KarasApp {
                 }
                 Err(err) => {
                     let failed = tr(app.lang, "The answer didn't get there", "回答没有送达");
-                    app.status_banner = Some(format!("{failed}: {err}"));
-                    cx.notify();
+                    app.show_error(failed, &err, cx);
                 }
             });
         })
@@ -276,7 +275,7 @@ impl KarasApp {
                             "Not sent, your message is back",
                             "没有发出去，内容已放回",
                         );
-                        app.status_banner = Some(format!("{failed}: {err}"));
+                        app.show_error(failed, &err, cx);
                     }
                 }
                 cx.notify();

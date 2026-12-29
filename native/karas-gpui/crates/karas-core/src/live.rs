@@ -148,8 +148,9 @@ fn follow_with(
                         connected = true;
                         on_update(update)
                     });
-                    if done.is_ok() {
-                        return;
+                    match done {
+                        Ok(()) => return,
+                        Err(err) => log::warn!("herdr-core is gone: {err:#}"),
                     }
                 }
                 if (connected || !told_lost) && !on_update(Update::Lost) {
@@ -166,6 +167,8 @@ fn follow_with(
 /// Follows one core until it is gone. `Ok` when nobody listens anymore.
 fn run(client: &HerdrClient, on_update: &mut dyn FnMut(Update) -> bool) -> Result<()> {
     let hello = client.call("hello", json!({}), Duration::from_secs(5))?;
+    let version = hello["version"].as_str().unwrap_or("of unknown version");
+    log::info!("herdr-core {version} answers at {}", client.socket().display());
     let mut stream = UnixStream::connect(client.socket())?;
     stream.set_read_timeout(Some(SILENCE))?;
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "events.subscribe", "params": {} });

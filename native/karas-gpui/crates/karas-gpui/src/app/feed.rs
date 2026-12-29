@@ -278,6 +278,19 @@ impl KarasApp {
         .detach();
     }
 
+    /// Says for a moment what went wrong. The log keeps it.
+    pub(super) fn flash_error(&mut self, err: impl std::fmt::Display, cx: &mut Context<Self>) {
+        log::warn!("{err:#}");
+        self.flash_banner(format!("{err:#}"), cx);
+    }
+
+    /// Says what went wrong until something else is said. The log keeps it.
+    pub(super) fn show_error(&mut self, what: &str, err: &anyhow::Error, cx: &mut Context<Self>) {
+        log::warn!("{what}: {err:#}");
+        self.status_banner = Some(format!("{what}: {err}"));
+        cx.notify();
+    }
+
     pub(super) fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(text) = selected_text() else {
             return false;
@@ -429,8 +442,7 @@ impl KarasApp {
                     app.side_pending.remove(&main.id);
                     app.side_quotes.insert(main.id, quotes);
                     app.side_input.update(cx, |input, cx| input.set_text(text, cx));
-                    app.status_banner = Some(app.side_chat_failed(&err));
-                    cx.notify();
+                    app.show_error(tr(app.lang, "Side chat failed", "侧边对话失败"), &err, cx);
                 }
             });
         })
@@ -454,7 +466,7 @@ impl KarasApp {
                     if let Err(err) = killed {
                         let _ = this.update(cx, |app, cx| {
                             app.sessions.goes_on(&address);
-                            app.flash_banner(err.to_string(), cx);
+                            app.flash_error(err, cx);
                         });
                     }
                 })
@@ -484,8 +496,7 @@ impl KarasApp {
                     app.select_pane(pane.id, cx);
                 }
                 Err(err) => {
-                    app.status_banner = Some(app.side_chat_failed(&err));
-                    cx.notify();
+                    app.show_error(tr(app.lang, "Side chat failed", "侧边对话失败"), &err, cx);
                 }
             });
         })

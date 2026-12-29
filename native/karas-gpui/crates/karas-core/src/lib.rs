@@ -4,6 +4,7 @@ pub mod core_setup;
 pub mod herdr;
 pub mod i18n;
 pub mod live;
+pub mod logging;
 pub mod models;
 pub mod openui;
 pub mod prompt;

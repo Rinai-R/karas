@@ -19,6 +19,7 @@ gpui.workspace = true
 gpui_platform.workspace = true
 image.workspace = true
 karas-core = { path = "../karas-core" }
+log = "0.4"
 parking_lot.workspace = true
 pulldown-cmark.workspace = true
 ratex-layout.workspace = true

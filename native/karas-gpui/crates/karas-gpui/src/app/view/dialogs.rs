@@ -235,7 +235,7 @@ impl KarasApp {
                                             app.bot_draft.avatar = data_url;
                                             cx.notify();
                                         }
-                                        Err(err) => app.flash_banner(format!("{err:#}"), cx),
+                                        Err(err) => app.flash_error(err, cx),
                                     });
                                 })
                                 .detach();

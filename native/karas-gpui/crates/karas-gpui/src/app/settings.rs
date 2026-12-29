@@ -161,6 +161,7 @@ impl KarasApp {
                     }
                 }
                 Err(err) => {
+                    log::warn!("settings.jsonc has a mistake: {err}");
                     // Keep last known good `self.cfg` intact so UI never flashes or resets!
                     if !self.last_valid_cfg_raw.is_empty() {
                         record_version(&self.last_valid_cfg_raw);
@@ -189,7 +190,7 @@ impl KarasApp {
                 Err(err) => {
                     // What was read last stays until the file is fixed.
                     self.workspace_mtime = Some(mt);
-                    self.flash_banner(format!("{err:#}"), cx);
+                    self.flash_error(err, cx);
                 }
             }
             cx.notify();

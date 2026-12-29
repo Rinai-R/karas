@@ -18,7 +18,7 @@ use karas_core::config::{
 };
 use karas_core::core_setup;
 use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
-use karas_core::i18n::{Lang, detect_lang, resolve_lang, tr};
+use karas_core::i18n::{Lang, detect_lang, resolve_lang};
 use karas_core::live;
 use karas_core::models::{AgentLaunch, load_agent_models_cached, refresh_agent_models};
 use karas_core::openui::OpenUiNode;
@@ -696,7 +696,7 @@ impl KarasApp {
             .map_err(Into::into)
             .and_then(|()| watch::watch(files, move || tell.unbounded_send(()).is_ok()));
         if let Err(err) = watched {
-            eprintln!("[karas] changed settings only count after a restart: {err:#}");
+            log::error!("changed settings only count after a restart: {err:#}");
         }
         let watch_task = cx.spawn_in(window, async move |this, cx| {
             while told.next().await.is_some() {
@@ -735,7 +735,7 @@ impl KarasApp {
 
         let (tell, mut told) = futures::channel::mpsc::unbounded();
         if let Err(err) = live::follow(move |update| tell.unbounded_send(update).is_ok()) {
-            eprintln!("[karas] {err:#}");
+            log::error!("{err:#}");
             return;
         }
         let core_task = cx.spawn(async move |this, cx| {
@@ -990,7 +990,7 @@ impl KarasApp {
                 true
             }
             Err(err) => {
-                self.flash_banner(format!("{err:#}"), cx);
+                self.flash_error(err, cx);
                 false
             }
         }
@@ -1029,7 +1029,7 @@ impl KarasApp {
                 let _ = this.update(cx, |app, cx| {
                     app.sessions.undo(&address, Field::Workspace);
                     app.drop_gone_workspace();
-                    app.flash_banner(err.to_string(), cx);
+                    app.flash_error(err, cx);
                 });
             }
         })
@@ -1339,10 +1339,6 @@ impl KarasApp {
         }
     }
 
-    fn side_chat_failed(&self, err: &anyhow::Error) -> String {
-        format!("{}: {err}", tr(self.lang, "Side chat failed", "侧边对话失败"))
-    }
-
     /// Attaches the terminal to the shown session while it is on screen, and only then: an attached
     /// viewer decides the size other clients of the same terminal get.
     fn sync_terminal(&mut self, cx: &mut Context<Self>) {
@@ -1420,7 +1416,7 @@ impl KarasApp {
                 .spawn(async move { client.kill_terminal(&address) })
                 .await;
             if let Err(err) = killed {
-                let _ = this.update(cx, |app, cx| app.flash_banner(err.to_string(), cx));
+                let _ = this.update(cx, |app, cx| app.flash_error(err, cx));
             }
         })
         .detach();

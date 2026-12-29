@@ -149,7 +149,10 @@ impl KarasApp {
                         app.refresh_changed_topics(cx);
                     }
                     // Tried again with the next look at the core.
-                    Err(_) => app.topics.stale = true,
+                    Err(err) => {
+                        log::warn!("topics can't be read: {err:#}");
+                        app.topics.stale = true;
+                    }
                 }
             });
         })
@@ -262,7 +265,7 @@ impl KarasApp {
                 .spawn(async move { change(&Topics::new(client)) })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                let done = done.inspect_err(|err| app.flash_banner(format!("{err:#}"), cx)).ok();
+                let done = done.map_err(|err| app.flash_error(err, cx)).ok();
                 then(app, done, cx);
                 app.poll_topics(cx);
                 cx.notify();
@@ -359,7 +362,7 @@ impl KarasApp {
                 });
                 if let Some((name, why)) = failed {
                     let what = tr(app.lang, "couldn't be called", "没叫到");
-                    app.flash_banner(format!("{name} {what}: {why}"), cx);
+                    app.flash_error(format!("{name} {what}: {why}"), cx);
                 }
             },
         );
@@ -385,11 +388,11 @@ impl KarasApp {
                 // Asked for now: the sidebar may not know of one that was just started.
                 let sessions = match client.fetch_snapshot() {
                     Ok(snapshot) => snapshot.panes,
-                    Err(err) => return eprintln!("[karas] sessions of topic {id} go on: {err:#}"),
+                    Err(err) => return log::warn!("sessions of topic {id} go on: {err:#}"),
                 };
                 for pane in sessions.iter().filter(|p| p.topic == id) {
                     if let Err(err) = client.kill_terminal(&pane.address) {
-                        eprintln!("[karas] {} didn't end: {err:#}", pane.address);
+                        log::warn!("{} didn't end: {err:#}", pane.address);
                     }
                 }
             })
@@ -475,7 +478,7 @@ impl KarasApp {
                 Ok(member) => self.change_open_topic(cx, move |topics, id| {
                     topics.add_member(id, &member).map(|_| ())
                 }),
-                Err(err) => self.flash_banner(format!("{err:#}"), cx),
+                Err(err) => self.flash_error(err, cx),
             },
             TopicAction::Archive => {
                 let Some(id) = self.topics.open.clone() else { return };
@@ -541,7 +544,7 @@ impl KarasApp {
             new.picked.iter().map(|name| find_member(name, &self.workspace.bots)).collect();
         let members = match members {
             Ok(members) => members,
-            Err(err) => return self.flash_banner(format!("{err:#}"), cx),
+            Err(err) => return self.flash_error(err, cx),
         };
         new.creating = true;
         let folder = new.folder.clone();

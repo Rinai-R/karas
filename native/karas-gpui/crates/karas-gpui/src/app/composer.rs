@@ -63,7 +63,8 @@ impl KarasApp {
         }
         match save_state(DRAFTS_FILE, &drafts) {
             Ok(()) => self.saved_drafts = drafts,
-            Err(err) => eprintln!("[karas] drafts can't be saved: {err:#}"),
+            // Logged where it is written, and tried again soon.
+            Err(_) => {}
         }
     }
 
@@ -266,7 +267,7 @@ impl KarasApp {
                             DictationEvent::Failed(err) => Some(err),
                         };
                         if let Some(err) = failed {
-                            app.flash_banner(err.message(app.lang), cx);
+                            app.flash_error(err.message(app.lang), cx);
                         }
                         app.dictation = None;
                         cx.notify();
@@ -324,7 +325,7 @@ impl KarasApp {
             let _ = this.update(cx, |app, cx| {
                 if let Err(err) = res {
                     let failed = tr(app.lang, "Command failed", "命令执行失败");
-                    app.status_banner = Some(format!("{failed}: {err}"));
+                    app.show_error(failed, &err, cx);
                 } else if app.status_banner.as_deref() == Some(&format!("→ {toast}")) {
                     app.status_banner = None;
                 }

@@ -162,6 +162,7 @@ impl KarasApp {
                         app.take_sessions(snapshot, Vec::new(), cx);
                     }
                     Err((why, installed)) => {
+                        log::warn!("{job:?} of herdr-core failed: {why}");
                         app.core.installed = Some(installed);
                         app.core.error = Some(why);
                     }
