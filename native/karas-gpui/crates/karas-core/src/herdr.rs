@@ -163,6 +163,8 @@ pub struct HerdrPane {
     /// Why the last turn failed, or how the program ended, empty if neither. Not from the core's
     /// status, which calls such a session done.
     pub error: String,
+    /// The start of what its agent said last, once it has stopped. Empty if that isn't known.
+    pub say: String,
     /// The last turn a person looked at, on any client. `None` if nobody keeps track of it.
     pub seen: Option<u64>,
     /// What its agent left running when it stopped, and is woken by.
@@ -286,7 +288,7 @@ pub fn strip_title_lead(raw: &str) -> &str {
                 && tok.chars().all(|c| {
                     matches!(
                         c,
-                        '.' | ':' | '>' | '›' | '❯' | '-' | '—' | '|' | '/' | '\\' | '*' | '+'
+                        '.' | ':' | '>' | '›' | '❯' | '-' | '—' | '|' | '/' | '\\' | '*' | '+' | '!'
                     ) || is_title_spinner_or_glyph(c)
                 })
             {
@@ -1391,6 +1393,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         rows,
         side_of: label_str(SIDE_OF_LABEL),
         error: String::new(),
+        say: String::new(),
         seen: label_str(SEEN_LABEL).parse().ok(),
         background: 0,
         ended: None,
@@ -2087,6 +2090,8 @@ mod tests {
         assert_eq!(strip_title_lead("✳ 🏷 LLM: 理解 LLM"), "🏷 LLM: 理解 LLM");
         assert_eq!(strip_title_lead("π> Fix sidebar"), "Fix sidebar");
         assert_eq!(strip_title_lead(".: 🔑 LARK: test"), "🔑 LARK: test");
+        // omp's mark for a session that waits.
+        assert_eq!(strip_title_lead("! 📦 NPM: test"), "📦 NPM: test");
     }
 
     #[test]

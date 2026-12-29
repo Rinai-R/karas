@@ -6,6 +6,7 @@ pub mod herdr;
 pub mod i18n;
 pub mod live;
 pub mod logging;
+pub mod message;
 pub mod models;
 pub mod openui;
 pub mod prompt;

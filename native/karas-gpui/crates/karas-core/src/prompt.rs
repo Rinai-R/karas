@@ -699,7 +699,8 @@ fn parse_bare_prompt(lines: &[String], blocked_kind: &str) -> Option<PendingProm
             checked: None,
         });
     }
-    if options.len() < 2 {
+    // omp shows what was chosen once more, with nothing left to do but to submit it.
+    if options.len() < 2 && options[0].label != "Submit" {
         return None;
     }
     let question = (0..start)
@@ -781,6 +782,23 @@ Still thinking cleanly."#;
                 vec!["enter".to_string()]
             ]
         );
+    }
+
+    #[test]
+    fn the_last_step_of_an_omp_question_can_be_submitted() {
+        let screen = "\
+╭─ Ask ───────────────────────────────────────────╮
+│ ✓ Should dependencies be upgraded?              │
+│    Minor only   ✓ Major too                     │
+│                                                 │
+│ ❯ Submit                                        │
+│                                                 │
+╰─────────────────────────────────────────────────╯";
+        let p = parse_screen_prompt(screen, "question").expect("should parse the last step");
+        assert_eq!(p.question, "Minor only   ✓ Major too");
+        assert_eq!(p.options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["Submit"]);
+        assert_eq!(p.answer_key_batches(0), [["enter".to_string()]]);
+        assert!(parse_screen_prompt("❯ hello", "question").is_none());
     }
 
     #[test]

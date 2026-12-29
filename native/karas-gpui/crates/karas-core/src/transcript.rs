@@ -1018,6 +1018,7 @@ impl TranscriptStore {
                 let last = self.last_turn(pane, now);
                 pane.background = last.jobs.iter().filter(|job| job.runs(pane, now)).count();
                 pane.error = last.error;
+                pane.say = last.say;
             }
         }
     }
@@ -1090,6 +1091,7 @@ fn read_tail(path: &Path, most: u64) -> Option<Vec<u8>> {
 struct LastTurn {
     /// The error its last message is, if it is one.
     error: String,
+    say: String,
     jobs: Vec<Job>,
 }
 
@@ -1113,6 +1115,7 @@ fn read_last_turn(path: &Path) -> Option<LastTurn> {
     let tail = read_tail(path, 512 * 1024)?;
     Some(LastTurn {
         error: last_turn_error(&tail).unwrap_or_default(),
+        say: last_said(&tail).unwrap_or_default(),
         jobs: open_jobs(&String::from_utf8_lossy(&tail)),
     })
 }
@@ -1137,6 +1140,38 @@ fn last_turn_error(tail: &[u8]) -> Option<String> {
         }
     }
     None
+}
+
+/// The first line of what the agent said last, without its Markdown.
+fn last_said(tail: &[u8]) -> Option<String> {
+    let said = |record: &Value| {
+        let message = &record["message"];
+        match record["type"].as_str()? {
+            "message" if message["role"] == "assistant" => {
+                Some(extract_claude_result_text(message.get("content")))
+            }
+            "assistant" if record["isSidechain"] != true => {
+                Some(extract_claude_result_text(message.get("content")))
+            }
+            "event_msg" if record["payload"]["type"] == "agent_message" => {
+                non_empty_str(record["payload"].get("message"))
+            }
+            _ => None,
+        }
+    };
+    tail.rsplit(|&b| b == b'\n').find_map(|line| {
+        let text = said(&serde_json::from_slice(line).ok()?)?;
+        // A heading says less than what is below it.
+        let lines = || text.lines().map(str::trim).filter(|line| !line.is_empty());
+        let line = lines().find(|line| !line.starts_with('#')).or_else(|| lines().next())?;
+        let line = plain_line(line);
+        Some(line.chars().take(160).collect())
+    })
+}
+
+fn plain_line(line: &str) -> String {
+    let line = line.trim().trim_start_matches(['#', '>', '-', '*', '`']).trim_start();
+    line.replace("**", "").replace('`', "")
 }
 
 /// The jobs that were started and haven't told how they ended.
@@ -3104,6 +3139,10 @@ mod tests {
         assert_eq!(error_of(&[failed, exit, ""]).as_deref(), Some("connection lost"));
         assert_eq!(error_of(&[failed, user]), None);
         assert_eq!(error_of(&[claude]).as_deref(), Some("API Error: 529"));
+        let said = r#"{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"\n## Result\n\n- **Done**: `a_b` is in.\nMore."}]}}"#;
+        let step = r#"{"type":"message","message":{"role":"assistant","content":[{"type":"toolCall"}]}}"#;
+        fs::write(&file, [said, step, user].join("\n")).unwrap();
+        assert_eq!(read_last_turn(&file).unwrap().say, "Done: a_b is in.");
         let _ = fs::remove_dir_all(&dir);
     }
 

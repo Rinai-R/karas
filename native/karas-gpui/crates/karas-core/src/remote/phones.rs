@@ -281,6 +281,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("karas-phones-{}", uuid::Uuid::new_v4()));
         let open = || Phones::open(dir.clone(), Arc::new(Nothing), || {}).unwrap();
         let names = |phones: &Phones| phones.list().into_iter().map(|p| p.name).collect::<Vec<_>>();
+        // A connection may be telling its state right now.
+        let close = |phones: Phones| {
+            let left = Arc::downgrade(&phones.0);
+            drop(phones);
+            while left.strong_count() > 0 {
+                std::thread::yield_now();
+            }
+        };
         let phones = open();
         phones.add(binding("one")).unwrap();
         phones.add(binding("../two")).unwrap();
@@ -291,7 +299,7 @@ mod tests {
         for file in &files {
             assert_eq!(std::fs::metadata(file).unwrap().permissions().mode() & 0o777, 0o600);
         }
-        drop(phones);
+        close(phones);
 
         let phones = open();
         assert_eq!(names(&phones), ["Pixel", ""]);
@@ -301,7 +309,7 @@ mod tests {
         // New credentials that arrive late don't bring it back.
         let late = PhoneHost { phones: Arc::downgrade(&phones.0), id: "one".into() };
         assert!(late.keep(&binding("one").tokens).is_err());
-        drop(phones);
+        close(phones);
         assert_eq!(open().list().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["../two"]);
         std::fs::remove_dir_all(&dir).unwrap();
         std::fs::remove_file(dir.with_extension("lock")).unwrap();

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -1525,13 +1525,6 @@ fn defer_win(
         });
     })
     .detach();
-}
-
-/// Whether omp attaches the file at `path` when its path is pasted.
-fn is_media(path: &str) -> bool {
-    const KINDS: [&str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "mp4", "mov", "webm", "m4v"];
-    let kind = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default();
-    KINDS.iter().any(|k| k.eq_ignore_ascii_case(kind))
 }
 
 trait UiFontExt {
