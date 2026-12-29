@@ -1,7 +1,5 @@
-//! Root GPUI Application State (`KarasApp`) orchestrating:
-//! - Live `herdr-core` Unix-socket polling & transcript JSONL tailing
-//! - `~/.config/karas/settings.jsonc` & `workspace.json` hot-reload (<500ms)
-//! - Sidebar, Chat View, Ghostty Terminal View, Files/Changes Inspector, and Modals
+//! The window: what it shows, what is typed and clicked in it, and what follows from that. What
+//! goes on in herdr-core, in the settings and in `workspace.json` arrives here as it happens.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::cell::Cell;
@@ -18,9 +16,9 @@ use gpui::{
 };
 use karas_core::activity::ActivityTracker;
 use karas_core::config::{
-    ChatConfig, KarasConfig, VersionRow, inspect_config, load_config_checked, load_state,
-    load_version_history, record_version, save_config_struct, save_config_text, save_state,
-    settings_path,
+    ChatConfig, KarasConfig, VersionRow, inspect_config, karas_config_dir, load_config_checked,
+    load_state, load_version_history, record_version, save_config_struct, save_config_text,
+    save_state, settings_path,
 };
 use karas_core::core_setup;
 use karas_core::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
@@ -29,10 +27,11 @@ use karas_core::models::{
     AgentLaunch, compact_command, effort_switch_command, load_agent_models_cached,
     model_switch_command, refresh_agent_models,
 };
-use karas_core::openui::{OpenUiNode, build_openui_submit_payload};
 use karas_core::live;
+use karas_core::openui::{OpenUiNode, build_openui_submit_payload};
 use karas_core::sessions::{Field, Sessions};
 use karas_core::transcript::{ChatItemKind, TranscriptStore};
+use karas_core::watch;
 use karas_core::workspace::{
     BOT_COLORS, BOT_MASCOTS, BotPartition, KarasBot, KarasProfileSession, KarasWorkspaceFile,
     encode_avatar_file, load_workspace, partition_bot_panes, update_workspace,
@@ -718,16 +717,17 @@ impl KarasApp {
         })
         .detach();
 
-        // Background Task 1: Fast Settings & Workspace hot-reload watcher (120ms -> <200ms live apply).
+        let (tell, mut told) = futures::channel::mpsc::unbounded();
+        let files = vec![settings_path(), workspace_path()];
+        let watched = std::fs::create_dir_all(karas_config_dir())
+            .map_err(Into::into)
+            .and_then(|()| watch::watch(files, move || tell.unbounded_send(()).is_ok()));
+        if let Err(err) = watched {
+            eprintln!("[karas] changed settings only count after a restart: {err:#}");
+        }
         let watch_task = cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(120))
-                    .await;
-                let res = this.update_in(cx, |app, window, cx| {
-                    app.check_hot_reload(window, cx);
-                });
-                if res.is_err() {
+            while told.next().await.is_some() {
+                if this.update_in(cx, |app, window, cx| app.check_hot_reload(window, cx)).is_err() {
                     break;
                 }
             }

@@ -12,6 +12,7 @@ pub mod skills;
 pub mod topic;
 pub mod topic_cli;
 pub mod transcript;
+pub mod watch;
 pub mod workspace;
 pub mod workspace_cli;
 
