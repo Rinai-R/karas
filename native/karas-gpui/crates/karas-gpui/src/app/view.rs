@@ -13,7 +13,8 @@ use super::{KarasApp, app_callbacks};
 use crate::backdrop::Panes;
 use crate::chat_view::header_icon_btn;
 use crate::column::ColumnDrag;
-use crate::command::Command;
+use crate::command::{Command, Run};
+use crate::components::{InputCopy, InputPaste};
 use crate::mark::Key;
 use crate::motion::{REVEAL_CLOSE, leaving, tooltip_view, with_fold};
 use crate::side_chat::SIDE_CHAT_W;
@@ -111,6 +112,16 @@ impl Render for KarasApp {
             .flex_row()
             .text_color(th.fg)
             .on_key_down(cx.listener(Self::on_global_key_down))
+            .on_action(cx.listener(|this, Run(command): &Run, window, cx| {
+                this.run(*command, window, cx);
+            }))
+            // Picked in the menu bar while no text field has the focus.
+            .on_action(cx.listener(|this, _: &InputCopy, _, cx| {
+                this.copy_selection(cx);
+            }))
+            .on_action(cx.listener(|this, _: &InputPaste, window, cx| {
+                this.paste_into_main_input(window, cx);
+            }))
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
                 let held = ev.modifiers.platform
                     && !ev.modifiers.control

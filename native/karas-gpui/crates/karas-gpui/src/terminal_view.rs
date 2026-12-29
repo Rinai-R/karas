@@ -47,7 +47,8 @@ use karas_core::i18n::{Lang, resolve_lang, tr};
 use smallvec::SmallVec;
 
 use crate::mark::Key;
-use crate::components::{InputEvent, KarasTextInput, svg_icon};
+use crate::command::{Command, Run};
+use crate::components::{InputCopy, InputEvent, InputPaste, KarasTextInput, svg_icon};
 use crate::macos_chrome::open_external_path;
 use crate::motion::{popover_entrance, tooltip_view};
 use crate::theme::{KarasTheme, with_alpha};
@@ -1043,6 +1044,40 @@ impl GhosttyTerminalView {
         cx.notify();
     }
 
+    /// Copies what is selected, if anything is.
+    fn copy(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(text) = self.selected_text() else { return false };
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.selection = None;
+        cx.notify();
+        true
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| pasted_text(&item)) else {
+            return false;
+        };
+        self.terminal.scroll_viewport(ScrollViewport::Bottom);
+        self.scrolled_up_lines = 0;
+        self.selection = None;
+        self.refresh_scrollbar_state();
+        let bracketed = self.terminal.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
+        self.send_bytes(&encode_paste_bytes(&text, bracketed));
+        cx.notify();
+        true
+    }
+
+    /// While it has the focus, the size of the text is its own.
+    fn on_command(&mut self, Run(command): &Run, _: &mut Window, cx: &mut Context<Self>) {
+        self.font_size = match command {
+            Command::LargerText => (self.font_size + 1.0).min(26.0),
+            Command::SmallerText => (self.font_size - 1.0).max(10.0),
+            Command::DefaultText => self.default_font_size,
+            _ => return cx.propagate(),
+        };
+        cx.notify();
+    }
+
     fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         // Deletes to the start of the line, as in any text field. Programs know that as Ctrl+U.
         let delete_line;
@@ -1056,54 +1091,14 @@ impl GhosttyTerminalView {
             &event.keystroke
         };
         if ks.modifiers.platform {
-            match ks.key.as_str() {
-                "c" => {
-                    if let Some(txt) = self.selected_text() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(txt));
-                        self.selection = None;
-                        cx.notify();
-                        cx.stop_propagation();
-                        return;
-                    }
-                }
-                "v" => {
-                    if let Some(item) = cx.read_from_clipboard()
-                        && let Some(text) = pasted_text(&item)
-                    {
-                        self.terminal.scroll_viewport(ScrollViewport::Bottom);
-                        self.scrolled_up_lines = 0;
-                        self.selection = None;
-                        self.refresh_scrollbar_state();
-                        let bracketed = self
-                            .terminal
-                            .mode(Mode::BRACKETED_PASTE)
-                            .unwrap_or(false);
-                        let payload = encode_paste_bytes(&text, bracketed);
-                        self.send_bytes(&payload);
-                        cx.notify();
-                        cx.stop_propagation();
-                        return;
-                    }
-                }
-                "=" | "+" => {
-                    self.font_size = (self.font_size + 1.0).min(26.0);
-                    cx.notify();
-                    cx.stop_propagation();
-                    return;
-                }
-                "-" | "_" => {
-                    self.font_size = (self.font_size - 1.0).max(10.0);
-                    cx.notify();
-                    cx.stop_propagation();
-                    return;
-                }
-                "0" => {
-                    self.font_size = self.default_font_size;
-                    cx.notify();
-                    cx.stop_propagation();
-                    return;
-                }
+            let done = match ks.key.as_str() {
+                "c" => self.copy(cx),
+                "v" => self.paste(cx),
                 _ => return,
+            };
+            if done {
+                cx.stop_propagation();
+                return;
             }
         }
 
@@ -2218,6 +2213,13 @@ impl Render for GhosttyTerminalView {
             .relative()
             .overflow_hidden()
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_action(cx.listener(Self::on_command))
+            .on_action(cx.listener(|this, _: &InputCopy, _, cx| {
+                this.copy(cx);
+            }))
+            .on_action(cx.listener(|this, _: &InputPaste, _, cx| {
+                this.paste(cx);
+            }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))

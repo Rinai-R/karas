@@ -28,14 +28,16 @@ mod terminal_view;
 mod theme;
 mod topic_view;
 
+use futures::StreamExt;
 use gpui::{
-    AppContext, Bounds, KeyBinding, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds,
-    WindowOptions, px, size,
+    AppContext, Bounds, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds, WindowOptions,
+    px, size,
 };
 use gpui_platform::application;
 
 use crate::app::{KarasApp, Quit};
 use crate::assets::{KarasAssets, bundled_fonts};
+use crate::command::Command;
 use crate::components::register_input_keybindings;
 use crate::macos_chrome::{install_dock_and_tray_icons, is_toolbar_copy};
 
@@ -45,6 +47,7 @@ fn main() {
         Some("workspace") => Some(karas_core::workspace_cli::run(&args[1..])),
         Some("topic") => Some(karas_core::topic_cli::run(&args[1..])),
         Some("skill") => Some(karas_core::skills::run(&args[1..])),
+        Some("app") => Some(command::run_for_agent(&args[1..])),
         _ => None,
     };
     match command {
@@ -57,47 +60,64 @@ fn main() {
     }
     karas_core::logging::init();
     std::thread::spawn(karas_core::far::remove_left_behind);
-    application()
-        .with_assets(KarasAssets)
-        .run(move |cx| {
-            // Load bundled JetBrains Mono Nerd Font (Regular + Bold) into GPUI text system.
-            if let Err(err) = cx.text_system().add_fonts(bundled_fonts()) {
-                log::error!("the bundled fonts can't be used: {err:#}");
+    let app = application().with_assets(KarasAssets);
+    let (tell, mut links) = futures::channel::mpsc::unbounded();
+    app.on_open_urls(move |urls| {
+        for url in urls {
+            // Nobody listens once the window is gone.
+            let _ = tell.unbounded_send(url);
+        }
+    });
+    app.run(move |cx| {
+        // Load bundled JetBrains Mono Nerd Font (Regular + Bold) into GPUI text system.
+        if let Err(err) = cx.text_system().add_fonts(bundled_fonts()) {
+            log::error!("the bundled fonts can't be used: {err:#}");
+        }
+        register_input_keybindings(cx);
+        command::bind_keys(cx);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        install_dock_and_tray_icons();
+        cx.intercept_keystrokes(|event, _, cx| {
+            let ks = &event.keystroke;
+            if ks.key == "c" && ks.modifiers.platform && is_toolbar_copy() {
+                cx.stop_propagation();
             }
-            register_input_keybindings(cx);
-            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            install_dock_and_tray_icons();
-            cx.intercept_keystrokes(|event, _, cx| {
-                let ks = &event.keystroke;
-                if ks.key == "c" && ks.modifiers.platform && is_toolbar_copy() {
-                    cx.stop_propagation();
+        })
+        .detach();
+
+        let (init_cfg, _, _) = karas_core::config::load_config_checked(karas_core::i18n::detect_lang());
+        let init_gap = (init_cfg.map(|c| c.pane_gap).unwrap_or(0) as f32).min(16.0);
+        let init_border = if init_gap > 0.0 { 1.0 } else { 0.0 };
+        let tl_pos = Point::new(
+            px(init_gap + init_border + 14.0),
+            px(init_gap + init_border + 14.5),
+        );
+
+        let bounds = Bounds::centered(None, size(px(1440.0), px(900.0)), cx);
+        let window_opts = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some(SharedString::from(karas_core::APP_NAME)),
+                appears_transparent: true,
+                traffic_light_position: Some(tl_pos),
+            }),
+            ..Default::default()
+        };
+        let window =
+            cx.open_window(window_opts, |window, cx| cx.new(|cx| KarasApp::new(window, cx)));
+        cx.spawn(async move |cx| {
+            let window = window.await?;
+            while let Some(link) = links.next().await {
+                match Command::of_link(&link) {
+                    Some(command) => {
+                        window.update(cx, |app, window, cx| app.run(command, window, cx))?;
+                    }
+                    None => log::warn!("a link that leads nowhere was opened: {link}"),
                 }
-            })
-            .detach();
-
-            let (init_cfg, _, _) = karas_core::config::load_config_checked(karas_core::i18n::detect_lang());
-            let init_gap = (init_cfg.map(|c| c.pane_gap).unwrap_or(0) as f32).min(16.0);
-            let init_border = if init_gap > 0.0 { 1.0 } else { 0.0 };
-            let tl_pos = Point::new(
-                px(init_gap + init_border + 14.0),
-                px(init_gap + init_border + 14.5),
-            );
-
-            let bounds = Bounds::centered(None, size(px(1440.0), px(900.0)), cx);
-            let window_opts = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some(SharedString::from(karas_core::APP_NAME)),
-                    appears_transparent: true,
-                    traffic_light_position: Some(tl_pos),
-                }),
-                ..Default::default()
-            };
-            cx.open_window(window_opts, move |window, cx| {
-                cx.new(|cx| KarasApp::new(window, cx))
-            })
-            .detach_and_log_err(cx);
-            cx.activate(true);
-        });
+            }
+            anyhow::Ok(())
+        })
+        .detach_and_log_err(cx);
+        cx.activate(true);
+    });
 }

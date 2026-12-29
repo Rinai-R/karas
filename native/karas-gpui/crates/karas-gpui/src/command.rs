@@ -1,10 +1,21 @@
-//! What Karas can be told to do, defined once. The keyboard, the command palette, the slash
-//! commands, the tooltips and the list of shortcuts all go by this.
+//! What Karas can be told to do, defined once. The keyboard, the menu bar, the command palette,
+//! the slash commands, the tooltips, the list of shortcuts and agents all go by this.
 
 use std::sync::LazyLock;
 
-use gpui::Keystroke;
+use anyhow::{Context as _, Result, ensure};
+use gpui::{Action, App, KeyBinding, Menu, MenuItem, OsAction};
 use karas_core::i18n::{Lang, tr};
+
+use crate::app::Quit;
+use crate::components::{
+    InputCopy, InputCut, InputPaste, InputRedo, InputSelectAll, InputUndo,
+};
+
+/// Has the window carry out a command.
+#[derive(Debug, Clone, PartialEq, Action)]
+#[action(namespace = karas, no_json)]
+pub struct Run(pub Command);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -201,26 +212,137 @@ impl Command {
         at.map_or("", |at| SHOWN[at].as_str())
     }
 
-    /// The command of a pressed shortcut. Held keys it doesn't ask for don't matter, unless they
-    /// make it another one.
-    pub fn of(pressed: &Keystroke) -> Option<Self> {
-        let held = &pressed.modifiers;
-        // macOS tells the character shift makes, and no longer that shift is held.
-        let (key, shifted) = match pressed.key.as_str() {
-            "+" => ("=", true),
-            "_" => ("-", true),
-            "<" => (",", true),
-            key => (key, held.shift),
-        };
-        COMMANDS
-            .iter()
-            .filter_map(|def| Some((def.command, def.chord()?)))
-            .filter(|(_, (shift, alt, wanted))| {
-                held.platform && *wanted == key && (shifted || !shift) && (held.alt || !alt)
-            })
-            .max_by_key(|(_, (shift, alt, _))| u8::from(*shift) + u8::from(*alt))
-            .map(|(command, _)| command)
+    /// What agents call it, such as `split-view`.
+    fn name(self) -> String {
+        let mut name = String::new();
+        for letter in format!("{self:?}").chars() {
+            if letter.is_uppercase() && !name.is_empty() {
+                name.push('-');
+            }
+            name.push(letter.to_ascii_lowercase());
+        }
+        name
     }
+
+    /// The command a link such as `karas://split-view` is for. Any web page may have one, so none
+    /// tells an agent something.
+    pub fn of_link(link: &str) -> Option<Self> {
+        let name = link.strip_prefix(SCHEME)?.strip_prefix("://")?.trim_end_matches('/');
+        for_agents().find(|def| def.command.name() == name).map(|def| def.command)
+    }
+}
+
+const SCHEME: &str = if karas_core::STABLE { "karas" } else { "karas-dev" };
+
+fn for_agents() -> impl Iterator<Item = &'static Def> {
+    COMMANDS.iter().filter(|def| !matches!(def.command, Command::Compact | Command::Clear))
+}
+
+/// Runs `Karas app …` with the arguments after `app` and returns what it prints.
+pub fn run_for_agent(args: &[String]) -> Result<String> {
+    let name = args.first().filter(|name| !matches!(name.as_str(), "help" | "--help" | "-h"));
+    let Some(name) = name else {
+        let list = for_agents().map(|d| format!("  {:<20}{}", d.command.name(), d.title.0));
+        let list = list.collect::<Vec<_>>().join("\n");
+        return Ok(format!(
+            "Tells the window of Karas what to do, as if the user had. Only when they ask for it.\n\n\
+             Usage: Karas app <command>\n\n{list}"
+        ));
+    };
+    let link = format!("{SCHEME}://{name}");
+    Command::of_link(&link)
+        .with_context(|| format!("there is no command {name:?}; run `app` for the list"))?;
+    let opened = std::process::Command::new("/usr/bin/open").args(["-g", &link]).status()?;
+    ensure!(opened.success(), "{} can't be reached", karas_core::APP_NAME);
+    Ok(format!("told the window: {name}"))
+}
+
+pub fn bind_keys(cx: &mut App) {
+    // macOS tells the character shift makes, and no longer that shift is held.
+    let shifted = [
+        ("cmd-+", Command::LargerText),
+        ("cmd-_", Command::SmallerText),
+        ("cmd-<", Command::EditConfig),
+    ];
+    // The menu bar shows the first of a command.
+    let own = COMMANDS.iter().filter(|def| !def.keys.is_empty()).map(|def| (def.keys, def.command));
+    let all = own.chain(shifted).map(|(keys, command)| KeyBinding::new(keys, Run(command), None));
+    cx.bind_keys(all);
+    cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+}
+
+/// What the menu bar has besides quitting and editing, `None` being a line between.
+const MENUS: [&[Option<Command>]; 4] = [
+    &[
+        Some(Command::Settings),
+        Some(Command::EditConfig),
+        Some(Command::Shortcuts),
+        None,
+        Some(Command::ShowLog),
+    ],
+    &[
+        Some(Command::NewSession),
+        Some(Command::SideChat),
+        Some(Command::Compact),
+        None,
+        Some(Command::Search),
+        Some(Command::Find),
+        Some(Command::MarkAllRead),
+    ],
+    &[
+        Some(Command::Chat),
+        Some(Command::Terminal),
+        Some(Command::SplitView),
+        None,
+        Some(Command::Sidebar),
+        Some(Command::GroupByWorkspace),
+        Some(Command::Panel),
+        Some(Command::Files),
+        None,
+        Some(Command::LargerText),
+        Some(Command::SmallerText),
+        Some(Command::DefaultText),
+    ],
+    &[
+        Some(Command::Palette),
+        None,
+        Some(Command::Back),
+        Some(Command::Forward),
+        None,
+        Some(Command::PreviousSession),
+        Some(Command::NextSession),
+        Some(Command::NextAttention),
+    ],
+];
+
+pub fn menu_bar(lang: Lang) -> [Menu; 5] {
+    let [app, session, view, go] = MENUS.map(|commands| {
+        let item = |command: &Option<Command>| {
+            let def = command.and_then(|c| COMMANDS.iter().find(|def| def.command == c));
+            def.map_or(MenuItem::separator(), |d| MenuItem::action(d.title(lang), Run(d.command)))
+        };
+        commands.iter().map(item).collect::<Vec<_>>()
+    });
+    let quit = [
+        MenuItem::separator(),
+        MenuItem::action(tr(lang, "Quit Karas", "退出 Karas"), Quit),
+    ];
+    let edit = [
+        MenuItem::os_action(tr(lang, "Undo", "撤销"), InputUndo, OsAction::Undo),
+        MenuItem::os_action(tr(lang, "Redo", "重做"), InputRedo, OsAction::Redo),
+        MenuItem::separator(),
+        MenuItem::os_action(tr(lang, "Cut", "剪切"), InputCut, OsAction::Cut),
+        MenuItem::os_action(tr(lang, "Copy", "拷贝"), InputCopy, OsAction::Copy),
+        MenuItem::os_action(tr(lang, "Paste", "粘贴"), InputPaste, OsAction::Paste),
+        MenuItem::os_action(tr(lang, "Select All", "全选"), InputSelectAll, OsAction::SelectAll),
+    ];
+    [
+        Menu::new(karas_core::APP_NAME).items(app.into_iter().chain(quit)),
+        Menu::new(tr(lang, "Session", "会话")).items(session),
+        Menu::new(tr(lang, "Edit", "编辑")).items(edit),
+        Menu::new(tr(lang, "View", "显示")).items(view),
+        Menu::new(tr(lang, "Go", "前往")).items(go),
+    ]
 }
 
 /// The commands `input` may be the beginning of, while it is nothing but a slash and a word.
@@ -241,19 +363,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_shortcut_runs_its_own_command() {
-        for def in COMMANDS.iter().filter(|def| !def.keys.is_empty()) {
-            assert_eq!(Command::of(&Keystroke::parse(def.keys).unwrap()), Some(def.command));
-        }
-        let of = |keys: &'static str| Command::of(&Keystroke::parse(keys).unwrap());
-        assert_eq!(of("cmd-shift-b"), Some(Command::Sidebar));
-        assert_eq!((of("cmd-t"), of("b"), of("cmd-up")), (None, None, None));
+    fn shortcuts_are_shown_as_on_a_keyboard() {
         assert_eq!(Command::SideChat.shortcut(), "⌘⌥S");
         assert_eq!((Command::EditConfig.shortcut(), Command::Clear.shortcut()), ("⌘⇧,", ""));
         assert_eq!(Command::LargerText.shortcut(), "⌘+");
-        // As a keyboard tells them with shift.
-        assert_eq!(of("cmd-+"), Some(Command::LargerText));
-        assert_eq!((of("cmd-_"), of("cmd-<")), (Some(Command::SmallerText), Some(Command::EditConfig)));
+    }
+
+    #[test]
+    fn every_command_is_in_the_menu_bar_unless_it_belongs_to_the_composer() {
+        let shown: Vec<Command> = MENUS.iter().copied().flatten().flatten().copied().collect();
+        for def in COMMANDS {
+            let composer = matches!(def.command, Command::Clear | Command::Model | Command::Effort);
+            let times = shown.iter().filter(|c| **c == def.command).count();
+            assert_eq!(times, usize::from(!composer), "{:?}", def.command);
+        }
+    }
+
+    #[test]
+    fn a_link_runs_a_command_but_tells_no_agent_anything() {
+        let of = |name: &str| Command::of_link(&format!("{SCHEME}://{name}"));
+        assert_eq!(of("split-view"), Some(Command::SplitView));
+        assert_eq!(of("mark-all-read/"), Some(Command::MarkAllRead));
+        assert_eq!((of("clear"), of("compact"), of("")), (None, None, None));
+        assert_eq!(Command::of_link("https://split-view"), None);
+        assert!(run_for_agent(&["nonsense".to_string()]).is_err());
     }
 
     #[test]

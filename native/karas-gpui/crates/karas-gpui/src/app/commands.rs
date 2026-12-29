@@ -16,7 +16,7 @@ use crate::settings_modal::{PaletteAction, PaletteItem, SettingsPage, filter_pal
 use crate::sidebar::{ordered_quick_jump_panes, pane_needs_attention};
 
 impl KarasApp {
-    pub(super) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::Compact => self.compact_session(cx),
             Command::Clear => self.send_slash_command("/clear".to_string(), cx),
@@ -175,14 +175,7 @@ impl KarasApp {
                     !self.any_text_surface_focused(window, cx) && self.copy_selection(cx)
                 }
                 "v" if plain => self.paste_into_main_input(window, cx),
-                key => {
-                    if let Some(command) = Command::of(ks) {
-                        self.run(command, window, cx);
-                        true
-                    } else {
-                        self.jump_to_session(key, cx)
-                    }
-                }
+                key => self.jump_to_session(key, cx),
             };
             if done {
                 cx.stop_propagation();
@@ -251,7 +244,11 @@ impl KarasApp {
         });
     }
 
-    fn paste_into_main_input(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn paste_into_main_input(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if !self.takes_stray_text(window, cx) {
             return false;
         }

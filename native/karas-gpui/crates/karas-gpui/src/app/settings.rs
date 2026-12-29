@@ -10,7 +10,8 @@ use karas_core::config::{
 use karas_core::i18n::{resolve_lang, tr};
 use karas_core::workspace::{load_workspace, workspace_path};
 
-use super::{ActiveModal, KarasApp, Quit, UiFontExt, defer_app, defer_win};
+use super::{ActiveModal, KarasApp, UiFontExt, defer_app, defer_win};
+use crate::command::menu_bar;
 use crate::mark::Key;
 use crate::motion::REVEAL_CLOSE;
 use crate::settings_modal::SettingsPage;
@@ -90,9 +91,7 @@ impl KarasApp {
         ] {
             input.update(cx, |i, _| i.placeholder = text.into());
         }
-        let quit = tr(lang, "Quit Karas", "退出 Karas");
-        let menu = gpui::Menu::new(karas_core::APP_NAME);
-        cx.set_menus([menu.items([gpui::MenuItem::action(quit, Quit)])]);
+        cx.set_menus(menu_bar(lang));
     }
 
     pub(super) fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -26,7 +26,10 @@ Usage: Karas workspace <command>
   run <name> [--agent <agent>] [--folder <dir>] [<task>]
                                     start a session in it (default: omp, in its folder)
 
-<terminal> is an address such as t7, as `list` prints it. Quote names with spaces.";
+<terminal> is an address such as t7, as `list` prints it. Quote names with spaces.
+
+`Karas app` lists what the window itself can be told, such as to show the terminal beside the
+conversation. Only tell it something when the user asks for that.";
 
 /// How a shell runs this program.
 pub(crate) fn own_command() -> Option<String> {

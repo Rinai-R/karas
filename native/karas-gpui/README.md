@@ -66,7 +66,7 @@ Agents started from Karas (omp, Claude Code, Codex and pi) are told which built-
 
 - `openui`: cards, tables, charts and forms in a reply. In the terminal view they appear above the terminal.
 - `diagrams`: Mermaid, SVG, formulas and pictures in a reply
-- `workspace`: arrange the sidebar
+- `workspace`: arrange the sidebar, and open or close parts of the window
 - `topic`: group chats of several agents
 
 Sessions and scripts can use the app's own binary too:
@@ -75,6 +75,7 @@ Sessions and scripts can use the app's own binary too:
 dist/Karas.app/Contents/MacOS/Karas skill
 dist/Karas.app/Contents/MacOS/Karas workspace help
 dist/Karas.app/Contents/MacOS/Karas topic help
+dist/Karas.app/Contents/MacOS/Karas app help
 ```
 
 ## Layout

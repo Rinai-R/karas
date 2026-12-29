@@ -30,7 +30,8 @@ pub const SKILLS: &[Skill] = &[
     },
     Skill {
         id: "workspace",
-        about: "create and arrange the sidebar's workspaces, or start sessions in one",
+        about: "create and arrange the sidebar's workspaces, start sessions in one, or open and \
+                close parts of the window for the user",
         text: workspace_cli::HELP,
         enabled: |s| s.workspace,
     },

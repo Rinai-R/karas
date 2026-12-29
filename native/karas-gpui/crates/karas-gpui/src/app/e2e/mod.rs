@@ -132,6 +132,7 @@ impl E2e {
         cx.update(|cx| {
             cx.text_system().add_fonts(bundled_fonts()).unwrap();
             crate::components::register_input_keybindings(cx);
+            crate::command::bind_keys(cx);
         });
         let window = cx
             .open_window(size(px(1440.0), px(900.0)), |window, cx| {
