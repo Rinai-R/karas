@@ -155,3 +155,52 @@ fn the_conversation_gets_an_opacity_of_its_own() {
         assert_eq!((window.opacity, window.main_opacity), (0.6, Some(0.85)));
     });
 }
+
+#[test]
+fn the_sidebar_and_the_conversation_each_get_a_color() {
+    e2e(one_session, |t| {
+        let colors = |t: &mut E2e| {
+            t.move_to(point(px(700.0), px(5.0)), None);
+            t.run(400);
+            let picture = t.picture();
+            let scale = picture.width() as f32 / 1440.0;
+            let at = |x: f32, y: f32| picture.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+            (at(100.0, 700.0), at(800.0, 400.0))
+        };
+        let near = |a: [u8; 4], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
+        t.until_text("Done.");
+        let plain = colors(t);
+
+        open(t, "set-nav-layout");
+        t.click("set-side-color-2");
+        t.until("the sidebar's color", |t| saved(t).contains("sidebarColor"));
+        t.shot("colors-page");
+        t.keys("escape");
+        let (sidebar, main) = colors(t);
+        assert!(near(sidebar, [0x16, 0x21, 0x3d]) && main == plain.1, "{sidebar:?} {main:?}");
+
+        open(t, "set-nav-layout");
+        t.click("set-main-color-3");
+        t.until("the conversation's color", |t| saved(t).contains("mainColor"));
+        t.keys("escape");
+        let (sidebar, main) = colors(t);
+        assert!(near(sidebar, [0x16, 0x21, 0x3d]) && near(main, [0x23, 0x1a, 0x40]), "{main:?}");
+        t.shot("colors-both");
+
+        open(t, "set-nav-layout");
+        t.click("set-side-color-0");
+        t.click("set-main-color-0");
+        t.until("the theme's colors", |t| !saved(t).contains("Color"));
+        t.keys("escape");
+        assert_eq!(colors(t), plain);
+
+        // A color of one's own, in a light window.
+        let file = t.home.join("config/settings.jsonc");
+        let own = r##"{ "appearance": "light", "window": { "sidebarColor": "#ffd7a8", "mainColor": "#16213d" } }"##;
+        std::fs::write(&file, own).unwrap();
+        t.until("the light window", |t| t.app(|app, _| !app.theme.dark));
+        t.shot("colors-light");
+        open(t, "set-nav-layout");
+        t.shot("colors-light-page");
+    });
+}

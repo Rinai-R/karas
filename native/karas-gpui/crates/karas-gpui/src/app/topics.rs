@@ -574,7 +574,7 @@ impl KarasApp {
             &self.topics.title,
             titled && !new.picked.is_empty() && !new.creating,
             self.status_banner.as_deref(),
-            self.theme,
+            self.theme.plain(&self.cfg),
             self.lang,
             &on,
         )

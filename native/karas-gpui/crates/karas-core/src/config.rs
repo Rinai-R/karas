@@ -101,6 +101,12 @@ pub struct WindowConfig {
     /// The same for the main pane. It follows `opacity` unless given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub main_opacity: Option<f64>,
+    /// The sidebar's color as `#rrggbb`, instead of the theme's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sidebar_color: Option<String>,
+    /// The same for the main pane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_color: Option<String>,
 }
 
 impl Default for WindowConfig {
@@ -109,6 +115,8 @@ impl Default for WindowConfig {
             material: "none".to_string(),
             opacity: 0.78,
             main_opacity: None,
+            sidebar_color: None,
+            main_color: None,
         }
     }
 }
@@ -513,6 +521,22 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
         )
         .to_string());
     }
+    let colors = [
+        ("window.sidebarColor", &cfg.window.sidebar_color),
+        ("window.mainColor", &cfg.window.main_color),
+    ];
+    for (key, color) in colors {
+        let is_color = |c: &String| {
+            c.strip_prefix('#')
+                .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        };
+        if color.as_ref().is_some_and(|c| !is_color(c)) {
+            return Err(format!(
+                "{key}{}",
+                tr(lang, " expects a color such as #16213d", " 应为颜色，例如 #16213d")
+            ));
+        }
+    }
 
     if !(10..=22).contains(&cfg.ui.font_size) {
         return Err(tr(
@@ -871,6 +895,9 @@ mod tests {
         assert!(inspect_config(r#"{"window": {"opacity": 0.34}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"window": {"opacity": 1.01}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"window": {"mainOpacity": 0.34}}"#, Lang::En).is_err());
+        assert!(inspect_config(r#"{"window": {"sidebarColor": "blue"}}"#, Lang::En).is_err());
+        assert!(inspect_config(r##"{"window": {"mainColor": "#12345"}}"##, Lang::En).is_err());
+        assert!(inspect_config(r##"{"window": {"mainColor": "#16213D"}}"##, Lang::En).is_ok());
         assert!(inspect_config(r#"{"ui": {"fontSize": 9}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"ui": {"fontSize": 23}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"sidebar": {"width": 159}}"#, Lang::En).is_err());

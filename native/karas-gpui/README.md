@@ -36,6 +36,8 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "theme": "herdr",
   // material: none, sidebar, frosted, glass, glass-clear
   // opacity is the sidebar's. Add "mainOpacity" to set the conversation's, which is never less.
+  // "sidebarColor" and "mainColor" take a color such as "#16213d". It is made as dark, or in a
+  // light theme as light, as the text on it needs.
   "window": { "material": "none", "opacity": 0.78 },
   "ui": { "font": "System", "fontSize": 13 },
   "chat": {
