@@ -19,7 +19,7 @@ use super::noise::new_key;
 use super::wire::{decode_bytes, encode_bytes};
 
 /// The version of the protocol's client, not of Karas.
-const CLIENT_VERSION: &str = "1.0.0";
+pub(super) const CLIENT_VERSION: &str = "1.0.0";
 const SESSIONS: &str = "/api/v1/device-pairing/sessions";
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
 const MOST_BYTES: u64 = 32_768;
@@ -140,11 +140,17 @@ pub fn relay_origin(input: &str) -> Result<String> {
     Ok(text)
 }
 
+pub(super) enum Ask<'a> {
+    Get,
+    Post(&'a str),
+    Delete,
+}
+
 /// Asks the relay something. `path` starts with a slash.
 pub(super) fn ask(
     server: &str,
     path: &str,
-    body: Option<&str>,
+    ask: Ask,
     headers: &[(&str, &str)],
 ) -> Result<Value, Refusal> {
     let agent: Agent = Agent::config_builder()
@@ -156,16 +162,17 @@ pub(super) fn ask(
         .build()
         .into();
     let url = format!("{server}{path}");
-    let answer = match body {
-        Some(body) => {
+    let answer = match ask {
+        Ask::Post(body) => {
             let mut request = agent.post(&url).header("content-type", "application/json");
             for (name, value) in headers {
                 request = request.header(*name, *value);
             }
             request.send(body)
         }
-        None => {
-            let mut request = agent.get(&url);
+        Ask::Get | Ask::Delete => {
+            let get = matches!(ask, Ask::Get);
+            let mut request = if get { agent.get(&url) } else { agent.delete(&url) };
             for (name, value) in headers {
                 request = request.header(*name, *value);
             }
@@ -286,7 +293,7 @@ impl SignIn {
     fn register(&self, server: &str, device: &Value) -> Result<()> {
         let Self { account, password } = self;
         let login = json!({ "email": account, "password": password }).to_string();
-        let session = match ask(server, "/api/v1/auth/login", Some(&login), &[]) {
+        let session = match ask(server, "/api/v1/auth/login", Ask::Post(&login), &[]) {
             Err(Refusal::Unauthorized) => bail!("the relay doesn't know this account and password"),
             answer => answer?,
         };
@@ -294,8 +301,9 @@ impl SignIn {
         let bearer = format!("Bearer {token}");
         let body = json!({ "v": 1, "device": device }).to_string();
         let registered =
-            ask(server, "/api/v1/devices/register", Some(&body), &[("Authorization", &bearer)]);
-        if ask(server, "/api/v1/auth/logout", Some("{}"), &[("Authorization", &bearer)]).is_err() {
+            ask(server, "/api/v1/devices/register", Ask::Post(&body), &[("Authorization", &bearer)]);
+        let out = ask(server, "/api/v1/auth/logout", Ask::Post("{}"), &[("Authorization", &bearer)]);
+        if out.is_err() {
             log::info!("the relay didn't sign out, which it does by itself in a while");
         }
         registered?;
@@ -321,7 +329,7 @@ impl Offer {
             sign_in.register(&server, &device)?;
         }
         let body = json!({ "v": 1, "device": device }).to_string();
-        let session: Session = read(ask(&server, SESSIONS, Some(&body), &[])?)?;
+        let session: Session = read(ask(&server, SESSIONS, Ask::Post(&body), &[])?)?;
         let host = identity.peer();
         let now = now_ms();
         ensure!(session.v == 1 && session.host.is("host", &host), Refusal::Nonsense);
@@ -417,7 +425,7 @@ impl Offer {
         let path = format!("{SESSIONS}/{}/host/{action}", self.session);
         let proof = proof(&self.identity.private_key, &self.relay_key, &self.session, &path, body)
             .ok_or(Refusal::Nonsense)?;
-        ask(&self.invite.server, &path, Some(body), &[("X-DSH-Pairing-Proof", &proof)])
+        ask(&self.invite.server, &path, Ask::Post(body), &[("X-DSH-Pairing-Proof", &proof)])
     }
 }
 
@@ -468,10 +476,25 @@ pub fn refresh(binding: &Binding) -> Result<Tokens> {
         bail!(Refusal::Unauthorized);
     }
     let body = json!({ "deviceId": binding.local.device_id, "refreshToken": refresh_token });
-    let answer = ask(&binding.server, "/api/v1/auth/refresh", Some(&body.to_string()), &[])?;
+    let answer = ask(&binding.server, "/api/v1/auth/refresh", Ask::Post(&body.to_string()), &[])?;
     let tokens = usable(read(answer)?)?;
     ensure!(tokens.refresh_token != *refresh_token, Refusal::Nonsense);
     Ok(tokens)
+}
+
+/// Tells the relay that the phone may not connect anymore.
+pub fn forget(binding: &Binding) -> Result<(), Refusal> {
+    let soon = now_ms() + 10_000;
+    let fresh = (binding.tokens.access_token_expires_at < soon).then(|| refresh(binding));
+    let tokens = match fresh {
+        None => binding.tokens.clone(),
+        Some(Ok(tokens)) => tokens,
+        Some(Err(err)) => return Err(err.downcast().unwrap_or(Refusal::Lost)),
+    };
+    let path = format!("/api/v1/device-memberships/{}", binding.peer.device_id);
+    let bearer = format!("Bearer {}", tokens.access_token);
+    ask(&binding.server, &path, Ask::Delete, &[("Authorization", &bearer)])?;
+    Ok(())
 }
 
 #[cfg(test)]
