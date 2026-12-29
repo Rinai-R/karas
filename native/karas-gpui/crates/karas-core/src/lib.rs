@@ -7,6 +7,7 @@ pub mod live;
 pub mod models;
 pub mod openui;
 pub mod prompt;
+pub mod sessions;
 pub mod skills;
 pub mod topic;
 pub mod topic_cli;

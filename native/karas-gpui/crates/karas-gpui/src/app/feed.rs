@@ -10,9 +10,10 @@ use gpui::{
     AnimationExt, AnyElement, AnyWindowHandle, ClipboardItem, Context, Focusable, SpringAnimation,
     Window, div, prelude::*, px,
 };
-use karas_core::herdr::{HerdrPane, HerdrSnapshot};
+use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
+use karas_core::sessions::Field;
 use karas_core::transcript::{ChatItemKind, TranscriptLoad, TranscriptSnapshot};
 
 use super::{KarasApp, Origin, defer_app, defer_win};
@@ -67,7 +68,6 @@ pub(super) struct SidePending {
     after: usize,
     /// The terminal started for it, once herdr answered.
     pub(super) address: Option<String>,
-    since: Instant,
 }
 
 /// A message to a session that isn't in its transcript yet.
@@ -318,37 +318,7 @@ impl KarasApp {
     /// The side chat opened beside the active session, once its terminal is up.
     pub(super) fn side_pane(&self) -> Option<&HerdrPane> {
         let main = &self.active_pane()?.address;
-        self.side_panes.iter().rev().find(|p| p.side_of == *main)
-    }
-
-    /// Moves side chats out of `snapshot`, so nothing else lists them. One whose main
-    /// session is gone stays in, or it would run on with no way to reach it.
-    pub(super) fn split_side_panes(&mut self, snapshot: &mut HerdrSnapshot) {
-        let mains: std::collections::HashSet<String> = snapshot
-            .panes
-            .iter()
-            .filter(|p| p.side_of.is_empty())
-            .map(|p| p.address.clone())
-            .collect();
-        let (side, main): (Vec<_>, Vec<_>) = std::mem::take(&mut snapshot.panes)
-            .into_iter()
-            .partition(|p| mains.contains(&p.side_of));
-        snapshot.panes = main;
-        self.side_ended
-            .retain(|address| side.iter().any(|p| p.address == *address));
-        self.side_panes = side;
-        self.side_panes
-            .retain(|p| !self.side_ended.contains(&p.address));
-
-        // A side chat that ended before writing its question down will never show it.
-        let live = &self.side_panes;
-        self.side_pending.retain(|_, pending| {
-            let Some(address) = &pending.address else {
-                return true;
-            };
-            pending.since.elapsed() < Duration::from_secs(5)
-                || live.iter().any(|p| p.address == *address)
-        });
+        self.sessions.side_chat(main)
     }
 
     pub(super) fn open_side_chat(
@@ -406,7 +376,6 @@ impl KarasApp {
                 text: question.clone(),
                 after: side.as_ref().map_or(0, |_| self.side_feed.questions()),
                 address: side.as_ref().map(|p| p.address.clone()),
-                since: Instant::now(),
             },
         );
         self.side_scroll.scroll_to_bottom();
@@ -448,11 +417,13 @@ impl KarasApp {
                 })
                 .await;
             let _ = this.update(cx, |app, cx| match started {
-                Ok(address) => {
+                Ok(pane) => {
                     if let Some(pending) = app.side_pending.get_mut(&main.id) {
-                        pending.address = Some(address);
-                        pending.since = Instant::now();
+                        pending.address = Some(pane.address.clone());
                     }
+                    app.sessions.started(pane);
+                    app.refresh_feed(FeedSlot::Side, cx);
+                    cx.notify();
                 }
                 Err(err) => {
                     app.side_pending.remove(&main.id);
@@ -472,14 +443,22 @@ impl KarasApp {
             self.side_pending.remove(main);
         }
         if let Some(address) = self.side_pane().map(|p| p.address.clone()) {
-            self.side_panes.retain(|p| p.address != address);
-            self.side_ended.insert(address.clone());
+            self.sessions.ending(&address);
             if let Some(client) = self.herdr.clone() {
-                cx.background_executor()
-                    .spawn(async move {
-                        let _ = client.kill_terminal(&address);
-                    })
-                    .detach();
+                cx.spawn(async move |this, cx| {
+                    let side = address.clone();
+                    let killed = cx
+                        .background_executor()
+                        .spawn(async move { client.kill_terminal(&side) })
+                        .await;
+                    if let Err(err) = killed {
+                        let _ = this.update(cx, |app, cx| {
+                            app.sessions.goes_on(&address);
+                            app.flash_banner(err.to_string(), cx);
+                        });
+                    }
+                })
+                .detach();
             }
         }
         clear_selection();
@@ -488,7 +467,7 @@ impl KarasApp {
     }
 
     fn promote_side_chat(&mut self, cx: &mut Context<Self>) {
-        let (Some(mut pane), Some(client)) = (self.side_pane().cloned(), self.herdr.clone()) else {
+        let (Some(pane), Some(client)) = (self.side_pane().cloned(), self.herdr.clone()) else {
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -500,13 +479,9 @@ impl KarasApp {
             let _ = this.update(cx, |app, cx| match detached {
                 Ok(()) => {
                     app.side_open = false;
-                    app.side_panes.retain(|p| p.id != pane.id);
-                    pane.side_of.clear();
-                    let id = pane.id.clone();
-                    if !app.snapshot.panes.iter().any(|p| p.id == id) {
-                        app.snapshot.panes.push(pane);
-                    }
-                    app.select_pane(id, cx);
+                    app.sessions.change(&pane.address, Field::SideOf, "");
+                    app.sessions_changed(cx);
+                    app.select_pane(pane.id, cx);
                 }
                 Err(err) => {
                     app.status_banner = Some(app.side_chat_failed(&err));

@@ -402,7 +402,10 @@ impl FakeCore {
             }),
             "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
             "terminal.get" => self.terminal(&address),
-            "terminal.run" => json!({ "address": self.start(params) }),
+            "terminal.run" => {
+                let address = self.start(params);
+                self.terminal(&address)
+            }
             "terminal.kill" => {
                 self.set(&address, "reason", json!("killed"));
                 self.set(&address, "state", json!("finished"));

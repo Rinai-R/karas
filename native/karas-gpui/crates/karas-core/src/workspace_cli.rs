@@ -165,7 +165,7 @@ pub fn run(args: &[String]) -> Result<String> {
                 task: args.rest().join(" "),
                 ..Default::default()
             };
-            let address = client.run_agent(&start)?;
+            let address = client.run_agent(&start)?.address;
             Ok(format!("started {address} in {name:?}"))
         }
         other => bail!("unknown command {other:?}\n\n{HELP}"),

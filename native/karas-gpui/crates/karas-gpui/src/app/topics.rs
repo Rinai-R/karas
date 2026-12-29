@@ -456,7 +456,7 @@ impl KarasApp {
                 let address =
                     self.topics.topic().and_then(|t| t.member(&member)).map(|m| m.address.clone());
                 let pane = address
-                    .and_then(|a| self.snapshot.panes.iter().find(|p| p.address == a))
+                    .and_then(|a| self.sessions.snapshot().panes.iter().find(|p| p.address == a))
                     .map(|p| p.id.clone());
                 if let Some(pane) = pane {
                     self.select_pane(pane, cx);
@@ -578,7 +578,7 @@ impl KarasApp {
         let bots = self.workspace.bots.iter().filter(|b| !b.name.trim().is_empty()).map(|b| {
             Candidate { name: b.name.trim().to_string(), agent: "omp".to_string(), bot: Some(b) }
         });
-        let agents = launchable_agents(&self.snapshot.installed_agents).into_iter();
+        let agents = launchable_agents(&self.sessions.snapshot().installed_agents).into_iter();
         let agents = agents
             .filter(|agent| agent != "shell")
             .map(|agent| Candidate { name: agent_name(&agent), agent, bot: None });
@@ -617,7 +617,7 @@ impl KarasApp {
             .members
             .iter()
             .filter_map(|m| {
-                let pane = self.snapshot.panes.iter().find(|p| p.address == m.address)?;
+                let pane = self.sessions.snapshot().panes.iter().find(|p| p.address == m.address)?;
                 Some((m.id.clone(), pane))
             })
             .collect();

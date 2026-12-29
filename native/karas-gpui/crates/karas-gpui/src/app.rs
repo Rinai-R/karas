@@ -31,10 +31,11 @@ use karas_core::models::{
 };
 use karas_core::openui::{OpenUiNode, build_openui_submit_payload};
 use karas_core::live;
+use karas_core::sessions::{Field, Sessions};
 use karas_core::transcript::{ChatItemKind, TranscriptStore};
 use karas_core::workspace::{
     BOT_COLORS, BOT_MASCOTS, BotPartition, KarasBot, KarasProfileSession, KarasWorkspaceFile,
-    arrange_workspaces, encode_avatar_file, load_workspace, partition_bot_panes, update_workspace,
+    encode_avatar_file, load_workspace, partition_bot_panes, update_workspace,
     workspace_path,
 };
 
@@ -129,7 +130,7 @@ pub struct KarasApp {
     partition: BotPartition,
 
     herdr: Option<HerdrClient>,
-    snapshot: HerdrSnapshot,
+    sessions: Sessions,
     active_pane_id: Option<String>,
     active_bot_id: Option<String>,
     surface: ActiveSurface,
@@ -161,8 +162,6 @@ pub struct KarasApp {
     window_active: bool,
     /// Tags of the notifications that may still be there.
     notices: HashSet<String>,
-    /// Sessions whose program ended by itself, kept in `snapshot` until they are closed.
-    ended: Vec<HerdrPane>,
     composer_mem: ComposerMemory,
     /// The drafts as they are on disk.
     saved_drafts: HashMap<String, ComposerDraft>,
@@ -180,7 +179,6 @@ pub struct KarasApp {
     chat_column: Rc<Cell<f32>>,
     split_ratio: f32,
     inspector_width: f32,
-    working_since: HashMap<String, Instant>,
     selected_workspace: Option<String>,
     bots_collapsed: bool,
     expanded_bots: HashSet<String>,
@@ -214,10 +212,6 @@ pub struct KarasApp {
     browser: Option<Entity<BrowserPane>>,
 
     side_open: bool,
-    /// Side chats of live sessions, kept out of `snapshot`.
-    side_panes: Vec<HerdrPane>,
-    /// Side chats told to end that herdr may still list for a moment.
-    side_ended: HashSet<String>,
     /// Snippets waiting to go with the next side question, by main pane id.
     side_quotes: HashMap<String, Vec<String>>,
     side_pending: HashMap<String, SidePending>,
@@ -250,8 +244,6 @@ pub struct KarasApp {
     /// The new session picker: the folder it starts in and the highlighted agent.
     new_chat_cwd: String,
     new_chat_sel: usize,
-    /// The session just started. A snapshot without it was asked for before.
-    launched: Option<(String, Instant)>,
     /// First messages of bots whose session is being started, by bot.
     starting_bots: HashMap<String, String>,
     /// The model and effort picked for a bot that has no session yet.
@@ -298,11 +290,9 @@ impl KarasApp {
         let version_history = load_version_history();
         let (workspace, workspace_mtime) = load_workspace().unwrap_or_default();
         let herdr = HerdrClient::connect_default();
-        let mut snapshot = herdr
-            .as_ref()
-            .and_then(|c| c.fetch_snapshot().ok())
-            .unwrap_or_default();
-        arrange_workspaces(&mut snapshot, &workspace.workspaces);
+        let told = herdr.as_ref().and_then(|c| c.fetch_snapshot().ok()).unwrap_or_default();
+        let sessions = Sessions::new(told, &workspace.workspaces);
+        let snapshot = sessions.snapshot();
 
         let live_pairs: Vec<(String, String)> = snapshot
             .panes
@@ -605,7 +595,7 @@ impl KarasApp {
             workspace_mtime,
             partition,
             herdr,
-            snapshot,
+            sessions,
             active_pane_id,
             active_bot_id: None,
             surface: ActiveSurface::Chat,
@@ -630,7 +620,6 @@ impl KarasApp {
             activity: ActivityTracker::load(),
             window_active: window.is_window_active(),
             notices: HashSet::new(),
-            ended: Vec::new(),
             composer_mem: ComposerMemory::default(),
             saved_drafts: HashMap::new(),
             sidebar_open: true,
@@ -645,7 +634,6 @@ impl KarasApp {
             chat_column: Rc::default(),
             split_ratio: 0.54,
             inspector_width: 400.0,
-            working_since: HashMap::new(),
             selected_workspace: None,
             bots_collapsed: false,
             expanded_bots: HashSet::new(),
@@ -673,8 +661,6 @@ impl KarasApp {
             inspector_file: None,
             browser: None,
             side_open: false,
-            side_panes: Vec::new(),
-            side_ended: HashSet::new(),
             side_quotes: HashMap::new(),
             side_pending: HashMap::new(),
             side_scroll: gpui::ScrollHandle::new(),
@@ -701,7 +687,6 @@ impl KarasApp {
             bot_is_new: true,
             new_chat_cwd: String::new(),
             new_chat_sel: 0,
-            launched: None,
             starting_bots: HashMap::new(),
             start_model: String::new(),
             start_effort: String::new(),
@@ -802,7 +787,7 @@ impl KarasApp {
                     updates.push(update);
                     next = told.next().now_or_never().flatten();
                 }
-                let Ok((client, active_id, transcripts, watched, known)) =
+                let Ok((client, active_id, transcripts, watched, known, lang)) =
                     this.update(cx, |app, cx| {
                         for update in updates {
                             match update {
@@ -811,7 +796,7 @@ impl KarasApp {
                                 live::Update::Doc(name) => app.topics.note_change(name.as_deref()),
                                 live::Update::Lost => {
                                     sessions = None;
-                                    app.snapshot.online = false;
+                                    app.sessions.lost();
                                 }
                             }
                         }
@@ -821,6 +806,7 @@ impl KarasApp {
                             app.transcripts.clone(),
                             app.watched_sessions(),
                             app.core.installed == Some(true),
+                            app.lang,
                         )
                     })
                 else {
@@ -833,7 +819,7 @@ impl KarasApp {
                         let (mut ended, mut asked) = (Vec::new(), None);
                         if let (Some(client), Some(snap)) = (&client, &mut snap) {
                             transcripts.mark_last_turns(&mut snap.panes);
-                            ended = notices::find_ended(client, snap, watched);
+                            ended = notices::find_ended(client, snap, watched, lang);
                             let open = snap.panes.iter().find(|p| Some(&p.id) == active_id.as_ref());
                             asked = open
                                 .filter(|pane| {
@@ -853,8 +839,7 @@ impl KarasApp {
                 let res = this.update(cx, |app, cx| {
                     let (snap, ended, asked, installed) = looked;
                     if let Some(snap) = snap {
-                        app.keep_ended(ended);
-                        app.apply_herdr_snapshot(snap, cx);
+                        app.take_sessions(snap, ended, cx);
                     }
                     app.core_polled(installed, cx);
                     app.asked = asked;
@@ -893,7 +878,7 @@ impl KarasApp {
 
     fn active_pane(&self) -> Option<&HerdrPane> {
         let id = self.active_pane_id.as_deref()?;
-        self.snapshot.panes.iter().find(|p| p.id == id)
+        self.sessions.snapshot().panes.iter().find(|p| p.id == id)
     }
 
     /// Stands in for the session of the open bot until its first message starts one.
@@ -909,7 +894,7 @@ impl KarasApp {
 
     /// Where a session starts that isn't given a folder.
     fn start_folder(&self) -> String {
-        let first = self.snapshot.panes.first().map(|p| p.cwd.clone());
+        let first = self.sessions.snapshot().panes.first().map(|p| p.cwd.clone());
         first.unwrap_or_else(|| {
             dirs::home_dir().map_or_else(|| "/".to_string(), |p| p.to_string_lossy().into_owned())
         })
@@ -1199,17 +1184,13 @@ impl KarasApp {
     }
 
     fn recompute_partition(&mut self) {
-        let live_pairs: Vec<(String, String)> = self
-            .snapshot
-            .panes
+        let live_pairs: Vec<(String, String)> = self.sessions.snapshot().panes
             .iter()
             .map(|p| (p.id.clone(), p.address.clone()))
             .collect();
         self.partition = partition_bot_panes(&self.workspace, &live_pairs);
         // Members' sessions are listed with their topic, not among the chats.
-        let in_topics: Vec<String> = self
-            .snapshot
-            .panes
+        let in_topics: Vec<String> = self.sessions.snapshot().panes
             .iter()
             .filter(|p| self.is_topic_session(p))
             .map(|p| p.id.clone())
@@ -1220,7 +1201,8 @@ impl KarasApp {
     fn take_workspace(&mut self, wf: KarasWorkspaceFile, mtime: Option<SystemTime>) {
         self.workspace = wf;
         self.workspace_mtime = mtime;
-        self.arrange_sessions();
+        self.sessions.arrange(&self.workspace.workspaces);
+        self.drop_gone_workspace();
         self.recompute_partition();
     }
 
@@ -1246,9 +1228,8 @@ impl KarasApp {
         }
     }
 
-    fn arrange_sessions(&mut self) {
-        arrange_workspaces(&mut self.snapshot, &self.workspace.workspaces);
-        let shown = &self.snapshot.workspaces;
+    fn drop_gone_workspace(&mut self) {
+        let shown = &self.sessions.snapshot().workspaces;
         self.selected_workspace.take_if(|name| !shown.iter().any(|w| w.label == *name));
     }
 
@@ -1262,57 +1243,53 @@ impl KarasApp {
         let Some(client) = self.herdr.clone() else {
             return;
         };
-        let Some(pane) = self.snapshot.panes.iter_mut().find(|p| p.id == pane_id) else {
+        let Some(pane) = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id) else {
             return;
         };
         let name = name.unwrap_or_default();
-        pane.workspace_tag = name.clone();
         let address = pane.address.clone();
-        self.arrange_sessions();
+        self.sessions.change(&address, Field::Workspace, &name);
+        self.drop_gone_workspace();
         cx.notify();
         cx.spawn(async move |this, cx| {
+            let to = address.clone();
             let put = cx
                 .background_executor()
-                .spawn(async move { client.set_workspace(&address, &name) })
+                .spawn(async move { client.set_workspace(&to, &name) })
                 .await;
             if let Err(err) = put {
-                let _ = this.update(cx, |app, cx| app.flash_banner(err.to_string(), cx));
+                let _ = this.update(cx, |app, cx| {
+                    app.sessions.undo(&address, Field::Workspace);
+                    app.drop_gone_workspace();
+                    app.flash_banner(err.to_string(), cx);
+                });
             }
         })
         .detach();
     }
 
-    fn apply_herdr_snapshot(&mut self, mut snap: HerdrSnapshot, cx: &mut Context<Self>) {
-        if let Some((id, at)) = &self.launched {
-            let known = snap.panes.iter().any(|p| &p.id == id);
-            if !known && at.elapsed() < Duration::from_secs(3) {
-                return;
-            }
-            if known {
-                self.launched = None;
-            }
-        }
-        self.split_side_panes(&mut snap);
-        self.ended.retain(|ended| !snap.panes.iter().any(|p| p.id == ended.id));
-        snap.panes.extend(self.ended.iter().cloned());
-        self.note_activity(&snap, cx);
-        let needs_count = snap.panes.iter().filter(|p| pane_needs_attention(p)).count();
-        set_dock_badge(needs_count);
+    /// What the core tells now, and which sessions it no longer lists because they ended by
+    /// themselves.
+    fn take_sessions(
+        &mut self,
+        told: HerdrSnapshot,
+        ended: Vec<HerdrPane>,
+        cx: &mut Context<Self>,
+    ) {
+        self.sessions.take(told, ended);
+        self.sessions_changed(cx);
+    }
 
-        let now_inst = Instant::now();
-        let live_working_ids: HashSet<String> = snap
-            .panes
-            .iter()
-            .filter(|p| p.status == "working")
-            .map(|p| p.id.clone())
-            .collect();
-        self.working_since
-            .retain(|id, _| live_working_ids.contains(id));
-        for id in live_working_ids {
-            self.working_since.entry(id).or_insert(now_inst);
-        }
-        self.snapshot = snap;
-        self.arrange_sessions();
+    /// Brings everything that goes by the sessions up to date with them.
+    fn sessions_changed(&mut self, cx: &mut Context<Self>) {
+        // A side chat that ended before writing its question down will never show it.
+        let sessions = &self.sessions;
+        self.side_pending
+            .retain(|_, p| p.address.as_ref().is_none_or(|a| sessions.is_side_chat(a)));
+        self.note_activity(cx);
+        let panes = &self.sessions.snapshot().panes;
+        set_dock_badge(panes.iter().filter(|p| pane_needs_attention(p)).count());
+        self.drop_gone_workspace();
         self.recompute_partition();
         self.leave_gone_session(cx);
         // An agent started or left in the open terminal changes what is shown.
@@ -1323,11 +1300,11 @@ impl KarasApp {
     /// Opens another session if the open one isn't there anymore.
     fn leave_gone_session(&mut self, cx: &mut Context<Self>) {
         let gone = match &self.active_pane_id {
-            Some(cur) => !self.snapshot.panes.iter().any(|p| &p.id == cur),
+            Some(cur) => !self.sessions.snapshot().panes.iter().any(|p| &p.id == cur),
             None => self.active_bot_id.is_none(),
         };
         if gone {
-            match self.snapshot.panes.first().map(|p| p.id.clone()) {
+            match self.sessions.snapshot().panes.first().map(|p| p.id.clone()) {
                 Some(next) => self.select_pane_internal(next, cx),
                 None if self.active_pane_id.is_some() => {
                     self.stash_draft(cx);
@@ -1493,7 +1470,7 @@ impl KarasApp {
         let cwd = self
             .active_pane()
             .map(|p| p.cwd.clone())
-            .or_else(|| self.snapshot.panes.first().map(|p| p.cwd.clone()))
+            .or_else(|| self.sessions.snapshot().panes.first().map(|p| p.cwd.clone()))
             .unwrap_or_default();
         let cwd = PathBuf::from(cwd);
         let request = InspectorRequest {
@@ -1561,7 +1538,7 @@ impl KarasApp {
 
     fn go_back(&mut self, cx: &mut Context<Self>) {
         while let Some(target) = self.nav_back.pop() {
-            if self.snapshot.panes.iter().any(|p| p.id == target)
+            if self.sessions.snapshot().panes.iter().any(|p| p.id == target)
                 && self.active_pane_id.as_deref() != Some(target.as_str())
             {
                 if let Some(cur) = self.active_pane_id.clone() {
@@ -1575,7 +1552,7 @@ impl KarasApp {
 
     fn go_forward(&mut self, cx: &mut Context<Self>) {
         while let Some(target) = self.nav_fwd.pop() {
-            if self.snapshot.panes.iter().any(|p| p.id == target)
+            if self.sessions.snapshot().panes.iter().any(|p| p.id == target)
                 && self.active_pane_id.as_deref() != Some(target.as_str())
             {
                 if let Some(cur) = self.active_pane_id.clone() {
@@ -1952,7 +1929,7 @@ impl KarasApp {
             .active_pane()
             .map(|p| p.cwd.as_str())
             .filter(|s| !s.is_empty())
-            .or_else(|| self.snapshot.panes.first().map(|p| p.cwd.as_str()))
+            .or_else(|| self.sessions.snapshot().panes.first().map(|p| p.cwd.as_str()))
             .unwrap_or("");
         if cwd.is_empty() {
             return Vec::new();
@@ -1985,7 +1962,7 @@ impl KarasApp {
     fn move_pane(&mut self, pane_id: String, bot_id: Option<String>, cx: &mut Context<Self>) {
         self.sidebar_context_menu = None;
         cx.notify();
-        let Some(pane) = self.snapshot.panes.iter().find(|p| p.id == pane_id) else {
+        let Some(pane) = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id) else {
             return;
         };
         let (address, title) = (pane.address.clone(), pane.conversation_title());
@@ -2001,10 +1978,10 @@ impl KarasApp {
     /// Asks before ending a session's terminal.
     fn ask_to_close(&mut self, pane_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_context_menu = None;
-        if self.ended.iter().any(|p| p.id == pane_id) {
+        if self.sessions.is_ended(pane_id) {
             return self.close_ended(pane_id, cx);
         }
-        if let Some(pane) = self.snapshot.panes.iter().find(|p| p.id == pane_id) {
+        if let Some(pane) = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id) {
             self.closing_pane = Some(pane.clone());
             self.active_modal = ActiveModal::CloseSession;
             // So that Enter answers this instead of sending what is in the composer.
@@ -2148,23 +2125,15 @@ impl KarasApp {
             then(self, None, cx);
             return;
         };
-        let transcripts = self.transcripts.clone();
         cx.spawn(async move |this, cx| {
-            let started = cx
-                .background_executor()
-                .spawn(async move {
-                    let address = client.run_agent(&start)?;
-                    let mut snapshot = client.fetch_snapshot()?;
-                    transcripts.mark_last_turns(&mut snapshot.panes);
-                    anyhow::Ok((address, snapshot))
-                })
-                .await;
+            let started =
+                cx.background_executor().spawn(async move { client.run_agent(&start) }).await;
             let _ = this.update(cx, |app, cx| match started {
-                Ok((address, snapshot)) => {
-                    let id = format!("hc:{address}");
+                Ok(pane) => {
+                    let (id, address) = (pane.id.clone(), pane.address.clone());
                     record(app, &address, cx);
-                    app.launched = Some((id.clone(), Instant::now()));
-                    app.apply_herdr_snapshot(snapshot, cx);
+                    app.sessions.started(pane);
+                    app.sessions_changed(cx);
                     app.select_pane(id.clone(), cx);
                     app.active_bot_id = app
                         .partition
@@ -2193,10 +2162,10 @@ impl KarasApp {
         self.new_chat_cwd = cwd
             .filter(|c| !c.trim().is_empty())
             .or_else(|| self.active_pane().map(|p| p.cwd.clone()).filter(|c| !c.is_empty()))
-            .or_else(|| self.snapshot.panes.first().map(|p| p.cwd.clone()))
+            .or_else(|| self.sessions.snapshot().panes.first().map(|p| p.cwd.clone()))
             .or_else(|| dirs::home_dir().map(|p| p.to_string_lossy().to_string()))
             .unwrap_or_else(|| "/".to_string());
-        self.new_chat_sel = launchable_agents(&self.snapshot.installed_agents)
+        self.new_chat_sel = launchable_agents(&self.sessions.snapshot().installed_agents)
             .iter()
             .position(|a| a == self.activity.last_agent())
             .unwrap_or(0);
@@ -2206,7 +2175,7 @@ impl KarasApp {
     /// The folders the picker goes round: those of the sessions, and the one it is on.
     fn new_chat_folders(&self) -> Vec<String> {
         let mut folders: Vec<String> = Vec::new();
-        let known = self.snapshot.workspaces.iter().map(|w| &w.folder);
+        let known = self.sessions.snapshot().workspaces.iter().map(|w| &w.folder);
         for folder in known.chain([&self.new_chat_cwd]) {
             if !folder.is_empty() && !folders.contains(folder) {
                 folders.push(folder.clone());
@@ -2224,7 +2193,7 @@ impl KarasApp {
     }
 
     fn launch_new_chat(&mut self, index: usize, cx: &mut Context<Self>) {
-        let agents = launchable_agents(&self.snapshot.installed_agents);
+        let agents = launchable_agents(&self.sessions.snapshot().installed_agents);
         let Some(agent) = agents.into_iter().nth(index) else {
             return;
         };
@@ -2247,7 +2216,7 @@ impl KarasApp {
     }
 
     fn on_new_chat_key(&mut self, key: &str, cx: &mut Context<Self>) {
-        let count = launchable_agents(&self.snapshot.installed_agents).len();
+        let count = launchable_agents(&self.sessions.snapshot().installed_agents).len();
         match key {
             "up" => self.new_chat_sel = (self.new_chat_sel + count - 1) % count,
             "down" => self.new_chat_sel = (self.new_chat_sel + 1) % count,
@@ -2683,7 +2652,7 @@ impl KarasApp {
                 }
                 "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
                     if let Ok(idx) = ks.key.parse::<usize>() {
-                        let target_id = ordered_quick_jump_panes(&self.snapshot, &self.partition)
+                        let target_id = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition)
                             .get(idx.saturating_sub(1))
                             .map(|p| p.id.clone());
                         if let Some(pid) = target_id {
@@ -2796,7 +2765,7 @@ impl KarasApp {
     }
 
     fn step_session(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let ordered = ordered_quick_jump_panes(&self.snapshot, &self.partition);
+        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
         if ordered.is_empty() {
             return;
         }
@@ -2811,7 +2780,7 @@ impl KarasApp {
     }
 
     fn jump_next_attention_pane(&mut self, cx: &mut Context<Self>) {
-        let ordered = ordered_quick_jump_panes(&self.snapshot, &self.partition);
+        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
         let unread = self.activity.unread_set();
         let candidate = ordered
             .iter()
@@ -2838,7 +2807,7 @@ impl KarasApp {
         let cat_actions = tr(lang, "Actions", "常用命令");
         let cat_themes = tr(lang, "Themes", "主题切换");
 
-        for (idx, p) in ordered_quick_jump_panes(&self.snapshot, &self.partition)
+        for (idx, p) in ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition)
             .into_iter()
             .enumerate()
         {
@@ -3358,7 +3327,7 @@ impl Render for KarasApp {
                 cfg: &self.cfg,
                 theme: th,
                 lang,
-                snapshot: &self.snapshot,
+                snapshot: self.sessions.snapshot(),
                 core: self.core_notice(),
                 bots: &self.workspace.bots,
                 partition: &self.partition,
@@ -3835,8 +3804,8 @@ impl Render for KarasApp {
                 let working_elapsed_secs = active_pane.as_ref().and_then(|pn| {
                     if pn.status == "working" {
                         Some(
-                            self.working_since
-                                .get(&pn.id)
+                            self.sessions
+                                .working_since(&pn.id)
                                 .map(|t| t.elapsed().as_secs())
                                 .unwrap_or(0),
                         )
@@ -3862,7 +3831,7 @@ impl Render for KarasApp {
                     theme: th,
                     lang,
                     svg_renderer: cx.svg_renderer(),
-                    core: self.core_notice().filter(|_| !self.snapshot.online),
+                    core: self.core_notice().filter(|_| !self.sessions.snapshot().online),
                     pane: active_pane.as_ref(),
                     bot: active_bot.as_ref(),
                     transcript: &self.feed.snapshot,
@@ -4201,7 +4170,7 @@ impl Render for KarasApp {
                     jsonc_saved_flash: self.jsonc_saved_flash,
                     history: &self.version_history,
                     core: &self.core,
-                    core_version: &self.snapshot.core_version,
+                    core_version: &self.sessions.snapshot().core_version,
                     cb,
                 }))
             }
@@ -4301,7 +4270,7 @@ impl Render for KarasApp {
             }
             ActiveModal::NewTopic => Some(self.render_new_topic(wh, cx)),
             ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
-                agents: &launchable_agents(&self.snapshot.installed_agents),
+                agents: &launchable_agents(&self.sessions.snapshot().installed_agents),
                 selected: self.new_chat_sel,
                 folder: &self.new_chat_cwd,
                 many_folders: self.new_chat_folders().len() > 1,

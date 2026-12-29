@@ -63,8 +63,8 @@ impl KarasApp {
             let text = job.doing(lang);
             return Some(CoreNotice { text, detail: String::new(), action: None, busy: true });
         }
-        if self.snapshot.online {
-            return match self.snapshot.core_fit {
+        if self.sessions.snapshot().online {
+            return match self.sessions.snapshot().core_fit {
                 CoreFit::Fits => None,
                 CoreFit::TooOld => notice(
                     tr(lang, "herdr-core is too old", "herdr-core 版本过旧"),
@@ -119,7 +119,7 @@ impl KarasApp {
     /// What a poll found. Starts a core that is down when the app opens.
     pub(super) fn core_polled(&mut self, installed: Option<bool>, cx: &mut Context<Self>) {
         self.core.installed = installed.or(self.core.installed);
-        if self.snapshot.online {
+        if self.sessions.snapshot().online {
             self.core.settled = true;
         } else if !self.core.settled && self.core.installed == Some(true) && core_setup::is_ours() {
             self.run_core_job(CoreJob::Start, cx);
@@ -159,7 +159,7 @@ impl KarasApp {
                 match done {
                     Ok((client, snapshot)) => {
                         app.use_core(client, cx);
-                        app.apply_herdr_snapshot(snapshot, cx);
+                        app.take_sessions(snapshot, Vec::new(), cx);
                     }
                     Err((why, installed)) => {
                         app.core.installed = Some(installed);
@@ -174,6 +174,7 @@ impl KarasApp {
 
     pub(super) fn use_core(&mut self, client: HerdrClient, cx: &mut Context<Self>) {
         self.herdr = Some(client.clone());
+        self.sessions.connected();
         self.terminal_view.update(cx, |terminal, _| terminal.set_herdr(Some(client)));
     }
 }

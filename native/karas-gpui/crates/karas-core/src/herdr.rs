@@ -306,6 +306,8 @@ pub struct HerdrSnapshot {
     pub installed_agents: Vec<String>,
     pub core_version: String,
     pub core_fit: CoreFit,
+    /// Every terminal the core told of, also those that are over.
+    pub known: HashSet<String>,
 }
 
 /// A session to start.
@@ -408,7 +410,7 @@ impl HerdrClient {
 
     /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.
     pub fn fetch_snapshot(&self) -> Result<HerdrSnapshot> {
-        let list = self.call("terminal.list", json!({}), Duration::from_secs(5))?;
+        let list = self.call("terminal.list", json!({ "all": true }), Duration::from_secs(5))?;
         let hello = self.call("hello", json!({}), Duration::from_secs(2)).unwrap_or_default();
         let terminals = list["terminals"].as_array().map(Vec::as_slice).unwrap_or_default();
         Ok(snapshot_of(terminals, &hello, detect_installed_agents()))
@@ -524,8 +526,8 @@ impl HerdrClient {
         self.set_label(address, SEEN_LABEL, &turn.to_string())
     }
 
-    /// Starts a session and returns the address of its terminal (e.g. `"t42"`).
-    pub fn run_agent(&self, start: &AgentStart) -> Result<String> {
+    /// Starts a session.
+    pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
         let mut argv =
             build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
         let note = agent_note(&load_config().0.skills).unwrap_or_default();
@@ -562,7 +564,7 @@ impl HerdrClient {
         model: Option<&str>,
         effort: Option<&str>,
         prompt: &str,
-    ) -> Result<String> {
+    ) -> Result<HerdrPane> {
         let mut argv = build_agent_argv(agent, model, effort, None);
         let note = agent_note(&load_config().0.skills).unwrap_or_default();
         argv.extend(instruction_args(agent, "", &note)?);
@@ -593,15 +595,16 @@ impl HerdrClient {
         Ok(())
     }
 
-    fn run_terminal(&self, mut params: Value, cwd: &str) -> Result<String> {
+    fn run_terminal(&self, mut params: Value, cwd: &str) -> Result<HerdrPane> {
         if !cwd.trim().is_empty() {
             params["cwd"] = json!(cwd);
         }
-        let res = self.call("terminal.run", params, Duration::from_secs(20))?;
-        res.get("address")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
+        let mut started = self.call("terminal.run", params, Duration::from_secs(20))?;
+        // As it was started, whatever has become of it by now.
+        if let Some(record) = started.as_object_mut() {
+            record.remove("state");
+        }
+        parse_terminal_pane(&started, dirs::home_dir().as_deref())
             .ok_or_else(|| anyhow!("herdr-core terminal.run returned no terminal address"))
     }
 
@@ -1078,6 +1081,7 @@ pub(crate) fn snapshot_of(
         installed_agents,
         core_version: said("/version").unwrap_or_default(),
         core_fit: if hello.is_null() { CoreFit::default() } else { CoreFit::of(hello) },
+        known: terminals.iter().filter_map(|t| Some(t["address"].as_str()?.to_owned())).collect(),
     }
 }
 
