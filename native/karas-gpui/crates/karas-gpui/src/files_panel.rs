@@ -97,6 +97,45 @@ impl CodeRow {
     }
 }
 
+/// The lines of a change being picked to write about, by where the drag began and is now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Review {
+    pub path: PathBuf,
+    pub from: usize,
+    pub to: usize,
+}
+
+impl Review {
+    pub fn rows(&self) -> std::ops::RangeInclusive<usize> {
+        self.from.min(self.to)..=self.from.max(self.to)
+    }
+}
+
+/// The picked `rows` of the file `name`, quoted with where they are. `None` without a line.
+pub fn review_block(name: &str, rows: &[CodeRow]) -> Option<String> {
+    let rows: Vec<&CodeRow> = rows.iter().filter(|r| r.kind != RowKind::Gap).collect();
+    // The file as it is now has other numbers than what was removed from it.
+    let is_there = rows.iter().any(|r| r.kind != RowKind::Removed);
+    let numbers = || {
+        rows.iter().filter(|r| !is_there || r.kind != RowKind::Removed).filter_map(|r| r.number)
+    };
+    let (first, last) = (numbers().min()?, numbers().max()?);
+    let lines = if first == last { first.to_string() } else { format!("{first}-{last}") };
+    let removed = if is_there { "" } else { " (removed)" };
+    let changed = rows.iter().any(|r| r.kind != RowKind::Context);
+    let mut block = format!("{name}:{lines}{removed}");
+    for row in rows {
+        let sign = match row.kind {
+            _ if !changed => "",
+            RowKind::Added => "+",
+            RowKind::Removed => "-",
+            _ => " ",
+        };
+        block.push_str(format!("\n> {sign}{}", row.text).trim_end());
+    }
+    Some(block)
+}
+
 #[derive(Debug, Clone)]
 pub enum FileBody {
     Code(Arc<Vec<CodeRow>>),
@@ -480,6 +519,8 @@ pub struct FilesPanelCallbacks {
     pub on_copy_path: Arc<dyn Fn(String) + 'static>,
     pub on_refresh: Arc<dyn Fn() + 'static>,
     pub on_start_resize: Arc<dyn Fn() + 'static>,
+    /// Begins or goes on picking lines of a change: its file, the row, and whether it begins.
+    pub on_review: Arc<dyn Fn(PathBuf, usize, bool) + 'static>,
 }
 
 pub struct FilesPanelProps<'a> {
@@ -487,6 +528,9 @@ pub struct FilesPanelProps<'a> {
     pub tab: InspectorTab,
     pub expanded_dirs: &'a HashSet<PathBuf>,
     pub open_diffs: &'a OpenState,
+    pub review: Option<&'a Review>,
+    /// There is an agent to write to about a change.
+    pub can_review: bool,
     pub browser: Option<Entity<BrowserPane>>,
     pub width: f32,
     pub lang: Lang,
@@ -663,6 +707,66 @@ pub fn render_code_row(row: &CodeRow, size: f32, wrap: bool, th: KarasTheme) -> 
         )
 }
 
+/// A row of a change. Its number is where it is picked to write about, dragged over for more.
+fn render_change_row(
+    change: &GitChange,
+    key: &str,
+    i: usize,
+    row: &CodeRow,
+    p: &FilesPanelProps<'_>,
+) -> Div {
+    let th = p.theme;
+    let line = div().relative().w_full().child(render_code_row(row, 11.0, true, th));
+    if !p.can_review {
+        return line;
+    }
+    let review = p.review.filter(|r| r.path == change.path);
+    let picked = review.is_some_and(|r| r.rows().contains(&i));
+    let (begin, extend) = (p.cb.on_review.clone(), p.cb.on_review.clone());
+    let (begin_at, extend_at) = (change.path.clone(), change.path.clone());
+    line.when(review.is_some(), |d| {
+        d.on_mouse_move(move |ev, _, _| {
+            if ev.pressed_button == Some(MouseButton::Left) {
+                extend(extend_at.clone(), i, false);
+            }
+        })
+    })
+    .when(picked, |d| {
+        d.child(
+            div()
+                .absolute()
+                .inset_0()
+                .border_l_2()
+                .border_color(th.primary)
+                .bg(with_alpha(th.primary, 0.16)),
+        )
+    })
+    .when(row.kind != RowKind::Gap, |d| {
+        d.child(
+            div()
+                .key(SharedString::from(format!("chg-line-{key}-{i}")))
+                .absolute()
+                .left_0()
+                .top_0()
+                .bottom_0()
+                .w(px(38.0))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(with_alpha(th.primary, 0.22)))
+                .tooltip(tooltip_view(
+                    tr(p.lang, "Click or drag to comment", "点击或拖选行号，写意见"),
+                    None,
+                    th,
+                ))
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    // The click would take the keyboard from the composer it is about to go to.
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    begin(begin_at.clone(), i, true);
+                }),
+        )
+    })
+}
+
 fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
     let key = change_key(&change.path);
@@ -729,11 +833,9 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
                             .child(tr(lang, "Not a text file", "不是文本文件")),
                     )
                 })
-                .children(
-                    rows.iter()
-                        .take(MAX_DIFF_ROWS)
-                        .map(|row| render_code_row(row, 11.0, true, th)),
-                )
+                .children(rows.iter().take(MAX_DIFF_ROWS).enumerate().map(|(i, row)| {
+                    render_change_row(change, &key, i, row, p)
+                }))
                 .when(rows.len() > MAX_DIFF_ROWS, |d| {
                     d.child(
                         div()
@@ -1247,6 +1349,18 @@ mod tests {
                 (RowKind::Context, Some(14), "b"),
             ]
         );
+    }
+
+    #[test]
+    fn picked_lines_are_quoted_with_where_they_are() {
+        let rows = parse_diff(
+            "--- a/f\n+++ b/f\n@@ -10,4 +12,4 @@\n a\n-old\n-  older\n+new\n \n",
+        );
+        let quoted = |from: usize, to: usize| review_block("src/f.rs", &rows[from..=to]);
+        assert_eq!(quoted(1, 5).unwrap(), "src/f.rs:12-14\n>  a\n> -old\n> -  older\n> +new\n>");
+        assert_eq!(quoted(2, 3).unwrap(), "src/f.rs:11-12 (removed)\n> -old\n> -  older");
+        assert_eq!(quoted(1, 1).unwrap(), "src/f.rs:12\n> a");
+        assert_eq!(quoted(0, 0), None);
     }
 
     #[test]

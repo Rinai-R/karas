@@ -123,6 +123,8 @@ const SIDE_OF_LABEL: &str = "karas.side_of";
 const WORKSPACE_LABEL: &str = "karas.workspace";
 /// Terminal label naming the topic a session is a member's in.
 const TOPIC_LABEL: &str = "karas.topic";
+/// Terminal label with the last turn a person looked at. Herdr's own apps share it.
+const SEEN_LABEL: &str = "herdr.seen";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HerdrPane {
@@ -155,8 +157,26 @@ pub struct HerdrPane {
     pub side_of: String,
     /// The topic it is a member's session in, empty for an ordinary session.
     pub topic: String,
-    /// Why the last turn failed, empty if it didn't. Read from the transcript, not from the core.
+    /// Why the last turn failed, or how the program ended, empty if neither. Not from the core's
+    /// status, which calls such a session done.
     pub error: String,
+    /// The last turn a person looked at, on any client. `None` if nobody keeps track of it.
+    pub seen: Option<u64>,
+    /// What its agent left running when it stopped, and is woken by.
+    pub background: usize,
+    /// Its program ended by itself, and not well. Nothing runs in it anymore.
+    pub ended: Option<Ended>,
+}
+
+/// How a session's program ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ended {
+    pub code: Option<i64>,
+    pub signal: Option<i64>,
+    /// The core's word for it, such as `exited` or `server_stop`.
+    pub reason: String,
+    /// The last lines on its screen.
+    pub last: String,
 }
 
 impl HerdrPane {
@@ -515,6 +535,34 @@ impl HerdrClient {
         Ok(())
     }
 
+    /// How the program of a session that is gone ended. `None` if it was told to, or left in order.
+    pub fn ended(&self, address: &str) -> Option<Ended> {
+        const LINES: usize = 12;
+        let get = json!({ "terminal": address });
+        let terminal = self.call("terminal.get", get, Duration::from_secs(5)).ok()?;
+        let reason = terminal["reason"].as_str().unwrap_or_default();
+        let code = terminal["exit_code"].as_i64();
+        // Ctrl+C is a way to leave, too.
+        let left = matches!(code, Some(0 | 130)) || terminal["signal"] == 2;
+        if terminal["state"] == "live" || reason == "killed" || left {
+            return None;
+        }
+        let screen = self.read_screen(address, 40).unwrap_or_default();
+        let lines: Vec<&str> =
+            screen.lines().map(str::trim_end).filter(|line| !line.is_empty()).collect();
+        Some(Ended {
+            code,
+            signal: terminal["signal"].as_i64(),
+            reason: reason.to_string(),
+            last: lines[lines.len().saturating_sub(LINES)..].join("\n"),
+        })
+    }
+
+    /// Notes that a person has looked at everything up to `turn`.
+    pub fn set_seen(&self, address: &str, turn: u64) -> Result<()> {
+        self.set_label(address, SEEN_LABEL, &turn.to_string())
+    }
+
     /// Starts a session and returns the address of its terminal (e.g. `"t42"`).
     pub fn run_agent(&self, start: &AgentStart) -> Result<String> {
         let mut argv =
@@ -531,6 +579,7 @@ impl HerdrClient {
             argv.push(format!("{lead}{task}"));
         }
         let mut labels = serde_json::Map::new();
+        labels.insert(SEEN_LABEL.to_string(), json!("0"));
         if !start.workspace.is_empty() {
             labels.insert(WORKSPACE_LABEL.to_string(), json!(start.workspace));
         }
@@ -1194,6 +1243,9 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         rows,
         side_of: label_str(SIDE_OF_LABEL),
         error: String::new(),
+        seen: label_str(SEEN_LABEL).parse().ok(),
+        background: 0,
+        ended: None,
     })
 }
 

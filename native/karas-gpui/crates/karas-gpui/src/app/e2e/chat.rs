@@ -388,7 +388,7 @@ fn the_panel_shows_what_changed_and_the_files() {
         git(&["init", "-q"]);
         git(&["add", "."]);
         git(&["commit", "-q", "-m", "first"]);
-        std::fs::write(format!("{cwd}/plan.txt"), "one\nthree\n").unwrap();
+        std::fs::write(format!("{cwd}/plan.txt"), "one\nthree\nfour\n").unwrap();
     };
     e2e(repo, |t| {
         t.until_text("Ready.");
@@ -411,6 +411,27 @@ fn the_panel_shows_what_changed_and_the_files() {
         t.click(&change);
         t.run(500);
         assert!(difference(&folded, &t.picture_of(under)) > 500, "nothing unfolds");
+        t.shot("diff");
+
+        // Lines are picked by their numbers, and what is written about them goes below each other.
+        let key = change["chg-".len()..].to_string();
+        let line = |t: &mut E2e, i: usize| {
+            let line = only(t, &format!("chg-line-{key}-{i}"));
+            t.bounds(&line).center()
+        };
+        let (removed, last) = (line(t, 1), line(t, 3));
+        t.drag(removed, last);
+        t.type_text("Why both?");
+        let first = line(t, 0);
+        t.click_at(first);
+        t.type_text("Keep it.");
+        t.shot("comments");
+        t.keys("enter");
+        t.until("the comments", |t| t.core.calls("terminal.send").len() == 1);
+        assert_eq!(
+            t.core.calls("terminal.send")[0]["text"],
+            "plan.txt:2-3\n> -two\n> +three\n> +four\n\nWhy both?\n\nplan.txt:1\n> one\n\nKeep it."
+        );
         t.click("insp-tab-files");
         t.until("the file", |t| t.all("ws-").iter().any(|id| id.ends_with("plan.txt") && t.sees(id)));
         t.click("hdr-insp-toggle");

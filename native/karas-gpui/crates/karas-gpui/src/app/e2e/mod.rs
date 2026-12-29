@@ -23,6 +23,7 @@ mod chat;
 mod column;
 mod core;
 mod core_host;
+mod notices;
 mod sends;
 mod sessions;
 mod settings;
@@ -89,12 +90,9 @@ fn run_apart(name: &str, core_given: bool) {
     for dir in ["bin", "tmp", "work"] {
         std::fs::create_dir_all(home.join(dir)).unwrap();
     }
-    // Neither which other agents this machine has may matter, nor may a test notify its user or
-    // open something.
+    // Neither which other agents this machine has may matter, nor may a test open something.
     let nothing = "#!/bin/sh\n";
-    for (name, script) in
-        [("omp", OMP), ("claude", nothing), ("osascript", nothing), ("open", nothing)]
-    {
+    for (name, script) in [("omp", OMP), ("claude", nothing), ("open", nothing)] {
         let program = home.join("bin").join(name);
         std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -327,7 +325,7 @@ impl E2e {
     fn text(&self) -> String {
         // Without a conversation nothing replaces what the last one drew.
         let open = |id: &str| PLACES.with_borrow(|places| places.contains_key(id));
-        if !open("composer-input") && !open("topic-input") {
+        if !["composer-input", "topic-input", "ended-close"].iter().any(|id| open(id)) {
             return String::new();
         }
         let runs = crate::chat_selection::painted();
