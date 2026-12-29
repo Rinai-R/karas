@@ -2006,7 +2006,8 @@ fn render_pane_row(
             div()
                 .key(SharedString::from(format!("sb-pane-trailing-{}", pane.id)))
                 .flex_shrink_0()
-                .group_hover(grp_trailing, |s| s.opacity(0.0))
+                // As wide as the actions that take its place, so the title ends before them.
+                .group_hover(grp_trailing, |s| s.opacity(0.0).min_w(px(58.0)))
                 .child(trailing),
         )
         .child(
@@ -2015,11 +2016,6 @@ fn render_pane_row(
                 .key(SharedString::from(format!("sb-pane-actions-{}", pane.id)))
                 .absolute()
                 .right(px(4.0))
-                .p(px(1.5))
-                .rounded(px(7.0))
-                .bg(th.popover)
-                .border_1()
-                .border_color(with_alpha(th.border, 0.85))
                 .flex()
                 .items_center()
                 .gap(px(1.0))
@@ -2033,7 +2029,7 @@ fn render_pane_row(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .hover(move |s| s.bg(th.hover))
+                        .hover(move |s| s.bg(with_alpha(th.fg, 0.12)))
                         .tooltip(tooltip_view(
                             if flags.pinned {
                                 tr(lang, "Unpin", "取消置顶")
@@ -2061,7 +2057,7 @@ fn render_pane_row(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .hover(move |s| s.bg(th.hover))
+                        .hover(move |s| s.bg(with_alpha(th.fg, 0.12)))
                         .tooltip(tooltip_view(
                             if flags.muted {
                                 tr(lang, "Unmute notifications", "取消静音")
@@ -2093,7 +2089,7 @@ fn render_pane_row(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .hover(move |s| s.bg(with_alpha(th.danger, 0.16)))
+                        .hover(move |s| s.bg(with_alpha(th.danger, 0.22)))
                         .tooltip(tooltip_view(tr(lang, "Close session", "关闭会话"), None, th))
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
