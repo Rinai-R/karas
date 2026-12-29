@@ -90,6 +90,7 @@ function Options({ computer, session, settings }: {
   }
   const current = models.models.find((model) => model.id === settings?.model)
   const efforts = current?.efforts.length ? current.efforts : models.efforts
+  const listed = current ? [current, ...models.models.filter((model) => model !== current)] : models.models
   return (
     <>
       {efforts.length > 0 && (
@@ -103,8 +104,8 @@ function Options({ computer, session, settings }: {
         </>
       )}
       <Text style={s.head}>{tr('Model', '模型')}</Text>
-      <Card lines>
-        {models.models.map((model) => (
+      <Card lines="text">
+        {listed.map((model) => (
           <Press key={model.id} style={s.model} lights onPress={() => void set('model', model.id)}>
             <View style={s.grow}>
               <Text style={s.modelName} numberOfLines={1}>{model.name}</Text>

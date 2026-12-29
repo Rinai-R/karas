@@ -6,14 +6,16 @@ import { Press } from './basics'
 import { Icon, type IconName } from './icon'
 import { Chevron, Fold } from './motion'
 
-export function Card({ children, lines }: { children: ReactNode; lines?: boolean }) {
+/** Rows on one ground. Lines between them start where the words do: past an icon, or with `text`
+ * at the row's edge. */
+export function Card({ children, lines }: { children: ReactNode; lines?: boolean | 'text' }) {
   const s = useStyles(make)
   const rows = Children.toArray(children)
   return (
     <View style={s.card}>
       {rows.map((row, at) => (
         <Fragment key={at}>
-          {lines && at > 0 && <View style={s.line} />}
+          {lines && at > 0 && <View style={[s.line, lines === 'text' && s.textLine]} />}
           {row}
         </Fragment>
       ))}
@@ -183,6 +185,7 @@ const make = (t: Theme) =>
     grow: { flex: 1, minWidth: 0 },
     card: { backgroundColor: t.sheetGroup, borderRadius: 16, overflow: 'hidden' },
     line: { height: 1, marginLeft: 60, backgroundColor: t.separator },
+    textLine: { marginLeft: 16 },
     heading: {
       flexDirection: 'row',
       alignItems: 'center',
