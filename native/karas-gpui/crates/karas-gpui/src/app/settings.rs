@@ -1,0 +1,352 @@
+//! The settings: their window, what they change at once, and what comes in when the file changes.
+
+use std::time::Instant;
+
+use gpui::{AnyWindowHandle, Context, Window, div, prelude::*};
+use karas_core::config::{
+    KarasConfig, inspect_config, load_config_checked, load_version_history, record_version,
+    save_config_struct, save_config_text, settings_path,
+};
+use karas_core::i18n::{resolve_lang, tr};
+use karas_core::workspace::{load_workspace, workspace_path};
+
+use super::{ActiveModal, KarasApp, Quit, UiFontExt, defer_app, defer_win};
+use crate::mark::Key;
+use crate::motion::REVEAL_CLOSE;
+use crate::settings_modal::SettingsPage;
+use crate::theme::KarasTheme;
+
+impl KarasApp {
+    pub(super) fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        self.active_modal = ActiveModal::Settings;
+        self.settings_page = page;
+        self.settings_page_seq = self.settings_page_seq.wrapping_add(1);
+        self.settings_page_dir = 0.0;
+        self.settings_versions_open = false;
+        self.jsonc_error = None;
+        self.jsonc_saved_flash = false;
+        let raw = self.cfg_raw.clone();
+        self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+        cx.notify();
+    }
+
+    pub(super) fn navigate_settings(&mut self, page: SettingsPage, dir: f32, cx: &mut Context<Self>) {
+        self.settings_page = page;
+        self.settings_page_seq = self.settings_page_seq.wrapping_add(1);
+        self.settings_page_dir = dir;
+        self.settings_versions_open = false;
+        self.jsonc_error = None;
+        self.jsonc_saved_flash = false;
+        match page {
+            SettingsPage::Config => {
+                let raw = self.cfg_raw.clone();
+                self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+            }
+            SettingsPage::Font(_) => {
+                if self.fonts.is_empty() {
+                    self.fonts = cx
+                        .text_system()
+                        .all_font_names()
+                        .into_iter()
+                        .filter(|n| !n.starts_with('.'))
+                        .collect();
+                }
+                self.font_search_input.update(cx, |i, cx| i.clear(cx));
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    /// Takes the interface language from the settings, for what doesn't get it at every render.
+    pub(super) fn apply_language(&mut self, cx: &mut Context<Self>) {
+        let lang = resolve_lang(&self.cfg.language);
+        self.lang = lang;
+        for (input, text) in [
+            (&self.composer_input, tr(lang, "Ask anything…", "输入消息…")),
+            (&self.side_input, tr(lang, "Ask on the side…", "在旁边问一句…")),
+            (
+                &self.topics.input,
+                tr(lang, "Message everyone, @ calls a member…", "说点什么，@ 可以叫某个成员…"),
+            ),
+            (&self.topics.title, tr(lang, "e.g. Release 0.4", "比如：0.4 发版")),
+            (&self.search_input, tr(lang, "Filter chats…", "筛选会话…")),
+            (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
+            (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
+            (&self.bot_name_input, tr(lang, "Bot name", "机器人名称")),
+            (
+                &self.bot_prompt_input,
+                tr(lang, "Optional default instructions…", "可选默认指令…"),
+            ),
+            (&self.chat_find_input, tr(lang, "Find in conversation…", "在会话中查找…")),
+            (
+                &self.palette_input,
+                tr(
+                    lang,
+                    "Jump to session, bot, theme, or action…",
+                    "快速跳转会话、机器人、主题或命令…",
+                ),
+            ),
+        ] {
+            input.update(cx, |i, _| i.placeholder = text.into());
+        }
+        let quit = tr(lang, "Quit Karas", "退出 Karas");
+        let menu = gpui::Menu::new(karas_core::APP_NAME);
+        cx.set_menus([menu.items([gpui::MenuItem::action(quit, Quit)])]);
+    }
+
+    pub(super) fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_language(cx);
+        self.theme = KarasTheme::resolve(&self.cfg, window.appearance());
+        window.set_background_appearance(KarasTheme::window_background_appearance(&self.cfg));
+        self.sync_traffic_lights(window);
+        let th = self.theme;
+        let ui_f = th.ui_font(self.cfg.ui.font_size);
+        let cfg_clone = self.cfg.clone();
+        self.terminal_view
+            .update(cx, |tv, cx| tv.apply_config(&cfg_clone, th, cx));
+        self.composer_input.update(cx, |i, _| {
+            i.font_size = ui_f;
+            i.apply_theme(&th);
+        });
+        self.search_input.update(cx, |i, _| i.apply_theme(&th));
+        self.chat_find_input.update(cx, |i, _| i.apply_theme(&th));
+        self.palette_input.update(cx, |i, _| i.apply_theme(&th));
+        self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
+        self.jsonc_input.update(cx, |i, _| i.apply_theme(&th));
+        self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
+        self.bot_prompt_input.update(cx, |i, _| i.apply_theme(&th));
+        self.side_input.update(cx, |i, _| {
+            i.font_size = ui_f - 0.5;
+            i.apply_theme(&th);
+        });
+        for input in [&self.topics.input, &self.topics.title] {
+            input.update(cx, |i, _| {
+                i.font_size = ui_f;
+                i.apply_theme(&th);
+            });
+        }
+        if let Some(browser) = &self.browser {
+            let lang = self.lang;
+            browser.update(cx, |b, cx| b.apply_theme(th, lang, cx));
+        }
+        // Code in the panel is coloured for the theme it was read under.
+        self.inspector_stale = true;
+    }
+
+    pub(super) fn check_hot_reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let sp = settings_path();
+        if let Ok(meta) = std::fs::metadata(&sp)
+            && let Ok(mt) = meta.modified()
+            && self.cfg_mtime != Some(mt)
+        {
+            let (res, raw, new_mt) = load_config_checked(self.lang);
+            self.cfg_mtime = new_mt;
+            match res {
+                Ok(cfg) => {
+                    if !self.last_valid_cfg_raw.is_empty() && self.last_valid_cfg_raw != raw {
+                        record_version(&self.last_valid_cfg_raw);
+                    }
+                    self.cfg = cfg;
+                    self.cfg_raw = raw.clone();
+                    self.last_valid_cfg_raw = raw.clone();
+                    self.external_cfg_error = None;
+                    self.jsonc_error = None;
+                    self.version_history = load_version_history();
+                    self.recompute_theme(window, cx);
+                    if self.active_modal == ActiveModal::Settings
+                        && self.settings_page == SettingsPage::Config
+                    {
+                        self.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
+                    }
+                }
+                Err(err) => {
+                    // Keep last known good `self.cfg` intact so UI never flashes or resets!
+                    if !self.last_valid_cfg_raw.is_empty() {
+                        record_version(&self.last_valid_cfg_raw);
+                        self.version_history = load_version_history();
+                    }
+                    self.cfg_raw = raw.clone();
+                    self.external_cfg_error = Some(err.clone());
+                    self.jsonc_error = Some(err);
+                    if self.active_modal == ActiveModal::Settings
+                        && self.settings_page == SettingsPage::Config
+                    {
+                        self.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
+                    }
+                }
+            }
+            cx.notify();
+        }
+
+        let wp = workspace_path();
+        if let Ok(meta) = std::fs::metadata(&wp)
+            && let Ok(mt) = meta.modified()
+            && self.workspace_mtime != Some(mt)
+        {
+            match load_workspace() {
+                Ok((wf, mtime)) => self.take_workspace(wf, mtime),
+                Err(err) => {
+                    // What was read last stays until the file is fixed.
+                    self.workspace_mtime = Some(mt);
+                    self.flash_banner(format!("{err:#}"), cx);
+                }
+            }
+            cx.notify();
+        }
+    }
+
+    fn rollback_external_config_error(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let candidate = if !self.last_valid_cfg_raw.is_empty() {
+            Some(self.last_valid_cfg_raw.clone())
+        } else {
+            self.version_history.first().map(|r| r.text.clone())
+        };
+        let Some(good_text) = candidate else {
+            return;
+        };
+        if let Ok(parsed) = inspect_config(&good_text, self.lang)
+            && let Ok(mt) = save_config_text(&good_text, None)
+        {
+            self.cfg = parsed;
+            self.cfg_raw = good_text.clone();
+            self.last_valid_cfg_raw = good_text.clone();
+            self.cfg_mtime = mt;
+            self.external_cfg_error = None;
+            self.jsonc_error = None;
+            self.version_history = load_version_history();
+            self.jsonc_input
+                .update(cx, |inp, cx| inp.set_text(good_text, cx));
+            self.recompute_theme(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn mutate_config(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut KarasConfig),
+    ) {
+        let prev = self.cfg_raw.clone();
+        f(&mut self.cfg);
+        if let Ok((new_raw, mt)) = save_config_struct(&self.cfg, Some(&prev)) {
+            self.cfg_raw = new_raw;
+            self.cfg_mtime = mt;
+            self.version_history = load_version_history();
+        }
+        self.recompute_theme(window, cx);
+        if self.chat_pinned_bottom {
+            // Blocks may unfold or text grow because of this; stay at the end while they do.
+            self.chat_follow_until.set(Some(Instant::now() + REVEAL_CLOSE));
+        }
+        cx.notify();
+    }
+
+    /// Says that the settings file has a mistake, and what can be done about it.
+    pub(super) fn view_config_error(
+        &self,
+        wh: AnyWindowHandle,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let (th, lang) = (self.theme, self.lang);
+        let (e, acx) = (cx.entity(), cx.to_async());
+        self.external_cfg_error.as_ref().map(|err| {
+            let (e_rb, acx_rb) = (e.clone(), acx.clone());
+            let (e_ed, acx_ed) = (e.clone(), acx.clone());
+            div()
+                .key("ext-cfg-error-banner")
+                .absolute()
+                .top(gpui::px(52.0))
+                .right(gpui::px(16.0))
+                .max_w(gpui::px(460.0))
+                .p(gpui::px(12.0))
+                .rounded(gpui::px(11.0))
+                .bg(th.popover)
+                .border_1()
+                .border_color(crate::theme::with_alpha(th.danger, 0.65))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap(gpui::px(8.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(gpui::px(7.0))
+                        .child(crate::components::svg_icon(
+                            "icons/shield-alert.svg",
+                            14.5,
+                            th.danger,
+                        ))
+                        .child(
+                            div()
+                                .text_size(gpui::px(12.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(th.danger)
+                                .child(tr(
+                                    lang,
+                                    "settings.jsonc validation failed (previous config kept)",
+                                    "settings.jsonc 校验失败（已保留上次有效配置）",
+                                )),
+                        ),
+                )
+                .child(
+                    div()
+                        .px(gpui::px(8.0))
+                        .py(gpui::px(5.0))
+                        .rounded(gpui::px(6.0))
+                        .bg(crate::theme::with_alpha(th.danger, 0.10))
+                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .text_size(gpui::px(11.0))
+                        .text_color(th.fg)
+                        .child(err.clone()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(gpui::px(8.0))
+                        .child(
+                            div()
+                                .key("ext-cfg-edit-btn")
+                                .px(gpui::px(9.0))
+                                .py(gpui::px(4.5))
+                                .rounded(gpui::px(6.0))
+                                .bg(th.muted)
+                                .border_1()
+                                .border_color(th.border)
+                                .cursor(gpui::CursorStyle::PointingHand)
+                                .text_size(gpui::px(11.5))
+                                .text_color(th.fg)
+                                .hover(move |s| s.bg(th.hover))
+                                .on_click(move |_, _, _| {
+                                    defer_app(&acx_ed, &e_ed, |a, cx| {
+                                        a.open_settings(SettingsPage::Config, cx);
+                                    });
+                                })
+                                .child(tr(lang, "Edit JSONC", "编辑 JSONC")),
+                        )
+                        .child(
+                            div()
+                                .key("ext-cfg-rollback-btn")
+                                .px(gpui::px(10.0))
+                                .py(gpui::px(4.5))
+                                .rounded(gpui::px(6.0))
+                                .bg(th.primary)
+                                .cursor(gpui::CursorStyle::PointingHand)
+                                .text_size(gpui::px(11.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(th.primary_fg)
+                                .on_click(move |_, _, _| {
+                                    defer_win(&acx_rb, wh, &e_rb, |a, win, cx| {
+                                        a.rollback_external_config_error(win, cx);
+                                    });
+                                })
+                                .child(tr(lang, "↺ Rollback", "↺ 一键回滚")),
+                        ),
+                )
+        })
+    }
+}

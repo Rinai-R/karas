@@ -1,0 +1,337 @@
+//! What is being written: drafts, attachments, mentions, slash commands and dictation.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use gpui::Context;
+use karas_core::config::save_state;
+use karas_core::i18n::tr;
+use karas_core::models::compact_command;
+
+use super::topics::draft_key;
+use super::{DRAFTS_FILE, KarasApp, MAX_ATTACHMENTS};
+use crate::chat_view::{ActiveSurface, PendingAttachment};
+use crate::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
+use crate::dictation::{self, DictationEvent};
+use crate::settings_modal::SettingsPage;
+
+/// Dictating into the composer. The session is there once access has been granted.
+pub(super) struct DictationRun {
+    session: Option<dictation::Session>,
+    _listen: gpui::Task<()>,
+    /// Ends it when no last result comes after listening stopped.
+    _give_up: Option<gpui::Task<()>>,
+}
+
+impl KarasApp {
+    /// Puts what is being written away with the open session.
+    pub(super) fn stash_draft(&mut self, cx: &mut Context<Self>) {
+        self.dictation = None;
+        if let Some(key) = self.composer_key() {
+            let text = self.composer_input.read(cx).text().to_string();
+            let attachments = std::mem::take(&mut self.attachments);
+            self.composer_mem.save_draft(&key, text, attachments);
+        }
+    }
+
+    /// Writes down what is written but not sent, if it changed. Queued messages count: after a
+    /// restart they come back as a draft rather than being sent unasked.
+    pub(super) fn persist_drafts(&mut self, cx: &mut Context<Self>) {
+        let mut drafts: HashMap<String, ComposerDraft> = HashMap::new();
+        for (id, queue) in &self.queued_prompts {
+            for queued in queue {
+                let draft = drafts.entry(id.clone()).or_default();
+                draft.append(&queued.text, &queued.attachments);
+            }
+        }
+        for (id, stashed) in self.composer_mem.drafts() {
+            let draft = drafts.entry(id.clone()).or_default();
+            draft.append(&stashed.text, &stashed.attachments);
+        }
+        if let Some(key) = self.composer_key() {
+            let draft = drafts.entry(key).or_default();
+            draft.append(self.composer_input.read(cx).text(), &self.attachments);
+        }
+        if let Some(id) = &self.topics.open {
+            let draft = drafts.entry(draft_key(id)).or_default();
+            draft.append(self.topics.input.read(cx).text(), &[]);
+        }
+        drafts.retain(|_, draft| !draft.is_empty());
+        if drafts == self.saved_drafts {
+            return;
+        }
+        match save_state(DRAFTS_FILE, &drafts) {
+            Ok(()) => self.saved_drafts = drafts,
+            Err(err) => eprintln!("[karas] drafts can't be saved: {err:#}"),
+        }
+    }
+
+    pub(super) fn handle_pasted_image(&mut self, format: &str, bytes: &[u8], cx: &mut Context<Self>) {
+        if bytes.is_empty() {
+            return;
+        }
+        let ext = if format.is_empty() { "png" } else { format };
+        let fname = format!("clipboard-{}.{ext}", &uuid::Uuid::new_v4().to_string()[..8]);
+        let local_path = std::env::temp_dir().join(&fname);
+        if std::fs::write(&local_path, bytes).is_err() {
+            return;
+        }
+        let attach_path = if let (Some(c), Some(p)) = (self.herdr.clone(), self.active_pane().cloned())
+            && let Ok(remote) = c.put_file(&p.address, &fname, bytes)
+        {
+            remote
+        } else {
+            local_path.to_string_lossy().to_string()
+        };
+        self.attachments.push(PendingAttachment {
+            name: fname,
+            path: attach_path,
+        });
+        let attached = tr(self.lang, "Attached clipboard image", "已粘贴剪贴板图片");
+        self.flash_banner(attached.to_string(), cx);
+    }
+
+    pub(super) fn handle_pasted_files(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        for local_path in paths {
+            let name = local_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "file".to_string());
+            let attach_path = if let (Some(c), Some(p)) = (self.herdr.clone(), self.active_pane().cloned())
+                && let Ok(bytes) = std::fs::read(local_path)
+                && let Ok(remote) = c.put_file(&p.address, &name, &bytes)
+            {
+                remote
+            } else {
+                local_path.to_string_lossy().to_string()
+            };
+            self.attachments.push(PendingAttachment {
+                name,
+                path: attach_path,
+            });
+        }
+        cx.notify();
+    }
+
+    /// Attaches these files, once they are on the machine of the open session.
+    pub(super) fn attach_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let client = self.herdr.clone();
+        let address = self.active_pane().map(|p| p.address.clone());
+        cx.spawn(async move |this, cx| {
+            let upload = move |local: PathBuf| {
+                let name = local
+                    .file_name()
+                    .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
+                let remote = client.as_ref().zip(address.as_ref()).and_then(|(client, address)| {
+                    let bytes = std::fs::read(&local).ok()?;
+                    client.put_file(address, &name, &bytes).ok()
+                });
+                let path = remote.unwrap_or_else(|| local.to_string_lossy().into_owned());
+                PendingAttachment { name, path }
+            };
+            let uploaded: Vec<_> = cx
+                .background_executor()
+                .spawn(async move { paths.into_iter().take(MAX_ATTACHMENTS).map(upload).collect() })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let room = MAX_ATTACHMENTS.saturating_sub(app.attachments.len());
+                app.attachments.extend(uploaded.into_iter().take(room));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn execute_slash_command(&mut self, cmd: &str, cx: &mut Context<Self>) {
+        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
+        self.slash_idx = 0;
+        match cmd {
+            "/split" => {
+                self.surface = if self.surface == ActiveSurface::Split {
+                    ActiveSurface::Chat
+                } else {
+                    ActiveSurface::Split
+                };
+                self.sync_terminal(cx);
+            }
+            "/terminal" => {
+                self.surface = if self.surface == ActiveSurface::Terminal {
+                    ActiveSurface::Chat
+                } else {
+                    ActiveSurface::Terminal
+                };
+                self.sync_terminal(cx);
+            }
+            "/files" => {
+                self.inspector_open = !self.inspector_open;
+                if self.inspector_open {
+                    self.refresh_inspector(cx);
+                }
+            }
+            "/settings" => {
+                self.open_settings(SettingsPage::Home, cx);
+            }
+            "/new" => {
+                self.open_new_chat(None, cx);
+            }
+            "/model" => {
+                self.model_menu_open = true;
+                self.effort_menu_open = false;
+                self.ensure_active_models_loaded(cx);
+            }
+            "/effort" => {
+                self.effort_menu_open = true;
+                self.model_menu_open = false;
+            }
+            "/compact" => {
+                let ag = self
+                    .active_pane()
+                    .map(|p| p.display_agent().to_string())
+                    .unwrap_or_else(|| "omp".to_string());
+                if let Some(c) = compact_command(&ag) {
+                    self.send_slash_command(c.to_string(), cx);
+                }
+            }
+            other => {
+                self.send_slash_command(other.to_string(), cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn active_file_mentions(&self, input: &str) -> Vec<String> {
+        let Some((_, query)) = extract_at_mention_query(input) else {
+            return Vec::new();
+        };
+        let cwd = self
+            .active_pane()
+            .map(|p| p.cwd.as_str())
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.sessions.snapshot().panes.first().map(|p| p.cwd.as_str()))
+            .unwrap_or("");
+        if cwd.is_empty() {
+            return Vec::new();
+        }
+        matching_workspace_files(cwd, query, 8)
+    }
+
+    pub(super) fn insert_file_mention(&mut self, rel_path: &str, cx: &mut Context<Self>) {
+        let cur = self.composer_input.read(cx).text().to_string();
+        let next = if let Some((at_idx, _)) = extract_at_mention_query(&cur) {
+            format!("{}@{rel_path} ", &cur[..at_idx])
+        } else {
+            format!("{cur}@{rel_path} ")
+        };
+        self.composer_input.update(cx, |inp, cx| inp.set_text(next, cx));
+        self.file_mention_idx = 0;
+        cx.notify();
+    }
+
+    /// Dictates into the composer after what it already says.
+    pub(super) fn start_dictation(&mut self, cx: &mut Context<Self>) {
+        if self.dictation.is_some() {
+            return;
+        }
+        let (events, heard) = std::sync::mpsc::channel();
+        dictation::request_access(events.clone());
+        let mut before = self.composer_input.read(cx).text().to_string();
+        if before.ends_with(|c: char| c.is_ascii() && !c.is_whitespace()) {
+            before.push(' ');
+        }
+        let listen = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(40)).await;
+                let going = this.update(cx, |app, cx| {
+                    while let Ok(event) = heard.try_recv() {
+                        let failed = match event {
+                            DictationEvent::Allowed => {
+                                let begun =
+                                    dictation::Session::begin(&app.cfg.voice.language, events.clone());
+                                match (begun, &mut app.dictation) {
+                                    (Ok(session), Some(run)) => {
+                                        run.session = Some(session);
+                                        continue;
+                                    }
+                                    (Ok(_), None) => return false,
+                                    (Err(err), _) => Some(err),
+                                }
+                            }
+                            DictationEvent::Heard(text) => {
+                                let text = format!("{before}{text}");
+                                app.composer_input.update(cx, |i, cx| i.set_text(text, cx));
+                                continue;
+                            }
+                            DictationEvent::Done => None,
+                            DictationEvent::Failed(err) => Some(err),
+                        };
+                        if let Some(err) = failed {
+                            app.flash_banner(err.message(app.lang), cx);
+                        }
+                        app.dictation = None;
+                        cx.notify();
+                        return false;
+                    }
+                    true
+                });
+                if !matches!(going, Ok(true)) {
+                    break;
+                }
+            }
+        });
+        self.dictation = Some(DictationRun { session: None, _listen: listen, _give_up: None });
+        cx.notify();
+    }
+
+    pub(super) fn stop_dictation(&mut self, cx: &mut Context<Self>) {
+        let Some(run) = &mut self.dictation else {
+            return;
+        };
+        cx.notify();
+        let Some(session) = &mut run.session else {
+            // Let go before it could listen, e.g. to answer the permission question.
+            self.dictation = None;
+            return;
+        };
+        session.finish();
+        run._give_up = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(3)).await;
+            let _ = this.update(cx, |app, cx| {
+                app.dictation = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn send_slash_command(&mut self, cmd: String, cx: &mut Context<Self>) {
+        let Some(pane) = self.active_pane().cloned() else {
+            return;
+        };
+        let Some(client) = self.herdr.clone() else {
+            return;
+        };
+        let addr = pane.address.clone();
+        let toast = cmd.clone();
+        self.status_banner = Some(format!("→ {toast}"));
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { client.send_text(&addr, &cmd) })
+                .await;
+            cx.background_executor()
+                .timer(Duration::from_secs(2))
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(err) = res {
+                    let failed = tr(app.lang, "Command failed", "命令执行失败");
+                    app.status_banner = Some(format!("{failed}: {err}"));
+                } else if app.status_banner.as_deref() == Some(&format!("→ {toast}")) {
+                    app.status_banner = None;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+}
