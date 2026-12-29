@@ -853,8 +853,8 @@ const MAX_OPEN_READERS: usize = 8;
 pub struct TranscriptStore {
     /// Least recently used first.
     readers: Mutex<Vec<TranscriptReader>>,
-    /// How each session's last turn went wrong, empty if it didn't, and since when it is settled.
-    errors: Mutex<HashMap<String, (i64, String)>>,
+    /// How each session's last turn ended, and since when it is settled.
+    last_turns: Mutex<HashMap<String, (i64, LastTurn)>>,
 }
 
 impl TranscriptStore {
@@ -897,44 +897,77 @@ impl TranscriptStore {
         TranscriptLoad::Loaded(snapshot)
     }
 
-    /// Notes on every settled pane whether its last turn ended in an error. The core reports such
-    /// a session as done like any other.
-    pub fn mark_failed_panes(&self, panes: &mut [HerdrPane]) {
+    /// Notes on every settled pane whether its last turn ended in an error and what it left
+    /// running. The core reports such a session as done like any other.
+    pub fn mark_last_turns(&self, panes: &mut [HerdrPane]) {
+        let now = chrono::Utc::now().timestamp_millis();
         for pane in panes {
             if !pane.session_id.is_empty() && !pane.needs_attention() && !pane.is_working() {
-                pane.error = self.last_error(pane);
+                let last = self.last_turn(pane, now);
+                pane.background = last.jobs.iter().filter(|job| job.runs(pane, now)).count();
+                pane.error = last.error;
             }
         }
     }
 
-    fn last_error(&self, pane: &HerdrPane) -> String {
+    fn last_turn(&self, pane: &HerdrPane, now: i64) -> LastTurn {
         let since = pane.last_active_ms;
-        if let Some((at, error)) = self.errors.lock().get(&pane.session_id)
+        if let Some((at, last)) = self.last_turns.lock().get(&pane.session_id)
             && *at == since
         {
-            return error.clone();
+            return last.clone();
         }
-        let error = find_transcript_for_pane(pane)
-            .and_then(|path| last_turn_error(&path))
+        let last = find_transcript_for_pane(pane)
+            .and_then(|path| read_last_turn(&path))
             .unwrap_or_default();
         // Just settled, the agent may still be writing its last lines: look again until it is not.
-        if chrono::Utc::now().timestamp_millis() - since > 5000 {
-            self.errors
+        if now - since > 5000 {
+            self.last_turns
                 .lock()
-                .insert(pane.session_id.clone(), (since, error.clone()));
+                .insert(pane.session_id.clone(), (since, last.clone()));
         }
-        error
+        last
     }
 }
 
-/// The error a transcript's last message is, if it is one.
-fn last_turn_error(path: &Path) -> Option<String> {
+/// What the end of a transcript tells about a session that stopped working.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct LastTurn {
+    /// The error its last message is, if it is one.
+    error: String,
+    jobs: Vec<Job>,
+}
+
+/// Something omp left running in the background. Its result wakes the agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Job {
+    id: String,
+    started: i64,
+    /// When omp ends it.
+    until: i64,
+}
+
+impl Job {
+    /// An omp that was killed never writes how its jobs ended.
+    fn runs(&self, pane: &HerdrPane, now: i64) -> bool {
+        self.started >= pane.created_ms && now < self.until
+    }
+}
+
+fn read_last_turn(path: &Path) -> Option<LastTurn> {
     const TAIL: u64 = 512 * 1024;
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
     let mut tail = Vec::new();
     file.take(TAIL).read_to_end(&mut tail).ok()?;
+    Some(LastTurn {
+        error: last_turn_error(&tail).unwrap_or_default(),
+        jobs: open_jobs(&String::from_utf8_lossy(&tail)),
+    })
+}
+
+fn last_turn_error(tail: &[u8]) -> Option<String> {
     for line in tail.rsplit(|&b| b == b'\n') {
         let Ok(record) = serde_json::from_slice::<Value>(line) else {
             continue;
@@ -954,6 +987,47 @@ fn last_turn_error(path: &Path) -> Option<String> {
         }
     }
     None
+}
+
+/// The jobs that were started and haven't told how they ended.
+fn open_jobs(tail: &str) -> Vec<Job> {
+    /// How long a subagent is believed to be at work without a word.
+    const SUBAGENT_LIMIT_MS: i64 = 2 * 3600 * 1000;
+    let mut jobs: Vec<Job> = Vec::new();
+    for line in tail.lines() {
+        if !["\"async\"", "\"jobs\"", "\"session_exit\""].iter().any(|word| line.contains(word)) {
+            continue;
+        }
+        let Ok(record) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if record["customType"] == "session_exit" {
+            jobs.clear();
+            continue;
+        }
+        let details = [&record["message"]["details"], &record["details"]];
+        for ended in details.iter().filter_map(|d| d["jobs"].as_array()).flatten() {
+            let id = ended["jobId"].as_str().or(ended["id"].as_str());
+            if ended["status"] != "running" {
+                jobs.retain(|job| Some(job.id.as_str()) != id);
+            }
+        }
+        let details = details[0];
+        let started = &details["async"];
+        if let (Some("running"), Some(id), Some(at)) =
+            (started["state"].as_str(), started["jobId"].as_str(), record_ms(record.get("timestamp")))
+        {
+            let lasts = match details["timeoutSeconds"].as_i64() {
+                // Without a limit it is there to watch something, and may never end.
+                Some(0) => continue,
+                Some(seconds) => seconds * 1000,
+                None => SUBAGENT_LIMIT_MS,
+            };
+            jobs.retain(|job| job.id != id);
+            jobs.push(Job { id: id.to_string(), started: at, until: at + lasts });
+        }
+    }
+    jobs
 }
 
 fn detect_format(records: &[Value], agent: &str) -> TranscriptFormat {
@@ -2796,12 +2870,40 @@ mod tests {
         let claude = r#"{"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"API Error: 529"}]}}"#;
         let error_of = |lines: &[&str]| {
             fs::write(&file, lines.join("\n")).unwrap();
-            last_turn_error(&file)
+            Some(read_last_turn(&file).unwrap().error).filter(|error| !error.is_empty())
         };
         assert_eq!(error_of(&[failed, exit, ""]).as_deref(), Some("connection lost"));
         assert_eq!(error_of(&[failed, user]), None);
         assert_eq!(error_of(&[claude]).as_deref(), Some("API Error: 529"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_omp_left_running_is_known_until_it_ends_or_its_time_is_up() {
+        let start = |id: &str, limit: &str| {
+            format!(
+                r#"{{"type":"message","timestamp":"2026-12-28T01:00:00.000Z","message":{{"role":"toolResult","details":{{"async":{{"state":"running","jobId":"{id}","type":"bash"}}{limit}}}}}}}"#
+            )
+        };
+        let (one, two) = (start("bg_1", r#","timeoutSeconds":300"#), start("Scout", ""));
+        let watcher = start("bg_2", r#","timeoutSeconds":0"#);
+        let waited = r#"{"type":"message","message":{"role":"toolResult","details":{"jobs":[{"id":"bg_1","status":"running"},{"id":"Scout","status":"failed"}]}}}"#;
+        let told = r#"{"type":"custom_message","customType":"async-result","details":{"jobs":[{"jobId":"bg_1","status":"completed"}]}}"#;
+        let exit = r#"{"type":"custom","customType":"session_exit"}"#;
+        let open = |lines: &[&str]| {
+            open_jobs(&lines.join("\n")).into_iter().map(|job| job.id).collect::<Vec<_>>()
+        };
+        assert_eq!(open(&[&one, &two, &watcher]), ["bg_1", "Scout"]);
+        assert_eq!(open(&[&one, &two, waited]), ["bg_1"]);
+        assert!(open(&[&one, told]).is_empty());
+        assert!(open(&[&one, &two, exit]).is_empty());
+
+        let job = &open_jobs(&one)[0];
+        let began = job.started;
+        let pane = |created_ms| HerdrPane { created_ms, ..Default::default() };
+        assert!(job.runs(&pane(began - 1), began + 299_000));
+        assert!(!job.runs(&pane(began - 1), began + 300_000), "its time was up");
+        assert!(!job.runs(&pane(began + 1), began + 2), "it was started in an earlier terminal");
     }
 
     #[test]

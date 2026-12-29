@@ -87,6 +87,7 @@ pub struct SidebarCallbacks {
     pub on_select_pane: Arc<dyn Fn(String) + 'static>,
     pub on_toggle_pin_pane: Arc<dyn Fn(String) + 'static>,
     pub on_toggle_mute_pane: Arc<dyn Fn(String) + 'static>,
+    pub on_toggle_unread: Arc<dyn Fn(String) + 'static>,
     pub on_reveal_pane_folder: Arc<dyn Fn(String) + 'static>,
     pub on_copy_pane_cwd: Arc<dyn Fn(String) + 'static>,
     pub on_open_pane_context: Arc<dyn Fn(String, f32, f32) + 'static>,
@@ -142,8 +143,9 @@ pub fn pane_needs_attention(pane: &HerdrPane) -> bool {
     pane.needs_attention()
 }
 
+/// It is at work, or waits for what it left running in the background.
 pub fn pane_is_working(pane: &HerdrPane) -> bool {
-    !pane_needs_attention(pane) && pane.is_working()
+    !pane_needs_attention(pane) && (pane.is_working() || pane.background > 0)
 }
 
 /// Deterministic priority ordering matching sidebar visual order (`Cmd+1..9`):
@@ -662,9 +664,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         let spinner =
                             spinning_svg("icons/loader.svg", 11.5, with_alpha(th.muted_fg, 0.72));
                         Some((tr(lang, "Working", "运行中"), spinner))
-                    } else if own.iter().any(|p| {
-                        data.unread_panes.contains(&p.id) && data.active_pane_id != Some(p.id.as_str())
-                    }) {
+                    } else if own.iter().any(|p| data.unread_panes.contains(&p.id)) {
                         Some((tr(lang, "Finished", "已完成"), status_dot(th.primary, 6.0).into_any_element()))
                     } else {
                         None
@@ -851,7 +851,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                     show_address_tag: show_addr,
                                     pinned: data.pinned_panes.contains(&wp.id),
                                     muted: data.muted_panes.contains(&wp.id),
-                                    unread: !is_w_active && data.unread_panes.contains(&wp.id),
+                                    unread: data.unread_panes.contains(&wp.id),
                                     has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
                                     jump_num: None,
                                     owned: true,
@@ -1168,7 +1168,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 > 1,
             pinned: data.pinned_panes.contains(&pane.id),
             muted: data.muted_panes.contains(&pane.id),
-            unread: !is_active && data.unread_panes.contains(&pane.id),
+            unread: data.unread_panes.contains(&pane.id),
             has_draft: !is_active && data.draft_panes.contains(&pane.id),
             jump_num: jump_map.get(pane.id.as_str()).copied(),
             owned: data.partition.owned_panes.contains(&pane.id),
@@ -1502,6 +1502,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let cwd_copy = pane.cwd.clone();
         let is_pinned = data.pinned_panes.contains(&pane.id);
         let is_muted = data.muted_panes.contains(&pane.id);
+        let is_unread = data.unread_panes.contains(&pane.id);
+        let (on_unread, pid_unread) = (data.cb.on_toggle_unread.clone(), pane.id.clone());
         let on_pin = data.cb.on_toggle_pin_pane.clone();
         let on_mute = data.cb.on_toggle_mute_pane.clone();
         let on_reveal = data.cb.on_reveal_pane_folder.clone();
@@ -1535,7 +1537,10 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let pid_out = pane.id.clone();
 
         let left = (cx_pos - 12.0).clamp(8.0, (width - 196.0).max(8.0));
+        // Before anything was finished there is nothing to have read.
+        let can_be_unread = pane.turns > 0 || is_unread;
         let menu_h = 112.0
+            + if can_be_unread { 29.0 } else { 0.0 }
             + if pane.cwd.is_empty() { 0.0 } else { 66.0 }
             + if bot_rows.is_empty() { 0.0 } else { 34.0 + 28.0 * bot_rows.len().min(5) as f32 }
             + if owned { 29.0 } else { 0.0 };
@@ -1569,6 +1574,22 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
                 .on_click(move |_, _, _| on_pin(pid_pin.clone())),
             )
+            .when(can_be_unread, |d| {
+                d.child(
+                    popover_menu_row(
+                        "sb-ctx-unread",
+                        "icons/check-circle.svg",
+                        if is_unread {
+                            tr(lang, "Mark as read", "标为已读")
+                        } else {
+                            tr(lang, "Mark as unread", "标为未读")
+                        },
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_unread(pid_unread.clone())),
+                )
+            })
             .child(
                 popover_menu_row(
                     "sb-ctx-mute",

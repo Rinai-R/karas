@@ -13,7 +13,7 @@ use karas_core::topic_cli::{Runner, agent_name, find_member};
 use super::{ActiveModal, KarasApp, defer_win};
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
-use crate::macos_chrome::{open_external_path, post_desktop_notification};
+use crate::macos_chrome::open_external_path;
 use crate::settings_modal::launchable_agents;
 use crate::topic_view::{
     Candidate, NewTopic, OnTopic, TopicAction, TopicPageProps, render_new_topic,
@@ -164,7 +164,8 @@ impl KarasApp {
             let Some(topic) = list.iter().find(|t| t.id == *id) else { continue };
             // What members say to each other isn't for the user.
             for post in posts.iter().filter(|p| !p.from.is_empty() && p.to.is_empty()) {
-                post_desktop_notification(&topic.title, &post.name, &post.headline());
+                let said = format!("{}: {}", post.name, post.headline());
+                self.post_topic_notice(id, &topic.title, &said, cx);
             }
         }
         if self.topics.open.as_ref().is_some_and(|open| !list.iter().any(|t| t.id == *open))
@@ -194,7 +195,12 @@ impl KarasApp {
         cx.notify();
     }
 
-    fn open_topic(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_topic(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.topics.open.as_ref() != Some(&id) {
             self.leave_topic(cx);
             let draft = self.composer_mem.take_draft(&draft_key(&id));

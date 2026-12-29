@@ -60,8 +60,8 @@ fn closing_a_session_asks_and_then_ends_it() {
         assert_eq!(t.core.calls("terminal.kill"), [json!({ "terminal": "t2" })]);
         assert!(t.is_open("t1"));
 
-        // One that ends by itself goes too, and nothing of it stays open.
-        t.core.set("t1", "state", json!("exited"));
+        // One that is left in order goes too, and nothing of it stays open.
+        t.core.exit("t1", 0);
         t.until("the ended session to go", |t| t.row("t1").is_none());
         t.until("its conversation to go", |t| !t.text().contains("First answer."));
     });

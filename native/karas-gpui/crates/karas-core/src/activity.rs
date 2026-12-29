@@ -34,8 +34,12 @@ pub enum NotificationEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PaneActivityState {
+    address: String,
     status: String,
     blocked: bool,
+    turns: u64,
+    /// The last turn someone looked at, if anyone keeps track of it.
+    seen: Option<u64>,
 }
 
 /// Resolves the UI preferences state file (`~/.config/karas/ui-state.json`).
@@ -51,6 +55,13 @@ pub struct ActivityTracker {
     initialized: bool,
     prior_states: HashMap<String, PaneActivityState>,
     unread: HashSet<String>,
+    /// The turn a session was at when it was last looked at, while it stays in view. Marked unread
+    /// there, it stays so until it is looked at again.
+    looked: HashMap<String, u64>,
+    /// What was noted as seen but the core doesn't tell yet, by pane id.
+    noted: HashMap<String, u64>,
+    /// The same, still to be told to the core, by address.
+    to_note: HashMap<String, u64>,
 }
 
 impl ActivityTracker {
@@ -69,6 +80,9 @@ impl ActivityTracker {
             initialized: false,
             prior_states: HashMap::new(),
             unread: HashSet::new(),
+            looked: HashMap::new(),
+            noted: HashMap::new(),
+            to_note: HashMap::new(),
         }
     }
 
@@ -139,10 +153,39 @@ impl ActivityTracker {
 
     pub fn mark_read(&mut self, pane_id: &str) {
         self.unread.remove(pane_id);
+        if let Some(pane) = self.prior_states.get(pane_id)
+            && pane.seen.is_none_or(|seen| seen < pane.turns)
+        {
+            self.note(pane_id, pane.turns);
+        }
     }
 
     pub fn mark_unread(&mut self, pane_id: &str) {
         self.unread.insert(pane_id.to_string());
+        // Before its first turn is over there is nothing the others could show as unread.
+        if let Some(pane) = self.prior_states.get(pane_id)
+            && pane.turns > 0
+        {
+            self.note(pane_id, pane.turns - 1);
+        }
+    }
+
+    fn note(&mut self, pane_id: &str, turn: u64) {
+        if let Some(pane) = self.prior_states.get_mut(pane_id) {
+            pane.seen = Some(turn);
+            self.noted.insert(pane_id.to_string(), turn);
+            self.to_note.insert(pane.address.clone(), turn);
+        }
+    }
+
+    /// What is to be told to the core as seen, by address.
+    pub fn take_notes(&mut self) -> HashMap<String, u64> {
+        std::mem::take(&mut self.to_note)
+    }
+
+    /// The core couldn't be told, so what it says counts again.
+    pub fn forget_note(&mut self, address: &str) {
+        self.noted.remove(&format!("hc:{address}"));
     }
 
     pub fn pinned_set(&self) -> HashSet<String> {
@@ -157,79 +200,98 @@ impl ActivityTracker {
         &self.unread
     }
     pub fn mark_all_read(&mut self) {
-        self.unread.clear();
+        for pane_id in self.unread.clone() {
+            self.mark_read(&pane_id);
+        }
     }
 
+    /// Compares the sessions with how they were. `looking_at` is the one in front of the user.
     pub fn ingest_snapshot(
         &mut self,
         snapshot: &HerdrSnapshot,
-        active_pane_id: Option<&str>,
+        looking_at: Option<&str>,
     ) -> Vec<NotificationEvent> {
         let mut events = Vec::new();
-        let mut next_states = HashMap::with_capacity(snapshot.panes.len());
-
-        if !self.initialized {
-            self.initialized = true;
-            for pane in &snapshot.panes {
-                next_states.insert(pane.id.clone(), snapshot_state(pane));
-            }
-            self.prior_states = next_states;
-            self.unread.clear();
-            if let Some(active) = active_pane_id {
-                self.unread.remove(active);
-            }
-            return events;
-        }
-
+        let first = !std::mem::replace(&mut self.initialized, true);
+        let prior = std::mem::take(&mut self.prior_states);
         for pane in &snapshot.panes {
-            let current = snapshot_state(pane);
-            let prev = self.prior_states.get(&pane.id);
+            let mut current = snapshot_state(pane);
+            if self.noted.get(&pane.id) == pane.seen.as_ref() {
+                self.noted.remove(&pane.id);
+            }
+            current.seen = self.noted.get(&pane.id).copied().or(pane.seen);
+            let prev = prior.get(&pane.id);
             let was_blocked = prev.is_some_and(|s| s.blocked);
             let was_working = prev.is_some_and(|s| is_working(&s.status));
-            let is_active = active_pane_id == Some(pane.id.as_str());
+            let in_view = looking_at == Some(pane.id.as_str());
+            let new_turn = prev.is_some_and(|s| s.turns < current.turns);
+            let is_seen = current.seen.is_some_and(|seen| seen >= current.turns);
 
-            if !was_blocked && current.blocked {
-                if !is_active {
-                    self.unread.insert(pane.id.clone());
-                }
-                if !self.is_muted(&pane.id) {
-                    let kind = blocked_kind_label(pane);
-                    events.push(NotificationEvent::NeedsAttention {
-                        pane_id: pane.id.clone(),
-                        title: pane_title(pane),
-                        kind,
-                    });
-                }
+            let event = if first {
+                None
+            } else if !was_blocked && current.blocked {
+                Some(NotificationEvent::NeedsAttention {
+                    pane_id: pane.id.clone(),
+                    title: pane_title(pane),
+                    kind: blocked_kind_label(pane),
+                })
+            } else if new_turn && is_seen {
+                // Someone watched it finish on another client.
+                None
             } else if !current.blocked && was_working && is_settled(&current.status) {
-                if !is_active {
-                    self.unread.insert(pane.id.clone());
-                }
-                if !self.is_muted(&pane.id) {
-                    events.push(NotificationEvent::Finished {
-                        pane_id: pane.id.clone(),
-                        title: pane_title(pane),
-                    });
-                }
+                Some(NotificationEvent::Finished {
+                    pane_id: pane.id.clone(),
+                    title: pane_title(pane),
+                })
+            } else {
+                None
+            };
+            let news = event.is_some();
+            let finished = matches!(event, Some(NotificationEvent::Finished { .. }));
+            let was_unread = self.unread.contains(&pane.id);
+            let busy = !current.blocked && is_working(&current.status);
+            let unread = news
+                || match current.seen {
+                    Some(_) if is_seen => current.blocked && was_unread,
+                    Some(_) => !busy || was_unread,
+                    None => was_unread,
+                };
+            if unread {
+                self.unread.insert(pane.id.clone());
+            } else {
+                self.unread.remove(&pane.id);
             }
-
-            next_states.insert(pane.id.clone(), current);
+            let (turns, unnoted) = (current.turns, current.seen.is_none());
+            self.prior_states.insert(pane.id.clone(), current);
+            if in_view {
+                // Once per turn, or a session marked unread would not stay so.
+                let looked = self.looked.insert(pane.id.clone(), turns);
+                if news || looked != Some(turns) {
+                    self.mark_read(&pane.id);
+                }
+            } else if turns > 0 && (news && unnoted || finished && is_seen) {
+                // Kept with the session, it is still unread when Karas is opened again.
+                self.note(&pane.id, turns - 1);
+            }
+            events.extend(event.filter(|_| !in_view && !self.is_muted(&pane.id)));
         }
 
-        self.prior_states = next_states;
         self.unread.retain(|id| self.prior_states.contains_key(id));
-        if let Some(active) = active_pane_id {
-            self.unread.remove(active);
-        }
-
+        self.noted.retain(|id, _| self.prior_states.contains_key(id));
+        self.looked.retain(|id, _| looking_at == Some(id.as_str()));
         events
     }
 }
 
 fn snapshot_state(pane: &HerdrPane) -> PaneActivityState {
-    let blocked = pane.needs_attention();
+    // What it left running wakes it, so it isn't done.
+    let status = if pane.background > 0 { "working" } else { pane.status.as_str() };
     PaneActivityState {
-        status: pane.status.clone(),
-        blocked,
+        address: pane.address.clone(),
+        status: status.to_string(),
+        blocked: pane.needs_attention(),
+        turns: pane.turns,
+        seen: pane.seen,
     }
 }
 
@@ -423,6 +485,72 @@ mod tests {
         let _ = tracker.ingest_snapshot(&s2, Some("p2"));
         assert!(!tracker.is_unread("p2"));
         assert_eq!(tracker.unread_count(), 0);
+    }
+
+    #[test]
+    fn what_is_unread_is_kept_with_the_session() {
+        let mut tracker = ActivityTracker::load_from(temp_state_path("seen"));
+        let pane = |turns: u64, seen: Option<u64>, status: &str| {
+            let (id, address) = ("hc:t1".to_string(), "t1".to_string());
+            HerdrPane { address, turns, seen, id, ..make_pane("", "One", status, "") }
+        };
+        let at = |tracker: &mut ActivityTracker, pane: HerdrPane, looking: bool| {
+            let looking = looking.then_some("hc:t1");
+            tracker.ingest_snapshot(&make_snapshot(vec![pane]), looking).len()
+        };
+        let noted = |tracker: &mut ActivityTracker| tracker.take_notes().get("t1").copied();
+
+        // It finished while Karas was closed.
+        assert_eq!(at(&mut tracker, pane(3, Some(2), "done"), false), 0);
+        assert!(tracker.is_unread("hc:t1"));
+        assert_eq!(noted(&mut tracker), None);
+        at(&mut tracker, pane(3, Some(2), "done"), true);
+        assert!(!tracker.is_unread("hc:t1"));
+        assert_eq!(noted(&mut tracker), Some(3));
+        // The core is still asked before it was told.
+        at(&mut tracker, pane(3, Some(2), "done"), true);
+        assert!(!tracker.is_unread("hc:t1"));
+        at(&mut tracker, pane(3, Some(3), "done"), true);
+
+        // Marked unread in view, it stays so until it is looked at again.
+        tracker.mark_unread("hc:t1");
+        assert_eq!(noted(&mut tracker), Some(2));
+        at(&mut tracker, pane(3, Some(2), "done"), true);
+        assert!(tracker.is_unread("hc:t1"));
+        at(&mut tracker, pane(3, Some(2), "done"), false);
+        at(&mut tracker, pane(3, Some(2), "done"), true);
+        assert!(!tracker.is_unread("hc:t1"));
+        assert_eq!(noted(&mut tracker), Some(3));
+
+        // Read on another client.
+        at(&mut tracker, pane(3, Some(3), "done"), false);
+        at(&mut tracker, pane(4, Some(3), "done"), false);
+        assert!(tracker.is_unread("hc:t1"));
+        at(&mut tracker, pane(4, Some(4), "done"), false);
+        assert!(!tracker.is_unread("hc:t1"));
+
+        // Nobody kept track of it so far.
+        at(&mut tracker, pane(4, None, "working"), false);
+        assert_eq!(at(&mut tracker, pane(5, None, "done"), false), 1);
+        assert_eq!(noted(&mut tracker), Some(4));
+
+        // Watched to its end on another client.
+        at(&mut tracker, pane(5, Some(4), "working"), false);
+        assert_eq!(at(&mut tracker, pane(6, Some(6), "done"), false), 0);
+        assert!(!tracker.is_unread("hc:t1"));
+    }
+
+    #[test]
+    fn a_session_with_something_left_running_is_not_finished() {
+        let mut tracker = ActivityTracker::load_from(temp_state_path("background"));
+        let mut events = |status: &str, background: usize| {
+            let pane = HerdrPane { background, ..make_pane("p1", "One", status, "") };
+            tracker.ingest_snapshot(&make_snapshot(vec![pane]), None).len()
+        };
+        assert_eq!(events("working", 0), 0);
+        assert_eq!(events("done", 1), 0);
+        assert_eq!(events("working", 0), 0);
+        assert_eq!(events("done", 0), 1);
     }
 
     #[test]

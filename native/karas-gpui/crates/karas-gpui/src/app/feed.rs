@@ -291,7 +291,7 @@ impl KarasApp {
         true
     }
 
-    /// Puts an already quoted `block` above what is typed in the composer.
+    /// Puts an already quoted `block` below what is typed in the composer, to write about it there.
     pub(super) fn quote_into_composer(
         &mut self,
         block: &str,
@@ -299,7 +299,9 @@ impl KarasApp {
         cx: &mut Context<Self>,
     ) {
         self.composer_input.update(cx, |input, cx| {
-            let next = format!("{block}\n\n{}", input.text().trim_start());
+            let before = input.text().trim_end();
+            let gap = if before.is_empty() { "" } else { "\n\n" };
+            let next = format!("{before}{gap}{block}\n\n");
             input.set_text(next, cx);
         });
         let focus = self.composer_input.read(cx).focus_handle(cx);

@@ -134,6 +134,7 @@ impl KarasApp {
         self.core.error = None;
         self.core.settled = true;
         cx.notify();
+        let transcripts = self.transcripts.clone();
         cx.spawn(async move |this, cx| {
             let done = cx
                 .background_executor()
@@ -145,8 +146,9 @@ impl KarasApp {
                     };
                     client
                         .and_then(|client| {
-                            let snapshot =
+                            let mut snapshot =
                                 client.fetch_snapshot().map_err(|err| format!("{err:#}"))?;
+                            transcripts.mark_last_turns(&mut snapshot.panes);
                             Ok((client, snapshot))
                         })
                         .map_err(|why| (why, core_setup::find().is_some()))

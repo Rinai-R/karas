@@ -116,8 +116,6 @@ impl FakeCore {
         }
         self.record(address, json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
         self.set(address, "status", json!({ "state": "working" }));
-        let turn = self.terminal(address)["turn"].as_u64().unwrap_or(0);
-        self.set(address, "turn", json!(turn + 1));
     }
 
     /// The agent answers and is done.
@@ -176,9 +174,22 @@ impl FakeCore {
     pub fn set(&self, address: &str, key: &str, value: Value) {
         let mut state = self.0.lock();
         if let Some(t) = state.terminals.iter_mut().find(|t| t["address"] == address) {
+            if key == "status" {
+                // A turn is over when it stops working.
+                if t["status"]["state"] == "working" && value["state"] != "working" {
+                    t["turn"] = json!(t["turn"].as_u64().unwrap() + 1);
+                }
+                t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+            }
             t[key] = value;
-            t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
         }
+    }
+
+    /// The program in the terminal ends by itself.
+    pub fn exit(&self, address: &str, code: i64) {
+        self.set(address, "exit_code", json!(code));
+        self.set(address, "reason", json!("exited"));
+        self.set(address, "state", json!("finished"));
     }
 
     /// Puts what the session last did long ago, so that its time in the sidebar stays the same.
@@ -347,7 +358,8 @@ impl FakeCore {
             "terminal.get" => self.terminal(&address),
             "terminal.run" => json!({ "address": self.start(params) }),
             "terminal.kill" => {
-                self.set(&address, "state", json!("exited"));
+                self.set(&address, "reason", json!("killed"));
+                self.set(&address, "state", json!("finished"));
                 json!({})
             }
             "terminal.interrupt" => {

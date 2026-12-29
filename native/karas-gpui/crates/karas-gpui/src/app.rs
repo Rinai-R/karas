@@ -15,7 +15,7 @@ use gpui::{
     App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
     ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
 };
-use karas_core::activity::{ActivityTracker, NotificationEvent};
+use karas_core::activity::ActivityTracker;
 use karas_core::config::{
     ChatConfig, KarasConfig, VersionRow, inspect_config, load_config_checked, load_state,
     load_version_history, record_version, save_config_struct, save_config_text, save_state,
@@ -43,6 +43,7 @@ pub mod core_host;
 #[cfg(test)]
 mod e2e;
 mod feed;
+mod notices;
 mod sends;
 mod topics;
 
@@ -69,12 +70,10 @@ use crate::markdown::openui_cards;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
 use crate::dictation::{self, DictationEvent};
 use crate::files_panel::{
-    FilesPanelCallbacks, FilesPanelProps, InspectorRequest, InspectorSnapshot, InspectorTab,
-    change_key, load_diff, load_inspector_snapshot, render_files_panel, touched_files,
+    FilesPanelCallbacks, FilesPanelProps, InspectorRequest, InspectorSnapshot, InspectorTab, Review,
+    change_key, load_diff, load_inspector_snapshot, render_files_panel, review_block, touched_files,
 };
-use crate::macos_chrome::{
-    open_external_path, post_desktop_notification, set_dock_badge,
-};
+use crate::macos_chrome::{open_external_path, set_dock_badge};
 use crate::side_chat::{SIDE_CHAT_W, quote_block};
 use crate::motion::{LEAVE, REVEAL_CLOSE, leaving, tooltip_view, with_fold};
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
@@ -172,6 +171,12 @@ pub struct KarasApp {
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
+    /// Karas is the app in front.
+    window_active: bool,
+    /// Tags of the notifications that may still be there.
+    notices: HashSet<String>,
+    /// Sessions whose program ended by itself, kept in `snapshot` until they are closed.
+    ended: Vec<HerdrPane>,
     composer_mem: ComposerMemory,
     /// The drafts as they are on disk.
     saved_drafts: HashMap<String, ComposerDraft>,
@@ -216,6 +221,8 @@ pub struct KarasApp {
     inspector_loaded_at: Option<Instant>,
     /// Changes whose diff was unfolded, by path.
     inspector_diffs_open: OpenState,
+    /// Lines of a change being picked to write about.
+    review: Option<Review>,
     /// Shown in place of the file tree.
     inspector_file: Option<PathBuf>,
     browser: Option<Entity<BrowserPane>>,
@@ -636,6 +643,9 @@ impl KarasApp {
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             activity: ActivityTracker::load(),
+            window_active: window.is_window_active(),
+            notices: HashSet::new(),
+            ended: Vec::new(),
             composer_mem: ComposerMemory::default(),
             saved_drafts: HashMap::new(),
             sidebar_open: true,
@@ -674,6 +684,7 @@ impl KarasApp {
             inspector_stale: false,
             inspector_loaded_at: None,
             inspector_diffs_open: OpenState::new(),
+            review: None,
             inspector_file: None,
             browser: None,
             side_open: false,
@@ -736,6 +747,11 @@ impl KarasApp {
         }
         app.ensure_active_models_loaded(cx);
         app.refresh_inspector(cx);
+        app.listen_for_notices(wh, cx);
+        cx.observe_window_activation(window, |app, window, _| {
+            app.window_active = window.is_window_active();
+        })
+        .detach();
 
         // Background Task 1: Fast Settings & Workspace hot-reload watcher (120ms -> <200ms live apply).
         let watch_task = cx.spawn_in(window, async move |this, cx| {
@@ -800,16 +816,17 @@ impl KarasApp {
                     cx.background_executor()
                         .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }))
                         .await;
-                    let (client_opt, active_id, transcripts, known) = this
+                    let (client_opt, active_id, transcripts, watched, known) = this
                         .read_with(cx, |app, _| {
                             (
                                 app.herdr.clone(),
                                 app.active_pane_id.clone(),
                                 Some(app.transcripts.clone()),
+                                app.watched_sessions(),
                                 app.core.installed == Some(true),
                             )
                         })
-                        .unwrap_or((None, None, None, true));
+                        .unwrap_or((None, None, None, Vec::new(), true));
                     let fetched = cx
                         .background_executor()
                         .spawn(async move {
@@ -823,8 +840,14 @@ impl KarasApp {
                                 reconnected = client.clone().filter(|_| snap.is_some());
                             }
                             if let (Some(s), Some(t)) = (&mut snap, &transcripts) {
-                                t.mark_failed_panes(&mut s.panes);
+                                t.mark_last_turns(&mut s.panes);
                             }
+                            let ended = match (&client, &snap) {
+                                (Some(client), Some(snap)) => {
+                                    notices::find_ended(client, snap, watched)
+                                }
+                                _ => Vec::new(),
+                            };
                             let asked = if let (Some(c), Some(s), Some(aid)) =
                                 (&client, &snap, &active_id)
                                 && let Some(pane) = s.panes.iter().find(|p| &p.id == aid)
@@ -840,15 +863,16 @@ impl KarasApp {
                             };
                             let installed =
                                 (snap.is_none() && !known).then(|| core_setup::find().is_some());
-                            (reconnected, snap, asked, installed)
+                            (reconnected, snap, ended, asked, installed)
                         })
                         .await;
                     let res = this.update(cx, |app, cx| {
-                        let (reconnected, snap, asked, installed) = fetched;
+                        let (reconnected, snap, ended, asked, installed) = fetched;
                         if let Some(client) = reconnected {
                             app.use_core(client, cx);
                         }
                         if let Some(snap) = snap {
+                            app.keep_ended(ended);
                             app.apply_herdr_snapshot(snap, cx);
                         } else if !app.demo_rich {
                             app.snapshot.online = false;
@@ -2634,35 +2658,11 @@ flowchart LR
             }
         }
         self.split_side_panes(&mut snap);
-        let events = self
-            .activity
-            .ingest_snapshot(&snap, self.active_pane_id.as_deref());
+        self.ended.retain(|ended| !snap.panes.iter().any(|p| p.id == ended.id));
+        snap.panes.extend(self.ended.iter().cloned());
+        self.note_activity(&snap, cx);
         let needs_count = snap.panes.iter().filter(|p| pane_needs_attention(p)).count();
         set_dock_badge(needs_count);
-        for ev in events {
-            match ev {
-                NotificationEvent::NeedsAttention { title, kind, .. } => {
-                    let sub = if kind.eq_ignore_ascii_case("approval") {
-                        tr(self.lang, "Approval needed", "等待审批")
-                    } else if kind == "error" {
-                        tr(self.lang, "Stopped by an error", "因出错停止")
-                    } else {
-                        tr(self.lang, "Needs your input", "等待你的回复")
-                    };
-                    post_desktop_notification("Karas", sub, &title);
-                }
-                // A member is done with every call; what it has to say it posts.
-                NotificationEvent::Finished { pane_id, .. }
-                    if snap.panes.iter().any(|p| p.id == pane_id && self.is_topic_session(p)) => {}
-                NotificationEvent::Finished { title, .. } => {
-                    post_desktop_notification(
-                        "Karas",
-                        tr(self.lang, "Agent finished", "任务已完成"),
-                        &title,
-                    );
-                }
-            }
-        }
 
         let now_inst = Instant::now();
         let live_working_ids: HashSet<String> = snap
@@ -2679,6 +2679,14 @@ flowchart LR
         self.snapshot = snap;
         self.arrange_sessions();
         self.recompute_partition();
+        self.leave_gone_session(cx);
+        // An agent started or left in the open terminal changes what is shown.
+        self.sync_terminal(cx);
+        self.send_queued(cx);
+    }
+
+    /// Opens another session if the open one isn't there anymore.
+    fn leave_gone_session(&mut self, cx: &mut Context<Self>) {
         let gone = match &self.active_pane_id {
             Some(cur) => !self.snapshot.panes.iter().any(|p| &p.id == cur),
             None => self.active_bot_id.is_none(),
@@ -2694,9 +2702,6 @@ flowchart LR
                 None => {}
             }
         }
-        // An agent started or left in the open terminal changes what is shown.
-        self.sync_terminal(cx);
-        self.send_queued(cx);
     }
 
     fn is_scroll_near_bottom(&self) -> bool {
@@ -2775,6 +2780,40 @@ flowchart LR
             }
             _ => {}
         }
+    }
+
+    /// Picks the lines of a change to write about, as the mouse is dragged over their numbers.
+    fn pick_lines(&mut self, path: PathBuf, row: usize, begins: bool, cx: &mut Context<Self>) {
+        if begins {
+            self.review = Some(Review { path, from: row, to: row });
+        } else if let Some(review) = self.review.as_mut().filter(|r| r.path == path && r.to != row) {
+            review.to = row;
+        } else {
+            return;
+        }
+        cx.notify();
+    }
+
+    /// Quotes the picked lines in the composer, with the file and their numbers.
+    fn quote_picked_lines(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(review) = self.review.take() else { return };
+        cx.notify();
+        let (Some(pane), Some(rows)) =
+            (self.active_pane(), self.inspector_snap.diffs.get(&review.path))
+        else {
+            return;
+        };
+        let name = review.path.strip_prefix(&pane.cwd).unwrap_or(&review.path).to_string_lossy();
+        // The change may have become shorter meanwhile.
+        let (first, end) = (*review.rows().start(), (review.rows().end() + 1).min(rows.len()));
+        let Some(block) = rows.get(first..end).and_then(|rows| review_block(&name, rows)) else {
+            return;
+        };
+        if self.shown_surface() == ActiveSurface::Terminal {
+            // There is no composer beside a terminal of its own.
+            self.switch_surface(ActiveSurface::Chat, window, cx);
+        }
+        self.quote_into_composer(&block, window, cx);
     }
 
     fn set_diff_open(&mut self, path: PathBuf, open: bool, cx: &mut Context<Self>) {
@@ -2871,6 +2910,7 @@ flowchart LR
         self.leave_topic(cx);
         if self.active_pane_id.as_deref() == Some(pane_id.as_str()) {
             self.activity.mark_read(&pane_id);
+            self.share_seen(cx);
             cx.notify();
             return;
         }
@@ -3044,7 +3084,11 @@ flowchart LR
         self.composer_input
             .update(cx, |inp, cx| inp.set_text(restored.text, cx));
         self.slash_idx = 0;
-        self.activity.mark_read(&pane_id);
+        // Opened by itself while the user is elsewhere, it stays news until they are back.
+        if self.window_active {
+            self.activity.mark_read(&pane_id);
+            self.share_seen(cx);
+        }
 
         self.active_pane_id = Some(pane_id);
         self.active_bot_id = None;
@@ -3097,6 +3141,8 @@ flowchart LR
             return ActiveSurface::Chat;
         }
         match self.active_pane() {
+            // Nothing runs in its terminal anymore.
+            Some(pane) if pane.ended.is_some() => ActiveSurface::Chat,
             Some(pane) if !pane.has_agent() => ActiveSurface::Terminal,
             Some(_) => self.surface,
             None => ActiveSurface::Chat,
@@ -3118,7 +3164,7 @@ flowchart LR
     }
 
     fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_pane().is_some_and(|p| !p.has_agent()) {
+        if self.active_pane().is_some_and(|p| !p.has_agent() || p.ended.is_some()) {
             return;
         }
         self.surface = surface;
@@ -3320,6 +3366,9 @@ flowchart LR
     /// Asks before ending a session's terminal.
     fn ask_to_close(&mut self, pane_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_context_menu = None;
+        if self.ended.iter().any(|p| p.id == pane_id) {
+            return self.close_ended(pane_id, cx);
+        }
         if let Some(pane) = self.snapshot.panes.iter().find(|p| p.id == pane_id) {
             self.closing_pane = Some(pane.clone());
             self.active_modal = ActiveModal::CloseSession;
@@ -3464,12 +3513,15 @@ flowchart LR
             then(self, None, cx);
             return;
         };
+        let transcripts = self.transcripts.clone();
         cx.spawn(async move |this, cx| {
             let started = cx
                 .background_executor()
                 .spawn(async move {
                     let address = client.run_agent(&start)?;
-                    anyhow::Ok((address, client.fetch_snapshot()?))
+                    let mut snapshot = client.fetch_snapshot()?;
+                    transcripts.mark_last_turns(&mut snapshot.panes);
+                    anyhow::Ok((address, snapshot))
                 })
                 .await;
             let _ = this.update(cx, |app, cx| match started {
@@ -3727,6 +3779,7 @@ flowchart LR
 
     /// The mouse was let go: what was resized stays as it is now.
     fn stop_resizing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quote_picked_lines(window, cx);
         if std::mem::take(&mut self.resizing_sidebar) {
             let w = self.cfg.sidebar.width;
             self.mutate_config(window, cx, |c| c.sidebar.width = w);
@@ -4316,6 +4369,7 @@ flowchart LR
             PaletteAction::GroupByWorkspace => self.toggle_group_by_workspace(cx),
             PaletteAction::MarkAllRead => {
                 self.activity.mark_all_read();
+                self.share_seen(cx);
                 cx.notify();
             }
             PaletteAction::ApplyTheme(tid) => {
@@ -4391,6 +4445,7 @@ flowchart LR
             PaletteAction::GroupByWorkspace => self.toggle_group_by_workspace(cx),
             PaletteAction::MarkAllRead => {
                 self.activity.mark_all_read();
+                self.share_seen(cx);
                 cx.notify();
             }
             PaletteAction::ApplyTheme(tid) => {
@@ -4615,6 +4670,12 @@ impl Render for KarasApp {
                         });
                     })
                 },
+                on_toggle_unread: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |pid| {
+                        defer_app(&acx, &e, move |a, cx| a.toggle_unread(&pid, cx));
+                    })
+                },
                 on_reveal_pane_folder: {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |cwd| {
@@ -4811,6 +4872,11 @@ impl Render for KarasApp {
                     on_toggle_todos: cb_app(KarasApp::toggle_todos),
                     on_send: cb_app(|a, cx| a.send_composer(cx)),
                     on_interrupt: cb_app(|a, cx| a.stop_session(cx)),
+                    on_close_ended: cb_app(|a, cx| {
+                        if let Some(id) = a.active_pane_id.clone() {
+                            a.close_ended(&id, cx);
+                        }
+                    }),
                     on_dictate: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |on| {
@@ -5272,6 +5338,10 @@ impl Render for KarasApp {
                 tab: self.inspector_tab,
                 expanded_dirs: &self.inspector_expanded_dirs,
                 open_diffs: &self.inspector_diffs_open,
+                review: self.review.as_ref(),
+                can_review: self
+                    .active_pane()
+                    .is_some_and(|p| p.has_agent() && p.ended.is_none() && !self.topics.is_shown()),
                 browser: self.browser.clone().filter(|_| self.inspector_open),
                 width: insp_w,
                 lang,
@@ -5332,6 +5402,12 @@ impl Render for KarasApp {
                                 let copied = tr(a.lang, "Copied path", "已复制路径").to_string();
                                 a.flash_banner(copied, cx);
                             });
+                        })
+                    },
+                    on_review: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |path, row, begins| {
+                            defer_app(&acx, &e, move |a, cx| a.pick_lines(path, row, begins, cx));
                         })
                     },
                     on_refresh: acts(|a, cx| a.refresh_inspector(cx)),

@@ -172,6 +172,9 @@ impl KarasApp {
             }
             return;
         };
+        if pane.ended.is_some() {
+            return;
+        }
         self.dictation = None;
         if !text.is_empty() {
             self.composer_mem.push_history(&pane.id, text.clone());
@@ -391,6 +394,7 @@ impl KarasApp {
         let free = |p: &&HerdrPane| {
             // A session that failed is free: a message is what gets it going again.
             !p.is_working()
+                && p.ended.is_none()
                 && !asks(p)
                 && !self.sends.is_told(p)
                 && !self.sends.held.contains(&p.id)

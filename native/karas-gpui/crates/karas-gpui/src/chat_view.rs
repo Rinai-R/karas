@@ -15,7 +15,7 @@ use gpui::{
     img, prelude::*, px, relative,
 };
 use karas_core::config::KarasConfig;
-use karas_core::herdr::HerdrPane;
+use karas_core::herdr::{Ended, HerdrPane};
 use karas_core::i18n::{Lang, tr};
 use karas_core::models::{AgentLaunch, compact_tokens};
 use karas_core::openui::parse_openui_echo;
@@ -410,6 +410,8 @@ pub struct ChatBodyCallbacks {
     pub on_toggle_todos: Arc<dyn Fn() + 'static>,
     pub on_send: Arc<dyn Fn() + 'static>,
     pub on_interrupt: Arc<dyn Fn() + 'static>,
+    /// Takes the session whose program ended out of the list.
+    pub on_close_ended: Arc<dyn Fn() + 'static>,
     pub on_attach_file: Arc<dyn Fn() + 'static>,
     /// Starts dictating into the composer, or with `false` stops.
     pub on_dictate: Arc<dyn Fn(bool) + 'static>,
@@ -782,6 +784,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let pane = p.pane.unwrap();
     let is_working = pane.status == "working" || pane.status == "running";
+    // It stopped, but goes on once what it left running in the background is done.
+    let waits = !is_working && pane.background > 0 && pane.error.is_empty();
+    let has_working_line = (is_working || waits) && p.pending_prompt.is_none();
     // Group first, then slice the tail N visible conversation blocks so a tool-heavy turn
     // (e.g., 80 consecutive tool/thinking events = 1 collapsed block) never hides the chat history!
     let total_mem = p.transcript.items.len();
@@ -1446,7 +1451,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             );
         }
 
-        let pop_bottom = if is_working && p.pending_prompt.is_none() {
+        let pop_bottom = if has_working_line {
             166.0
         } else {
             116.0
@@ -1589,7 +1594,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     .into_any_element(),
             );
         }
-        let pop_bottom = if is_working && p.pending_prompt.is_none() {
+        let pop_bottom = if has_working_line {
             166.0
         } else {
             116.0
@@ -1680,8 +1685,14 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
 
     // What the agent is doing: a line of its own above the composer, whose size it leaves alone.
-    let working_line = ((is_working || p.working_leaving) && p.pending_prompt.is_none()).then(|| {
-        let live_label = latest_live_activity(&p.transcript.items, lang);
+    let leaves = p.working_leaving && p.pending_prompt.is_none();
+    let working_line = (has_working_line || leaves).then(|| {
+        let live_label = match pane.background {
+            _ if !waits => latest_live_activity(&p.transcript.items, lang),
+            1 => tr(lang, "Waiting for a background task", "等待 1 个后台任务").to_string(),
+            n if lang == Lang::Zh => format!("等待 {n} 个后台任务"),
+            n => format!("Waiting for {n} background tasks"),
+        };
         let elapsed_str = p.working_elapsed_secs.map(format_elapsed_mmss);
         div()
             .key("chat-working-line")
@@ -1718,7 +1729,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
     let working_line = Reveal::new(
         SharedString::from(format!("chat-working-{}", pane.id)),
-        is_working && p.pending_prompt.is_none(),
+        has_working_line,
         working_line,
     );
 
@@ -2102,6 +2113,19 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .children(model_popover)
                 .children(effort_popover),
         );
+    let composer = match &pane.ended {
+        Some(ended) => div()
+            .w_full()
+            .px(px(COLUMN_PAD))
+            .pb(px(16.0))
+            .flex()
+            .justify_center()
+            .child(
+                render_ended_card(ended, &pane.error, th, lang, p.cb.on_close_ended.clone())
+                    .max_w(column_w),
+            ),
+        None => composer,
+    };
     let on_feed_scroll = p.cb.on_feed_scroll.clone();
     let on_wheel_up = p.cb.on_wheel_up.clone();
     let on_drop_paths = p.cb.on_drop_paths.clone();
@@ -2827,6 +2851,70 @@ fn render_user_message(
                 )),
         )
         .into_any_element()
+}
+
+/// Stands where the composer was once the program is gone: why, and what it said last.
+fn render_ended_card(
+    ended: &Ended,
+    why: &str,
+    th: KarasTheme,
+    lang: Lang,
+    on_close: Arc<dyn Fn() + 'static>,
+) -> gpui::Div {
+    let close = div()
+        .key("ended-close")
+        .px(px(10.0))
+        .py(px(4.0))
+        .rounded(px(7.0))
+        .text_size(px(12.0))
+        .text_color(th.fg_secondary)
+        .bg(with_alpha(th.fg, 0.07))
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(with_alpha(th.fg, 0.13)))
+        .on_click(move |_, _, _| on_close())
+        .child(tr(lang, "Close session", "关闭会话"));
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(svg_icon("icons/shield-alert.svg", 14.0, th.danger))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.fg)
+                .child(why.to_string()),
+        )
+        .child(close);
+    div()
+        .w_full()
+        .p(px(14.0))
+        .rounded(px(14.0))
+        .bg(th.card)
+        .border_1()
+        .border_color(with_alpha(th.danger, 0.35))
+        .flex()
+        .flex_col()
+        .gap(px(10.0))
+        .child(head)
+        .when(!ended.last.is_empty(), |d| {
+            d.child(
+                div()
+                    .w_full()
+                    .px(px(10.0))
+                    .py(px(8.0))
+                    .rounded(px(8.0))
+                    .bg(with_alpha(th.fg, 0.045))
+                    .overflow_hidden()
+                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .text_size(px(11.5))
+                    .line_height(px(17.0))
+                    .text_color(with_alpha(th.fg, 0.8))
+                    .child(selectable_plain_text("ended-last", ended.last.clone(), th)),
+            )
+        })
 }
 
 fn render_pending_prompt_card(
