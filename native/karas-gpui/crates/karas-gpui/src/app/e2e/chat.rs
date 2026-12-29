@@ -24,6 +24,7 @@ fn drawings_show_and_leave_nothing_behind_when_closed() {
         |core| {
             let address = core.add_session("omp", "work");
             core.reply(&address, &format!("{SVG}\n{MERMAID}"));
+            core.long_ago(&address);
         },
         |t| {
             t.until("both drawings", |t| t.all("diag-body-").len() == 2);

@@ -181,6 +181,13 @@ impl FakeCore {
         }
     }
 
+    /// Puts what the session last did long ago, so that its time in the sidebar stays the same.
+    pub fn long_ago(&self, address: &str) {
+        let mut state = self.0.lock();
+        let terminal = state.terminals.iter_mut().find(|t| t["address"] == address).unwrap();
+        terminal["status_ms"] = json!(1_700_000_000_000_i64);
+    }
+
     /// The parameters of every call of `method` so far.
     pub fn calls(&self, method: &str) -> Vec<Value> {
         let state = self.0.lock();

@@ -351,6 +351,7 @@ fn failed_steps_show_why_and_a_cut_off_one_stands_still() {
         core.done("c1", &format!("{}\nlast", "宽".repeat(3000)));
         // The session ended while the last one ran.
         core.set("t1", "status", json!({ "state": "done" }));
+        core.long_ago("t1");
     };
     e2e(broken, |t| {
         t.until_text("no-such-file");
