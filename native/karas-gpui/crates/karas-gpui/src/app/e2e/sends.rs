@@ -1,3 +1,4 @@
+use karas_core::workspace::{KarasBot, KarasProfileSession, update_workspace};
 use serde_json::json;
 
 use super::*;
@@ -173,5 +174,39 @@ fn a_message_waits_for_a_question_and_for_a_session_that_does_not_show_it_was_to
         t.run(1200);
         assert_eq!(sent(t).last().unwrap(), "/first");
         t.until("the other", |t| sent(t).last().unwrap() == "/second");
+    });
+}
+
+#[test]
+fn a_bot_that_was_put_to_sleep_wakes_up_for_a_message() {
+    let asleep = |core: &FakeCore| {
+        two_sessions(core);
+        core.put_to_sleep("t1");
+        let bot = KarasBot {
+            id: "b".into(),
+            name: "Bea".into(),
+            base_prompt: "Don't rush.".into(),
+            ..Default::default()
+        };
+        update_workspace(|file| {
+            file.sessions.push(KarasProfileSession::of_bot("b", &bot.base_prompt, true, "t1"));
+            file.bots.push(bot);
+            Ok(())
+        })
+        .unwrap();
+    };
+    e2e(asleep, |t| {
+        t.click("sb-bot-b");
+        t.until("its conversation", |t| t.is_open("t1"));
+        t.until_text("The first.");
+        t.send("rm -rf notes");
+        t.until("both", |t| sent(t).len() == 2);
+        // The shell is told to start the agent, as the bot it was, and the agent gets the message.
+        let sent = sent(t);
+        assert!(sent[0].starts_with(" 'omp' '--resume' 'session_t1' '--append-system-prompt' "));
+        assert!(sent[0].contains(r"Don'\''t rush."), "{}", sent[0]);
+        assert_eq!(sent[1], "rm -rf notes");
+        t.core.reply("t1", "Which ones?");
+        t.until_text("Which ones?");
     });
 }

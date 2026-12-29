@@ -248,6 +248,18 @@ impl FakeCore {
         }
     }
 
+    /// Its agent is quit and its shell rests, as Alma does to sessions that are idle for long. A
+    /// key brings the shell back.
+    pub fn put_to_sleep(&self, address: &str) {
+        let id = self.terminal(address)["session_id"].as_str().expect("it has a session").to_string();
+        self.set(address, "agent", json!("zsh"));
+        self.set(address, "argv", json!(["/bin/zsh"]));
+        self.set(address, "labels", json!({ "alma.session": format!("omp:id:{id}") }));
+        let rest = ["/bin/sh", "/shared/alma-rest.sh", "/bin/zsh", "-l"];
+        self.set(address, "foreground", json!({ "name": "sh", "argv": rest }));
+        self.set(address, "status", Value::Null);
+    }
+
     /// The program in the terminal ends by itself.
     pub fn exit(&self, address: &str, code: i64) {
         self.set(address, "exit_code", json!(code));
@@ -449,8 +461,16 @@ impl FakeCore {
                 json!({})
             }
             "terminal.send" => {
-                let turn = self.terminal(&address)["turn"].clone();
-                self.told(&address, params["text"].as_str().unwrap());
+                let (turn, text) = (self.terminal(&address)["turn"].clone(), params["text"].as_str().unwrap());
+                if self.terminal(&address)["foreground"]["name"] == "zsh" {
+                    // The shell starts an agent. What else it is told is no message to one.
+                    if text.starts_with(" 'omp' '--resume' ") {
+                        self.set(&address, "foreground", json!({ "name": "omp" }));
+                        self.set(&address, "status", json!({ "state": "idle" }));
+                    }
+                } else {
+                    self.told(&address, text);
+                }
                 json!({ "turn": turn })
             }
             "terminal.label" => {
@@ -473,7 +493,12 @@ impl FakeCore {
                     "stderr": BASE64.encode(out.stderr),
                 })
             }
-            "terminal.keys" => json!({}),
+            "terminal.keys" => {
+                if self.terminal(&address)["foreground"]["name"] == "sh" {
+                    self.set(&address, "foreground", json!({ "name": "zsh", "argv": ["/bin/zsh", "-l"] }));
+                }
+                json!({})
+            }
             "terminal.read" => json!({ "text": self.terminal(&address)["screen"] }),
             "terminal.put" => json!({ "path": format!("/uploads/{}", params["name"].as_str().unwrap()) }),
             "doc.get" => {

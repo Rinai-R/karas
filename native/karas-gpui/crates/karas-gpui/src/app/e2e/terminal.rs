@@ -378,6 +378,13 @@ fn copying_gives_the_text_that_was_selected() {
         let long = format!("echo {}end", "p".repeat(cols));
         print(t, &long);
         assert_eq!(copied(t, (0, 0), (7, 1)), long);
+        // A tool that shows up beside a selection copies it, and puts back what was there before.
+        t.window(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into())));
+        t.keys("cmd-c");
+        assert_eq!(t.clipboard(), long);
+        let before = t.core.typed("t1");
+        t.keys("cmd-v");
+        assert_eq!(typed_since(t, &before), long);
 
         // The text stays selected while more is printed and while it is scrolled.
         let lines: String = (1..=80).map(|n| format!("line {n}\r\n")).collect();

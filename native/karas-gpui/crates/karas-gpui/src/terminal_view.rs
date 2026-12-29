@@ -1191,12 +1191,11 @@ impl GhosttyTerminalView {
         cx.notify();
     }
 
-    /// Copies what is selected, if anything is.
+    /// Copies what is selected, if anything is. It stays selected: tools that offer things to do
+    /// with a selection copy it to see what it is.
     fn copy(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(text) = self.selected_text() else { return false };
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.clear_selection();
-        cx.notify();
         true
     }
 
