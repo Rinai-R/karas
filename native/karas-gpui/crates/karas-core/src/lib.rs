@@ -9,6 +9,7 @@ pub mod logging;
 pub mod models;
 pub mod openui;
 pub mod prompt;
+pub mod remote;
 pub mod sessions;
 pub mod skills;
 pub mod topic;

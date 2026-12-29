@@ -1,0 +1,18 @@
+{
+  "name": "karas-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@lukeburns/clatterjs": "1.0.0",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.2",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.0"
+  }
+}
