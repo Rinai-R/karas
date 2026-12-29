@@ -53,7 +53,7 @@ pub const THEME_PRESETS: &[ThemePreset] = &[
         name: "Catppuccin Mocha",
         light: false,
         background: "#1e1e2e",
-        swatches: ["#89b4fa", "#f5c2e7", "#f9e2af", "#a6e3a1", "#f38ba8"],
+        swatches: ["#cba6f7", "#f5c2e7", "#f9e2af", "#a6e3a1", "#f38ba8"],
     },
     ThemePreset {
         id: "graphite",
