@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gpui::{AnyElement, AnyWindowHandle, Context, prelude::*};
+use gpui::{AnyElement, AnyWindowHandle, Context, div, prelude::*, px};
 use karas_core::config::{
     KarasConfig, inspect_config, load_version_history, save_config_struct, save_config_text,
 };
@@ -11,6 +11,7 @@ use karas_core::workspace::encode_avatar_file;
 
 use crate::app::core_host::CoreJob;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
+use crate::dialog::{dialog, form_footer, input_field};
 use crate::rich_media::render_lightbox_modal;
 use crate::settings_modal::{
     BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
@@ -362,6 +363,33 @@ impl KarasApp {
                     on_confirm: cb_app(|a, cx| a.close_asked_session(cx)),
                 })
             }),
+            ActiveModal::RenameSession => {
+                let on_close = cb_app(|a, cx| {
+                    a.active_modal = ActiveModal::None;
+                    cx.notify();
+                });
+                let on_save = cb_app(|a, cx| a.rename_session(cx));
+                let field = input_field("session-name", &self.session_name_input, th);
+                let hint = tr(
+                    lang,
+                    "Phones and other computers show it too. Empty, its agent names it.",
+                    "手机和其他电脑上也会显示。留空就由智能体自己起名。",
+                );
+                let hint = div().text_size(px(11.5)).text_color(th.muted_fg).child(hint);
+                let body = vec![field.into_any_element(), hint.into_any_element()];
+                let footer = form_footer(
+                    ("rename-cancel", "rename-save"),
+                    None,
+                    tr(lang, "Save", "保存"),
+                    true,
+                    th,
+                    lang,
+                    on_close.clone(),
+                    move |_, _, _| on_save(),
+                );
+                let title = tr(lang, "Rename session", "会话改名");
+                Some(dialog("rename-session", title, body, footer, on_close, th))
+            }
             ActiveModal::CommandPalette => {
                 let pq = self.palette_input.read(cx).text().to_string();
                 let all_items = self.build_palette_items();

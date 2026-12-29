@@ -94,6 +94,7 @@ pub struct SidebarCallbacks {
     pub on_copy_pane_cwd: Arc<dyn Fn(String) + 'static>,
     pub on_open_pane_context: Arc<dyn Fn(String, f32, f32) + 'static>,
     pub on_close_pane: Arc<dyn Fn(String) + 'static>,
+    pub on_rename_pane: Arc<dyn Fn(String) + 'static>,
     /// Files a session under a bot, or with `None` back among the chats.
     pub on_move_pane: Arc<dyn Fn(String, Option<String>) + 'static>,
     /// Puts a session in a workspace, or with `None` back where its folder puts it.
@@ -1547,6 +1548,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let on_reveal = data.cb.on_reveal_pane_folder.clone();
         let on_copy = data.cb.on_copy_pane_cwd.clone();
         let on_close = data.cb.on_close_pane.clone();
+        let (on_rename, pid_rename) = (data.cb.on_rename_pane.clone(), pane.id.clone());
+        // Nothing keeps the name of one that has ended.
+        let can_be_named = pane.ended.is_none();
         let owned = data.partition.owned_panes.contains(&pane.id);
         let owner = data
             .partition
@@ -1578,6 +1582,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         // Before anything was finished there is nothing to have read.
         let can_be_unread = pane.turns > 0 || is_unread;
         let menu_h = 112.0
+            + if can_be_named { 29.0 } else { 0.0 }
             + if can_be_unread { 29.0 } else { 0.0 }
             + if pane.cwd.is_empty() { 0.0 } else { 37.0 }
             + if folder_here.is_some() { 29.0 } else { 0.0 }
@@ -1613,6 +1618,18 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
                 .on_click(move |_, _, _| on_pin(pid_pin.clone())),
             )
+            .when(can_be_named, |d| {
+                d.child(
+                    popover_menu_row(
+                        "sb-ctx-rename",
+                        "icons/pencil.svg",
+                        tr(lang, "Rename…", "改名…"),
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_rename(pid_rename.clone())),
+                )
+            })
             .when(can_be_unread, |d| {
                 d.child(
                     popover_menu_row(

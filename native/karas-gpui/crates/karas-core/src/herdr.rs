@@ -121,6 +121,8 @@ pub fn discover_socket() -> Option<PathBuf> {
 
 /// Terminal label naming the session a side chat was opened beside.
 const SIDE_OF_LABEL: &str = "karas.side_of";
+/// Terminal label with the name the user gave a session.
+const TITLE_LABEL: &str = "karas.title";
 /// Terminal label naming the workspace a session was put in.
 const WORKSPACE_LABEL: &str = "karas.workspace";
 /// Terminal label naming the topic a session is a member's in.
@@ -144,6 +146,8 @@ pub struct HerdrPane {
     pub title: String,
     pub turn_title: String,
     pub label: String,
+    /// What the user calls it, empty if they gave it no name.
+    pub named: String,
     pub status: String,
     pub blocked_kind: String,
     pub permission_mode: String,
@@ -235,6 +239,9 @@ impl HerdrPane {
     /// and status dingbats (`✳`, `•`) matching Alma's `herdr.ConversationTitle`, while
     /// preserving meaningful leading emojis (`🐙`, `🏷`, `🔑`).
     pub fn conversation_title(&self) -> String {
+        if !self.named.is_empty() {
+            return self.named.clone();
+        }
         for candidate in [&self.turn_title, &self.label, &self.title] {
             let cleaned = strip_title_lead(candidate);
             if !cleaned.is_empty() {
@@ -705,6 +712,12 @@ impl HerdrClient {
     /// Puts a session in a workspace, or with an empty name back where its folder puts it.
     pub fn set_workspace(&self, address: &str, name: &str) -> Result<()> {
         self.set_label(address, WORKSPACE_LABEL, name)
+    }
+
+    /// Gives a session a name, or with an empty one lets its agent name it again.
+    pub fn rename(&self, address: &str, name: &str) -> Result<()> {
+        let name: String = name.trim().chars().filter(|c| !c.is_control()).take(80).collect();
+        self.set_label(address, TITLE_LABEL, &name)
     }
 
     fn set_label(&self, address: &str, key: &str, value: &str) -> Result<()> {
@@ -1383,6 +1396,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         title,
         turn_title,
         label,
+        named: label_str(TITLE_LABEL),
         status,
         blocked_kind,
         permission_mode,
@@ -2071,6 +2085,9 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(pane.conversation_title(), "Fix GPUI layout");
+        pane.named = "My name".to_string();
+        assert_eq!(pane.conversation_title(), "My name");
+        pane.named.clear();
         pane.turn_title.clear();
         assert_eq!(pane.conversation_title(), "custom label");
         pane.label.clear();

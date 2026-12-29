@@ -116,6 +116,12 @@ impl KarasApp {
                     });
                 })
             },
+            on_rename_pane: {
+                let (e, acx) = (e.clone(), acx.clone());
+                Arc::new(move |pid| {
+                    defer_app(&acx, &e, move |a, cx| a.ask_for_name(&pid, cx));
+                })
+            },
             on_move_pane: {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |pid, bot_id| {

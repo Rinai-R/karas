@@ -17,6 +17,8 @@ pub enum Field {
     Workspace,
     /// The terminal it is a side chat of.
     SideOf,
+    /// What the user calls it.
+    Name,
 }
 
 impl Field {
@@ -24,6 +26,7 @@ impl Field {
         match self {
             Self::Workspace => &mut pane.workspace_tag,
             Self::SideOf => &mut pane.side_of,
+            Self::Name => &mut pane.named,
         }
     }
 }

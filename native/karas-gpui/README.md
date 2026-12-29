@@ -101,7 +101,8 @@ A topic is a group chat for the few jobs in which several agents have to know wh
 Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and shows eight digits, and those are entered in Karas. A wrong number takes a new code.
 
 - Phones connect through a [DSH](https://dsh.r2049.cn) relay, which can be one of your own. It passes on what is encrypted between the phone and this computer. If the relay has an account, it is needed to pair, and its password isn't kept.
-- A paired phone can read and answer sessions, start and close them, and change bots and topics, while Karas is open. Remove it in the same place and it is cut off at once.
+- On the same network, or one that Tailscale makes, a phone connects directly, and through the relay if that fails. For this Karas listens on port 47821, or another one if that is taken, once a phone is paired. Only paired phones get an answer, and all of it is encrypted the same way.
+- A paired phone can read, answer and rename sessions, start and close them, and change bots and topics, while Karas is open. Remove it in the same place and it is cut off at once.
 - The pairings and their keys are in `phones` beside `settings.jsonc`, readable only by you. With several copies of Karas open, phones reach the first.
 
 ## Layout

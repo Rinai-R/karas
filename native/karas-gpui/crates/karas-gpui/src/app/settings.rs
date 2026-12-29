@@ -78,6 +78,7 @@ impl KarasApp {
             (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
             (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
             (&self.bot_name_input, tr(lang, "Bot name", "机器人名称")),
+            (&self.session_name_input, tr(lang, "Named by its agent", "由智能体起名")),
             (
                 &self.bot_prompt_input,
                 tr(lang, "Optional default instructions…", "可选默认指令…"),
@@ -117,6 +118,7 @@ impl KarasApp {
         self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
         self.jsonc_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
+        self.session_name_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_prompt_input.update(cx, |i, _| i.apply_theme(&th));
         self.side_input.update(cx, |i, _| {
             i.font_size = ui_f - 0.5;

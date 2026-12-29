@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -24,8 +25,8 @@ use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
 use crate::live::{self, Update};
 use crate::models::{effort_switch_command, load_agent_models_cached, model_switch_command};
 use crate::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
-use crate::topic::{Draft, Post, Topic, Topics, open_questions};
-use crate::topic_cli::Runner;
+use crate::topic::{Draft, Member, Post, Topic, Topics, open_questions};
+use crate::topic_cli::{Runner, find_member};
 use crate::transcript::{
     ChatItem, ChatItemKind, SubagentState, ToolCall, ToolKind, TranscriptLoad, TranscriptSnapshot,
     TranscriptStore,
@@ -40,6 +41,8 @@ const GATHER: Duration = Duration::from_millis(60);
 /// How often a session is looked at that asks something or is at work: its screen tells nobody
 /// when it changes.
 const LOOK: Duration = Duration::from_millis(700);
+/// How often a question is looked for that isn't on the screen yet.
+const LOOKS: usize = 12;
 /// How many items of a conversation are sent if the phone doesn't say, and at most.
 const ITEMS: u64 = 60;
 const MOST_ITEMS: u64 = 2000;
@@ -83,6 +86,8 @@ struct Shared {
     transcripts: Arc<TranscriptStore>,
     /// What the sessions ask that wait for the user, by address, and since when.
     asked: Mutex<HashMap<String, (i64, String)>>,
+    /// Questions are being looked for that aren't drawn yet.
+    looks: AtomicBool,
 }
 
 pub struct Desk {
@@ -95,7 +100,7 @@ impl Desk {
     pub fn open(transcripts: Arc<TranscriptStore>) -> Result<Self> {
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
         let (now, _) = state::channel(Now { workspace, ..Now::default() });
-        let shared = Arc::new(Shared { now, transcripts, asked: Mutex::default() });
+        let shared = Arc::new(Shared { now, transcripts, asked: Mutex::default(), looks: AtomicBool::new(false) });
 
         let told = Arc::downgrade(&shared);
         live::follow(move |update| {
@@ -138,9 +143,11 @@ impl TopicNote {
 }
 
 impl Shared {
-    /// Puts what the sessions ask in place of what they said last.
-    fn note_questions(&self, panes: &mut [HerdrPane]) {
-        let Ok(client) = self.now.borrow().client() else { return };
+    /// Puts what the sessions ask in place of what they said last. False if some of it isn't drawn
+    /// yet.
+    fn note_questions(&self, panes: &mut [HerdrPane]) -> bool {
+        let Ok(client) = self.now.borrow().client() else { return true };
+        let mut all = true;
         let mut asked = self.asked.lock();
         asked.retain(|address, _| panes.iter().any(|p| p.address == *address && asks(p)));
         for pane in panes.iter_mut().filter(|pane| asks(pane) && pane.has_agent()) {
@@ -150,8 +157,10 @@ impl Shared {
                 None => {
                     let screen = client.read_screen(&pane.address, 0).ok();
                     let prompt = screen.and_then(|s| parse_screen_prompt(&s, &pane.blocked_kind));
-                    // It may not be drawn yet, and is looked at again then.
-                    let Some(prompt) = prompt else { continue };
+                    let Some(prompt) = prompt else {
+                        all = false;
+                        continue;
+                    };
                     let words = [prompt.command.as_deref().unwrap_or_default(), &prompt.question, &prompt.title];
                     let line = words.into_iter().find_map(|text| text.trim().lines().next());
                     let line = line.unwrap_or_default();
@@ -161,16 +170,60 @@ impl Shared {
                 }
             };
         }
+        all
+    }
+
+    /// Looks for questions that weren't drawn yet when their sessions began to wait: nobody tells
+    /// when they are.
+    fn look_for_questions(self: &Arc<Self>) {
+        if self.looks.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let shared = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            for _ in 0..LOOKS {
+                std::thread::sleep(LOOK);
+                let Some(shared) = shared.upgrade() else { return };
+                let mut panes = shared.now.borrow().sessions.panes.clone();
+                let all = shared.note_questions(&mut panes);
+                shared.now.send_if_modified(|now| {
+                    let mut new = false;
+                    for pane in &mut now.sessions.panes {
+                        // Unless it went on meanwhile.
+                        let same = |p: &&HerdrPane| {
+                            p.address == pane.address && p.last_active_ms == pane.last_active_ms
+                        };
+                        if let Some(read) = panes.iter().find(same)
+                            && asks(pane)
+                            && read.say != pane.say
+                        {
+                            pane.say.clone_from(&read.say);
+                            new = true;
+                        }
+                    }
+                    new
+                });
+                if all {
+                    break;
+                }
+            }
+            if let Some(shared) = shared.upgrade() {
+                shared.looks.store(false, Ordering::Release);
+            }
+        });
     }
 
     /// Runs on the thread that follows the core.
-    fn take(&self, update: Update) {
+    fn take(self: &Arc<Self>, update: Update) {
         match update {
             Update::Connected(client) => self.now.send_modify(|now| now.client = Some(client)),
             Update::Sessions(mut sessions) => {
                 self.transcripts.mark_last_turns(&mut sessions.panes);
-                self.note_questions(&mut sessions.panes);
+                let all = self.note_questions(&mut sessions.panes);
                 self.now.send_modify(|now| now.sessions = sessions);
+                if !all {
+                    self.look_for_questions();
+                }
             }
             Update::Doc(name) => {
                 if name.is_some_and(|name| !name.starts_with("karas.topic")) {
@@ -234,11 +287,12 @@ impl Service for Desk {
                 "put" => shared.put(&mut request, &params).await,
                 "hello" => {
                     let name = params["name"].as_str().unwrap_or_default().to_string();
+                    let addresses = phones.addresses();
                     let named = tokio::task::spawn_blocking(move || phones.rename(&phone, &name));
                     if let Ok(Err(err)) = named.await {
                         log::warn!("the phone's name isn't kept: {err:#}");
                     }
-                    request.say(&json!({ "ok": { "version": crate::version() } }));
+                    request.say(&json!({ "ok": { "version": crate::version(), "direct": addresses } }));
                     Ok(())
                 }
                 _ => {
@@ -540,6 +594,11 @@ impl Shared {
                 client.kill_terminal(&pane.address)?;
                 Ok(Value::Null)
             }
+            "rename" => {
+                let (pane, client) = session()?;
+                client.rename(&pane.address, &maybe(params, "name"))?;
+                Ok(Value::Null)
+            }
             "seen" => {
                 let (pane, client) = session()?;
                 let turn = params["turn"].as_u64().context("turn is missing")?;
@@ -634,6 +693,24 @@ impl Shared {
             "bot.photo" => {
                 let now = self.now.borrow();
                 Ok(json!({ "photo": now.bot(text(params, "id")?)?.photo() }))
+            }
+            // The first of its members leads it.
+            "topic.create" => {
+                let (bots, folder) = {
+                    let now = self.now.borrow();
+                    (now.workspace.bots.clone(), start_folder(&now.sessions))
+                };
+                let folder = Some(maybe(params, "folder")).filter(|f| !f.is_empty()).unwrap_or(folder);
+                let mut members = Vec::new();
+                for id in params["bots"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    let bot = bots.iter().find(|b| b.id == id).context("this bot is gone")?;
+                    members.push(Member::new(bot.name.trim(), &bot.id, "omp"));
+                }
+                for agent in params["agents"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    members.push(find_member(agent, &[])?);
+                }
+                let topic = topics()?.create(text(params, "title")?, &folder, members)?;
+                Ok(json!({ "topic": topic.id }))
             }
             "topic.post" => {
                 let (topics, id) = (topics()?, text(params, "topic")?);
@@ -744,6 +821,7 @@ fn session(pane: &HerdrPane) -> Value {
     json!({
         "id": pane.address,
         "title": pane.conversation_title(),
+        "named": !pane.named.is_empty(),
         "agent": pane.display_agent(),
         "machine": pane.machine(),
         "folder": pane.cwd,

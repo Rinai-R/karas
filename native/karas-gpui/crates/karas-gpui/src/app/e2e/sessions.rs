@@ -78,6 +78,38 @@ fn a_session_on_another_computer_shows_its_conversation() {
 }
 
 #[test]
+fn a_session_keeps_the_name_it_is_given_until_that_is_taken_back() {
+    e2e(two_sessions, |t| {
+        let title = |t: &mut E2e| {
+            let panes = |app: &KarasApp| app.sessions.snapshot().panes.clone();
+            let panes = t.app(|app, _| panes(app));
+            panes.iter().find(|p| p.address == "t2").unwrap().conversation_title()
+        };
+        let own = title(t);
+        let rename = |t: &mut E2e, name: &str| {
+            t.hover("sb-pane-hc:t2");
+            t.press(MouseButton::Right, 1);
+            t.release(MouseButton::Right, 1);
+            t.click("sb-ctx-rename");
+            t.bounds("rename-session-card");
+            t.run(400);
+            // The old name is selected, so typing replaces it.
+            t.keys("backspace");
+            t.type_text(name);
+            t.shot("rename");
+            t.keys("enter");
+            t.until("the dialog to go", |t| !t.sees("rename-session-card"));
+        };
+        rename(t, "Release work");
+        assert_eq!(title(t), "Release work");
+        let label = json!({ "terminal": "t2", "labels": { "karas.title": "Release work" } });
+        t.until("the core to know", |t| t.core.calls("terminal.label").contains(&label));
+        rename(t, "");
+        t.until("its own name", |t| title(t) == own);
+    });
+}
+
+#[test]
 fn closing_a_session_asks_and_then_ends_it() {
     e2e(two_sessions, |t| {
         t.open_session("t1");

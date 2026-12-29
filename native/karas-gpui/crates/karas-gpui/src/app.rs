@@ -87,6 +87,7 @@ enum ActiveModal {
     NewChat,
     CommandPalette,
     CloseSession,
+    RenameSession,
 }
 
 pub struct KarasApp {
@@ -144,6 +145,9 @@ pub struct KarasApp {
     sidebar_context_menu: Option<(String, f32, f32)>,
     /// The session the close confirmation is about.
     closing_pane: Option<HerdrPane>,
+    /// The address of the session that is being given a name.
+    renaming: Option<String>,
+    session_name_input: Entity<KarasTextInput>,
     cmd_held: bool,
     resizing_sidebar: bool,
     resizing_split: bool,
@@ -329,6 +333,12 @@ impl KarasApp {
             inp
         });
         let bot_name_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "", false, true);
+            inp.font_size = 13.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let session_name_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", false, true);
             inp.font_size = 13.0;
             inp.apply_theme(&theme);
@@ -522,6 +532,12 @@ impl KarasApp {
             _ => cx.notify(),
         })
         .detach();
+        cx.subscribe(&session_name_input, |this, _, ev, cx| {
+            if let InputEvent::Submitted(_) = ev {
+                this.rename_session(cx);
+            }
+        })
+        .detach();
         let phones = PhonesState::new(&theme, window, cx);
         let mut app = Self {
             focus_handle: cx.focus_handle(),
@@ -568,6 +584,8 @@ impl KarasApp {
             search_open: false,
             sidebar_context_menu: None,
             closing_pane: None,
+            renaming: None,
+            session_name_input,
             cmd_held: false,
             resizing_sidebar: false,
             resizing_split: false,
@@ -1208,6 +1226,9 @@ impl KarasApp {
                 ActiveModal::BotEditor if self.bot_is_new => {
                     Some(self.bot_name_input.read(cx).focus_handle(cx))
                 }
+                ActiveModal::RenameSession => {
+                    Some(self.session_name_input.read(cx).focus_handle(cx))
+                }
                 _ => None,
             };
             if let Some(first) = first {
@@ -1251,6 +1272,7 @@ impl KarasApp {
                         &self.font_search_input,
                         &self.bot_name_input,
                         &self.bot_prompt_input,
+                        &self.session_name_input,
                     ]
                     .iter()
                     .any(|i| i.read(cx).focus_handle(cx).is_focused(window)));
@@ -1382,6 +1404,43 @@ impl KarasApp {
         if filed && let Some(bot_id) = bot_id {
             self.expanded_bots.insert(bot_id);
         }
+    }
+
+    fn ask_for_name(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        self.sidebar_context_menu = None;
+        if let Some(pane) = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id) {
+            self.renaming = Some(pane.address.clone());
+            let name = pane.conversation_title();
+            self.session_name_input.update(cx, |input, cx| {
+                input.set_text(name, cx);
+                input.select_all(cx);
+            });
+            self.active_modal = ActiveModal::RenameSession;
+        }
+        cx.notify();
+    }
+
+    /// Gives the session what was typed for a name. Without one its agent names it.
+    fn rename_session(&mut self, cx: &mut Context<Self>) {
+        self.active_modal = ActiveModal::None;
+        cx.notify();
+        let (Some(client), Some(address)) = (self.herdr.clone(), self.renaming.take()) else {
+            return;
+        };
+        let name = self.session_name_input.read(cx).text().trim().to_string();
+        self.sessions.change(&address, Field::Name, &name);
+        cx.spawn(async move |this, cx| {
+            let to = address.clone();
+            let renamed =
+                cx.background_executor().spawn(async move { client.rename(&to, &name) }).await;
+            if let Err(err) = renamed {
+                let _ = this.update(cx, |app, cx| {
+                    app.sessions.undo(&address, Field::Name);
+                    app.flash_error(err, cx);
+                });
+            }
+        })
+        .detach();
     }
 
     /// Asks before ending a session's terminal.
