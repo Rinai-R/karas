@@ -741,7 +741,7 @@ impl KarasApp {
                     updates.push(update);
                     next = told.next().now_or_never().flatten();
                 }
-                let Ok((client, active_id, transcripts, watched, known, lang)) =
+                let Ok((client, active_id, transcripts, watched, agents, known, lang)) =
                     this.update(cx, |app, cx| {
                         for update in updates {
                             match update {
@@ -759,6 +759,7 @@ impl KarasApp {
                             app.active_pane_id.clone(),
                             app.transcripts.clone(),
                             app.watched_sessions(),
+                            app.agents_at_work(),
                             app.core.installed == Some(true),
                             app.lang,
                         )
@@ -785,18 +786,25 @@ impl KarasApp {
                                     Asked::read(pane, &screen)
                                 });
                         }
+                        let agents = agents.map(|(path, ids)| {
+                            let steps = TranscriptStore::last_steps(&path, &ids);
+                            (path, steps)
+                        });
                         let installed =
                             (snap.is_none() && !known).then(|| core_setup::find().is_some());
-                        (snap, ended, asked, installed)
+                        (snap, ended, asked, agents, installed)
                     })
                     .await;
                 let res = this.update(cx, |app, cx| {
-                    let (snap, ended, asked, installed) = looked;
+                    let (snap, ended, asked, agents, installed) = looked;
                     if let Some(snap) = snap {
                         app.take_sessions(snap, ended, cx);
                     }
                     app.core_polled(installed, cx);
                     app.asked = asked;
+                    if let Some((path, steps)) = agents {
+                        app.take_agent_steps(&path, steps);
+                    }
                     app.refresh_changed_topics(cx);
                     app.refresh_feed(FeedSlot::Main, cx);
                     app.refresh_feed(FeedSlot::Side, cx);

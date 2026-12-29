@@ -29,6 +29,38 @@ pub struct ToolCall {
     /// When it began and ended, in Unix milliseconds, as far as the transcript says.
     pub started_ms: Option<i64>,
     pub ended_ms: Option<i64>,
+    /// Those it handed work to.
+    pub agents: Vec<Subagent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subagent {
+    /// What it is called, which is also its transcript's name.
+    pub id: String,
+    pub state: SubagentState,
+    pub started_ms: Option<i64>,
+    pub ended_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubagentState {
+    Running,
+    Done,
+    Failed,
+    /// It ended with its session.
+    Stopped,
+}
+
+/// How long a subagent is believed to be at work without a word.
+const SUBAGENT_LIMIT_MS: i64 = 2 * 3600 * 1000;
+
+impl Subagent {
+    /// Whether it is at work in a terminal started at `since`. An omp that was killed never
+    /// writes how it ended.
+    pub fn runs(&self, since: i64, now: i64) -> bool {
+        self.state == SubagentState::Running
+            && self.started_ms.is_some_and(|at| at >= since && now - at < SUBAGENT_LIMIT_MS)
+    }
 }
 
 /// The changes to one file, in the format of the agent that made them.
@@ -773,6 +805,8 @@ struct ParseState {
     session_id: String,
     /// Tool call id -> index in `items`, so a later result finds its call.
     tool_idx: HashMap<String, usize>,
+    /// The same for the subagents a call started, by their name.
+    agent_idx: HashMap<String, usize>,
     records_seen: usize,
     meta_cwd: String,
     meta_branch: String,
@@ -992,6 +1026,41 @@ impl TranscriptStore {
         }
         last
     }
+
+    /// What each of these subagents of a session did last, as far as its own transcript says.
+    pub fn last_steps(transcript: &Path, ids: &[String]) -> HashMap<String, ToolCall> {
+        let folder = transcript.with_extension("");
+        let step = |id: &String| {
+            // It is a name, and nothing that leads elsewhere.
+            if id.contains(['/', '\\']) || id.starts_with('.') {
+                return None;
+            }
+            Some((id.clone(), last_step(&folder.join(format!("{id}.jsonl")))?))
+        };
+        ids.iter().filter_map(step).collect()
+    }
+}
+
+fn last_step(path: &Path) -> Option<ToolCall> {
+    let records: Vec<Value> = read_tail(path, 256 * 1024)?
+        .split(|&b| b == b'\n')
+        .filter_map(|line| serde_json::from_slice(line).ok())
+        .collect();
+    let mut state = ParseState::default();
+    parse_pi_records(&records, &mut state);
+    state.items.into_iter().rev().find_map(|item| match item.kind {
+        ChatItemKind::Tool(call) => Some(call),
+        _ => None,
+    })
+}
+
+fn read_tail(path: &Path, most: u64) -> Option<Vec<u8>> {
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(most))).ok()?;
+    let mut tail = Vec::new();
+    file.take(most).read_to_end(&mut tail).ok()?;
+    Some(tail)
 }
 
 /// What the end of a transcript tells about a session that stopped working.
@@ -1019,12 +1088,7 @@ impl Job {
 }
 
 fn read_last_turn(path: &Path) -> Option<LastTurn> {
-    const TAIL: u64 = 512 * 1024;
-    let mut file = File::open(path).ok()?;
-    let len = file.metadata().ok()?.len();
-    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
-    let mut tail = Vec::new();
-    file.take(TAIL).read_to_end(&mut tail).ok()?;
+    let tail = read_tail(path, 512 * 1024)?;
     Some(LastTurn {
         error: last_turn_error(&tail).unwrap_or_default(),
         jobs: open_jobs(&String::from_utf8_lossy(&tail)),
@@ -1055,8 +1119,6 @@ fn last_turn_error(tail: &[u8]) -> Option<String> {
 
 /// The jobs that were started and haven't told how they ended.
 fn open_jobs(tail: &str) -> Vec<Job> {
-    /// How long a subagent is believed to be at work without a word.
-    const SUBAGENT_LIMIT_MS: i64 = 2 * 3600 * 1000;
     let mut jobs: Vec<Job> = Vec::new();
     for line in tail.lines() {
         if !["\"async\"", "\"jobs\"", "\"session_exit\""].iter().any(|word| line.contains(word)) {
@@ -1087,8 +1149,13 @@ fn open_jobs(tail: &str) -> Vec<Job> {
                 Some(seconds) => seconds * 1000,
                 None => SUBAGENT_LIMIT_MS,
             };
-            jobs.retain(|job| job.id != id);
-            jobs.push(Job { id: id.to_string(), started: at, until: at + lasts });
+            // One call may start several subagents, each of which tells for itself how it ended.
+            let agents = details["progress"].as_array().into_iter().flatten();
+            let ids: Vec<&str> = agents.filter_map(|a| a["id"].as_str()).collect();
+            for id in if ids.is_empty() { vec![id] } else { ids } {
+                jobs.retain(|job| job.id != id);
+                jobs.push(Job { id: id.to_string(), started: at, until: at + lasts });
+            }
         }
     }
     jobs
@@ -1166,6 +1233,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
         settings,
         session_id,
         tool_idx,
+        agent_idx,
         records_seen,
         ..
     } = state;
@@ -1208,6 +1276,18 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                     tc.started_ms = Some(at);
                 }
             }
+            "custom" if e.get("customType").and_then(Value::as_str) == Some("session_exit") => {
+                let ended = record_ms(e.get("timestamp"));
+                for (_, idx) in agent_idx.drain() {
+                    let Some(ChatItemKind::Tool(tc)) = items.get_mut(idx).map(|it| &mut it.kind)
+                    else {
+                        continue;
+                    };
+                    for agent in tc.agents.iter_mut().filter(|a| a.state == SubagentState::Running) {
+                        (agent.state, agent.ended_ms) = (SubagentState::Stopped, ended);
+                    }
+                }
+            }
             "compaction" => {
                 settings.context_tokens = 0;
                 items.push(ChatItem {
@@ -1219,6 +1299,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 });
             }
             "custom_message" => {
+                settle_agents(e.get("details"), record_ms(e.get("timestamp")), items, agent_idx);
                 if e.get("display").and_then(Value::as_bool) == Some(true) {
                     let (text, images) = extract_pi_text_and_images(e.get("content"));
                     let (cleaned, sender) = user_message(&text);
@@ -1370,6 +1451,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                             diffs: Vec::new(),
                                             started_ms: record_ms(e.get("timestamp")),
                                             ended_ms: None,
+                                            agents: Vec::new(),
                                         }),
                                     });
                                 }
@@ -1402,6 +1484,8 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                         let (text, _) = extract_pi_text_and_images(m.get("content"));
                         let details = m.get("details");
                         let is_error = m.get("isError").and_then(Value::as_bool).unwrap_or(false);
+                        let at = record_ms(e.get("timestamp"));
+                        settle_agents(details, at, items, agent_idx);
 
                         // The whole list after the call. Its input may only add to the list.
                         let next_todos = details
@@ -1436,6 +1520,12 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            if tc.name.eq_ignore_ascii_case("task") {
+                                tc.agents = started_agents(details, at);
+                                for agent in &tc.agents {
+                                    agent_idx.insert(agent.id.clone(), idx);
+                                }
+                            }
                         }
                     }
                     "bashExecution" => {
@@ -1487,6 +1577,56 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+fn agent_state(status: &str) -> SubagentState {
+    match status {
+        "completed" => SubagentState::Done,
+        "failed" => SubagentState::Failed,
+        "cancelled" | "aborted" => SubagentState::Stopped,
+        _ => SubagentState::Running,
+    }
+}
+
+/// The subagents a call started, going by what its result tells at `at`.
+fn started_agents(details: Option<&Value>, at: Option<i64>) -> Vec<Subagent> {
+    let Some(details) = details else { return Vec::new() };
+    let goes_on = details["async"]["state"] == "running";
+    let agents = details["progress"].as_array().into_iter().flatten();
+    let agents = agents.filter_map(|agent| {
+        let state = match agent_state(agent["status"].as_str()?) {
+            // The call waited for them, and is over.
+            SubagentState::Running if !goes_on => SubagentState::Done,
+            state => state,
+        };
+        let ended_ms = at.filter(|_| state != SubagentState::Running);
+        let took = agent["durationMs"].as_i64().unwrap_or(0);
+        let started_ms = at.map(|at| if ended_ms.is_some() { at - took } else { at });
+        Some(Subagent { id: agent["id"].as_str()?.to_string(), state, started_ms, ended_ms })
+    });
+    agents.collect()
+}
+
+/// Notes which subagents have ended, as omp tells it at `at`.
+fn settle_agents(
+    details: Option<&Value>,
+    at: Option<i64>,
+    items: &mut [ChatItem],
+    agent_idx: &HashMap<String, usize>,
+) {
+    for job in details.and_then(|d| d["jobs"].as_array()).into_iter().flatten() {
+        let state = agent_state(job["status"].as_str().unwrap_or_default());
+        let Some(id) = job["jobId"].as_str().or(job["id"].as_str()) else { continue };
+        if state != SubagentState::Running
+            && let Some(&idx) = agent_idx.get(id)
+            && let Some(ChatItemKind::Tool(tc)) = items.get_mut(idx).map(|it| &mut it.kind)
+            && let Some(agent) = tc.agents.iter_mut().find(|a| a.id == id)
+            && agent.state == SubagentState::Running
+        {
+            let took = agent.started_ms.zip(job["durationMs"].as_i64()).map(|(at, ms)| at + ms);
+            (agent.state, agent.ended_ms) = (state, took.or(at));
         }
     }
 }
@@ -1917,6 +2057,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                             diffs: Vec::new(),
                             started_ms: record_ms(e.get("timestamp")),
                             ended_ms: None,
+                            agents: Vec::new(),
                         }),
                     });
                 }
@@ -2005,6 +2146,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
         records_seen,
         meta_cwd,
         meta_branch,
+        agent_idx: _,
     } = state;
 
     for (offset, e) in records.iter().enumerate() {
@@ -2204,6 +2346,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                                 diffs: Vec::new(),
                                 started_ms: record_ms(e.get("timestamp")),
                                 ended_ms: None,
+                                agents: Vec::new(),
                             }),
                         });
                     }
@@ -2961,6 +3104,9 @@ mod tests {
         assert_eq!(open(&[&one, &two, waited]), ["bg_1"]);
         assert!(open(&[&one, told]).is_empty());
         assert!(open(&[&one, &two, exit]).is_empty());
+        // The first of several may be done long before the others.
+        let several = two.replace(r#""details":{"#, r#""details":{"progress":[{"id":"Scout"},{"id":"Other"}],"#);
+        assert_eq!(open(&[&several, waited]), ["Other"]);
 
         let job = &open_jobs(&one)[0];
         let began = job.started;
@@ -2968,6 +3114,50 @@ mod tests {
         assert!(job.runs(&pane(began - 1), began + 299_000));
         assert!(!job.runs(&pane(began - 1), began + 300_000), "its time was up");
         assert!(!job.runs(&pane(began + 1), began + 2), "it was started in an earlier terminal");
+    }
+
+    #[test]
+    fn subagents_are_followed_to_their_end() {
+        use std::io::Write;
+        let dir = temp_dir("agents");
+        let file = dir.join("s_x.jsonl");
+        let call = r#"{"type":"message","id":"a","timestamp":"2026-12-28T01:00:00.000Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"c","name":"task","arguments":{"i":"Reading both","tasks":[]}}]}}"#;
+        let started = r#"{"type":"message","id":"r","timestamp":"2026-12-28T01:00:01.000Z","message":{"role":"toolResult","toolCallId":"c","content":[],"details":{"progress":[{"id":"One","status":"pending"},{"id":"Two","status":"pending"},{"id":"Three","status":"pending"}],"async":{"state":"running","jobId":"One","type":"task"}}}}"#;
+        let told = r#"{"type":"custom_message","customType":"async-result","timestamp":"2026-12-28T01:02:00.000Z","details":{"jobs":[{"jobId":"One","status":"completed","durationMs":90000}]}}"#;
+        let waited = r#"{"type":"message","id":"w","timestamp":"2026-12-28T01:03:00.000Z","message":{"role":"toolResult","toolCallId":"other","content":[],"details":{"jobs":[{"id":"Two","status":"failed"},{"id":"Three","status":"running"}]}}}"#;
+        let exit = r#"{"type":"custom","customType":"session_exit","timestamp":"2026-12-28T01:04:00.000Z"}"#;
+        fs::write(&file, [call, started, told, waited].join("\n") + "\n").unwrap();
+
+        let mut reader = TranscriptReader::new(&file, "omp");
+        let mut agents = || {
+            let len = reader.advance().unwrap();
+            match &reader.snapshot(0, len, None).items[0].kind {
+                ChatItemKind::Tool(tc) => tc.agents.clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let now = agents();
+        let took = |a: &Subagent| Some((a.ended_ms? - a.started_ms?) / 1000);
+        assert_eq!(now.iter().map(|a| a.state).collect::<Vec<_>>(), [
+            SubagentState::Done, SubagentState::Failed, SubagentState::Running,
+        ]);
+        assert_eq!(now.iter().map(took).collect::<Vec<_>>(), [Some(90), Some(179), None]);
+        let began = now[2].started_ms.unwrap();
+        assert!(now[2].runs(began - 1, began + 1000) && !now[2].runs(began + 1, began + 1000));
+
+        // Told in a later read, and ended with the session.
+        let mut log = fs::OpenOptions::new().append(true).open(&file).unwrap();
+        writeln!(log, "{exit}").unwrap();
+        assert_eq!(agents()[2].state, SubagentState::Stopped);
+
+        let own = dir.join("s_x");
+        fs::create_dir(&own).unwrap();
+        fs::write(own.join("Two.jsonl"), format!("half a line\n{call}\n")).unwrap();
+        let ids = ["Two", "One", "../s_x"].map(str::to_string);
+        let steps = TranscriptStore::last_steps(&file, &ids);
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps["Two"].input["i"], "Reading both");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

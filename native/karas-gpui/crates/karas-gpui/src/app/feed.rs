@@ -1,8 +1,8 @@
 //! What the chat panels show: transcripts read off the main thread, and the side chat
 //! that lives beside the active session.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::sessions::Field;
-use karas_core::transcript::{ChatItemKind, TranscriptLoad, TranscriptSnapshot};
+use karas_core::transcript::{ChatItemKind, ToolCall, TranscriptLoad, TranscriptSnapshot};
 use karas_core::watch::{Watch, watch};
 use futures::StreamExt;
 
@@ -45,6 +45,8 @@ pub(super) enum FeedSlot {
 pub(super) struct Feed {
     pane_id: Option<String>,
     pub(super) snapshot: TranscriptSnapshot,
+    /// What its subagents at work did last, by their names.
+    pub(super) agent_steps: HashMap<String, ToolCall>,
     /// File and length `snapshot` was read at, `None` before the first read.
     known: Option<(PathBuf, u64)>,
     /// Unique per showing, so a read started for another one is dropped.
@@ -181,6 +183,28 @@ impl KarasApp {
         .detach();
     }
 
+    /// The transcript of the open conversation and which of its subagents are at work.
+    pub(super) fn agents_at_work(&self) -> Option<(PathBuf, Vec<String>)> {
+        let pane = self.active_pane().filter(|p| self.feed.pane_id.as_ref() == Some(&p.id))?;
+        let (path, _) = self.feed.known.as_ref()?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut ids = Vec::new();
+        for item in &self.feed.snapshot.items {
+            if let ChatItemKind::Tool(tc) = &item.kind {
+                let running = tc.agents.iter().filter(|a| a.runs(pane.created_ms, now));
+                ids.extend(running.map(|a| a.id.clone()));
+            }
+        }
+        (!ids.is_empty()).then(|| (path.clone(), ids))
+    }
+
+    /// Takes what the subagents of the conversation at `path` did last.
+    pub(super) fn take_agent_steps(&mut self, path: &Path, steps: HashMap<String, ToolCall>) {
+        if self.feed.known.as_ref().is_some_and(|(known, _)| known == path) {
+            self.feed.agent_steps = steps;
+        }
+    }
+
     /// Something may be about to change that nobody tells of.
     pub(super) fn needs_look(&self) -> bool {
         let snapshot = self.sessions.snapshot();
@@ -188,6 +212,7 @@ impl KarasApp {
         let unread = |feed: &Feed| feed.pane_id.is_some() && feed.known.is_none();
         !snapshot.online
             || self.active_pane().is_some_and(|p| p.is_working() || p.needs_attention())
+            || self.agents_at_work().is_some()
             || snapshot.panes.iter().any(|p| !p.is_working() && now - p.last_active_ms < LAST_LINES)
             || unread(&self.feed)
             || unread(&self.side_feed)

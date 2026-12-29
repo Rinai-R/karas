@@ -303,6 +303,66 @@ fn a_command_shows_its_clock_and_then_its_output_without_leaving_the_end() {
 }
 
 #[test]
+fn subagents_tell_what_they_do_until_they_are_done() {
+    let handed_over = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        core.does(json!([call("c1", "task", json!({ "tasks": [] }))]));
+        let agent = |id: &str| json!({ "id": id, "status": "pending" });
+        let details = json!({
+            "progress": [agent("ReadParser"), agent("FixTests"), agent("WriteDocs")],
+            "async": { "state": "running", "jobId": "ReadParser", "type": "task" },
+        });
+        core.ends("c1", "Spawned 3 agents.", false, details);
+        // It waits for them, and is not at work itself.
+        core.reply("t1", "They are on it.");
+        let reads = call("s1", "read", json!({ "path": "src/parser.rs" }));
+        core.agent_does("t1", "ReadParser", reads);
+        core.agent_does("t1", "FixTests", call("s1", "bash", json!({ "command": "cargo test" })));
+    };
+    e2e(handed_over, |t| {
+        let at_work = |t: &mut E2e| t.app(|app, _| app.agents_at_work().map_or(0, |(_, ids)| ids.len()));
+        let does = |t: &mut E2e, name: &str| {
+            t.app(|app, _| app.feed.agent_steps.get(name).map(|step| step.id.clone()))
+        };
+        t.until("what they do", |t| does(t, "ReadParser").is_some() && does(t, "FixTests").is_some());
+        assert_eq!(at_work(t), 3);
+        assert!(!t.text().contains("Spawned"));
+        t.run(600);
+        t.shot("at-work");
+
+        let row = t.bounds("agent-row-c1:FixTests");
+        let searches = call("s2", "grep", json!({ "pattern": "fn broken" }));
+        t.core.agent_does("t1", "FixTests", searches);
+        t.until("the next step", |t| does(t, "FixTests").as_deref() == Some("s2"));
+        t.run(100);
+        assert_ne!(t.bounds("agent-row-c1:FixTests").size, row.size, "the row says the same");
+
+        let ended = |id: &str, status: &str| {
+            json!({ "jobId": id, "status": status, "durationMs": 90000 })
+        };
+        let jobs = json!([ended("ReadParser", "completed"), ended("FixTests", "failed")]);
+        t.core.append(
+            "t1",
+            json!({
+                "type": "custom_message",
+                "customType": "async-result",
+                "details": { "jobs": jobs },
+            }),
+        );
+        t.until("two to be done", |t| at_work(t) == 1);
+        t.run(600);
+        t.shot("two-done");
+        t.core.append("t1", json!({ "type": "custom", "customType": "session_exit" }));
+        t.until("none at work", |t| at_work(t) == 0);
+        t.run(600);
+        t.shot("ended");
+
+        t.click("tool-row-c1");
+        t.until("them to fold", |t| !t.sees("agent-row-c1:WriteDocs"));
+    });
+}
+
+#[test]
 fn of_many_steps_the_first_are_left_out_until_asked_for() {
     let many = |core: &FakeCore| {
         core.add_session("omp", "work");

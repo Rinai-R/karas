@@ -516,6 +516,7 @@ impl KarasApp {
                     visible_limit: self.chat_visible_limit,
                     pending_prompt: self.asked().map(|asked| &asked.prompt),
                     open_state: &self.open_state,
+                    agent_steps: &self.feed.agent_steps,
                     openui_form_state: &self.openui_form_state,
                     submitted_openui: &self.submitted_openui,
                     composer_input: self.composer_input.clone(),

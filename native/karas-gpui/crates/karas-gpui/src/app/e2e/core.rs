@@ -178,6 +178,17 @@ impl FakeCore {
         writeln!(out, "{record}").unwrap();
     }
 
+    /// A subagent of the session calls a tool.
+    pub fn agent_does(&self, address: &str, name: &str, call: Value) {
+        let folder = self.transcript(address).with_extension("");
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(format!("{name}.jsonl"));
+        let message = json!({ "role": "assistant", "content": [call] });
+        let record = json!({ "type": "message", "id": message["content"][0]["id"], "message": message });
+        let mut out = fs::OpenOptions::new().create(true).append(true).open(file).unwrap();
+        writeln!(out, "{record}").unwrap();
+    }
+
     fn transcript(&self, address: &str) -> PathBuf {
         let cwd = PathBuf::from(self.terminal(address)["cwd"].as_str().unwrap_or(""));
         let mut home = self.0.lock().home.clone();
