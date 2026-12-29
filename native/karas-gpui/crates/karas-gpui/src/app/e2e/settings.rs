@@ -126,15 +126,14 @@ fn pages_go_back_to_where_they_were_opened_from() {
 }
 
 #[test]
-fn thoughts_unfold_by_themselves_when_asked_to() {
+fn thoughts_fold_when_asked_to() {
     e2e(one_session, |t| {
-        t.until_text("Done.");
-        assert!(!t.text().contains("a-secret-thought"));
+        t.until_text("a-secret-thought");
         open(t, "set-nav-chat");
         t.click("set-exp-think");
-        t.until("the choice to be saved", |t| saved(t).contains("\"thinking\": true"));
+        t.until("the choice to be saved", |t| saved(t).contains("\"thinking\": false"));
         t.keys("escape");
-        t.until_text("a-secret-thought");
+        t.until("the thought to fold", |t| !t.text().contains("a-secret-thought"));
     });
 }
 

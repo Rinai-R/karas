@@ -52,7 +52,7 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "chat": {
     "fontSize": 13,
     "width": 780, // the most its column takes, 480 to 2400
-    "expand": { "thinking": false, "read": false, "edit": true, "bash": true, "other": false }
+    "expand": { "thinking": true, "read": true, "edit": true, "bash": true, "other": true }
   },
   "sidebar": { "width": 266 },
   "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 },

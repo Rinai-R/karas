@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::config::load_config;
 use crate::core_setup::CoreFit;
 use crate::skills::agent_note;
-use crate::topic_hook;
+use crate::hooks;
 use crate::workspace::load_workspace;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
@@ -638,8 +638,9 @@ impl HerdrClient {
         }
         let mut args = instruction_args(agent, instructions, &note)?;
         if topics && skills.topic {
-            args.extend(topic_hook::args(agent));
+            args.extend(hooks::topic_args(agent));
         }
+        args.extend(hooks::live_args(agent));
         Ok(args)
     }
 

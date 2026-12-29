@@ -13,7 +13,11 @@ use std::time::{Duration, SystemTime};
 use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
 
+mod commands;
 mod opencode;
+
+pub(crate) use commands::live_dir;
+pub use commands::{Command, CommandState, Commands, running_commands};
 
 #[derive(Debug, Clone, Default)]
 pub struct ToolCall {
@@ -33,6 +37,8 @@ pub struct ToolCall {
     pub ended_ms: Option<i64>,
     /// Those it handed work to.
     pub agents: Vec<Subagent>,
+    /// The commands of a shell call, once they are done.
+    pub commands: Commands,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1396,7 +1402,11 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                     }
                     "assistant" => {
                         if let Some(model) = non_empty_str(m.get("model")) {
-                            settings.model = model;
+                            // Named the way the agent lists its models.
+                            settings.model = match non_empty_str(m.get("provider")) {
+                                Some(provider) => format!("{provider}/{model}"),
+                                None => model,
+                            };
                         }
                         if let Some(lvl) = non_empty_str(m.get("thinkingLevel")) {
                             apply_pi_effort(settings, &lvl);
@@ -1509,6 +1519,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                             started_ms: record_ms(e.get("timestamp")),
                                             ended_ms: None,
                                             agents: Vec::new(),
+                                            commands: Commands::default(),
                                         }),
                                     });
                                 }
@@ -1577,6 +1588,9 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            if let Some(trace) = details.and_then(|d| d.get("trace")) {
+                                tc.commands = Commands::read(trace);
+                            }
                             if tc.name.eq_ignore_ascii_case("task") {
                                 tc.agents = started_agents(details, at);
                                 for agent in &tc.agents {
@@ -2115,6 +2129,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                             started_ms: record_ms(e.get("timestamp")),
                             ended_ms: None,
                             agents: Vec::new(),
+                            commands: Commands::default(),
                         }),
                     });
                 }
@@ -2404,6 +2419,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                                 started_ms: record_ms(e.get("timestamp")),
                                 ended_ms: None,
                                 agents: Vec::new(),
+                                commands: Commands::default(),
                             }),
                         });
                     }
@@ -3336,14 +3352,14 @@ mod tests {
             r#"{"type":"message","id":"a1","timestamp":"2026-12-27T01:00:05Z","message":{"role":"assistant","model":"codex/gpt-6.3-astra","content":[{"type":"thinking","thinking":"Inspecting file first"},{"type":"toolCall","id":"call_edit_1","name":"edit","arguments":{"path":"src/main.rs","oldText":"fn main() {\n    old();\n}","newText":"fn main() {\n    new_a();\n    new_b();\n}"}}],"usage":{"input":12000,"output":300,"cacheRead":4000,"cacheWrite":500,"contextWindow":200000},"stopReason":"toolUse"}}"#,
             r#"{"type":"message","id":"tr1","timestamp":"2026-12-27T01:00:06Z","message":{"role":"toolResult","toolCallId":"call_edit_1","content":[{"type":"text","text":"Updated src/main.rs"}],"isError":false}}"#,
             // Synthetic 1-token cacheRead placeholder must be skipped so 16500 stays intact!
-            r#"{"type":"message","id":"a2","timestamp":"2026-12-27T01:00:07Z","message":{"role":"assistant","model":"codex/gpt-6.3-astra","content":[{"type":"text","text":"All done!"}],"usage":{"input":0,"output":0,"cacheRead":1,"cacheWrite":0},"stopReason":"stop"}}"#,
+            r#"{"type":"message","id":"a2","timestamp":"2026-12-27T01:00:07Z","message":{"role":"assistant","provider":"magpie","model":"codex/gpt-6.3-astra","content":[{"type":"text","text":"All done!"}],"usage":{"input":0,"output":0,"cacheRead":1,"cacheWrite":0},"stopReason":"stop"}}"#,
         ]
         .join("\n");
         fs::write(&file, jsonl).unwrap();
 
         let snap = parse_transcript_file(&file, "omp", 120).unwrap();
         assert_eq!(snap.session_id, "sess-omp-1");
-        assert_eq!(snap.settings.model, "codex/gpt-6.3-astra");
+        assert_eq!(snap.settings.model, "magpie/codex/gpt-6.3-astra");
         assert_eq!(snap.settings.effort, "high");
         assert_eq!(snap.settings.cwd, "/tmp/demo");
         assert_eq!(snap.settings.context_tokens, 16500);

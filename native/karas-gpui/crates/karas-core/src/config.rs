@@ -221,7 +221,7 @@ pub struct ExpandConfig {
 
 impl Default for ExpandConfig {
     fn default() -> Self {
-        Self { thinking: false, read: false, edit: true, bash: true, other: false }
+        Self { thinking: true, read: true, edit: true, bash: true, other: true }
     }
 }
 
