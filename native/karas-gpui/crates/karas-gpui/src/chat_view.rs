@@ -25,10 +25,11 @@ use karas_core::workspace::KarasBot;
 use crate::app::core_host::CoreNotice;
 use crate::column::{COLUMN_PAD, Place, column_edges, keep_place};
 use crate::mark::Key;
+use crate::command::{Command, Def};
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
-    QueuedPrompt, SlashCommandDef, render_attachment_strip, render_file_mention_popover,
-    render_prompt_queue_strip, render_slash_popover,
+    QueuedPrompt, render_attachment_strip, render_file_mention_popover, render_prompt_queue_strip,
+    render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
 use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
@@ -239,14 +240,14 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         .flex_shrink_0()
                         .child(
                             history_nav_btn("hdr-nav-back", "icons/chevron-left.svg", p.can_go_back, th)
-                                .tooltip(tooltip_view(tr(lang, "Back", "后退"), Some("⌘["), th))
+                                .tooltip(tooltip_view(tr(lang, "Back", "后退"), Some(Command::Back.shortcut()), th))
                                 .when(p.can_go_back, |d| {
                                     d.on_click(move |_, _, _| on_back())
                                 }),
                         )
                         .child(
                             history_nav_btn("hdr-nav-fwd", "icons/chevron-right.svg", p.can_go_forward, th)
-                                .tooltip(tooltip_view(tr(lang, "Forward", "前进"), Some("⌘]"), th))
+                                .tooltip(tooltip_view(tr(lang, "Forward", "前进"), Some(Command::Forward.shortcut()), th))
                                 .when(p.can_go_forward, |d| {
                                     d.on_click(move |_, _, _| on_fwd())
                                 }),
@@ -311,7 +312,7 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         label: None,
                         tooltip: Some((
                             SharedString::from(tr(lang, "Split Chat & Terminal", "分屏对照")),
-                            Some("⌘\\"),
+                            Some(Command::SplitView.shortcut()),
                         )),
                     },
                     SegmentedItem {
@@ -320,7 +321,7 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         label: None,
                         tooltip: Some((
                             SharedString::from(tr(lang, "Ghostty Terminal", "原生终端")),
-                            Some("⌘⇧T"),
+                            Some(Command::Terminal.shortcut()),
                         )),
                     },
                 ],
@@ -435,7 +436,7 @@ pub struct ChatBodyCallbacks {
     pub on_submit_prompt: Arc<dyn Fn() + 'static>,
     pub on_cancel_prompt: Arc<dyn Fn() + 'static>,
     pub on_compact_context: Arc<dyn Fn() + 'static>,
-    pub on_pick_slash_cmd: Arc<dyn Fn(&'static str) + 'static>,
+    pub on_pick_slash_cmd: Arc<dyn Fn(Command) + 'static>,
     pub on_find_prev: Arc<dyn Fn() + 'static>,
     pub on_find_next: Arc<dyn Fn() + 'static>,
     pub on_find_close: Arc<dyn Fn() + 'static>,
@@ -495,7 +496,7 @@ pub struct ChatBodyProps<'a> {
     pub model_search_query: &'a str,
     pub model_menu_open: bool,
     pub effort_menu_open: bool,
-    pub slash_matches: &'a [&'static SlashCommandDef],
+    pub slash_matches: &'a [&'static Def],
     pub slash_selected_idx: usize,
     pub attachments: &'a [PendingAttachment],
     pub status_banner: Option<&'a str>,

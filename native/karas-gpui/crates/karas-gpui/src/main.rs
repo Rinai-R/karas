@@ -5,6 +5,7 @@ mod browser;
 mod chat_selection;
 mod chat_view;
 mod column;
+mod command;
 mod components;
 mod composer_extras;
 mod dialog;

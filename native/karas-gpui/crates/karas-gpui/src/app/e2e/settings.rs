@@ -23,6 +23,50 @@ fn open(t: &mut E2e, page: &str) {
 }
 
 #[test]
+fn enter_in_the_command_palette_does_what_a_click_does() {
+    e2e(one_session, |t| {
+        let pick = |t: &mut E2e, name: &str| {
+            t.keys("cmd-shift-p");
+            t.run(300);
+            t.type_text(name);
+            t.shot(&format!("palette-{}", name.replace(' ', "-")));
+            t.keys("enter");
+            t.until("the palette to go", |t| {
+                t.app(|app, _| app.active_modal == crate::app::ActiveModal::None)
+            });
+            t.run(300);
+        };
+        pick(t, "paper");
+        t.until("the theme to be saved", |t| saved(t).contains("\"paper\""));
+        assert!(t.app(|app, _| !app.theme.dark && app.cfg_raw.contains("\"paper\"")));
+
+        pick(t, "find in");
+        t.type_text("done");
+        let (find, composer) = t.app(|app, cx| {
+            let text = |i: &gpui::Entity<_>| -> String {
+                let input: &crate::components::KarasTextInput = i.read(cx);
+                input.text().to_string()
+            };
+            (text(&app.chat_find_input), text(&app.composer_input))
+        });
+        assert_eq!((find.as_str(), composer.as_str()), ("done", ""));
+        t.keys("escape");
+
+        // The same command from the composer and from the keyboard.
+        t.click("composer-input");
+        t.type_text("/settings");
+        t.keys("enter");
+        t.bounds("settings-modal-card");
+        t.keys("cmd-,");
+        t.until("the settings to go", |t| !t.sees("settings-modal-card"));
+        t.keys("cmd-/");
+        t.bounds("settings-modal-card");
+        t.run(400);
+        t.shot("shortcuts");
+    });
+}
+
+#[test]
 fn choosing_chinese_changes_the_window_at_once_and_stays() {
     e2e(one_session, |t| {
         t.run(300);

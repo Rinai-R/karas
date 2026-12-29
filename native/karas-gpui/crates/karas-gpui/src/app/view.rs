@@ -13,6 +13,7 @@ use super::{KarasApp, app_callbacks};
 use crate::backdrop::Panes;
 use crate::chat_view::header_icon_btn;
 use crate::column::ColumnDrag;
+use crate::command::Command;
 use crate::mark::Key;
 use crate::motion::{REVEAL_CLOSE, leaving, tooltip_view, with_fold};
 use crate::side_chat::SIDE_CHAT_W;
@@ -269,7 +270,7 @@ impl Render for KarasApp {
             .occlude()
             .child(
                 sidebar_icon_btn("sb-toggle-btn", "icons/panel-left.svg", false, th)
-                    .tooltip(tooltip_view(tip, Some("⌘B"), th))
+                    .tooltip(tooltip_view(tip, Some(Command::Sidebar.shortcut()), th))
                     .on_click(move |_, _, _| toggle()),
             );
         // A card of its own beside the conversation, with its button in the same corner whether it
@@ -306,7 +307,7 @@ impl Render for KarasApp {
                         changed,
                         th,
                     )
-                    .tooltip(tooltip_view(tip, Some("⌘⇧I"), th))
+                    .tooltip(tooltip_view(tip, Some(Command::Panel.shortcut()), th))
                     .on_click(move |_, _, _| toggle()),
                 )
         });

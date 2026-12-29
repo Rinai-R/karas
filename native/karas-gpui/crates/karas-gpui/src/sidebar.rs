@@ -22,6 +22,7 @@ use karas_core::topic::Topic;
 use karas_core::workspace::{BOT_COLORS, BotPartition, KarasBot};
 use crate::app::core_host::CoreNotice;
 use crate::mark::Key;
+use crate::command::Command;
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
 use crate::glide::{GlideList, ListOrigin};
 use crate::image_cache::load_data_url_image;
@@ -500,7 +501,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     sidebar_icon_btn("sb-search-btn", "icons/search.svg", data.search_open, th)
                         .tooltip(tooltip_view(
                             tr(lang, "Search sessions", "搜索会话"),
-                            Some("⌘K"),
+                            Some(Command::Search.shortcut()),
                             th,
                         ))
                         .on_click(move |_, _, _| on_search()),
@@ -510,7 +511,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         .when(!data.dialog_open, |d| {
                             d.tooltip(tooltip_view(
                                 tr(lang, "New session", "新建会话"),
-                                Some("⌘N"),
+                                Some(Command::NewSession.shortcut()),
                                 th,
                             ))
                         })
@@ -1002,7 +1003,11 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         section_head(
             section_title(tr(lang, "Chats", "会话"), th),
             14.0,
-            ("sb-chats-new-btn", tr(lang, "New session", "新建会话"), Some("⌘N")),
+            (
+                "sb-chats-new-btn",
+                tr(lang, "New session", "新建会话"),
+                Some(Command::NewSession.shortcut()),
+            ),
             data.dialog_open,
             th,
             move || on_new_chats(default_cwd.clone()),
@@ -1473,7 +1478,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .gap(px(8.0))
         .child(
             sidebar_icon_btn("sb-settings-btn", "icons/settings.svg", false, th)
-                .tooltip(tooltip_view(tr(lang, "Settings", "设置"), Some("⌘,"), th))
+                .tooltip(tooltip_view(tr(lang, "Settings", "设置"), Some(Command::Settings.shortcut()), th))
                 .on_click(move |_, _, _| on_settings()),
         )
         .children(core_notice);

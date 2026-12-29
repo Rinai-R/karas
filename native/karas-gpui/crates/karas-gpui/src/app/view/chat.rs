@@ -10,7 +10,7 @@ use gpui::{
     prelude::*,
 };
 use karas_core::i18n::{Lang, tr};
-use karas_core::models::{compact_command, effort_switch_command, model_switch_command};
+use karas_core::models::{effort_switch_command, model_switch_command};
 use karas_core::openui::build_openui_submit_payload;
 
 use crate::app::sends::{Answer, Origin};
@@ -20,7 +20,7 @@ use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps, PendingAttachment,
     render_chat_body, render_chat_header,
 };
-use crate::composer_extras::matching_slash_commands;
+use crate::command::matching_slash_commands;
 use crate::mark::Key;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
 use crate::side_chat::quote_block;
@@ -303,19 +303,11 @@ impl KarasApp {
                     },
                     on_submit_prompt: cb_app(|a, cx| a.answer(Answer::Submit, cx)),
                     on_cancel_prompt: cb_app(|a, cx| a.answer(Answer::Cancel, cx)),
-                    on_compact_context: cb_app(|a, cx| {
-                        let ag = a
-                            .active_pane()
-                            .map(|p| p.display_agent().to_string())
-                            .unwrap_or_else(|| "omp".to_string());
-                        if let Some(cmd) = compact_command(&ag) {
-                            a.send_slash_command(cmd.to_string(), cx);
-                        }
-                    }),
+                    on_compact_context: cb_app(KarasApp::compact_session),
                     on_pick_slash_cmd: {
                         let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |cmd| {
-                            defer_app(&acx, &e, move |a, cx| a.execute_slash_command(cmd, cx));
+                        Arc::new(move |command| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.run_slash(command, win, cx));
                         })
                     },
                     on_find_prev: cb_app(|a, cx| {

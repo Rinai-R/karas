@@ -7,14 +7,12 @@ use std::time::Duration;
 use gpui::Context;
 use karas_core::config::save_state;
 use karas_core::i18n::tr;
-use karas_core::models::compact_command;
 
 use super::topics::draft_key;
 use super::{DRAFTS_FILE, KarasApp, MAX_ATTACHMENTS};
-use crate::chat_view::{ActiveSurface, PendingAttachment};
+use crate::chat_view::PendingAttachment;
 use crate::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
 use crate::dictation::{self, DictationEvent};
-use crate::settings_modal::SettingsPage;
 
 /// Dictating into the composer. The session is there once access has been granted.
 pub(super) struct DictationRun {
@@ -142,63 +140,6 @@ impl KarasApp {
             });
         })
         .detach();
-    }
-
-    pub(super) fn execute_slash_command(&mut self, cmd: &str, cx: &mut Context<Self>) {
-        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
-        self.slash_idx = 0;
-        match cmd {
-            "/split" => {
-                self.surface = if self.surface == ActiveSurface::Split {
-                    ActiveSurface::Chat
-                } else {
-                    ActiveSurface::Split
-                };
-                self.sync_terminal(cx);
-            }
-            "/terminal" => {
-                self.surface = if self.surface == ActiveSurface::Terminal {
-                    ActiveSurface::Chat
-                } else {
-                    ActiveSurface::Terminal
-                };
-                self.sync_terminal(cx);
-            }
-            "/files" => {
-                self.inspector_open = !self.inspector_open;
-                if self.inspector_open {
-                    self.refresh_inspector(cx);
-                }
-            }
-            "/settings" => {
-                self.open_settings(SettingsPage::Home, cx);
-            }
-            "/new" => {
-                self.open_new_chat(None, cx);
-            }
-            "/model" => {
-                self.model_menu_open = true;
-                self.effort_menu_open = false;
-                self.ensure_active_models_loaded(cx);
-            }
-            "/effort" => {
-                self.effort_menu_open = true;
-                self.model_menu_open = false;
-            }
-            "/compact" => {
-                let ag = self
-                    .active_pane()
-                    .map(|p| p.display_agent().to_string())
-                    .unwrap_or_else(|| "omp".to_string());
-                if let Some(c) = compact_command(&ag) {
-                    self.send_slash_command(c.to_string(), cx);
-                }
-            }
-            other => {
-                self.send_slash_command(other.to_string(), cx);
-            }
-        }
-        cx.notify();
     }
 
     pub(super) fn active_file_mentions(&self, input: &str) -> Vec<String> {

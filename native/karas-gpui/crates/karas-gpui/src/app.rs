@@ -57,16 +57,15 @@ use crate::chat_view::{
     todos_key,
 };
 use crate::column::ColumnDrag;
+use crate::command::matching_slash_commands;
 use crate::components::{InputEvent, KarasTextInput};
-use crate::composer_extras::{
-    ComposerDraft, ComposerMemory, QueuedPrompt, matching_slash_commands,
-};
+use crate::composer_extras::{ComposerDraft, ComposerMemory, QueuedPrompt};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, Review};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
 use crate::motion::{LEAVE, REVEAL_CLOSE};
 use crate::rich_media::LightboxItem;
-use crate::settings_modal::{SettingsPage, filter_palette_items};
+use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
@@ -353,14 +352,13 @@ impl KarasApp {
         });
         // Subscribe to Composer submission, live slash-command & @-file mention updates,
         // clipboard image/file paste, prompt history recall, and Tab completion.
-        let sub_comp = cx.subscribe(&composer_input, |this, _, ev, cx| match ev {
+        let sub_comp = cx.subscribe_in(&composer_input, window, |this, _, ev, window, cx| match ev {
             InputEvent::Submitted(_) => {
                 let raw = this.composer_input.read(cx).text().to_string();
                 let slash = matching_slash_commands(&raw);
                 if !slash.is_empty() {
                     let idx = this.slash_idx.min(slash.len() - 1);
-                    let cmd = slash[idx].cmd;
-                    this.execute_slash_command(cmd, cx);
+                    this.run_slash(slash[idx].command, window, cx);
                     return;
                 }
                 let mentions = this.active_file_mentions(&raw);
@@ -436,7 +434,7 @@ impl KarasApp {
                 let slash = matching_slash_commands(&raw);
                 if !slash.is_empty() {
                     let idx = this.slash_idx.min(slash.len() - 1);
-                    let cmd = slash[idx].cmd.to_string();
+                    let cmd = slash[idx].slash.to_string();
                     this.composer_input.update(cx, |inp, cx| inp.set_text(cmd, cx));
                     this.slash_idx = 0;
                     cx.notify();
@@ -468,39 +466,14 @@ impl KarasApp {
             }
             _ => {}
         });
-        let sub_palette = cx.subscribe(&palette_input, |this, _, ev, cx| match ev {
+        let sub_palette = cx.subscribe_in(&palette_input, window, |this, _, ev, window, cx| match ev {
             InputEvent::Changed(_) => {
                 this.palette_idx = 0;
                 cx.notify();
             }
-            InputEvent::HistoryPrev => {
-                let q = this.palette_input.read(cx).text().to_string();
-                let all = this.build_palette_items();
-                let count = filter_palette_items(&all, &q).len();
-                if count > 0 {
-                    this.palette_idx = (this.palette_idx + count - 1) % count;
-                    cx.notify();
-                }
-            }
-            InputEvent::HistoryNext => {
-                let q = this.palette_input.read(cx).text().to_string();
-                let all = this.build_palette_items();
-                let count = filter_palette_items(&all, &q).len();
-                if count > 0 {
-                    this.palette_idx = (this.palette_idx + 1) % count;
-                    cx.notify();
-                }
-            }
-            InputEvent::Submitted(_) => {
-                let q = this.palette_input.read(cx).text().to_string();
-                let all = this.build_palette_items();
-                let filtered = filter_palette_items(&all, &q);
-                if let Some(item) = filtered.get(this.palette_idx % filtered.len().max(1)) {
-                    let action = item.action.clone();
-                    this.active_modal = ActiveModal::None;
-                    this.execute_palette_action_no_win(action, cx);
-                }
-            }
+            InputEvent::HistoryPrev => this.step_palette(-1, cx),
+            InputEvent::HistoryNext => this.step_palette(1, cx),
+            InputEvent::Submitted(_) => this.pick_from_palette(window, cx),
             _ => {}
         });
         let sub_msearch = cx.subscribe(&model_search_input, |_, _, ev, cx| {

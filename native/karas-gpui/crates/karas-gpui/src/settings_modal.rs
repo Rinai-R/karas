@@ -20,6 +20,7 @@ use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::app::core_host::CoreHost;
 use crate::mark::Key;
+use crate::command::{COMMANDS, Command};
 use crate::components::{KarasTextInput, svg_icon};
 use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled};
 use crate::mascot::corner;
@@ -777,7 +778,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
             "set-nav-shortcuts",
             th,
             tr(lang, "Keyboard shortcuts", "快捷键"),
-            kbd_badge(th, "⌘/"),
+            kbd_badge(th, Command::Shortcuts.shortcut()),
             nav_shortcuts,
         ));
 
@@ -1546,23 +1547,13 @@ fn render_shortcuts_page(p: &SettingsModalProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
 
-    let rows: [(&'static str, &'static str); 12] = [
-        (tr(lang, "Settings", "设置"), "⌘,"),
-        (tr(lang, "Edit configuration", "编辑配置文件"), "⇧⌘,"),
-        (tr(lang, "Search", "搜索"), "⌘K"),
-        (tr(lang, "Toggle sidebar", "切换侧栏"), "⌘B"),
-        (tr(lang, "New session", "新建会话"), "⌘N"),
-        (tr(lang, "Split view", "分屏视图"), "⌘\\"),
-        (tr(lang, "Toggle terminal", "切换终端"), "⇧⌘T"),
-        (tr(lang, "Files inspector", "文件检查器"), "⇧⌘I"),
-        (tr(lang, "Back", "后退"), "⌘["),
-        (tr(lang, "Forward", "前进"), "⌘]"),
-        (tr(lang, "Quick jump", "快速切换"), "⌘1..9"),
-        (tr(lang, "Shortcuts", "快捷键"), "⌘/"),
-    ];
+    let commands = COMMANDS.iter().map(|def| (def.title(lang), def.command.shortcut()));
+    let rows = commands
+        .filter(|(_, keys)| !keys.is_empty())
+        .chain([(tr(lang, "Jump to a Session", "跳到某个会话"), "⌘1..9")]);
 
     let mut group = settings_group(th);
-    for (idx, (label, keys)) in rows.into_iter().enumerate() {
+    for (idx, (label, keys)) in rows.enumerate() {
         if idx > 0 {
             group = group.child(row_sep(th));
         }
@@ -2355,21 +2346,9 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
 
 #[derive(Debug, Clone)]
 pub enum PaletteAction {
+    Run(Command),
     SelectPane(String),
     SelectBot(String),
-    SwitchSurface(crate::chat_view::ActiveSurface),
-    ToggleSidebar,
-    ToggleInspector,
-    OpenFilesTree,
-    OpenSettings,
-    OpenSettingsConfig,
-    OpenNewChat,
-    OpenFind,
-    CompactContext,
-    JumpNextAttention,
-    SideChat,
-    GroupByWorkspace,
-    MarkAllRead,
     ApplyTheme(String),
 }
 
@@ -2617,7 +2596,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                 .text_size(px(10.5))
                 .text_color(with_alpha(th.muted_fg, 0.65))
                 .child(tr(lang, "↑↓ Navigate · ↵ Run · Esc Close", "↑↓ 选择 · ↵ 执行 · Esc 关闭"))
-                .child("⌘⇧P"),
+                .child(Command::Palette.shortcut()),
         );
 
     let backdrop = div()
@@ -2649,7 +2628,7 @@ mod palette_tests {
                 subtitle: "preferences".into(),
                 shortcut: Some("⌘,"),
                 icon: "icons/settings.svg",
-                action: PaletteAction::OpenSettings,
+                action: PaletteAction::Run(Command::Settings),
             },
             PaletteItem {
                 id: "2".into(),
@@ -2658,7 +2637,7 @@ mod palette_tests {
                 subtitle: "chat terminal".into(),
                 shortcut: Some("⌘\\"),
                 icon: "icons/columns-2.svg",
-                action: PaletteAction::SwitchSurface(crate::chat_view::ActiveSurface::Split),
+                action: PaletteAction::Run(Command::SplitView),
             },
             PaletteItem {
                 id: "3".into(),

@@ -1,20 +1,126 @@
-//! What the keyboard and the command palette do.
+//! Carries out commands, and what the keyboard and the command palette ask for besides them.
 
 use gpui::{Context, Focusable, KeyDownEvent, Window};
-use karas_core::config::save_config_struct;
 use karas_core::i18n::tr;
+use karas_core::logging::log_path;
 use karas_core::models::compact_command;
 
-use super::feed::FeedSlot;
 use super::{ActiveModal, KarasApp};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::ActiveSurface;
+use crate::command::{COMMANDS, Command};
 use crate::files_panel::InspectorTab;
+use crate::macos_chrome::open_external_path;
 use crate::settings_modal::{PaletteAction, PaletteItem, SettingsPage, filter_palette_items};
 use crate::sidebar::{ordered_quick_jump_panes, pane_needs_attention};
-use crate::theme::KarasTheme;
 
 impl KarasApp {
+    pub(super) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        match command {
+            Command::Compact => self.compact_session(cx),
+            Command::Clear => self.send_slash_command("/clear".to_string(), cx),
+            Command::Model => {
+                self.model_menu_open = true;
+                self.effort_menu_open = false;
+                self.ensure_active_models_loaded(cx);
+            }
+            Command::Effort => {
+                self.effort_menu_open = true;
+                self.model_menu_open = false;
+            }
+            Command::NewSession => self.open_new_chat(None, cx),
+            Command::SplitView => self.toggle_surface(ActiveSurface::Split, window, cx),
+            Command::Terminal => self.toggle_surface(ActiveSurface::Terminal, window, cx),
+            Command::Chat => self.switch_surface(ActiveSurface::Chat, window, cx),
+            Command::Panel => {
+                self.inspector_open = !self.inspector_open;
+                if self.inspector_open {
+                    self.refresh_inspector(cx);
+                }
+            }
+            Command::Files => {
+                self.inspector_open = true;
+                self.inspector_tab = InspectorTab::Files;
+                self.refresh_inspector(cx);
+            }
+            Command::Sidebar => self.sidebar_open = !self.sidebar_open,
+            Command::Search => {
+                self.sidebar_open = true;
+                self.search_open = !self.search_open;
+                if self.search_open {
+                    let search = self.search_input.read(cx).focus_handle(cx);
+                    window.focus(&search, cx);
+                } else {
+                    self.search_input.update(cx, |i, cx| i.clear(cx));
+                }
+            }
+            Command::Find => self.open_find(window, cx),
+            Command::NextAttention => self.jump_next_attention_pane(cx),
+            Command::PreviousSession => self.step_session(-1, cx),
+            Command::NextSession => self.step_session(1, cx),
+            Command::Back => self.go_back(cx),
+            Command::Forward => self.go_forward(cx),
+            Command::SideChat => self.toggle_side_chat(window, cx),
+            Command::MarkAllRead => {
+                self.activity.mark_all_read();
+                self.share_seen(cx);
+            }
+            Command::GroupByWorkspace => self.toggle_group_by_workspace(cx),
+            Command::Settings if self.active_modal == ActiveModal::Settings => {
+                self.active_modal = ActiveModal::None;
+            }
+            Command::Settings => self.open_settings(SettingsPage::Home, cx),
+            Command::EditConfig => self.open_settings(SettingsPage::Config, cx),
+            Command::Shortcuts => self.open_settings(SettingsPage::Shortcuts, cx),
+            Command::ShowLog => open_external_path(&log_path().to_string_lossy()),
+            Command::Palette => self.open_command_palette(window, cx),
+        }
+        cx.notify();
+    }
+
+    /// Runs a command picked in the composer, in place of what was typed to find it.
+    pub(super) fn run_slash(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.composer_input.update(cx, |input, cx| input.clear(cx));
+        self.slash_idx = 0;
+        self.run(command, window, cx);
+    }
+
+    pub(super) fn compact_session(&mut self, cx: &mut Context<Self>) {
+        let agent = self.active_pane().map_or("omp", |p| p.display_agent());
+        if let Some(command) = compact_command(agent) {
+            self.send_slash_command(command.to_string(), cx);
+        }
+    }
+
+    fn toggle_surface(
+        &mut self,
+        surface: ActiveSurface,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let next = if self.surface == surface { ActiveSurface::Chat } else { surface };
+        self.switch_surface(next, window, cx);
+    }
+
+    fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.shown_surface();
+        let in_terminal = self.terminal_view.read(cx).focus_handle(cx).is_focused(window);
+        if shown == ActiveSurface::Terminal || (shown == ActiveSurface::Split && in_terminal) {
+            self.terminal_view.update(cx, |tv, cx| tv.open_find(window, cx));
+            return;
+        }
+        self.chat_find_open = true;
+        self.chat_find_idx = 0;
+        let find = self.chat_find_input.read(cx).focus_handle(cx);
+        window.focus(&find, cx);
+        self.scroll_to_active_chat_find_match(cx);
+    }
+
     pub(super) fn on_global_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -35,266 +141,81 @@ impl KarasApp {
             cx.stop_propagation();
             return;
         }
-        if ks.key == "escape" {
-            if self.lightbox_item.is_some() {
-                self.lightbox_item = None;
-                self.lightbox_zoom = 1.0;
-                cx.notify();
-                cx.stop_propagation();
-                return;
-            }
-            if self.active_modal != ActiveModal::None {
-                self.active_modal = ActiveModal::None;
-                cx.notify();
-                cx.stop_propagation();
-                return;
-            }
-            if self.terminal_view.read(cx).is_find_open() {
-                self.terminal_view
-                    .update(cx, |tv, cx| tv.close_find(window, cx));
-                cx.stop_propagation();
-                return;
-            }
-            if self.chat_find_open {
-                self.chat_find_open = false;
-                self.chat_find_input.update(cx, |i, cx| i.clear(cx));
-                cx.notify();
-                cx.stop_propagation();
-                return;
-            }
-            if self.model_menu_open
-                || self.effort_menu_open
-                || self.sidebar_context_menu.is_some()
-            {
-                self.model_menu_open = false;
-                self.effort_menu_open = false;
-                self.sidebar_context_menu = None;
-                cx.notify();
-                cx.stop_propagation();
-                return;
-            }
-            if selected_text().is_some() {
-                clear_selection();
-                cx.notify();
-                cx.stop_propagation();
-                return;
-            }
+        if ks.key == "escape" && self.close_topmost(window, cx) {
+            cx.notify();
+            cx.stop_propagation();
+            return;
         }
-        // Command Palette keyboard navigation (Up/Down even if focus is outside text field).
-        if self.active_modal == ActiveModal::CommandPalette {
-            match ks.key.as_str() {
-                "up" => {
-                    let q = self.palette_input.read(cx).text().to_string();
-                    let all = self.build_palette_items();
-                    let count = filter_palette_items(&all, &q).len();
-                    if count > 0 {
-                        self.palette_idx = (self.palette_idx + count - 1) % count;
-                        cx.notify();
-                    }
-                    cx.stop_propagation();
-                    return;
-                }
-                "down" => {
-                    let q = self.palette_input.read(cx).text().to_string();
-                    let all = self.build_palette_items();
-                    let count = filter_palette_items(&all, &q).len();
-                    if count > 0 {
-                        self.palette_idx = (self.palette_idx + 1) % count;
-                        cx.notify();
-                    }
-                    cx.stop_propagation();
-                    return;
-                }
-                _ => {}
+        // Also while the palette's input doesn't have the focus.
+        if self.active_modal == ActiveModal::CommandPalette
+            && let Some(by) = match ks.key.as_str() {
+                "up" => Some(-1),
+                "down" => Some(1),
+                _ => None,
             }
+        {
+            self.step_palette(by, cx);
+            cx.stop_propagation();
+            return;
         }
         if ks.modifiers.platform {
-            match ks.key.as_str() {
-                "c" if !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt => {
-                    if !self.any_text_surface_focused(window, cx) && self.copy_selection(cx) {
-                        cx.stop_propagation();
-                    }
+            let plain = !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt;
+            let done = match ks.key.as_str() {
+                "c" if plain => {
+                    !self.any_text_surface_focused(window, cx) && self.copy_selection(cx)
                 }
-                "s" if ks.modifiers.alt => {
-                    self.toggle_side_chat(window, cx);
-                    cx.stop_propagation();
-                }
-                "v" if !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt => {
-                    if self.active_modal == ActiveModal::None
-                        && self.lightbox_item.is_none()
-                        && matches!(self.shown_surface(), ActiveSurface::Chat | ActiveSurface::Split)
-                        && !self.any_text_surface_focused(window, cx)
-                    {
-                        let input = self.main_input().clone();
-                        let fh = input.read(cx).focus_handle(cx);
-                        window.focus(&fh, cx);
-                        if let Some(clip) = cx.read_from_clipboard().and_then(|c| c.text())
-                            && !clip.is_empty()
-                        {
-                            input.update(cx, |inp, cx| {
-                                let mut next = inp.text().to_string();
-                                next.push_str(&clip);
-                                inp.set_text(next, cx);
-                            });
-                            cx.stop_propagation();
-                        }
-                    }
-                }
-                "p" if ks.modifiers.shift => {
-                    self.open_command_palette(window, cx);
-                    cx.stop_propagation();
-                }
-                "u" if ks.modifiers.shift => {
-                    self.jump_next_attention_pane(cx);
-                    cx.stop_propagation();
-                }
-                "up" if ks.modifiers.alt => {
-                    self.step_session(-1, cx);
-                    cx.stop_propagation();
-                }
-                "down" if ks.modifiers.alt => {
-                    self.step_session(1, cx);
-                    cx.stop_propagation();
-                }
-                "," if ks.modifiers.shift => {
-                    self.open_settings(SettingsPage::Config, cx);
-                    cx.stop_propagation();
-                }
-                "," => {
-                    if self.active_modal == ActiveModal::Settings {
-                        self.active_modal = ActiveModal::None;
-                        cx.notify();
+                "v" if plain => self.paste_into_main_input(window, cx),
+                key => {
+                    if let Some(command) = Command::of(ks) {
+                        self.run(command, window, cx);
+                        true
                     } else {
-                        self.open_settings(SettingsPage::Home, cx);
-                    }
-                    cx.stop_propagation();
-                }
-                "/" => {
-                    self.open_settings(SettingsPage::Shortcuts, cx);
-                    cx.stop_propagation();
-                }
-                "b" => {
-                    self.sidebar_open = !self.sidebar_open;
-                    cx.notify();
-                    cx.stop_propagation();
-                }
-                "k" => {
-                    self.sidebar_open = true;
-                    self.search_open = !self.search_open;
-                    if self.search_open {
-                        let fh = self.search_input.read(cx).focus_handle(cx);
-                        window.focus(&fh, cx);
-                    } else {
-                        self.search_input.update(cx, |i, cx| i.clear(cx));
-                    }
-                    cx.notify();
-                    cx.stop_propagation();
-                }
-                "f" => {
-                    let term_focused = self
-                        .terminal_view
-                        .read(cx)
-                        .focus_handle(cx)
-                        .is_focused(window);
-                    let shown = self.shown_surface();
-                    if shown == ActiveSurface::Terminal
-                        || (shown == ActiveSurface::Split && term_focused)
-                    {
-                        self.terminal_view
-                            .update(cx, |tv, cx| tv.open_find(window, cx));
-                    } else {
-                        self.chat_find_open = true;
-                        self.chat_find_idx = 0;
-                        let fh = self.chat_find_input.read(cx).focus_handle(cx);
-                        window.focus(&fh, cx);
-                        self.scroll_to_active_chat_find_match(cx);
-                        cx.notify();
-                    }
-                    cx.stop_propagation();
-                }
-                "p" => {
-                    self.inspector_open = true;
-                    self.inspector_tab = InspectorTab::Files;
-                    self.refresh_inspector(cx);
-                    cx.notify();
-                    cx.stop_propagation();
-                }
-                "i" if ks.modifiers.shift => {
-                    self.inspector_open = !self.inspector_open;
-                    if self.inspector_open {
-                        self.refresh_inspector(cx);
-                    }
-                    cx.notify();
-                    cx.stop_propagation();
-                }
-                "n" => {
-                    self.open_new_chat(None, cx);
-                    cx.stop_propagation();
-                }
-                "t" if ks.modifiers.shift => {
-                    let next = if self.surface == ActiveSurface::Chat {
-                        ActiveSurface::Terminal
-                    } else {
-                        ActiveSurface::Chat
-                    };
-                    self.switch_surface(next, window, cx);
-                    cx.stop_propagation();
-                }
-                "\\" => {
-                    let next = if self.surface == ActiveSurface::Split {
-                        ActiveSurface::Chat
-                    } else {
-                        ActiveSurface::Split
-                    };
-                    self.switch_surface(next, window, cx);
-                    cx.stop_propagation();
-                }
-                "[" => {
-                    self.go_back(cx);
-                    cx.stop_propagation();
-                }
-                "]" => {
-                    self.go_forward(cx);
-                    cx.stop_propagation();
-                }
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
-                    if let Ok(idx) = ks.key.parse::<usize>() {
-                        let target_id = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition)
-                            .get(idx.saturating_sub(1))
-                            .map(|p| p.id.clone());
-                        if let Some(pid) = target_id {
-                            self.select_pane(pid, cx);
-                            cx.stop_propagation();
-                        }
+                        self.jump_to_session(key, cx)
                     }
                 }
-                _ => {}
+            };
+            if done {
+                cx.stop_propagation();
             }
             return;
         }
-        // Alma Type-to-Focus (`hdc_typefocus.go`): typing printable text anywhere in Chat/Split
-        // automatically focuses the composer and inserts the character instead of dropping it.
+        // What is typed while nothing takes text goes to the composer.
         if !ks.modifiers.control
             && !ks.modifiers.alt
-            && self.active_modal == ActiveModal::None
-            && self.lightbox_item.is_none()
-            && matches!(self.shown_surface(), ActiveSurface::Chat | ActiveSurface::Split)
-            && !self.any_text_surface_focused(window, cx)
-            && let Some(ch) = ks.key_char.as_deref()
-            && !ch.is_empty()
-            && !ch.chars().all(|c| c.is_control())
+            && self.takes_stray_text(window, cx)
+            && let Some(typed) = ks.key_char.as_deref()
+            && !typed.is_empty()
+            && !typed.chars().all(char::is_control)
         {
-            let ch_owned = ch.to_string();
-            let input = self.main_input().clone();
-            let fh = input.read(cx).focus_handle(cx);
-            window.focus(&fh, cx);
-            input.update(cx, |inp, cx| {
-                let mut next = inp.text().to_string();
-                next.push_str(&ch_owned);
-                inp.set_text(next, cx);
-            });
+            self.add_to_main_input(typed, window, cx);
             cx.stop_propagation();
         }
+    }
+
+    /// Closes what lies on top, if anything does.
+    fn close_topmost(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.lightbox_item.take().is_some() {
+            self.lightbox_zoom = 1.0;
+        } else if self.active_modal != ActiveModal::None {
+            self.active_modal = ActiveModal::None;
+        } else if self.terminal_view.read(cx).is_find_open() {
+            self.terminal_view.update(cx, |tv, cx| tv.close_find(window, cx));
+        } else if self.chat_find_open {
+            self.chat_find_open = false;
+            self.chat_find_input.update(cx, |i, cx| i.clear(cx));
+        } else if self.model_menu_open
+            || self.effort_menu_open
+            || self.sidebar_context_menu.is_some()
+        {
+            self.model_menu_open = false;
+            self.effort_menu_open = false;
+            self.sidebar_context_menu = None;
+        } else if selected_text().is_some() {
+            clear_selection();
+        } else {
+            return false;
+        }
+        true
     }
 
     /// Something that takes text has the focus: everything focusable but the window itself.
@@ -302,18 +223,39 @@ impl KarasApp {
         window.focused(cx).is_some_and(|focused| focused != self.focus_handle)
     }
 
-    fn open_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_modal == ActiveModal::CommandPalette {
-            self.active_modal = ActiveModal::None;
-            cx.notify();
-            return;
+    /// The composer is there, and nothing else takes what is typed.
+    fn takes_stray_text(&self, window: &Window, cx: &Context<Self>) -> bool {
+        self.active_modal == ActiveModal::None
+            && self.lightbox_item.is_none()
+            && matches!(self.shown_surface(), ActiveSurface::Chat | ActiveSurface::Split)
+            && !self.any_text_surface_focused(window, cx)
+    }
+
+    fn add_to_main_input(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.main_input().clone();
+        let focus = input.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+        input.update(cx, |input, cx| {
+            let next = format!("{}{text}", input.text());
+            input.set_text(next, cx);
+        });
+    }
+
+    fn paste_into_main_input(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.takes_stray_text(window, cx) {
+            return false;
         }
-        self.active_modal = ActiveModal::CommandPalette;
-        self.palette_idx = 0;
-        self.palette_input.update(cx, |i, cx| i.clear(cx));
-        let fh = self.palette_input.read(cx).focus_handle(cx);
-        window.focus(&fh, cx);
-        cx.notify();
+        let copied = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+        self.add_to_main_input(&copied, window, cx);
+        !copied.is_empty()
+    }
+
+    fn jump_to_session(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let Ok(number @ 1..=9) = key.parse::<usize>() else { return false };
+        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
+        let Some(id) = ordered.get(number - 1).map(|p| p.id.clone()) else { return false };
+        self.select_pane(id, cx);
+        true
     }
 
     fn step_session(&mut self, delta: isize, cx: &mut Context<Self>) {
@@ -351,40 +293,57 @@ impl KarasApp {
         }
     }
 
+    // ---- Command palette ----
+
+    fn open_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_modal == ActiveModal::CommandPalette {
+            self.active_modal = ActiveModal::None;
+            return;
+        }
+        self.active_modal = ActiveModal::CommandPalette;
+        self.palette_idx = 0;
+        self.palette_input.update(cx, |i, cx| i.clear(cx));
+        let fh = self.palette_input.read(cx).focus_handle(cx);
+        window.focus(&fh, cx);
+    }
+
+    pub(super) fn step_palette(&mut self, by: isize, cx: &mut Context<Self>) {
+        let all = self.build_palette_items();
+        let count = filter_palette_items(&all, self.palette_input.read(cx).text()).len();
+        if count > 0 {
+            self.palette_idx =
+                (self.palette_idx as isize + by).rem_euclid(count as isize) as usize;
+            cx.notify();
+        }
+    }
+
+    /// Does what the highlighted entry says.
+    pub(super) fn pick_from_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let all = self.build_palette_items();
+        let found = filter_palette_items(&all, self.palette_input.read(cx).text());
+        if let Some(item) = found.get(self.palette_idx % found.len().max(1)) {
+            let action = item.action.clone();
+            self.execute_palette_action(action, window, cx);
+        }
+    }
+
     pub(super) fn build_palette_items(&self) -> Vec<PaletteItem> {
+        const JUMPS: [&str; 9] = ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7", "⌘8", "⌘9"];
         let lang = self.lang;
         let mut out = Vec::new();
-        let cat_sessions = tr(lang, "Sessions", "会话");
-        let cat_bots = tr(lang, "Bots", "机器人");
-        let cat_actions = tr(lang, "Actions", "常用命令");
-        let cat_themes = tr(lang, "Themes", "主题切换");
 
-        for (idx, p) in ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition)
-            .into_iter()
-            .enumerate()
-        {
-            let kb = match idx {
-                0 => Some("⌘1"),
-                1 => Some("⌘2"),
-                2 => Some("⌘3"),
-                3 => Some("⌘4"),
-                4 => Some("⌘5"),
-                5 => Some("⌘6"),
-                6 => Some("⌘7"),
-                7 => Some("⌘8"),
-                8 => Some("⌘9"),
-                _ => None,
-            };
+        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
+        for (idx, p) in ordered.into_iter().enumerate() {
             out.push(PaletteItem {
                 id: format!("pane-{}", p.id),
-                category: cat_sessions,
+                category: tr(lang, "Sessions", "会话"),
                 title: p.conversation_title(),
                 subtitle: if !p.workspace_label.is_empty() {
                     p.workspace_label.clone()
                 } else {
                     p.display_agent().to_string()
                 },
-                shortcut: kb,
+                shortcut: JUMPS.get(idx).copied(),
                 icon: "icons/message-square.svg",
                 action: PaletteAction::SelectPane(p.id.clone()),
             });
@@ -393,7 +352,7 @@ impl KarasApp {
         for bot in &self.workspace.bots {
             out.push(PaletteItem {
                 id: format!("bot-{}", bot.id),
-                category: cat_bots,
+                category: tr(lang, "Bots", "机器人"),
                 title: bot.name.clone(),
                 subtitle: tr(lang, "Bot", "机器人").to_string(),
                 shortcut: None,
@@ -402,49 +361,29 @@ impl KarasApp {
             });
         }
 
-        let actions = [
-            ("act-new", tr(lang, "New Session", "新建会话"), Some("⌘N"), "icons/square-pen.svg", PaletteAction::OpenNewChat),
-            ("act-split", tr(lang, "Split Chat & Terminal", "分屏对照视图"), Some("⌘\\"), "icons/columns-2.svg", PaletteAction::SwitchSurface(ActiveSurface::Split)),
-            ("act-term", tr(lang, "Switch to Ghostty Terminal", "切换到 Ghostty 终端"), Some("⌘⇧T"), "icons/terminal.svg", PaletteAction::SwitchSurface(ActiveSurface::Terminal)),
-            ("act-chat", tr(lang, "Switch to Chat View", "切换到对话视图"), None, "icons/message-square.svg", PaletteAction::SwitchSurface(ActiveSurface::Chat)),
-            ("act-insp", tr(lang, "Toggle Files & Changes Inspector", "切换文件与变更面板"), Some("⌘⇧I"), "icons/panel-right.svg", PaletteAction::ToggleInspector),
-            ("act-files", tr(lang, "Open Workspace File Tree", "打开工作区文件树"), Some("⌘P"), "icons/folder.svg", PaletteAction::OpenFilesTree),
-            ("act-sb", tr(lang, "Toggle Sidebar", "收起/展开侧边栏"), Some("⌘B"), "icons/panel-left.svg", PaletteAction::ToggleSidebar),
-            ("act-find", tr(lang, "Find in Conversation / Terminal", "在对话或终端中查找"), Some("⌘F"), "icons/search.svg", PaletteAction::OpenFind),
-            ("act-attn", tr(lang, "Jump to Next Unread / Needs You", "跳至下一条待处理会话"), Some("⌘⇧U"), "icons/bell-off.svg", PaletteAction::JumpNextAttention),
-            ("act-side", tr(lang, "Side Chat", "侧聊"), Some("⌘⌥S"), "icons/message-square.svg", PaletteAction::SideChat),
-            ("act-read", tr(lang, "Mark All Read", "全部标为已读"), None, "icons/check-circle.svg", PaletteAction::MarkAllRead),
-            (
-                "act-group",
-                if self.activity.group_by_workspace() {
-                    tr(lang, "Group Chats by Status", "会话按状态分组")
-                } else {
-                    tr(lang, "Group Chats by Workspace", "会话按工作区分组")
-                },
-                None,
-                "icons/folder.svg",
-                PaletteAction::GroupByWorkspace,
-            ),
-            ("act-compact", tr(lang, "Compact Context (/compact)", "压缩上下文 (/compact)"), None, "icons/sparkles.svg", PaletteAction::CompactContext),
-            ("act-set", tr(lang, "Open Settings", "打开设置"), Some("⌘,"), "icons/settings.svg", PaletteAction::OpenSettings),
-            ("act-cfg", tr(lang, "Edit settings.jsonc", "编辑 settings.jsonc"), Some("⌘⇧,"), "icons/file-text.svg", PaletteAction::OpenSettingsConfig),
-        ];
-        for (id, title, shortcut, icon, action) in actions {
+        for def in COMMANDS.iter().filter(|def| def.listed) {
+            let grouped = def.command == Command::GroupByWorkspace
+                && self.activity.group_by_workspace();
+            let title = if grouped {
+                tr(lang, "Group Chats by Status", "会话按状态分组")
+            } else {
+                def.title(lang)
+            };
             out.push(PaletteItem {
-                id: id.to_string(),
-                category: cat_actions,
+                id: format!("act-{:?}", def.command),
+                category: tr(lang, "Actions", "常用命令"),
                 title: title.to_string(),
                 subtitle: String::new(),
-                shortcut,
-                icon,
-                action,
+                shortcut: Some(def.command.shortcut()).filter(|keys| !keys.is_empty()),
+                icon: def.icon,
+                action: PaletteAction::Run(def.command),
             });
         }
 
         for preset in karas_core::config::THEME_PRESETS {
             out.push(PaletteItem {
                 id: format!("theme-{}", preset.id),
-                category: cat_themes,
+                category: tr(lang, "Themes", "主题切换"),
                 title: format!("{} · {}", tr(lang, "Theme", "主题"), preset.name),
                 subtitle: if preset.light {
                     tr(lang, "Light", "浅色")
@@ -467,67 +406,11 @@ impl KarasApp {
         cx: &mut Context<Self>,
     ) {
         self.active_modal = ActiveModal::None;
+        cx.notify();
         match action {
+            PaletteAction::Run(command) => self.run(command, window, cx),
             PaletteAction::SelectPane(pid) => self.select_pane(pid, cx),
-            PaletteAction::SelectBot(bid) => {
-                self.active_bot_id = Some(bid.clone());
-                if let Some(hid) = self.partition.home_pane_by_bot.get(&bid).cloned() {
-                    self.select_pane(hid, cx);
-                } else {
-                    self.active_pane_id = None;
-                    cx.notify();
-                }
-            }
-            PaletteAction::SwitchSurface(surf) => self.switch_surface(surf, window, cx),
-            PaletteAction::ToggleSidebar => {
-                self.sidebar_open = !self.sidebar_open;
-                cx.notify();
-            }
-            PaletteAction::ToggleInspector => {
-                self.inspector_open = !self.inspector_open;
-                if self.inspector_open {
-                    self.refresh_inspector(cx);
-                }
-                cx.notify();
-            }
-            PaletteAction::OpenFilesTree => {
-                self.inspector_open = true;
-                self.inspector_tab = InspectorTab::Files;
-                self.refresh_inspector(cx);
-                cx.notify();
-            }
-            PaletteAction::OpenSettings => self.open_settings(SettingsPage::Home, cx),
-            PaletteAction::OpenSettingsConfig => self.open_settings(SettingsPage::Config, cx),
-            PaletteAction::OpenNewChat => self.open_new_chat(None, cx),
-            PaletteAction::OpenFind => {
-                if self.shown_surface() == ActiveSurface::Terminal {
-                    self.terminal_view
-                        .update(cx, |tv, cx| tv.open_find(window, cx));
-                } else {
-                    self.chat_find_open = true;
-                    self.chat_find_idx = 0;
-                    let fh = self.chat_find_input.read(cx).focus_handle(cx);
-                    window.focus(&fh, cx);
-                    cx.notify();
-                }
-            }
-            PaletteAction::CompactContext => {
-                let ag = self
-                    .active_pane()
-                    .map(|p| p.display_agent().to_string())
-                    .unwrap_or_else(|| "omp".to_string());
-                if let Some(cmd) = compact_command(&ag) {
-                    self.send_slash_command(cmd.to_string(), cx);
-                }
-            }
-            PaletteAction::JumpNextAttention => self.jump_next_attention_pane(cx),
-            PaletteAction::SideChat => self.open_side_chat(None, window, cx),
-            PaletteAction::GroupByWorkspace => self.toggle_group_by_workspace(cx),
-            PaletteAction::MarkAllRead => {
-                self.activity.mark_all_read();
-                self.share_seen(cx);
-                cx.notify();
-            }
+            PaletteAction::SelectBot(bid) => self.select_bot(bid, cx),
             PaletteAction::ApplyTheme(tid) => {
                 self.mutate_config(window, cx, |c| {
                     c.theme = tid.clone();
@@ -537,83 +420,6 @@ impl KarasApp {
                         c.appearance = "dark".to_string();
                     }
                 });
-            }
-        }
-    }
-
-    pub(super) fn execute_palette_action_no_win(&mut self, action: PaletteAction, cx: &mut Context<Self>) {
-        match action {
-            PaletteAction::SelectPane(pid) => self.select_pane(pid, cx),
-            PaletteAction::SelectBot(bid) => {
-                self.active_bot_id = Some(bid.clone());
-                if let Some(hid) = self.partition.home_pane_by_bot.get(&bid).cloned() {
-                    self.select_pane(hid, cx);
-                } else {
-                    self.active_pane_id = None;
-                    cx.notify();
-                }
-            }
-            PaletteAction::SwitchSurface(surf) => {
-                self.surface = surf;
-                self.sync_terminal(cx);
-                cx.notify();
-            }
-            PaletteAction::ToggleSidebar => {
-                self.sidebar_open = !self.sidebar_open;
-                cx.notify();
-            }
-            PaletteAction::ToggleInspector => {
-                self.inspector_open = !self.inspector_open;
-                if self.inspector_open {
-                    self.refresh_inspector(cx);
-                }
-                cx.notify();
-            }
-            PaletteAction::OpenFilesTree => {
-                self.inspector_open = true;
-                self.inspector_tab = InspectorTab::Files;
-                self.refresh_inspector(cx);
-                cx.notify();
-            }
-            PaletteAction::OpenSettings => self.open_settings(SettingsPage::Home, cx),
-            PaletteAction::OpenSettingsConfig => self.open_settings(SettingsPage::Config, cx),
-            PaletteAction::OpenNewChat => self.open_new_chat(None, cx),
-            PaletteAction::OpenFind => {
-                self.chat_find_open = true;
-                self.chat_find_idx = 0;
-                cx.notify();
-            }
-            PaletteAction::CompactContext => {
-                let ag = self
-                    .active_pane()
-                    .map(|p| p.display_agent().to_string())
-                    .unwrap_or_else(|| "omp".to_string());
-                if let Some(cmd) = compact_command(&ag) {
-                    self.send_slash_command(cmd.to_string(), cx);
-                }
-            }
-            PaletteAction::JumpNextAttention => self.jump_next_attention_pane(cx),
-            PaletteAction::SideChat => {
-                self.side_open = true;
-                self.refresh_feed(FeedSlot::Side, cx);
-                cx.notify();
-            }
-            PaletteAction::GroupByWorkspace => self.toggle_group_by_workspace(cx),
-            PaletteAction::MarkAllRead => {
-                self.activity.mark_all_read();
-                self.share_seen(cx);
-                cx.notify();
-            }
-            PaletteAction::ApplyTheme(tid) => {
-                self.cfg.theme = tid.clone();
-                if tid == "paper" {
-                    self.cfg.appearance = "light".to_string();
-                } else if self.cfg.appearance == "light" {
-                    self.cfg.appearance = "dark".to_string();
-                }
-                let _ = save_config_struct(&self.cfg, Some(&self.cfg_raw));
-                self.theme = KarasTheme::resolve(&self.cfg, gpui::WindowAppearance::Dark);
-                cx.notify();
             }
         }
     }
