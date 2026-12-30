@@ -176,6 +176,53 @@ fn a_trigger_waits_until_the_main_session_is_free() {
     });
 }
 
+#[test]
+fn a_trigger_does_not_get_in_while_a_queued_message_is_being_changed() {
+    e2e(one_session, |t| {
+        let clock = Clock::start(t);
+        let bot = add_bot(t, "Ann", "Answer in rhymes.");
+        t.click(&format!("sb-bot-{bot}"));
+        t.send("Tell me about rain.");
+        t.until("its session", |t| t.is_open("t2"));
+        let id = add_trigger(t, &bot, |t| t.click("trigger-place-1"));
+        close_editor(t);
+        t.send("And snow.");
+        t.click("queued-edit-0");
+        t.type_text(" Please.");
+        // The session is free from now on, and only the change is in the way.
+        t.core.reply("t2", "It falls, again.");
+        t.until("it to be free", |t| !t.sees("cmp-stop-btn"));
+        clock.set(5, 9, 0);
+        t.until("it to wait", |t| stages(t, &id) == [Stage::Waiting]);
+        t.run(2500);
+        assert!(t.core.calls("terminal.send").is_empty());
+        assert_eq!(t.app(|app, cx| app.composer_input.read(cx).text().to_string()), "And snow. Please.");
+        t.shot("waits");
+        // Nor while another session is open.
+        t.open_session("t1");
+        t.run(2500);
+        assert!(t.core.calls("terminal.send").is_empty());
+        assert_eq!(stages(t, &id), [Stage::Waiting]);
+
+        // What the user wrote goes first, then the trigger's turn comes.
+        t.click(&format!("sb-bot-{bot}"));
+        t.until("the change", |t| t.sees("queued-editing"));
+        t.click("cmp-send-btn");
+        let sent = |t: &E2e| -> Vec<String> {
+            let calls = t.core.calls("terminal.send");
+            calls.iter().map(|call| call["text"].as_str().unwrap().to_string()).collect()
+        };
+        t.until("the change to be sent", |t| sent(t) == ["And snow. Please."]);
+        t.run(1500);
+        assert_eq!(sent(t).len(), 1);
+        t.core.reply("t2", "It falls, but slow.");
+        t.until("the trigger's message", |t| sent(t).len() == 2);
+        assert!(sent(t)[1].starts_with("Do your scheduled work now."));
+        t.core.reply("t2", "Done, no fun.");
+        t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
+    });
+}
+
 /// The hook that has a bot's omp ask for its memory, among the words that started it.
 fn memory_hook(run: &serde_json::Value) -> String {
     words(run).into_iter().find(|word| word.contains("omp-memory-")).expect("it has no memory")
