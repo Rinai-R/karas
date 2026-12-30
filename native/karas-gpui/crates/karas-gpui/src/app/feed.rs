@@ -273,6 +273,7 @@ impl KarasApp {
         let unread = |feed: &Feed| feed.pane_id.is_some() && feed.known.is_none();
         !snapshot.online
             || self.active_pane().is_some_and(|p| p.is_working() || p.needs_attention())
+            || self.asks_unsaid()
             || self.agents_at_work().is_some()
             || snapshot.panes.iter().any(|p| !p.is_working() && now - p.last_active_ms < LAST_LINES)
             || unread(&self.feed)

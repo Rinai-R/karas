@@ -1,8 +1,8 @@
 //! What goes to sessions: messages, the ones that wait for their turn, and answers to questions.
 
 use gpui::Context;
-use karas_core::herdr::HerdrPane;
-use karas_core::asks::ASKS;
+use karas_core::herdr::{HerdrClient, HerdrPane};
+use karas_core::asks::{ASKS, screen_asks};
 use karas_core::i18n::{Trouble, tr};
 pub(super) use karas_core::prompt::Answer;
 use karas_core::message::{Message, is_media};
@@ -27,7 +27,7 @@ pub(super) enum Origin {
 }
 
 /// A question on the screen of a session.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Asked {
     address: String,
     kind: String,
@@ -35,10 +35,22 @@ pub(super) struct Asked {
 }
 
 impl Asked {
-    pub(super) fn read(pane: &HerdrPane, screen: &str) -> Option<Self> {
+    /// Reads what a session asks now.
+    pub(super) fn look(client: &HerdrClient, pane: &HerdrPane) -> anyhow::Result<Option<Self>> {
+        let screen = client.read_screen(&pane.address, 0)?;
+        // Without its word for it, it may only talk about a question.
+        let asks = says_it_asks(pane) || screen_asks(&screen);
+        Ok(asks.then(|| Self::read(pane, &screen)).flatten())
+    }
+
+    fn read(pane: &HerdrPane, screen: &str) -> Option<Self> {
         let prompt = parse_screen_prompt(screen, &pane.blocked_kind)?;
         Some(Self { address: pane.address.clone(), kind: pane.blocked_kind.clone(), prompt })
     }
+}
+
+pub(super) fn says_it_asks(pane: &HerdrPane) -> bool {
+    !pane.blocked_kind.is_empty() || matches!(pane.status.as_str(), "blocked" | "waiting")
 }
 
 /// It asks something, so a message would be taken for the answer.
@@ -51,6 +63,29 @@ impl KarasApp {
     pub(super) fn asked(&self) -> Option<&Asked> {
         let open = self.active_pane()?;
         self.asked.as_ref().filter(|asked| asked.address == open.address)
+    }
+
+    /// Only the screen of the open session tells that it asks something.
+    pub(super) fn asks_unsaid(&self) -> bool {
+        self.active_pane().is_some_and(|pane| self.unsaid.contains(&pane.address))
+    }
+
+    /// Takes what a look at the open session found. `knew` is what was known when it began, and
+    /// `over` the session that turned out to ask nothing.
+    pub(super) fn take_asked(
+        &mut self,
+        knew: Option<Asked>,
+        now: Option<Asked>,
+        over: Option<String>,
+    ) {
+        // It was answered meanwhile, or a message came upon a question: this is older than that.
+        if self.asked != knew {
+            return;
+        }
+        self.asked = now;
+        if let Some(address) = over {
+            self.unsaid.remove(&address);
+        }
     }
 
     /// The open session has a message that its status doesn't show yet, perhaps as it only starts.
@@ -77,25 +112,33 @@ impl KarasApp {
         }
         cx.notify();
         let Some(client) = self.herdr.clone() else { return };
+        let address = asked.address.clone();
+        let unsaid = self.asked.is_none() && self.unsaid.remove(&address);
         cx.spawn(async move |this, cx| {
             let press = move || {
                 let same = |now: &PendingPrompt| now.asks_the_same(&asked.prompt);
                 answer_prompt(&client, &asked.address, &asked.kind, same, answer)
             };
             let pressed = cx.background_executor().spawn(async move { press() }).await;
-            let _ = this.update(cx, |app, cx| match pressed {
-                Ok(true) => {}
-                Ok(false) => {
-                    let changed = tr(
-                        app.lang,
-                        "The question has changed, so nothing was answered",
-                        "问题已经变了，没有替你回答",
-                    );
-                    app.flash_banner(changed.to_string(), cx);
+            let _ = this.update(cx, |app, cx| {
+                // It may ask the next thing, or still the same.
+                if unsaid {
+                    app.unsaid.insert(address);
                 }
-                Err(err) => {
-                    let failed = tr(app.lang, "The answer didn't get there", "回答没有送达");
-                    app.show_error(failed, &err, cx);
+                match pressed {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        let changed = tr(
+                            app.lang,
+                            "The question has changed, so nothing was answered",
+                            "问题已经变了，没有替你回答",
+                        );
+                        app.flash_banner(changed.to_string(), cx);
+                    }
+                    Err(err) => {
+                        let failed = tr(app.lang, "The answer didn't get there", "回答没有送达");
+                        app.show_error(failed, &err, cx);
+                    }
                 }
             });
         })
@@ -212,6 +255,9 @@ impl KarasApp {
                             "没有发出去，内容已放回",
                         );
                         app.show_error(failed, &err, cx);
+                        if err.downcast_ref() == Some(&ASKS) {
+                            app.unsaid.insert(address);
+                        }
                         if let Some((pane, screen)) = app.active_pane().zip(screen)
                             && pane.id == pane_id
                         {
@@ -242,6 +288,7 @@ impl KarasApp {
                 };
                 self.show_error(failed, &err, cx);
                 if err.downcast_ref() == Some(&ASKS) {
+                    self.unsaid.insert(address.clone());
                     self.look_for_question(address, cx);
                 }
             }
@@ -251,15 +298,15 @@ impl KarasApp {
     /// Shows what the session at `address` asks if it is open. The core doesn't tell of it.
     fn look_for_question(&self, address: String, cx: &mut Context<Self>) {
         let Some(client) = self.herdr.clone() else { return };
+        let Some(pane) = self.active_pane().filter(|p| p.address == address).cloned() else { return };
+        let knew = self.asked.clone();
         cx.spawn(async move |this, cx| {
-            let from = address.clone();
-            let read = cx.background_executor().spawn(async move { client.read_screen(&from, 0) });
-            let Ok(screen) = read.await else { return };
+            let look = async move { Asked::look(&client, &pane) };
+            let Ok(now) = cx.background_executor().spawn(look).await else { return };
             let _ = this.update(cx, |app, cx| {
-                if let Some(pane) = app.active_pane().filter(|p| p.address == address) {
-                    app.asked = Asked::read(pane, &screen);
-                    cx.notify();
-                }
+                let over = now.is_none().then_some(address);
+                app.take_asked(knew, now, over);
+                cx.notify();
             });
         })
         .detach();

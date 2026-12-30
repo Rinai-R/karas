@@ -55,7 +55,7 @@ use core_host::CoreHost;
 use exits::Exits;
 use feed::{Feed, FeedSlot, SidePending};
 use queue_edit::QueueEdit;
-use sends::{Asked, Origin};
+use sends::{Asked, Origin, says_it_asks};
 use phones::PhonesState;
 use topics::{TopicsState, bot_key};
 use triggers::TriggersState;
@@ -148,6 +148,9 @@ pub struct KarasApp {
     chat_visible_limit: usize,
     /// What the open session asked when its screen was last read.
     asked: Option<Asked>,
+    /// Sessions that ask something and don't say so, as a message to them found out. Only their
+    /// screens tell when that is over. By address.
+    unsaid: HashSet<String>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
@@ -592,6 +595,7 @@ impl KarasApp {
             chat_end: gpui::Pixels::ZERO,
             chat_visible_limit: 80,
             asked: None,
+            unsaid: HashSet::new(),
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             activity: ActivityTracker::load(),
@@ -804,7 +808,7 @@ impl KarasApp {
                     updates.push(update);
                     next = told.next().now_or_never().flatten();
                 }
-                let Ok((client, active_id, transcripts, watched, agents, known, lang)) =
+                let Ok((client, active_id, transcripts, watched, agents, known, lang, knew, unsaid)) =
                     this.update(cx, |app, cx| {
                         for update in updates {
                             match update {
@@ -825,6 +829,8 @@ impl KarasApp {
                             app.agents_at_work(),
                             app.core.installed == Some(true),
                             app.lang,
+                            app.asked.clone(),
+                            app.asks_unsaid(),
                         )
                     })
                 else {
@@ -834,20 +840,19 @@ impl KarasApp {
                 let looked = cx
                     .background_executor()
                     .spawn(async move {
-                        let (mut ended, mut asked) = (Vec::new(), None);
+                        let (mut ended, mut asked, mut over) = (Vec::new(), None, None);
                         if let (Some(client), Some(snap)) = (&client, &mut snap) {
                             transcripts.mark_last_turns(&mut snap.panes);
                             ended = notices::find_ended(client, snap, watched, lang);
                             let open = snap.panes.iter().find(|p| Some(&p.id) == active_id.as_ref());
-                            asked = open
-                                .filter(|pane| {
-                                    !pane.blocked_kind.is_empty()
-                                        || matches!(pane.status.as_str(), "blocked" | "waiting")
-                                })
-                                .and_then(|pane| {
-                                    let screen = client.read_screen(&pane.address, 0).ok()?;
-                                    Asked::read(pane, &screen)
-                                });
+                            if let Some(pane) = open.filter(|pane| unsaid || says_it_asks(pane)) {
+                                match Asked::look(client, pane) {
+                                    Ok(Some(now)) => asked = Some(now),
+                                    Ok(None) => over = Some(pane.address.clone()),
+                                    // It asks what it did, for all one knows.
+                                    Err(_) => asked = knew.clone(),
+                                }
+                            }
                         }
                         let agents = agents.map(|(path, ids)| {
                             let steps = TranscriptStore::last_steps(&path, &ids);
@@ -855,16 +860,16 @@ impl KarasApp {
                         });
                         let installed =
                             (snap.is_none() && !known).then(|| core_setup::find().is_some());
-                        (snap, ended, asked, agents, installed)
+                        (snap, ended, (knew, asked, over), agents, installed)
                     })
                     .await;
                 let res = this.update(cx, |app, cx| {
-                    let (snap, ended, asked, agents, installed) = looked;
+                    let (snap, ended, (knew, asked, over), agents, installed) = looked;
                     if let Some(snap) = snap {
                         app.take_sessions(snap, ended, cx);
                     }
                     app.core_polled(installed, cx);
-                    app.asked = asked;
+                    app.take_asked(knew, asked, over);
                     if let Some((path, steps)) = agents {
                         app.take_agent_steps(&path, steps);
                     }
