@@ -1,6 +1,6 @@
 //! Changing messages that wait for their turn.
 
-use karas_core::outbox::{Editor, Queued};
+use karas_core::outbox::{Attachment, Editor, Queued};
 use serde_json::json;
 
 use super::*;
@@ -368,6 +368,58 @@ fn what_was_not_sent_can_be_taken_along_when_the_session_ends() {
         t.until("it to go", |t| t.row("t1").is_none());
         assert_eq!((t.is_open("t2"), written(t).as_str()), (true, ""));
         t.run(700);
+    }, after);
+}
+
+#[test]
+fn what_waits_goes_with_a_session_that_is_closed() {
+    let after = |home: &std::path::Path| {
+        for file in ["queue.json", "drafts.json"] {
+            let kept = std::fs::read_to_string(home.join("config").join(file)).unwrap_or_default();
+            assert!(!kept.contains("secret"), "{file}: {kept}");
+        }
+        // As the next start finds it. This process still has the lock.
+        std::fs::remove_file(home.join("config/queue.lock")).unwrap();
+        let (outbox, _events) = karas_core::outbox::Outbox::open();
+        assert_eq!((outbox.trouble(), outbox.waiting()), (None, Vec::new()));
+    };
+    e2e_and_after(two_sessions, |t| {
+        queue_up(t, &["secret one", "secret two"]);
+        // Where the core puts files for the session.
+        let folder = t.home.join("files/t1");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("plan.txt");
+        std::fs::write(&file, "text").unwrap();
+        let path = file.to_string_lossy().into_owned();
+        let message = Queued::new("secret three".into(), vec![Attachment { name: "plan.txt".into(), path }]);
+        t.app(|app, _| app.outbox.post("t1", message)).unwrap();
+        t.until("all three", |t| t.sees("queued-send-2"));
+        t.click("composer-input");
+        t.type_text("a draft");
+        t.click("queued-edit-0");
+        t.type_text(" changed");
+        let close = |t: &mut E2e| {
+            let row = t.row("t1").unwrap();
+            t.hover(&row);
+            t.click("sb-pane-x-hc:t1");
+            t.click("close-session-confirm");
+        };
+
+        // It couldn't be ended, so everything is as it was.
+        t.core.fail_next("terminal.kill", "no");
+        close(t);
+        t.until("the reason", |t| t.app(|app, _| app.status_banner.is_some()));
+        assert_eq!(queue(t), ["secret one", "secret two", "secret three"]);
+        assert_eq!((written(t).as_str(), file.exists()), ("secret one changed", true));
+
+        close(t);
+        t.until("it to go", |t| t.row("t1").is_none() && t.is_open("t2"));
+        t.until("the queue to go", |t| t.app(|app, _| app.outbox.waiting().is_empty()));
+        t.until("the file to go", |_| !file.exists());
+        t.run(1200);
+        assert_eq!(written(t), "");
+        assert_eq!(t.app(|app, _| app.saved_drafts["hc:t1"].text.clone()), "a draft");
+        assert!(sent(t).is_empty());
     }, after);
 }
 

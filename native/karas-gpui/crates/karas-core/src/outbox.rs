@@ -20,7 +20,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::asks::ASKS;
 use crate::config::{karas_config_dir, write_file_atomic};
-use crate::herdr::{HerdrClient, HerdrPane, RpcError};
+use crate::herdr::{HerdrClient, HerdrPane, RpcError, SESSION_OVER};
 use crate::i18n::{Lang, Trouble};
 use crate::live::Update;
 use crate::message::{Message, is_media};
@@ -203,6 +203,16 @@ impl Slow {
     }
 }
 
+/// Whether the user is done with a session.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum End {
+    #[default]
+    None,
+    /// It is told to end, and gets nothing more unless it doesn't.
+    Asked,
+    Over,
+}
+
 /// What a session has to be told.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -233,6 +243,8 @@ struct Line {
     /// It wasn't free though it seemed so, and is only looked at again then.
     #[serde(skip)]
     again: Option<Instant>,
+    #[serde(skip)]
+    end: End,
 }
 
 impl Line {
@@ -245,7 +257,7 @@ impl Line {
     }
 
     fn is_free(&self, pane: &HerdrPane) -> bool {
-        self.waiting.is_empty() && !self.is_told(Some(pane))
+        self.waiting.is_empty() && !self.is_told(Some(pane)) && self.end == End::None
     }
 
     fn is_edited(&self, id: &str) -> bool {
@@ -269,7 +281,7 @@ impl Line {
     /// Which one goes next to `pane`. One that is being changed waits, and so do those behind it.
     fn next(&self, pane: &HerdrPane) -> Option<usize> {
         let rests = self.again.is_some_and(|again| Instant::now() < again);
-        if asks(pane) || self.under_way > 0 || rests {
+        if asks(pane) || self.under_way > 0 || rests || self.end != End::None {
             return None;
         }
         let free = |q: &Queued| !self.is_edited(&q.id);
@@ -328,6 +340,8 @@ pub enum Event {
     Arrived { address: String },
     /// It is first in line again, and nothing goes on by itself. `unsure`: it may have arrived.
     Back { address: String, err: anyhow::Error, unsure: bool },
+    /// The user ended this session, and nothing waits for it anymore.
+    Closed { address: String },
 }
 
 pub type Events = mpsc::UnboundedReceiver<Event>;
@@ -482,6 +496,7 @@ impl Outbox {
     pub fn post(&self, address: &str, mut message: Queued) -> Result<()> {
         ensure!(!message.message(None).is_empty(), EMPTY);
         self.0.change(address, |line, pane| {
+            ensure!(line.end != End::Over, SESSION_OVER);
             if !line.knows(&message.id) {
                 let free = |p: &HerdrPane| !p.is_working() && !asks(p) && !line.is_told(Some(p));
                 message.now = line.held && pane.is_some_and(free);
@@ -521,7 +536,7 @@ impl Outbox {
         };
         // One that did arrive may still need them.
         if !removed.unsure {
-            discard(client, address, &removed.attachments);
+            discard(client.as_ref(), address, &removed.attachments);
         }
         Ok(())
     }
@@ -565,7 +580,7 @@ impl Outbox {
             let dropped: Vec<_> =
                 old.attachments.into_iter().filter(|a| !kept.contains(&a.path)).collect();
             let client = self.0.state.lock().client.clone();
-            discard(client, address, &dropped);
+            discard(client.as_ref(), address, &dropped);
         }
         Ok(())
     }
@@ -597,7 +612,38 @@ impl Outbox {
         taken.ok()
     }
 
-    /// Forgets a session that ended.
+    /// Ends a session the user is done with, and with it what waits for it, files included. If it
+    /// doesn't end, everything waits on. Blocks on the core.
+    pub fn close(&self, client: &HerdrClient, address: &str) -> Result<()> {
+        let set = |from: End, to: End| {
+            let set = self.0.change(address, |line, _| {
+                if line.end == from {
+                    line.end = to;
+                }
+                Ok(())
+            });
+            debug_assert!(set.is_ok());
+        };
+        set(End::None, End::Asked);
+        if let Err(err) = client.kill_terminal(address) {
+            // Someone else may have ended it meanwhile.
+            set(End::Asked, End::None);
+            return Err(err);
+        }
+        let waited = self.0.change(address, |line, _| {
+            line.end = End::Over;
+            line.done.clear();
+            Ok(std::mem::take(&mut line.waiting))
+        })?;
+        for message in waited {
+            discard(Some(client), address, &message.attachments);
+        }
+        let _ = self.0.events.send(Event::Closed { address: address.to_string() });
+        Ok(())
+    }
+
+    /// Forgets what waited for a session that ended by itself. Whoever calls this has it, and its
+    /// files.
     pub fn forget(&self, address: &str) {
         let forgotten = self.0.change(address, |line, _| {
             line.waiting.clear();
@@ -770,9 +816,14 @@ impl Inner {
 
     fn deliver(&self, client: &HerdrClient, address: &str, mut message: Queued) {
         let trip = self.travel(client, address, &message).unwrap_or_else(|err| Trip::Failed(err, false));
-        let mut event = None;
+        let (mut event, mut left) = (None, Vec::new());
         let landed = self.change(address, |line, _| {
             line.sending = None;
+            if line.end == End::Over {
+                line.land(None);
+                left = message.attachments;
+                return Ok(());
+            }
             match trip {
                 Trip::Arrived(turn, shown) => {
                     line.land(Some(turn));
@@ -815,6 +866,7 @@ impl Inner {
             Ok(())
         });
         debug_assert!(landed.is_ok());
+        discard(Some(client), address, &left);
         if let Some(event) = event {
             let _ = self.events.send(event);
         }
@@ -867,8 +919,8 @@ fn are_there(client: &HerdrClient, pane: &HerdrPane, files: &[Attachment]) -> bo
 
 /// Deletes files that were put beside a session for a message that won't be sent. One the message
 /// only points to stays, and what is on another machine goes with its session.
-fn discard(client: Option<HerdrClient>, address: &str, files: &[Attachment]) {
-    let folder = client.as_ref().and_then(|client| client.socket().parent()).map(|dir| dir.join("files"));
+fn discard(client: Option<&HerdrClient>, address: &str, files: &[Attachment]) {
+    let folder = client.and_then(|client| client.socket().parent()).map(|dir| dir.join("files"));
     let Some(folder) = folder.filter(|_| !address.contains('/')) else { return };
     for file in files {
         let path = Path::new(&file.path);
@@ -945,6 +997,8 @@ pub(crate) mod tests {
         pub draft: Arc<Mutex<()>>,
         /// The core says that the agent hasn't come to rest.
         pub starting: Arc<std::sync::atomic::AtomicBool>,
+        /// The core can't end the session.
+        pub stays: Arc<std::sync::atomic::AtomicBool>,
     }
 
     impl Fake {
@@ -964,34 +1018,52 @@ pub(crate) mod tests {
                 typed: Arc::default(),
                 draft: Arc::default(),
                 starting: Arc::default(),
+                stays: Arc::default(),
             };
-            let starting = fake.starting.clone();
+            let (starting, stays) = (fake.starting.clone(), fake.stays.clone());
             let (terminal, typed, draft) = (fake.terminal.clone(), fake.typed.clone(), fake.draft.clone());
             std::thread::spawn(move || {
                 for mut stream in listener.incoming().flatten() {
                     let (terminal, typed, draft) = (terminal.clone(), typed.clone(), draft.clone());
-                    let starting = starting.clone();
+                    let (starting, stays) = (starting.clone(), stays.clone());
                     std::thread::spawn(move || {
                         let mut line = String::new();
                         BufReader::new(stream.try_clone().unwrap()).read_line(&mut line).unwrap();
                         let request: Value = serde_json::from_str(&line).unwrap_or_default();
-                        let sends = request["method"] == "terminal.send";
-                        if sends && starting.load(std::sync::atomic::Ordering::Relaxed) {
-                            let error = json!({
-                                "message": "t1 is still starting: its output has not settled",
-                                "data": { "kind": "unavailable" },
-                            });
+                        let mut refuse = |kind: &str, message: &str| {
+                            let error = json!({ "message": message, "data": { "kind": kind } });
                             let _ = writeln!(stream, "{}", json!({ "id": request["id"], "error": error }));
-                            return;
+                        };
+                        let on = |flag: &std::sync::atomic::AtomicBool| {
+                            flag.load(std::sync::atomic::Ordering::Relaxed)
+                        };
+                        match request["method"].as_str() {
+                            Some("terminal.send") if on(&starting) => {
+                                let why = "t1 is still starting: its output has not settled";
+                                return refuse("unavailable", why);
+                            }
+                            Some("terminal.send") => {
+                                drop(draft.lock());
+                                if terminal.lock()["state"] == "finished" {
+                                    return refuse("finished", "t1 has finished");
+                                }
+                            }
+                            Some("terminal.kill") if on(&stays) => {
+                                return refuse("unavailable", "t1 can't be ended");
+                            }
+                            _ => {}
                         }
                         let result = match request["method"].as_str() {
                             Some("terminal.get") => terminal.lock().clone(),
                             Some("terminal.send") => {
-                                drop(draft.lock());
                                 typed.lock().push(request["params"]["text"].as_str().unwrap().into());
                                 let turn = terminal.lock()["turn"].clone();
                                 terminal.lock()["status"] = json!({ "state": "working" });
                                 json!({ "turn": turn, "started": true, "status": "idle" })
+                            }
+                            Some("terminal.kill") => {
+                                terminal.lock()["state"] = json!("finished");
+                                json!({})
                             }
                             _ => return,
                         };
@@ -1013,7 +1085,20 @@ pub(crate) mod tests {
             snapshot_of(&[self.terminal.lock().clone()], &Value::Null, Vec::new())
         }
 
-        fn tell(&self, outbox: &Outbox) {
+        /// What the file of the queue says.
+        pub fn kept(&self) -> String {
+            fs::read_to_string(self.dir.join(FILE)).unwrap_or_default()
+        }
+
+        /// A file that was put beside the session.
+        pub fn put(&self, name: &str) -> Attachment {
+            let folder = self.dir.join("files/t1");
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(name), "text").unwrap();
+            Attachment { name: name.into(), path: folder.join(name).to_string_lossy().into_owned() }
+        }
+
+        pub fn tell(&self, outbox: &Outbox) {
             outbox.take(&Update::Sessions(self.snapshot()));
         }
 
@@ -1058,7 +1143,7 @@ pub(crate) mod tests {
     }
 
     /// Everything that has to do with a queue ends with it, a moment after it is dropped.
-    fn close(outbox: Outbox) {
+    pub(crate) fn close(outbox: Outbox) {
         let left = Arc::downgrade(&outbox.0);
         drop(outbox);
         until("it to close", || left.strong_count() == 0);
@@ -1222,6 +1307,49 @@ pub(crate) mod tests {
         outbox.save("t1", Editor::Phone, changed(Vec::new())).unwrap();
         outbox.resume("t1");
         until("it to go", || fake.typed() == ["read this"]);
+    }
+
+    #[test]
+    fn what_is_on_its_way_to_a_session_that_is_closed_does_not_come_back() {
+        let fake = Fake::new();
+        let outbox = fake.open();
+        let draft = fake.draft.lock();
+        let post = |id: &str| {
+            let attachments = vec![fake.put(id)];
+            outbox.post("t1", Queued { attachments, ..message(id, "secret") }).unwrap();
+        };
+        post("a");
+        until("it to go", || outbox.view("t1").sending.is_some());
+        post("b");
+        outbox.close(&fake.client, "t1").unwrap();
+        assert!(outbox.view("t1").sending.is_some() && texts(&outbox).is_empty());
+        drop(draft);
+        until("it to fail", || !outbox.is_under_way("t1"));
+        rest();
+        assert!(outbox.waiting().is_empty() && !fake.kept().contains("secret"), "{}", fake.kept());
+        assert_eq!(fs::read_dir(fake.dir.join("files/t1")).unwrap().count(), 0);
+        let err = outbox.post("t1", message("c", "secret")).unwrap_err();
+        assert_eq!(err.downcast_ref(), Some(&SESSION_OVER));
+    }
+
+    #[test]
+    fn what_waits_stays_while_a_session_or_the_core_is_only_away() {
+        let fake = Fake::new();
+        fake.terminal.lock()["status"] = json!({ "state": "working" });
+        let outbox = fake.open();
+        let file = fake.put("plan.txt");
+        outbox.post("t1", Queued { attachments: vec![file.clone()], ..message("a", "hello") }).unwrap();
+        outbox.take(&Update::Lost);
+        outbox.take(&Update::Connected(fake.client.clone()));
+        // The core may list its sessions one after another when it starts.
+        outbox.take(&Update::Sessions(crate::herdr::HerdrSnapshot::default()));
+        assert_eq!(texts(&outbox), ["hello"]);
+        close(outbox);
+        assert!(fake.kept().contains("hello") && Path::new(&file.path).exists());
+        let outbox = fake.open();
+        fake.becomes(&outbox, "idle");
+        outbox.resume("t1");
+        until("it to go", || fake.typed().len() == 1);
     }
 
     #[test]

@@ -232,6 +232,7 @@ impl KarasApp {
             Event::Changed => {}
             Event::Went { address, shown } => self.note_sent(&address, &shown),
             Event::Arrived { .. } => self.status_banner = None,
+            Event::Closed { address } => self.drop_edit(&format!("hc:{address}"), cx),
             Event::Back { address, err, unsure } => {
                 self.sent.remove(&format!("hc:{address}"));
                 let failed = if unsure {

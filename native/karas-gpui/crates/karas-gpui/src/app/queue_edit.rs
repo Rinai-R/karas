@@ -122,11 +122,21 @@ impl KarasApp {
     /// Gives the composer back what was being written before.
     pub(super) fn leave_edit(&mut self, cx: &mut Context<Self>) {
         let Some(pane_id) = self.active_pane_id.clone() else { return };
-        let Some(QueueEdit { id, draft }) = self.queue_edits.remove(&pane_id) else { return };
-        self.outbox.leave(address_in(&pane_id), &id, Editor::Window);
-        self.dictation = None;
-        self.attachments = draft.attachments;
-        self.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
+        let Some(edit) = self.queue_edits.get(&pane_id) else { return };
+        self.outbox.leave(address_in(&pane_id), &edit.id, Editor::Window);
+        self.drop_edit(&pane_id, cx);
+    }
+
+    /// Drops what became of a queued message of `pane_id`, and leaves what was being written before.
+    pub(super) fn drop_edit(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        let Some(QueueEdit { draft, .. }) = self.queue_edits.remove(pane_id) else { return };
+        if self.composer_key().as_deref() == Some(pane_id) {
+            self.dictation = None;
+            self.attachments = draft.attachments;
+            self.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
+        } else {
+            self.composer_mem.save_draft(pane_id, draft.text, draft.attachments);
+        }
         cx.notify();
     }
 

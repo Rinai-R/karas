@@ -1503,13 +1503,13 @@ impl KarasApp {
         let (Some(client), Some(pane)) = (self.herdr.clone(), &self.closing_pane) else {
             return;
         };
-        let address = pane.address.clone();
+        let (outbox, address) = (self.outbox.clone(), pane.address.clone());
         cx.spawn(async move |this, cx| {
-            let killed = cx
+            let closed = cx
                 .background_executor()
-                .spawn(async move { client.kill_terminal(&address) })
+                .spawn(async move { outbox.close(&client, &address) })
                 .await;
-            if let Err(err) = killed {
+            if let Err(err) = closed {
                 let _ = this.update(cx, |app, cx| app.flash_error(err, cx));
             }
         })

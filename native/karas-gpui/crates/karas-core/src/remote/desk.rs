@@ -749,7 +749,7 @@ impl Shared {
             }
             "close" => {
                 let (pane, client) = session()?;
-                client.kill_terminal(&pane.address)?;
+                self.outbox.close(&client, &pane.address)?;
                 Ok(Value::Null)
             }
             "rename" => {
@@ -1340,7 +1340,7 @@ fn refusal(err: &anyhow::Error) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outbox::tests::{Fake, until};
+    use crate::outbox::tests::{Fake, close, until};
 
     #[test]
     fn a_conversation_is_told_from_where_it_changed() {
@@ -1444,6 +1444,36 @@ mod tests {
         .unwrap();
         let err = tokio::time::timeout(Duration::from_secs(10), asked).await.unwrap().unwrap().unwrap_err();
         assert_eq!(err.downcast_ref(), Some(&SESSION_OVER));
+    }
+
+    #[test]
+    fn what_waits_goes_with_a_session_that_is_closed_on_the_phone() {
+        let fake = Fake::new();
+        let outbox = fake.open();
+        fake.becomes(&outbox, "working");
+        let file = fake.put("plan.txt");
+        for (id, attachments) in [("a", vec![file.clone()]), ("b", Vec::new())] {
+            let message = Queued { id: id.into(), text: "secret".into(), attachments, ..Default::default() };
+            outbox.post("t1", message).unwrap();
+        }
+        let shared = desk(fake.client.clone(), fake.snapshot(), outbox.clone());
+        let ask = json!({ "session": "t1" });
+
+        // It couldn't be ended, so everything is as it was.
+        fake.stays.store(true, Ordering::Relaxed);
+        assert!(shared.act("close", &ask).is_err());
+        assert_eq!(outbox.view("t1").waiting.len(), 2);
+        assert!(fake.kept().contains("secret") && Path::new(&file.path).exists());
+
+        fake.stays.store(false, Ordering::Relaxed);
+        shared.act("close", &ask).unwrap();
+        fake.tell(&outbox);
+        assert!(outbox.view("t1").waiting.is_empty() && !Path::new(&file.path).exists());
+        assert!(!fake.kept().contains("secret"), "{}", fake.kept());
+        drop(shared);
+        close(outbox);
+        assert!(fake.open().waiting().is_empty(), "it is back after a restart");
+        assert!(fake.typed().is_empty());
     }
 
     #[test]
