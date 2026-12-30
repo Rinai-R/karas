@@ -415,7 +415,7 @@ impl RenderOnce for Reveal {
 
 /// On/off switch whose knob glides and whose track fills on `TAB_SPRING`.
 pub fn toggle_switch(
-    id: &'static str,
+    id: impl Into<ElementId>,
     on: bool,
     th: KarasTheme,
     on_toggle: Arc<dyn Fn() + 'static>,

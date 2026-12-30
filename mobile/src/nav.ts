@@ -6,8 +6,9 @@ export type Pages = {
   Chat: { computer: string; session: string }
   Bot: { computer: string; bot: string }
   BotSettings: { computer: string; bot: string }
-  /** Without a bot it makes a new one. */
-  BotForm: { computer: string; bot?: string }
+  BotName: { computer: string; bot: string }
+  BotPrompt: { computer: string; bot: string }
+  NewBot: { computer: string }
   Topic: { computer: string; topic: string }
   Computer: { computer: string }
   Pair: undefined

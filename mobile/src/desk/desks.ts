@@ -2,7 +2,7 @@ import Constants from 'expo-constants'
 import * as SecureStore from 'expo-secure-store'
 import { useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { forget, keep, load } from '../disk'
+import { forget, forgetPictures, keep, load } from '../disk'
 import type { RemoteBinding } from '../link/contract'
 import { Computer } from './computer'
 import { forgetNews, keepStaying, stayAgain, stays, tellNews } from './stay'
@@ -101,6 +101,7 @@ export async function removeComputer(id: string): Promise<void> {
   await SecureStore.deleteItemAsync(secret(id))
   forget(`home-${id}`)
   forget(near(id))
+  forgetPictures(id)
   changed()
 }
 

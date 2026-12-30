@@ -84,7 +84,15 @@ impl Request {
 
     /// False if nobody waits for it anymore.
     pub fn say(&self, value: &Value) -> bool {
-        let message = Message::Text(value.to_string());
+        self.reply(Message::Text(value.to_string()))
+    }
+
+    /// The same with bytes, in pieces that let other answers through between them.
+    pub fn say_bytes(&self, bytes: &[u8]) -> bool {
+        bytes.chunks(64 * 1024).all(|piece| self.reply(Message::Binary(piece.to_vec())))
+    }
+
+    fn reply(&self, message: Message) -> bool {
         self.is_wanted() && self.replies.send(Reply::Say(self.id, message)).is_ok()
     }
 
@@ -96,9 +104,28 @@ impl Request {
 #[cfg(test)]
 impl Request {
     /// One that a phone waits for as long as the other is kept.
-    pub(super) fn alone() -> (Self, impl Sized) {
+    pub(super) fn alone() -> (Self, Waiting) {
         let ((says, said), (replies, told)) = (unbounded_channel(), unbounded_channel());
-        (Self { id: 1, said, replies }, (says, told))
+        (Self { id: 1, said, replies }, Waiting { _says: says, told })
+    }
+}
+
+#[cfg(test)]
+pub(super) struct Waiting {
+    _says: UnboundedSender<Message>,
+    told: UnboundedReceiver<Reply>,
+}
+
+#[cfg(test)]
+impl Waiting {
+    /// All it was answered so far.
+    pub(super) fn heard(&mut self) -> Vec<Message> {
+        let replies = std::iter::from_fn(|| self.told.try_recv().ok());
+        let said = replies.filter_map(|reply| match reply {
+            Reply::Say(_, message) => Some(message),
+            Reply::Close(_) => None,
+        });
+        said.collect()
     }
 }
 

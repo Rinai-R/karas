@@ -29,7 +29,7 @@ use crate::background::{Drag, Laid};
 use crate::mark::Key;
 use crate::command::{COMMANDS, Command};
 use crate::components::{KarasTextInput, svg_icon};
-use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled};
+use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled, scrolled};
 use crate::mascot::corner;
 use crate::motion::{
     SegmentedItem, modal_backdrop_fade, modal_card_glide,
@@ -299,7 +299,7 @@ fn swatch_strip(th: KarasTheme, preset: &ThemePreset) -> Div {
 
 /// Alma's segmented control: equal segments, a thumb that glides between them. `seg_w` is measured
 /// from the longest label when not given.
-fn segmented_control<T: Clone + PartialEq + 'static>(
+pub fn segmented_control<T: Clone + PartialEq + 'static>(
     id_prefix: &'static str,
     th: KarasTheme,
     items: Vec<(T, &'static str)>,
@@ -377,7 +377,7 @@ fn nav_row(
 pub fn pill_btn(
     id: impl Into<SharedString>,
     th: KarasTheme,
-    label: &'static str,
+    label: impl Into<SharedString>,
     active: bool,
     on_click: Arc<dyn Fn() + 'static>,
 ) -> gpui::Stateful<Div> {
@@ -400,7 +400,7 @@ pub fn pill_btn(
         .text_color(if active { th.fg } else { th.muted_fg })
         .hover(move |s| s.bg(th.hover).text_color(th.fg))
         .on_click(move |_, _, _| on_click())
-        .child(label)
+        .child(label.into())
 }
 
 fn stepper_row(
@@ -2232,6 +2232,9 @@ pub struct BotEditorProps<'a> {
     pub ready: bool,
     pub name_input: Entity<KarasTextInput>,
     pub prompt_input: Entity<KarasTextInput>,
+    /// What wakes it, once it is saved.
+    pub triggers: Option<AnyElement>,
+    pub most_height: Pixels,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_close: Arc<dyn Fn() + 'static>,
@@ -2384,6 +2387,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
         )
         .into_any_element(),
     );
+    body.extend(p.triggers);
     if let Some(open) = p.on_open_memory {
         body.push(
             div()
@@ -2450,7 +2454,8 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
         p.on_close.clone(),
         move |_, _, _| on_save(),
     );
-    dialog("bot-modal", title, body, footer, p.on_close, th)
+    let body = scrolled("bot-form", body, p.most_height);
+    dialog("bot-modal", title, vec![body], footer, p.on_close, th)
 }
 
 // =========================================================================

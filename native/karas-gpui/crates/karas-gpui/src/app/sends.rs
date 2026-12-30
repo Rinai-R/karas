@@ -10,8 +10,10 @@ use karas_core::i18n::tr;
 pub(super) use karas_core::prompt::Answer;
 use karas_core::message::{Message, is_media};
 use karas_core::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
+use karas_core::triggers::Landed;
 
 use super::KarasApp;
+use super::launch::OFFLINE;
 use crate::chat_view::PendingAttachment;
 use crate::composer_extras::{ComposerDraft, QueuedPrompt};
 use crate::sidebar::pane_needs_attention;
@@ -29,6 +31,8 @@ pub(super) enum Origin {
     SideChat,
     /// A form in a reply, by its key.
     Form(String),
+    /// A run of a trigger. It keeps what became of it itself.
+    Trigger(String),
 }
 
 #[derive(Default)]
@@ -202,8 +206,11 @@ impl KarasApp {
             return;
         }
         let Some(client) = self.herdr.clone() else {
+            if let Origin::Trigger(run) = origin {
+                return self.trigger_landed(&run, Err(OFFLINE.into()), cx);
+            }
             self.put_back(&pane_id, text, attachments, origin, cx);
-            let offline = tr(self.lang, "herdr is offline", "herdr 未连接").to_string();
+            let offline = tr(self.lang, OFFLINE.0, OFFLINE.1).to_string();
             self.flash_banner(offline, cx);
             return;
         };
@@ -226,8 +233,15 @@ impl KarasApp {
                 app.sends.landed(&address);
                 match sent {
                     Ok(turn) => {
+                        if let Origin::Trigger(run) = &origin {
+                            app.trigger_landed(run, Ok(Landed { address: address.clone(), turn }), cx);
+                        }
                         app.sends.told.insert(address, (turn, Instant::now() + SEEN_WITHIN));
                         app.status_banner = None;
+                    }
+                    Err(err) if let Origin::Trigger(run) = &origin => {
+                        app.sent.remove(&pane_id);
+                        app.trigger_landed(run, Err(err), cx);
                     }
                     Err(err) => {
                         app.sent.remove(&pane_id);
@@ -315,6 +329,7 @@ impl KarasApp {
             Origin::Form(key) => {
                 self.submitted_openui.remove(&key);
             }
+            Origin::Trigger(_) => {}
         }
     }
 
@@ -375,6 +390,15 @@ impl KarasApp {
         let next = self.queued_prompts.get(pane_id)?.first()?;
         let edit = self.queue_edits.get(pane_id);
         edit.is_none_or(|edit| edit.id != next.id).then_some(next)
+    }
+
+    /// It would start on a message at once, and none waits for it. One that is being changed waits
+    /// as well, so nothing gets in between.
+    pub(super) fn takes_message(&self, pane: &HerdrPane) -> bool {
+        !pane.is_working()
+            && !asks(pane)
+            && !self.sends.is_told(pane)
+            && !self.queued_prompts.contains_key(&pane.id)
     }
 
     /// Sends every session that is free the next message that waits for it.

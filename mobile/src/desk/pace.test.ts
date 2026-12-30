@@ -51,6 +51,12 @@ it('ends what a text broke off in', () => {
     ['A `**` b', 'A `**` b'],
     ['See [docs](https://a', 'See docs'],
     ['See [docs](https://a.b) x', 'See [docs](https://a.b) x'],
+    ['See ![a shot](/tmp/a', 'See'],
+    ['See ![a shot](/tmp/a.png)', 'See ![a shot](/tmp/a.png)'],
+    ['See <im', 'See'],
+    ['See <img src="a.png" alt="x > y', 'See'],
+    ['See <img src="a.png"> and <b', 'See <img src="a.png"> and <b'],
+    ['Use `<img src="a', 'Use `<img src="a`'],
     ['One\n\n| a | b |\n| -', 'One\n'],
     ['One\n\n| a | b |\n| - | - |\n| 1', 'One\n\n| a | b |\n| - | - |\n| 1'],
     ['```ts\na ** b `', '```ts\na ** b `']

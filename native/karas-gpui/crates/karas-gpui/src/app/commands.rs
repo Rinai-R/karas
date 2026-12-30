@@ -215,6 +215,9 @@ impl KarasApp {
     fn close_topmost(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.lightbox_item.take().is_some() {
             self.lightbox_zoom = 1.0;
+        } else if self.active_modal == ActiveModal::Trigger {
+            // It was opened from there.
+            self.active_modal = ActiveModal::BotEditor;
         } else if self.active_modal != ActiveModal::None {
             self.active_modal = ActiveModal::None;
         } else if self.terminal_view.read(cx).is_find_open() {

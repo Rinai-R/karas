@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use regex::{Captures, Regex};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
@@ -104,6 +105,24 @@ impl ToolCall {
             "bash" | "shell" | "exec" | "exec_command" | "write_stdin" | "eval" => ToolKind::Bash,
             _ => ToolKind::Other,
         }
+    }
+
+    /// What a call answered, without what tells the model about pictures that are shown.
+    pub fn said(&self) -> Option<Cow<'_, str>> {
+        let text = self.result.as_deref()?;
+        if self.images.is_empty() {
+            return Some(text.into());
+        }
+        let notes = [
+            "Read image file [",
+            "Read SVG file [",
+            "Read image attachment ",
+            "[Image: original ",
+            "Image read successfully",
+        ];
+        let lines = text.lines().filter(|line| !notes.iter().any(|note| line.starts_with(note)));
+        let text = lines.collect::<Vec<_>>().join("\n");
+        (!text.trim().is_empty()).then(|| text.into())
     }
 
     /// How long it took, or has been going on at `now_ms`.

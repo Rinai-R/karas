@@ -95,6 +95,7 @@ impl KarasApp {
         ] {
             input.update(cx, |i, _| i.placeholder = text.into());
         }
+        self.triggers.fields.apply_language(lang, cx);
         cx.set_menus(menu_bar(lang));
     }
 
@@ -128,7 +129,7 @@ impl KarasApp {
             i.font_size = ui_f;
             i.apply_theme(&th);
         });
-        for input in self.phones.inputs() {
+        for input in self.phones.inputs().into_iter().chain(self.triggers.fields.all()) {
             input.update(cx, |i, _| i.apply_theme(&th));
         }
         if let Some(browser) = &self.browser {

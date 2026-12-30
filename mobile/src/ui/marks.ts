@@ -1,12 +1,41 @@
 import MarkdownIt from 'markdown-it'
 import cjk from 'markdown-it-cjk-friendly'
+import { readEmbed } from '../desk/embed'
 import { rows } from '../desk/items'
 
-type Token = ReturnType<MarkdownIt['parse']>[number]
+export type Token = ReturnType<MarkdownIt['parse']>[number]
 /** `most` is how many of its lines show, if not all. */
 export type Node = { token: Token; children: Node[]; most?: number }
 
 const answers = new MarkdownIt({ linkify: true, breaks: true }).use(cjk)
+export const normalizeLink = answers.normalizeLink
+
+// Files are named by their paths, as `![](file:///tmp/a.png)`.
+const isValid = answers.validateLink
+answers.validateLink = (url) => /^file:\/\//i.test(url) || isValid(url)
+
+/** `<img>` is a picture as `![]()` is, and `<iframe>` a link. Other HTML stays as it is written. */
+answers.inline.ruler.before('autolink', 'embed', (state, silent) => {
+  if (state.src[state.pos] !== '<') {
+    return false
+  }
+  const closing = /^<\/iframe\s*>/i.exec(state.src.slice(state.pos, state.pos + 16))
+  const read = closing ? undefined : readEmbed(state.src, state.pos)
+  if (!closing && !read) {
+    return false
+  }
+  if (!silent && read?.embed.kind === 'image') {
+    const token = state.push('image', 'img', 0)
+    token.content = read.embed.alt
+    token.attrs = [['src', read.embed.src], ['width', read.embed.width]]
+  } else if (!silent && read?.embed.kind === 'page') {
+    state.push('link_open', 'a', 1).attrs = [['href', read.embed.url]]
+    state.push('text', '', 0).content = read.embed.title
+    state.push('link_close', 'a', -1)
+  }
+  state.pos = closing ? state.pos + closing[0].length : read!.end
+  return true
+})
 
 /** Tells names that are called with an `@` from other text. They are given as `names`. */
 answers.core.ruler.push('mentions', (state) => {

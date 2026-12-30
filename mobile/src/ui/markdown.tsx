@@ -1,12 +1,28 @@
 import * as Clipboard from 'expo-clipboard'
-import { memo, useMemo, useState, type ReactNode } from 'react'
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
+import { Linking, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import { keyOf } from '../desk/embed'
+import type { Picture } from '../desk/types'
 import { tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Press } from './basics'
 import { Icon } from './icon'
-import { inlineOf, readAnswer, words, type Node } from './marks'
+import { inlineOf, normalizeLink, readAnswer, words, type Node, type Token } from './marks'
+import { Shown, openPicture, type Album } from './picture'
 import { toast } from './sheet'
+
+/** The pictures of the message that is drawn, and where they are fetched from. */
+export const AlbumContext = createContext<Album | undefined>(undefined)
+
+/** What the computer told of the picture a token stands for. It tells of none on the web, and an
+ * older one of none at all. */
+function told(token: Token, album: Album | undefined): Picture | undefined {
+  if (token.type !== 'image' || !album?.pictures.length) {
+    return undefined
+  }
+  const key = keyOf(token.attrGet('src') ?? '', normalizeLink)
+  return album.pictures.find((picture) => picture.src && keyOf(picture.src, normalizeLink) === key)
+}
 
 export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
@@ -67,17 +83,61 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
           </Text>
         )
       }
-      case 'image': {
-        const url = token.attrGet('src') ?? ''
-        return (
-          <Text key={key} style={s.link} onPress={() => openLink(url)}>
-            {token.content || url}
-          </Text>
-        )
-      }
+      case 'image':
+        return <Named key={key} token={token} s={s} />
       default:
         return token.content
     }
+  })
+}
+
+/** A picture by its name, where none can be shown. */
+function Named({ token, s }: { token: Token; s: Styles }) {
+  const album = useContext(AlbumContext)
+  const picture = told(token, album)
+  const url = token.attrGet('src') ?? ''
+  const name = token.content || (/^data:/i.test(url) ? tr('Image', '图片') : url)
+  return (
+    <Text style={s.link} onPress={() => (picture ? openPicture(album!, picture, token.content) : openLink(url))}>
+      {name}
+    </Text>
+  )
+}
+
+const isGap = ({ token }: Node): boolean =>
+  token.type === 'softbreak' || token.type === 'hardbreak' || (token.type === 'text' && !token.content.trim())
+
+/** Words, and the pictures between them, which each stand on a line of their own. */
+function Flow({ nodes, s, style, most }: { nodes: Node[]; s: Styles; style: StyleProp<TextStyle>; most?: number }) {
+  const album = useContext(AlbumContext)
+  const lines = (part: Node[], key?: number): ReactNode => (
+    <Text key={key} style={style} selectable numberOfLines={most}>
+      {inline(part, s)}
+    </Text>
+  )
+  if (!nodes.some((node) => told(node.token, album))) {
+    return lines(nodes)
+  }
+  const parts: (Node[] | Node)[] = []
+  for (const node of nodes) {
+    const last = parts.at(-1)
+    if (told(node.token, album)) {
+      parts.push(node)
+    } else if (Array.isArray(last)) {
+      last.push(node)
+    } else if (!isGap(node)) {
+      parts.push([node])
+    }
+  }
+  return parts.map((part, key) => {
+    if (!Array.isArray(part)) {
+      const { token } = part
+      return <Shown key={key} album={album!} picture={told(token, album)!} alt={token.content} width={token.attrGet('width') ?? ''} />
+    }
+    while (isGap(part.at(-1)!)) {
+      part.pop()
+    }
+    return lines(part, key)
   })
 }
 
@@ -180,9 +240,12 @@ function Block({ node, s, tight, first }: { node: Node; s: Styles; tight?: boole
   switch (token.type) {
     case 'paragraph_open':
       return (
-        <Text style={[s.text, !tight && s.apart, first && s.first]} selectable numberOfLines={node.most}>
-          {inline(inlineOf(children[0]), s)}
-        </Text>
+        <Flow
+          nodes={inlineOf(children[0])}
+          s={s}
+          style={[s.text, !tight && s.apart, first && s.first]}
+          most={node.most}
+        />
       )
     case 'heading_open':
       return (
@@ -228,11 +291,7 @@ function Block({ node, s, tight, first }: { node: Node; s: Styles; tight?: boole
     case 'hr':
       return <View style={s.rule} />
     case 'inline':
-      return (
-        <Text style={s.text} selectable>
-          {inline(inlineOf(node), s)}
-        </Text>
-      )
+      return <Flow nodes={inlineOf(node)} s={s} style={s.text} />
     default:
       return children.length ? <>{blocks()}</> : <Text style={s.text}>{token.content}</Text>
   }

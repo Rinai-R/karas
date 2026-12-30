@@ -6,5 +6,6 @@ pub mod link;
 pub mod noise;
 pub mod pairing;
 pub mod phones;
+mod pictures;
 pub mod streams;
 pub mod wire;

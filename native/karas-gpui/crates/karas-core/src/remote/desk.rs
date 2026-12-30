@@ -2,7 +2,8 @@
 //!
 //! A request is `{"method", "params"}`, and an answer `{"ok"}` or `{"error"}`, with `zh` beside it
 //! if that is known in Chinese. `home`, `chat` and `topic` go on: they answer again whenever
-//! something they show has changed, until the phone ends them.
+//! something they show has changed, until the phone ends them. After the answer to `picture` its
+//! bytes follow.
 
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -15,10 +16,11 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch as state};
+use tokio::sync::{Semaphore, mpsc, watch as state};
 
 use super::link::Request;
 use super::phones::{Phones, Service};
+use super::pictures::{Pictures, Place};
 use super::streams::Message;
 use crate::config::karas_config_dir;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
@@ -95,7 +97,12 @@ struct Shared {
     asked: Mutex<HashMap<String, (i64, String)>>,
     /// Questions are being looked for that aren't drawn yet.
     looks: AtomicBool,
+    pictures: Pictures,
+    /// A large picture takes much memory while it is made smaller, so only few are at once.
+    drawing: Semaphore,
 }
+
+const DRAWN_AT_ONCE: usize = 2;
 
 pub struct Desk {
     shared: Arc<Shared>,
@@ -107,7 +114,14 @@ impl Desk {
     pub fn open(transcripts: Arc<TranscriptStore>) -> Result<Self> {
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
         let (now, _) = state::channel(Now { workspace, ..Now::default() });
-        let shared = Arc::new(Shared { now, transcripts, asked: Mutex::default(), looks: AtomicBool::new(false) });
+        let shared = Arc::new(Shared {
+            now,
+            transcripts,
+            asked: Mutex::default(),
+            looks: AtomicBool::new(false),
+            pictures: Pictures::default(),
+            drawing: Semaphore::new(DRAWN_AT_ONCE),
+        });
 
         let told = Arc::downgrade(&shared);
         live::follow(move |update| {
@@ -292,6 +306,7 @@ impl Service for Desk {
                 "topic" => shared.topic(&mut request, &params).await,
                 "send" => shared.send(&mut request, &params).await,
                 "put" => shared.put(&mut request, &params).await,
+                "picture" => shared.picture(&request, &params).await,
                 "hello" => {
                     let name = params["name"].as_str().unwrap_or_default().to_string();
                     let addresses = phones.addresses();
@@ -378,14 +393,18 @@ impl Shared {
                 (now.session(&address)?.clone(), now.client.clone())
             };
             let (shared, before) = (self.clone(), known.clone());
-            let (load, writing, prompt, pane) = blocking(move || {
+            let (load, read, writing, prompt, pane) = blocking(move || {
                 // Before the session, or a message that gets into it meanwhile would be in neither.
-                let writing = writing(&pane);
+                let writing = writing(&pane).map(|writing| shared.written(&pane, writing));
                 let load = shared.load(&pane, client.as_ref(), limit, before.as_ref());
+                let read = match &load {
+                    TranscriptLoad::Loaded(snapshot) => shared.items(&pane, snapshot),
+                    _ => Vec::new(),
+                };
                 let screen = client.as_ref().filter(|_| asks(&pane));
                 let screen = screen.and_then(|client| client.read_screen(&pane.address, 0).ok());
                 let prompt = screen.and_then(|text| parse_screen_prompt(&text, &pane.blocked_kind));
-                (load, writing, prompt, pane)
+                (load, read, writing, prompt, pane)
             })
             .await?;
 
@@ -412,7 +431,6 @@ impl Shared {
                     about["todos"] = todos(&snapshot);
                     let start = snapshot.total_items - snapshot.items.len();
                     others = snapshot.items.iter().filter_map(from_other).collect();
-                    let read = snapshot.items.iter().map(item).collect();
                     items = sent.update(start, read, writing);
                 }
             }
@@ -522,6 +540,58 @@ impl Shared {
         let path = blocking(move || client.put_file(&address, &name, &bytes)).await??;
         request.say(&json!({ "ok": { "path": path } }));
         Ok(())
+    }
+
+    /// A picture of a conversation, drawn anew: what it is, and then its bytes.
+    async fn picture(self: &Arc<Self>, request: &Request, params: &Value) -> Result<()> {
+        let address = text(params, "session")?.to_string();
+        let id = text(params, "id")?.to_string();
+        let full = params["full"].as_bool().unwrap_or(false);
+        let _turn = self.drawing.acquire().await?;
+        // It scrolled on while others were drawn.
+        if !request.is_wanted() {
+            return Ok(());
+        }
+        let shared = self.clone();
+        let drawn = blocking(move || {
+            let (pane, client) = {
+                let now = shared.now.borrow();
+                (now.session(&address)?.clone(), now.client.clone())
+            };
+            let place = place_of(&pane);
+            // Karas may have been started again since the phone was told.
+            shared.pictures.draw(&place, &id, full, || {
+                let load = shared.load(&pane, client.as_ref(), MOST_ITEMS as usize, None);
+                if let TranscriptLoad::Loaded(snapshot) = load {
+                    shared.items(&pane, &snapshot);
+                }
+            })
+        });
+        let drawn = drawn.await??;
+        request.say(&json!({ "ok": { "type": drawn.kind, "bytes": drawn.bytes.len() } }));
+        request.say_bytes(&drawn.bytes);
+        Ok(())
+    }
+
+    /// What the phone is told of a conversation's items. Looks at the files of their pictures.
+    fn items(&self, pane: &HerdrPane, snapshot: &TranscriptSnapshot) -> Vec<Value> {
+        let place = place_of(pane);
+        snapshot.items.iter().map(|item| self.told(&place, item)).collect()
+    }
+
+    fn told(&self, place: &Place<'_>, of: &ChatItem) -> Value {
+        let mut told = item(of);
+        let pictures = self.pictures.of(place, of);
+        if !pictures.is_empty() {
+            told["pictures"] = pictures.into();
+        }
+        told
+    }
+
+    fn written(&self, pane: &HerdrPane, writing: Writing) -> Written {
+        let place = place_of(pane);
+        let items = writing.items.iter().map(|item| self.told(&place, item)).collect();
+        Written { id: writing.id, items }
     }
 
     /// Sends a message once the session is free to take it. If the phone goes away before that,
@@ -720,6 +790,7 @@ impl Shared {
                     file.remove_bot(id);
                     Ok(())
                 })?;
+                crate::triggers::remove_bot(id)?;
                 Ok(Value::Null)
             }
             "bot.photo" => {
@@ -821,6 +892,21 @@ fn start_folder(sessions: &HerdrSnapshot) -> String {
     })
 }
 
+fn place_of(pane: &HerdrPane) -> Place<'_> {
+    Place {
+        address: &pane.address,
+        session: &pane.session_id,
+        folder: &pane.cwd,
+        is_here: pane.machine().is_none(),
+    }
+}
+
+/// A message as it is being written, as the phone is told of it.
+struct Written {
+    id: String,
+    items: Vec<Value>,
+}
+
 /// What of a conversation the phone has already.
 #[derive(Default)]
 struct Sent {
@@ -835,7 +921,7 @@ impl Sent {
     /// Takes the conversation's items from number `start` on, and gives what to tell the phone:
     /// those `from` the first that is new or different, which replace all it has from there on.
     /// Null if it has all of it.
-    fn update(&mut self, start: usize, mut items: Vec<Value>, writing: Option<Writing>) -> Value {
+    fn update(&mut self, start: usize, mut items: Vec<Value>, writing: Option<Written>) -> Value {
         let read = items.len();
         items.extend(unread(&items, writing));
         let total = start + items.len();
@@ -854,7 +940,7 @@ impl Sent {
     }
 
     /// The same, when only what is being written may have changed.
-    fn write_on(&mut self, writing: Option<Writing>) -> Value {
+    fn write_on(&mut self, writing: Option<Written>) -> Value {
         let had = self.items.split_off(self.read);
         let now = unread(&self.items, writing);
         let same = had.iter().zip(&now).take_while(|(had, now)| had == now).count();
@@ -870,7 +956,7 @@ impl Sent {
 }
 
 /// What is being written, unless it is among what was read by now.
-fn unread(read: &[Value], writing: Option<Writing>) -> Vec<Value> {
+fn unread(read: &[Value], writing: Option<Written>) -> Vec<Value> {
     let Some(writing) = writing else { return Vec::new() };
     let is_it = |id: &str| {
         id.strip_prefix(&writing.id).is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
@@ -878,7 +964,7 @@ fn unread(read: &[Value], writing: Option<Writing>) -> Vec<Value> {
     if read.iter().rev().any(|item| item["id"].as_str().is_some_and(is_it)) {
         return Vec::new();
     }
-    writing.items.iter().map(item).collect()
+    writing.items
 }
 
 fn session(pane: &HerdrPane) -> Value {
@@ -1086,6 +1172,8 @@ fn step(call: &ToolCall) -> Value {
     json!({
         "input": call.input,
         "result": call.result,
+        // Without what stands for its pictures, which an older phone doesn't show.
+        "said": call.said(),
         "diffs": call.diffs.iter().map(|diff| json!({
             "path": diff.path, "text": diff.text,
         })).collect::<Vec<_>>(),
@@ -1143,12 +1231,100 @@ mod tests {
             transcripts: Arc::default(),
             asked: Mutex::default(),
             looks: AtomicBool::new(false),
+            pictures: Pictures::default(),
+            drawing: Semaphore::new(1),
         };
         let (mut request, _phone) = Request::alone();
         let params = json!({ "session": "t1", "text": "hello" });
         let err = shared.send(&mut request, &params).await.unwrap_err();
         assert_eq!(refusal(&err)["zh"], crate::asks::ASKS.1);
         assert!(typed.try_recv().is_err());
+    }
+
+    /// Runs in a process of its own, for the home its conversation is found in.
+    #[test]
+    fn a_phone_gets_the_pictures_of_a_conversation() {
+        const HOME: &str = "KARAS_TEST_PICTURES_HOME";
+        let Some(home) = std::env::var_os(HOME).map(PathBuf::from) else {
+            let home = std::env::temp_dir().join(format!("karas-desk-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(home.join("work")).unwrap();
+            let name = "remote::desk::tests::a_phone_gets_the_pictures_of_a_conversation";
+            let mut test = std::process::Command::new(std::env::current_exe().unwrap());
+            test.args([name, "--exact", "--nocapture"]).env(HOME, &home).env("HOME", &home);
+            let out = test.output().unwrap();
+            let _ = std::fs::remove_dir_all(&home);
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+            return;
+        };
+        let work = home.join("work");
+        image::RgbImage::new(300, 200).save(work.join("shot.png")).unwrap();
+        let blob = "ab".repeat(32);
+        let blobs = home.join(".omp/agent/blobs");
+        std::fs::create_dir_all(&blobs).unwrap();
+        std::fs::copy(work.join("shot.png"), blobs.join(&blob)).unwrap();
+        let records = [
+            json!({ "type": "session", "version": 3, "id": "pics", "cwd": work }),
+            json!({ "type": "message", "id": "a", "message": { "role": "assistant", "content": [
+                { "type": "toolCall", "id": "c", "name": "read", "arguments": { "path": "shot.png" } }] } }),
+            json!({ "type": "message", "id": "b", "message": { "role": "toolResult", "toolCallId": "c", "content": [
+                { "type": "text", "text": "Read image file [image/png]" },
+                { "type": "image", "mimeType": "image/png", "data": format!("blob:sha256:{blob}") }] } }),
+            json!({ "type": "message", "id": "d", "message": { "role": "assistant", "content": [
+                { "type": "text", "text": "Look: ![it](shot.png)" }] } }),
+        ];
+        let sessions = home.join(".omp/agent/sessions/-work");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let lines = records.map(|record| record.to_string()).join("\n") + "\n";
+        std::fs::write(sessions.join("session_pics.jsonl"), lines).unwrap();
+
+        let desk = || {
+            let pane = |address: &str, session: &str| HerdrPane {
+                address: address.into(),
+                agent: "omp".into(),
+                session_id: session.into(),
+                cwd: work.to_string_lossy().into(),
+                ..Default::default()
+            };
+            let panes = vec![pane("t1", "session_pics"), pane("t2", "session_other")];
+            let sessions = HerdrSnapshot { panes, ..Default::default() };
+            let (now, _) = state::channel(Now { sessions, ..Now::default() });
+            Arc::new(Shared {
+                now,
+                transcripts: Arc::default(),
+                asked: Mutex::default(),
+                looks: AtomicBool::new(false),
+                pictures: Pictures::default(),
+                drawing: Semaphore::new(1),
+            })
+        };
+        let run = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        run.block_on(async {
+            let first = desk();
+            let pane = first.now.borrow().session("t1").unwrap().clone();
+            let TranscriptLoad::Loaded(snapshot) = first.load(&pane, None, 60, None) else {
+                panic!("the conversation isn't found")
+            };
+            let items = first.items(&pane, &snapshot);
+            assert_eq!(items.len(), 2);
+            // After a restart nothing was told yet.
+            for shared in [first, desk()] {
+                for item in &items {
+                    let [picture] = &item["pictures"].as_array().unwrap()[..] else { panic!("{item}") };
+                    assert_eq!((&picture["width"], &picture["height"]), (&json!(300), &json!(200)));
+                    let ask = |session: &str| json!({ "session": session, "id": picture["id"], "full": true });
+                    let (request, mut phone) = Request::alone();
+                    shared.picture(&request, &ask("t1")).await.unwrap();
+                    let heard = phone.heard();
+                    let [Message::Text(about), Message::Binary(bytes)] = &heard[..] else { panic!("{heard:?}") };
+                    let about: Value = serde_json::from_str(about).unwrap();
+                    assert_eq!(about["ok"]["bytes"], bytes.len());
+                    assert_eq!(image::load_from_memory(bytes).unwrap().width(), 300);
+                    assert!(shared.picture(&request, &ask("t2")).await.is_err());
+                    assert!(phone.heard().is_empty());
+                }
+            }
+        });
     }
 
     #[test]
@@ -1197,7 +1373,7 @@ mod tests {
             time: String::new(),
             kind: ChatItemKind::Assistant { text: text.into() },
         };
-        let writing = |text: &str| Some(Writing { id: "pi:7".into(), items: vec![say("pi:7", text)] });
+        let writing = |text: &str| Some(Written { id: "pi:7".into(), items: vec![item(&say("pi:7", text))] });
         let read = |items: &[ChatItem]| items.iter().map(item).collect::<Vec<_>>();
         let told = |from: u64, items: &[ChatItem]| {
             json!({ "start": 2, "from": from, "items": read(items) })
@@ -1214,7 +1390,7 @@ mod tests {
         assert_eq!(sent.write_on(writing("One")), Value::Null);
         assert_eq!(sent.write_on(None), Value::Null);
         // One that never got there is gone again.
-        let next = Some(Writing { id: "pi:8".into(), items: vec![say("pi:8", "Two")] });
+        let next = Some(Written { id: "pi:8".into(), items: vec![item(&say("pi:8", "Two"))] });
         assert_eq!(sent.write_on(next), told(5, &[say("pi:8", "Two")]));
         assert_eq!(sent.write_on(None), told(5, &[]));
     }

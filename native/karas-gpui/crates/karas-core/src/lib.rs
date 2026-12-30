@@ -1,8 +1,10 @@
 pub mod activity;
 pub mod asks;
+pub mod blobs;
 pub mod briefing;
 pub mod config;
 pub mod core_setup;
+pub mod embed;
 pub mod far;
 pub mod herdr;
 mod hooks;
@@ -23,6 +25,7 @@ pub mod skills;
 pub mod topic;
 pub mod topic_cli;
 pub mod transcript;
+pub mod triggers;
 pub mod updates;
 pub mod watch;
 pub mod workspace;

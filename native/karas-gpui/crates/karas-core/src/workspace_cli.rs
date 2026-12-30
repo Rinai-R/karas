@@ -201,7 +201,7 @@ pub fn run(args: &[String]) -> Result<String> {
             let _dispatch;
             if let Some(caller) = caller {
                 let file = load_workspace()?.0;
-                let bot = file.bot_at(&caller.address).filter(|_| !start.task.is_empty());
+                let bot = file.bot_itself_at(&caller.address).filter(|_| !start.task.is_empty());
                 if let Some(bot) = bot {
                     let domain = match start.domain.as_str() {
                         "" => repository_of(Path::new(&start.cwd)).unwrap_or_default(),
@@ -281,6 +281,8 @@ pub(crate) fn workers_on<'a>(
         .iter()
         .filter(|p| owned.contains(&p.id) && p.has_agent() && p.side_of.is_empty())
         .filter(|p| p.machine().is_none() && domain_of(p).is_some_and(|d| d == domain))
+        // Where a trigger woke the bot, it leads itself.
+        .filter(|p| file.bot_itself_at(&p.address).is_none())
         // One that hasn't said anything yet is only starting on what it was started for.
         .map(|p| (p, !p.is_working() && !p.needs_attention() && p.turns > 0))
         .collect();

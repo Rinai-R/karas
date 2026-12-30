@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, CursorStyle, Div, Entity, FontWeight, MouseButton, SharedString,
+    AnyElement, App, ClickEvent, CursorStyle, Div, Entity, FontWeight, MouseButton, Pixels, SharedString,
     Stateful, Window, div, hsla, prelude::*, px,
 };
 use karas_core::i18n::{Lang, tr};
@@ -14,6 +14,8 @@ use crate::motion::{modal_backdrop_fade, modal_card_glide, tooltip_view};
 use crate::theme::{KarasTheme, with_alpha};
 
 const FIELD_H: f32 = 34.0;
+/// What a dialog needs beside its body: header, footer and some air.
+pub const AROUND_BODY: f32 = 170.0;
 
 /// A card over the dimmed window. A click beside it or on the cross calls `on_close`.
 pub fn dialog(
@@ -76,6 +78,23 @@ pub fn dialog(
         .on_click(move |_, _, _| on_close())
         .child(modal_card_glide(SharedString::from(format!("{id}-glide")), card));
     modal_backdrop_fade(SharedString::from(format!("{id}-fade")), backdrop)
+}
+
+/// The parts of a long form, which scrolls once it is taller than `most`. It keeps the footer on
+/// screen.
+pub fn scrolled(id: &'static str, parts: Vec<AnyElement>, most: Pixels) -> AnyElement {
+    div()
+        .id(id)
+        .max_h(most)
+        .overflow_y_scroll()
+        // Else the edge would cut the rings and borders of what is in it.
+        .mx(px(-4.0))
+        .px(px(4.0))
+        .flex()
+        .flex_col()
+        .gap(px(18.0))
+        .children(parts.into_iter().map(|part| div().flex_shrink_0().child(part)))
+        .into_any_element()
 }
 
 pub fn label(text: &'static str, th: KarasTheme) -> Div {

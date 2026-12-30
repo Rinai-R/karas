@@ -44,6 +44,7 @@ mod queue_edit;
 mod sends;
 mod settings;
 mod topics;
+mod triggers;
 pub mod updates;
 mod view;
 
@@ -54,6 +55,7 @@ use queue_edit::QueueEdit;
 use sends::{Asked, Origin, Sends};
 use phones::PhonesState;
 use topics::{TopicsState, bot_key};
+use triggers::TriggersState;
 
 use crate::browser::BrowserPane;
 use crate::chat_selection::clear_selection;
@@ -85,6 +87,8 @@ enum ActiveModal {
     None,
     Settings,
     BotEditor,
+    /// The form for one of the bot's triggers, over its editor.
+    Trigger,
     NewChat,
     CommandPalette,
     CloseSession,
@@ -248,6 +252,7 @@ pub struct KarasApp {
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
+    triggers: TriggersState,
     phones: PhonesState,
     core: CoreHost,
     update: updates::Update,
@@ -539,6 +544,7 @@ impl KarasApp {
         })
         .detach();
         let phones = PhonesState::new(&theme, window, cx);
+        let triggers = TriggersState::new(&theme, cx);
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -669,6 +675,7 @@ impl KarasApp {
             bot_prompt_input,
             side_input,
             topics: TopicsState::new(topic_input),
+            triggers,
             phones,
             _bg_tasks: Vec::new(),
         };
@@ -704,6 +711,7 @@ impl KarasApp {
         app._bg_tasks.push(watch_task);
 
         app.start_watching(cx);
+        app.follow_triggers(cx);
         app.keep_up_to_date(cx);
         app.reach_paired_phones(cx);
 
@@ -1222,6 +1230,13 @@ impl KarasApp {
                 ActiveModal::BotEditor if self.bot_is_new => {
                     Some(self.bot_name_input.read(cx).focus_handle(cx))
                 }
+                // Its form had it, and is gone.
+                ActiveModal::BotEditor if self.modal_shown == ActiveModal::Trigger => {
+                    Some(self.focus_handle.clone())
+                }
+                ActiveModal::Trigger => {
+                    Some(self.triggers.fields.name.read(cx).focus_handle(cx))
+                }
                 ActiveModal::RenameSession => {
                     Some(self.session_name_input.read(cx).focus_handle(cx))
                 }
@@ -1270,7 +1285,8 @@ impl KarasApp {
                         &self.bot_prompt_input,
                         &self.session_name_input,
                     ]
-                    .iter()
+                    .into_iter()
+                    .chain(self.triggers.fields.all())
                     .any(|i| i.read(cx).focus_handle(cx).is_focused(window)));
         if stranded {
             let home = if shown == ActiveSurface::Terminal { terminal } else { composer };
