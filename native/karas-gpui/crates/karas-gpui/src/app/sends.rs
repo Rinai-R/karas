@@ -3,7 +3,7 @@
 use gpui::Context;
 use karas_core::herdr::HerdrPane;
 use karas_core::asks::ASKS;
-use karas_core::i18n::tr;
+use karas_core::i18n::{Trouble, tr};
 pub(super) use karas_core::prompt::Answer;
 use karas_core::message::{Message, is_media};
 use karas_core::outbox::{Attachment, Editor, Event, Queued, View};
@@ -307,6 +307,12 @@ impl KarasApp {
     /// The messages that wait for the open session, and how.
     pub(super) fn queue_view(&self) -> View {
         self.active_pane_id.as_deref().map(|id| self.outbox.view(address_in(id))).unwrap_or_default()
+    }
+
+    /// What the message on its way to the open session waits for, if it takes long.
+    pub(super) fn slow_notice(&self) -> Option<&'static str> {
+        let Trouble(en, zh) = self.queue_view().slow?.why();
+        Some(tr(self.lang, en, zh))
     }
 
     pub(super) fn remove_queued(&mut self, id: &str, cx: &mut Context<Self>) {

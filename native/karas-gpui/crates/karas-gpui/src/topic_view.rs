@@ -13,12 +13,15 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::topic::{Member, Post, PostKind, Topic, open_questions};
 use karas_core::workspace::KarasBot;
 
+use crate::app::exits::Exits;
 use crate::mark::Key;
 use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::components::{KarasTextInput, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::mascot::corner;
-use crate::motion::{render_overlay_scrollbar, spinning_svg, tooltip_view};
+use crate::motion::{
+    Inert, come_and_go, render_overlay_scrollbar, spinning_svg, tooltip_view, with_fold,
+};
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
 use crate::theme::{KarasTheme, font_family, with_alpha};
@@ -80,14 +83,11 @@ pub struct TopicPageProps<'a> {
     pub input: Entity<KarasTextInput>,
     pub scroll: ScrollHandle,
     pub panel_open: bool,
+    pub exits: &'a Exits,
     pub confirm_delete: bool,
     pub answering: Option<u64>,
-    /// Members that fit what follows the `@` being typed, and the one Enter takes.
-    pub mentions: Vec<&'a Member>,
-    pub mention_idx: usize,
     pub form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_forms: &'a HashSet<String>,
-    pub banner: Option<&'a str>,
     pub on: OnTopic,
 }
 
@@ -465,16 +465,15 @@ fn activity(p: &TopicPageProps<'_>) -> Vec<AnyElement> {
 }
 
 fn banner(text: &str, th: KarasTheme) -> AnyElement {
-    div()
-        .mb(px(8.0))
+    let banner = div()
         .px(px(11.0))
         .py(px(7.0))
         .rounded(px(9.0))
         .bg(with_alpha(th.fg, 0.06))
         .text_size(px(12.0))
         .text_color(th.fg)
-        .child(text.to_string())
-        .into_any_element()
+        .child(text.to_string());
+    div().pb(px(8.0)).child(banner).into_any_element()
 }
 
 fn composer(p: &TopicPageProps<'_>) -> AnyElement {
@@ -502,9 +501,10 @@ fn composer(p: &TopicPageProps<'_>) -> AnyElement {
                     .on_click(click(&p.on, TopicAction::Answer(None))),
             )
     });
-    let popover = (!p.mentions.is_empty()).then(|| {
-        let picked = p.mention_idx.min(p.mentions.len() - 1);
-        div()
+    let popover = p.exits.here.members.shown().map(|((members, picked), gone)| {
+        let picked = *picked.min(&(members.len() - 1));
+        let popover = div()
+            .key("topic-mentions")
             .absolute()
             .bottom(relative(1.0))
             .left_0()
@@ -517,7 +517,7 @@ fn composer(p: &TopicPageProps<'_>) -> AnyElement {
             .border_color(with_alpha(th.border, 0.85))
             .shadow_lg()
             .occlude()
-            .children(p.mentions.iter().enumerate().map(|(idx, member)| {
+            .children(members.iter().enumerate().map(|(idx, member)| {
                 div()
                     .key(SharedString::from(format!("topic-mention-{}", member.id)))
                     .h(px(30.0))
@@ -532,13 +532,14 @@ fn composer(p: &TopicPageProps<'_>) -> AnyElement {
                     .on_click(click(&p.on, TopicAction::Mention(member.name.clone())))
                     .child(member_avatar(member, p.bots, 18.0, th))
                     .child(div().text_size(px(12.5)).text_color(th.fg).child(member.name.clone()))
-            }))
+            }));
+        come_and_go("topic-mentions-pop", gone, 4.0, popover)
     });
     column(
         div()
             .relative()
             .mb(px(16.0))
-            .children(p.banner.map(|text| banner(text, th)))
+            .child(p.exits.here.banner.reveal("topic-banner", |text| banner(text, th)))
             .children(popover)
             .child(
                 div()
@@ -837,6 +838,12 @@ pub fn render_topic_page(p: TopicPageProps<'_>) -> AnyElement {
                 )
                 .when(!p.topic.archived, |d| d.child(composer(&p))),
         )
-        .when(p.panel_open, |d| d.child(panel(&p)))
+        .child({
+            let inner = p.exits.here.topic_panel.shown().map(|(_, gone)| Inert::when(gone, panel(&p)));
+            let side = div().h_full().flex_shrink_0().overflow_hidden().children(inner);
+            with_fold("topic-panel-fold", p.panel_open, side, |el, t| {
+                el.w(px(PANEL_W * t)).opacity(t.sqrt())
+            })
+        })
         .into_any_element()
 }

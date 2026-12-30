@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, CursorStyle, Div, ElementId, Entity, ExternalPaths,
-    FontWeight, ImageSource, MouseButton, ObjectFit, RenderImage, ScrollDelta, SharedString, Window,
-    canvas, div, hsla, img, prelude::*, px, relative,
+    FontWeight, ImageSource, MouseButton, ObjectFit, RenderImage, ScrollDelta, ScrollHandle,
+    SharedString, Window, canvas, div, hsla, img, prelude::*, px, relative,
 };
 use karas_core::briefing::{MISSING, MISSING_ZH, STALE, STALE_ZH};
 use karas_core::config::KarasConfig;
@@ -26,9 +26,10 @@ use karas_core::sender::Sender;
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
 use crate::app::core_host::CoreNotice;
+use crate::app::exits::Exits;
 use crate::column::{COLUMN_PAD, Place, column_edges, keep_place};
 use crate::mark::Key;
-use crate::command::{Command, Def};
+use crate::command::Command;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
     ComposerDraft, render_attachment_strip, render_file_mention_popover,
@@ -42,7 +43,7 @@ use crate::markdown::{
     LETTER_LINE, MONO_FONT, MarkdownRenderCtx, letter_start, render_markdown_message,
 };
 use crate::motion::{
-    HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
+    HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, come_and_go, ease_out_expo, pulsing_dot,
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
     tooltip_view, with_fold,
 };
@@ -495,6 +496,7 @@ pub struct ChatBodyProps<'a> {
     pub column_dragged: bool,
     pub visible_limit: usize,
     pub pending_prompt: Option<&'a PendingPrompt>,
+    pub exits: &'a Exits,
     pub open_state: &'a OpenState,
     pub agent_steps: &'a HashMap<String, karas_core::transcript::ToolCall>,
     pub running_commands: &'a HashMap<String, karas_core::transcript::Commands>,
@@ -511,10 +513,7 @@ pub struct ChatBodyProps<'a> {
     pub model_search_query: &'a str,
     pub model_menu_open: bool,
     pub effort_menu_open: bool,
-    pub slash_matches: &'a [&'static Def],
-    pub slash_selected_idx: usize,
     pub attachments: &'a [Attachment],
-    pub status_banner: Option<&'a str>,
     pub find_open: bool,
     pub find_input: Entity<KarasTextInput>,
     pub find_query: &'a str,
@@ -525,8 +524,6 @@ pub struct ChatBodyProps<'a> {
     pub edited: Option<&'a str>,
     /// What was written for a session that has ended by now.
     pub unsent: Option<ComposerDraft>,
-    pub file_mentions: &'a [String],
-    pub file_mention_idx: usize,
     pub cb: ChatBodyCallbacks,
 }
 
@@ -880,8 +877,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let older_count = older_in_mem + older_on_disk;
 
     let blocks: Vec<FeedBlock<'_>> = all_blocks.into_iter().skip(block_start).collect();
-    let has_blocks = !blocks.is_empty();
-    let find_needle = if p.find_open {
+    let find = p.exits.here.find.shown();
+    let find_needle = if find.is_some() {
         p.find_query.trim().to_lowercase()
     } else {
         String::new()
@@ -901,8 +898,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     } else {
         0
     };
-    let active_block_idx = matched_block_indices.get(find_active_pos).copied();
-    let matched_block_set: HashSet<usize> = matched_block_indices.iter().copied().collect();
+    let marked = if p.find_open { matched_block_indices.as_slice() } else { &[] };
+    let active_block_idx = marked.get(find_active_pos).copied();
+    let matched_block_set: HashSet<usize> = marked.iter().copied().collect();
     let mut feed_els: Vec<AnyElement> = Vec::new();
     // The room below each of them, where it isn't the usual.
     let mut gaps: Vec<f32> = Vec::new();
@@ -1353,26 +1351,16 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
 
     // Current Model & Effort labels for Composer toolbar.
-    let active_model_id = if !p.transcript.settings.model.is_empty() {
-        p.transcript.settings.model.as_str()
-    } else {
-        p.launch.current_model.as_str()
-    };
+    let active_model_id = active_model(p.transcript, p.launch);
     let active_model_label = if active_model_id.is_empty() {
         tr(lang, "Default model", "默认模型").to_string()
     } else {
         p.launch.model_name(active_model_id)
     };
-    let active_effort = if !p.transcript.settings.effort.is_empty() {
-        p.transcript.settings.effort.as_str()
-    } else if !p.launch.current_effort.is_empty() {
-        p.launch.current_effort.as_str()
-    } else {
-        "medium"
-    };
+    let active_effort = active_effort(p.transcript, p.launch);
     let available_efforts = p.launch.efforts_for(active_model_id);
 
-    let model_popover = p.model_menu_open.then(|| {
+    let model_popover = p.exits.here.models.shown().map(|(active_model_id, gone)| {
         let mq = p.model_search_query.trim().to_lowercase();
         let mut matched: Vec<&karas_core::models::AgentModelOption> = p
             .launch
@@ -1558,8 +1546,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             );
         }
 
-        popover_entrance(
+        come_and_go(
             "cmp-model-pop-anim",
+            gone,
+            4.0,
             div()
                 .key("composer-model-popover")
                 .occlude()
@@ -1647,7 +1637,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
 
     // Optional Effort picker popover.
-    let effort_popover = p.effort_menu_open.then(|| {
+    let effort_popover = p.exits.here.efforts.shown().map(|(active_effort, gone)| {
         let levels = if available_efforts.is_empty() {
             vec![
                 "low".to_string(),
@@ -1660,7 +1650,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         };
         let mut pills = Vec::new();
         for lvl in levels {
-            let selected = lvl == active_effort;
+            let selected = lvl == *active_effort;
             let l_clone = lvl.clone();
             let cb = p.cb.on_select_effort.clone();
             pills.push(
@@ -1696,8 +1686,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     .into_any_element(),
             );
         }
-        popover_entrance(
+        come_and_go(
             "cmp-effort-pop-anim",
+            gone,
+            4.0,
             div()
                 .key("composer-effort-popover")
                 .occlude()
@@ -1725,17 +1717,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         th,
         p.cb.on_remove_attachment.clone(),
     );
-    let slash_popover = (!p.slash_matches.is_empty()).then(|| {
-        popover_entrance(
-            "chat-slash-pop-anim",
-            div().child(render_slash_popover(
-                p.slash_matches,
-                p.slash_selected_idx,
-                th,
-                lang,
-                p.cb.on_pick_slash_cmd.clone(),
-            )),
-        )
+    // In a flex box the room below them counts.
+    let below_composer = |list: AnyElement| div().flex().flex_col().child(list).into_any_element();
+    let slash_popover = p.exits.here.commands.reveal("chat-slash-pop", |(commands, picked)| {
+        let on_pick = p.cb.on_pick_slash_cmd.clone();
+        below_composer(render_slash_popover(commands, *picked, th, lang, on_pick))
     });
     let queue_strip = render_prompt_queue_strip(
         p.queue,
@@ -1748,16 +1734,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         p.cb.on_remove_queued.clone(),
         p.cb.on_resume_queue.clone(),
     );
-    let file_mention_popover = (!p.file_mentions.is_empty()).then(|| {
-        popover_entrance(
-            "chat-file-mention-pop-anim",
-            div().child(render_file_mention_popover(
-                p.file_mentions,
-                p.file_mention_idx,
-                th,
-                p.cb.on_pick_file_mention.clone(),
-            )),
-        )
+    let file_mention_popover = p.exits.here.files.reveal("chat-file-pop", |(files, picked)| {
+        let on_pick = p.cb.on_pick_file_mention.clone();
+        below_composer(render_file_mention_popover(files, *picked, th, on_pick))
     });
     let on_attach = p.cb.on_attach_file.clone();
     let on_model_btn = p.cb.on_toggle_model_menu.clone();
@@ -1765,22 +1744,19 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let on_send = p.cb.on_send.clone();
     let on_interrupt = p.cb.on_interrupt.clone();
 
-    let prompt_card = p.pending_prompt.map(|prompt| {
-        rise_in(
-            "chat-prompt-card-rise",
-            8.0,
-            200,
-            div().w_full().max_w(column_w).mx_auto().child(
-                render_pending_prompt_card(
-                    prompt,
-                    th,
-                    lang,
-                    p.cb.on_answer_prompt.clone(),
-                    p.cb.on_submit_prompt.clone(),
-                    p.cb.on_cancel_prompt.clone(),
-                ),
-            ),
-        )
+    let prompt_card = SharedString::from(format!("chat-prompt-{}", pane.id));
+    let prompt_card = p.exits.here.prompt.reveal(prompt_card, |prompt| {
+        let card = render_pending_prompt_card(
+            prompt,
+            th,
+            lang,
+            p.cb.on_answer_prompt.clone(),
+            p.cb.on_submit_prompt.clone(),
+            p.cb.on_cancel_prompt.clone(),
+        );
+        // In a flex box the room below it counts.
+        let card = div().w_full().max_w(column_w).flex().flex_col().child(card);
+        div().w_full().flex().justify_center().child(card).into_any_element()
     });
 
     let stop_btn = (is_working && p.pending_prompt.is_none()).then(|| {
@@ -1860,7 +1836,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .flex()
         .flex_col()
         .items_center()
-        .children(prompt_card)
+        .child(prompt_card)
         .child(
             div()
                 .w_full()
@@ -1871,19 +1847,17 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .children(todo_line)
                 .child(todo_list)
                 .children(queue_strip)
-                .when_some(p.status_banner, |d, msg| {
-                    d.child(
-                        div()
-                            .mb(px(6.0))
-                            .px(px(10.0))
-                            .py(px(5.0))
-                            .rounded(px(7.0))
-                            .bg(with_alpha(th.primary, 0.14))
-                            .text_size(px(11.5))
-                            .text_color(th.fg)
-                            .child(msg.to_string()),
-                    )
-                })
+                .child(p.exits.here.banner.reveal("chat-banner", |text| {
+                    let banner = div()
+                        .px(px(10.0))
+                        .py(px(5.0))
+                        .rounded(px(7.0))
+                        .bg(with_alpha(th.primary, 0.14))
+                        .text_size(px(11.5))
+                        .text_color(th.fg)
+                        .child(text.clone());
+                    div().pb(px(6.0)).child(banner).into_any_element()
+                }))
                 .child(
                     div()
                         .w_full()
@@ -2176,8 +2150,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 }),
                         ),
                 )
-                .children(slash_popover)
-                .children(file_mention_popover)
+                .child(slash_popover)
+                .child(file_mention_popover)
                 .children(model_popover)
                 .children(effort_popover),
         );
@@ -2201,10 +2175,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let on_wheel_up = p.cb.on_wheel_up.clone();
     let on_drop_paths = p.cb.on_drop_paths.clone();
     let on_jump = p.cb.on_jump_to_latest.clone();
-    let max_scroll_y = f32::from(p.chat_scroll_handle.max_offset().y);
-    let cur_scroll_y = f32::from(p.chat_scroll_handle.offset().y);
-    let actually_scrolled_up = max_scroll_y > 40.0 && cur_scroll_y > -max_scroll_y + 64.0;
-    let show_jump_pill = !p.chat_pinned_bottom && actually_scrolled_up && has_blocks;
 
     // Every one is a child of the feed itself, so `scroll_to_item` finds what was searched for.
     gaps.resize(feed_els.len(), FEED_GAP);
@@ -2251,8 +2221,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let on_edge_scroll = p.cb.on_feed_scroll.clone();
     let selection_bar = render_selection_bar(
-        Surface::Main,
-        &p.chat_scroll_handle,
+        p.exits.here.selection.shown(),
         vec![
             SelectionAction {
                 id: "sel-quote",
@@ -2353,7 +2322,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     d.child(under_header(p.cfg, th))
                 })
                 .children(render_overlay_scrollbar(&p.chat_scroll_handle, th))
-                .when(p.find_open, |d| {
+                .when_some(find, |d, (_, gone)| {
                     let on_prev = p.cb.on_find_prev.clone();
                     let on_next = p.cb.on_find_next.clone();
                     let on_close = p.cb.on_find_close.clone();
@@ -2449,10 +2418,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .absolute()
                             .top(px(10.0))
                             .right(px(20.0))
-                            .child(popover_entrance("chat-find-bar-anim", find_bar)),
+                            .child(come_and_go("chat-find-bar-anim", gone, 4.0, find_bar)),
                     )
                 })
-                .when(show_jump_pill, |d| {
+                .when_some(p.exits.here.jump.shown(), |d, (_, gone)| {
                     let pill = div()
                         .key("chat-jump-latest-btn")
                         .h(px(28.0))
@@ -2484,11 +2453,27 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .right_0()
                             .flex()
                             .justify_center()
-                            .child(rise_in("chat-jump-pill-anim", 6.0, 180, pill)),
+                            .child(come_and_go("chat-jump-pill-anim", gone, 6.0, pill)),
                     )
                 }),
         )
         .child(composer)
+}
+
+/// The model a session runs, or will once it starts.
+pub(crate) fn active_model<'a>(t: &'a TranscriptSnapshot, launch: &'a AgentLaunch) -> &'a str {
+    if t.settings.model.is_empty() { &launch.current_model } else { &t.settings.model }
+}
+
+pub(crate) fn active_effort<'a>(t: &'a TranscriptSnapshot, launch: &'a AgentLaunch) -> &'a str {
+    let efforts = [t.settings.effort.as_str(), launch.current_effort.as_str(), "medium"];
+    efforts.into_iter().find(|effort| !effort.is_empty()).unwrap_or_default()
+}
+
+/// The end of the conversation is out of sight.
+pub(crate) fn is_away_from_end(scroll: &ScrollHandle) -> bool {
+    let end = f32::from(scroll.max_offset().y);
+    end > 40.0 && f32::from(scroll.offset().y) > -end + 64.0
 }
 
 /// Whether `m` is the model a session reports, with or without its provider prefix.

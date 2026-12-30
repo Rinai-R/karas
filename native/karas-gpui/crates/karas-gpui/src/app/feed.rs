@@ -24,7 +24,7 @@ use futures::StreamExt;
 use super::{KarasApp, Origin, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::is_model_selected;
-use crate::motion::{HDS_SPRING, REVEAL_CLOSE};
+use crate::motion::{HDS_SPRING, Inert, REVEAL_CLOSE};
 use crate::side_chat::{
     SIDE_CHAT_W, SideChatCallbacks, SideChatProps, compose_question, first_message, quote_block,
     render_side_chat,
@@ -119,7 +119,10 @@ impl KarasApp {
                 // Until its agent reports a session, any transcript found for the
                 // directory would be another session's.
                 self.side_pane()
-                    .filter(|p| self.side_open && !p.session_id.is_empty())
+                    .filter(|p| {
+                        let shown = self.side_open || self.exits.here.side.is_leaving();
+                        shown && !p.session_id.is_empty()
+                    })
                     .cloned(),
                 SIDE_FEED_ITEMS,
             ),
@@ -671,7 +674,8 @@ impl KarasApp {
         window: AnyWindowHandle,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let panel = self.side_open.then(|| self.render_side_panel(window, cx));
+        let panel = self.exits.here.side.shown();
+        let panel = panel.map(|(_, gone)| Inert::when(gone, self.render_side_panel(window, cx)));
         let target = if self.side_open { 1.0 } else { 0.0 };
         div()
             .h_full()
@@ -720,6 +724,7 @@ impl KarasApp {
             quotes: self.side_quotes.get(main).map_or(&[], Vec::as_slice),
             input: self.side_input.clone(),
             scroll: self.side_scroll.clone(),
+            selection_bar: self.exits.here.side_selection.shown(),
             openui_form_state: &self.openui_form_state,
             submitted_openui: &self.submitted_openui,
             cb: SideChatCallbacks {

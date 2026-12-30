@@ -3,15 +3,15 @@
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Bounds, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Point, SharedString, Window, div, point,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId,
+    InspectorElementId, LayoutId, Pixels, Point, SharedString, Window, div, point,
     prelude::*, px,
 };
 
-use crate::motion::ease_out_expo;
+use crate::motion::come_and_go;
 
 /// `TAB_SPRING`'s natural frequency: it is critically damped, so this alone describes it.
 const OMEGA: f32 = 20.5;
@@ -23,33 +23,36 @@ pub type ListOrigin = Rc<Cell<Point<Pixels>>>;
 /// The rows of a list, each known by a key that it keeps wherever in the list it goes.
 #[derive(Default)]
 pub struct GlideList {
-    rows: Vec<(SharedString, AnyElement)>,
+    rows: Vec<(SharedString, bool, AnyElement)>,
     keys: HashSet<SharedString>,
 }
 
 impl GlideList {
     pub fn push(&mut self, key: impl Into<SharedString>, row: AnyElement) {
+        self.push_or_fold(key, false, row);
+    }
+
+    /// As [`push`](Self::push). A row that is `gone` takes no room anymore, and fades on its way
+    /// to the one it folds into.
+    pub fn push_or_fold(&mut self, key: impl Into<SharedString>, gone: bool, row: AnyElement) {
         let mut key = key.into();
         // The same session can be listed twice. Only its first row takes over the motion.
         while !self.keys.insert(key.clone()) {
             key = format!("{key}'").into();
         }
-        self.rows.push((key, row));
+        self.rows.push((key, gone, row));
     }
 
     pub fn into_rows(self, origin: &ListOrigin) -> impl Iterator<Item = Glide> {
-        self.rows.into_iter().map(|(key, row)| Glide {
+        self.rows.into_iter().map(|(key, gone, row)| Glide {
             id: key.into(),
             origin: origin.clone(),
-            row: div()
-                .w_full()
-                .child(row)
-                .with_animation(
-                    "enter",
-                    Animation::new(Duration::from_millis(180)).with_easing(ease_out_expo),
-                    |el, t| el.opacity(t),
-                )
-                .into_any_element(),
+            row: come_and_go(
+                "enter",
+                gone,
+                0.0,
+                div().w_full().when(gone, |d| d.h(px(0.0))).child(row),
+            ),
         })
     }
 }

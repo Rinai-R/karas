@@ -1,6 +1,6 @@
 use super::*;
 
-fn with_screen(core: &FakeCore) {
+pub(super) fn with_screen(core: &FakeCore) {
     let address = core.add_session("omp", "work");
     core.print(&address, "\x1b[2J\x1b[Htop line\r\n\x1b[32mgreen\x1b[0m 中文 wide\r\n> ");
     core.reply(&address, "Hello.");
@@ -10,7 +10,7 @@ fn screen(t: &mut E2e) -> Vec<String> {
     t.app(|app, cx| app.terminal_view.read(cx).screen())
 }
 
-fn show_terminal(t: &mut E2e) {
+pub(super) fn show_terminal(t: &mut E2e) {
     t.until_text("Hello.");
     t.click("hdr-mode-term");
     t.until("the terminal's screen", |t| screen(t).first().is_some_and(|row| row == "top line"));
@@ -224,7 +224,7 @@ fn cell(t: &mut E2e, col: usize, row: usize) -> Point<Pixels> {
 }
 
 /// Has the program clear its screen and print this.
-fn print(t: &mut E2e, output: &str) {
+pub(super) fn print(t: &mut E2e, output: &str) {
     t.core.print("t1", &format!("\x1b[2J\x1b[H{output}"));
     t.run(100);
 }

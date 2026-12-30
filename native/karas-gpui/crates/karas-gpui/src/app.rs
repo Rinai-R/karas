@@ -36,6 +36,7 @@ mod composer;
 pub mod core_host;
 #[cfg(test)]
 mod e2e;
+pub mod exits;
 mod feed;
 mod inspector;
 mod launch;
@@ -51,6 +52,7 @@ mod view;
 
 use composer::DictationRun;
 use core_host::CoreHost;
+use exits::Exits;
 use feed::{Feed, FeedSlot, SidePending};
 use queue_edit::QueueEdit;
 use sends::{Asked, Origin};
@@ -70,7 +72,6 @@ use crate::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, Review};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
-use crate::motion::LEAVE;
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
@@ -94,6 +95,17 @@ enum ActiveModal {
     CommandPalette,
     CloseSession,
     RenameSession,
+}
+
+impl ActiveModal {
+    const ALL: [Self; 6] = [
+        Self::Settings,
+        Self::BotEditor,
+        Self::NewChat,
+        Self::CommandPalette,
+        Self::CloseSession,
+        Self::RenameSession,
+    ];
 }
 
 pub struct KarasApp {
@@ -212,8 +224,7 @@ pub struct KarasApp {
     active_modal: ActiveModal,
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
-    /// The modal fading out, and the timer that ends it.
-    modal_leaving: Option<(ActiveModal, gpui::Task<()>)>,
+    exits: Exits,
     lightbox_item: Option<LightboxItem>,
     lightbox_zoom: f32,
     settings_page: SettingsPage,
@@ -640,7 +651,7 @@ impl KarasApp {
             status_banner: None,
             active_modal: ActiveModal::None,
             modal_shown: ActiveModal::None,
-            modal_leaving: None,
+            exits: Exits::default(),
             lightbox_item: None,
             lightbox_zoom: 1.0,
             settings_page: SettingsPage::Home,
@@ -922,19 +933,8 @@ impl KarasApp {
 
     /// Notices what the last frame showed and this one doesn't, and keeps it for its way out.
     fn track_leaving(&mut self, cx: &mut Context<Self>) {
-        if self.active_modal != self.modal_shown {
-            let left = std::mem::replace(&mut self.modal_shown, self.active_modal);
-            self.modal_leaving = (self.active_modal == ActiveModal::None).then(|| {
-                let end = cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(LEAVE).await;
-                    let _ = this.update(cx, |app, cx| {
-                        app.modal_leaving = None;
-                        cx.notify();
-                    });
-                });
-                (left, end)
-            });
-        }
+        self.modal_shown = self.active_modal;
+        self.track_exits(cx);
     }
 
     fn active_bot(&self) -> Option<&KarasBot> {
@@ -1292,7 +1292,17 @@ impl KarasApp {
         if hidden_phone_field && self.active_modal != ActiveModal::None {
             return window.focus(&self.focus_handle, cx);
         }
+        // It is still drawn for a moment, but what is typed isn't meant for it anymore.
+        let in_closed_field = [
+            (self.search_open, &self.search_input),
+            (self.chat_find_open, &self.chat_find_input),
+            (self.model_menu_open, &self.model_search_input),
+            (self.side_open, &self.side_input),
+        ]
+        .iter()
+        .any(|(open, input)| !open && input.read(cx).focus_handle(cx).is_focused(window));
         let stranded = misplaced
+            || in_closed_field
             || hidden_phone_field
             || hidden_composer
             || window.focused(cx).is_none()

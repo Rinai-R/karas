@@ -199,6 +199,9 @@ fn text_in_a_message_from_another_session_is_selected_and_copied() {
         let copied = |t: &mut E2e, from: Point<Pixels>, to: Point<Pixels>| {
             t.drag(from, to);
             t.keys("cmd-c");
+            // What says so moves the text up, and down again once it goes.
+            t.until("nothing said of it", |t| t.app(|app, _| app.status_banner.is_none()));
+            t.run(500);
             t.clipboard()
         };
         let whole = |at: Bounds<Pixels>| {

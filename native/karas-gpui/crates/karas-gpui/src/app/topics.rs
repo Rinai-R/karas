@@ -289,6 +289,28 @@ impl KarasApp {
         }
     }
 
+    /// What to say of the open topic if no bot leads it.
+    pub(super) fn leaderless(&self) -> Option<&'static str> {
+        let topic = self.topics.topic().filter(|t| !t.archived && t.leader().is_none());
+        topic.map(|_| {
+            tr(
+                self.lang,
+                "No bot leads this topic. Add one to go on.",
+                "这个话题没有机器人带队，加一个机器人才能继续。",
+            )
+        })
+    }
+
+    pub(super) fn is_topic_panel_open(&self) -> bool {
+        self.topics.is_shown() && self.topics.panel
+    }
+
+    /// Members that can be picked for the `@` being typed, and the one Enter takes.
+    pub(super) fn offered_members(&self, cx: &Context<Self>) -> Option<(Vec<Member>, usize)> {
+        let fit = self.topic_mentions(self.topics.input.read(cx).text());
+        (!fit.is_empty()).then(|| (fit.into_iter().cloned().collect(), self.topics.mention_idx))
+    }
+
     /// Members that fit the `@` being typed.
     fn topic_mentions(&self, text: &str) -> Vec<&Member> {
         let Some(topic) = self.topics.topic() else { return Vec::new() };
@@ -553,14 +575,6 @@ impl KarasApp {
         let is_in = |bot: &str| topic.members.iter().any(|m| m.bot == bot);
         let mut candidates = self.topic_candidates();
         candidates.retain(|c| c.bot.is_none_or(|b| !is_in(&b.id)));
-        let leaderless = (!topic.archived && topic.leader().is_none()).then(|| {
-            tr(
-                lang,
-                "No bot leads this topic. Add one to go on.",
-                "这个话题没有机器人带队，加一个机器人才能继续。",
-            )
-        });
-        let text = self.topics.input.read(cx).text().to_string();
         let page = render_topic_page(TopicPageProps {
             topic,
             posts: &self.topics.posts,
@@ -575,13 +589,11 @@ impl KarasApp {
             input: self.topics.input.clone(),
             scroll: self.topics.scroll.clone(),
             panel_open: self.topics.panel,
+            exits: &self.exits,
             confirm_delete: self.topics.confirm_delete,
             answering: self.topics.answering,
-            mentions: self.topic_mentions(&text),
-            mention_idx: self.topics.mention_idx,
             form_state: &self.openui_form_state,
             submitted_forms: &self.submitted_openui,
-            banner: self.status_banner.as_deref().or(leaderless),
             on,
         });
         Some((header, page))
