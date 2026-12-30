@@ -65,9 +65,12 @@ fn a_topic_calls_its_lead_and_shows_what_members_post() {
         assert!(run["labels"]["karas.topic"].is_null());
         assert!(run["argv"].as_array().unwrap().last().unwrap().as_str().unwrap().contains("What is left"));
 
-        // It is listed as the bot, not among the chats.
         t.until("the member at work", |t| !t.all("topic-activity-").is_empty());
-        assert!(t.row("t2").is_none() && t.row("t1").is_some());
+        // It is listed as the bot, not among the chats. That is read from another file, so it may
+        // come a moment later.
+        t.until("only the other session among the chats", |t| {
+            t.row("t2").is_none() && t.row("t1").is_some()
+        });
         member_says(t, "Bea", "Only the **notes**.", false);
         t.until_text("Only the notes.");
         t.core.reply("t2", "Posted.");
