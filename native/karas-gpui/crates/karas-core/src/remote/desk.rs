@@ -1,8 +1,8 @@
 //! What a paired phone can see and do: the user's bots, sessions and topics.
 //!
-//! A request is `{"method", "params"}`, and an answer `{"ok"}` or `{"error"}`. `home`, `chat` and
-//! `topic` go on: they answer again whenever something they show has changed, until the phone
-//! ends them.
+//! A request is `{"method", "params"}`, and an answer `{"ok"}` or `{"error"}`, with `zh` beside it
+//! if that is known in Chinese. `home`, `chat` and `topic` go on: they answer again whenever
+//! something they show has changed, until the phone ends them.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -22,6 +22,7 @@ use super::phones::{Phones, Service};
 use super::streams::Message;
 use crate::config::karas_config_dir;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::i18n::Trouble;
 use crate::live::{self, Update};
 use crate::models::{effort_switch_command, load_agent_models_cached, model_switch_command};
 use crate::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
@@ -62,18 +63,23 @@ struct Now {
     topic_changes: u64,
 }
 
+const NO_BOT: Trouble = Trouble("this bot is gone", "这个机器人已经不在了");
+
 impl Now {
     fn client(&self) -> Result<HerdrClient> {
-        self.client.clone().context("herdr-core isn't running on this computer")
+        self.client.clone().context(Trouble(
+            "herdr-core isn't running on this computer",
+            "这台电脑上的 herdr-core 没有运行",
+        ))
     }
 
     fn session(&self, address: &str) -> Result<&HerdrPane> {
         let found = self.sessions.panes.iter().find(|p| p.address == address);
-        found.context("this session is over")
+        found.context(Trouble("this session is over", "这个会话已经结束"))
     }
 
     fn bot(&self, id: &str) -> Result<&KarasBot> {
-        self.workspace.bots.iter().find(|b| b.id == id).context("this bot is gone")
+        self.workspace.bots.iter().find(|b| b.id == id).context(NO_BOT)
     }
 
     fn note(&self, topic: &str) -> TopicNote {
@@ -303,7 +309,7 @@ impl Service for Desk {
                 }
             };
             if let Err(err) = done {
-                request.say(&json!({ "error": format!("{err:#}") }));
+                request.say(&refusal(&err));
             }
         });
     }
@@ -453,7 +459,8 @@ impl Shared {
             let (client, topic, change) = {
                 let now = now.borrow_and_update();
                 let topic = now.topics.iter().find(|t| t.id == id).cloned();
-                (now.client()?, topic.context("this topic is gone")?, now.topic_changes)
+                let topic = topic.context(Trouble("this topic is gone", "这个话题已经不在了"))?;
+                (now.client()?, topic, now.topic_changes)
             };
             if read_at != Some(change) {
                 read_at = Some(change);
@@ -482,7 +489,10 @@ impl Shared {
     async fn put(&self, request: &mut Request, params: &Value) -> Result<()> {
         let address = text(params, "session")?.to_string();
         let size = params["size"].as_u64().context("size is missing")? as usize;
-        ensure!(size <= LARGEST_FILE, "this file is too large, 32 MB is the most");
+        ensure!(
+            size <= LARGEST_FILE,
+            Trouble("this file is too large, 32 MB is the most", "文件太大，最多 32 MB")
+        );
         let name = Path::new(text(params, "name")?).file_name().context("not a name")?;
         let name = name.to_string_lossy().into_owned();
         let client = {
@@ -511,14 +521,21 @@ impl Shared {
         let words = maybe(params, "text");
         let files = params["files"].as_array().into_iter().flatten();
         let files: Vec<_> = files.filter_map(|f| f.as_str().map(str::to_string)).collect();
-        ensure!(!words.is_empty() || !files.is_empty(), "there is nothing to send");
+        let empty = words.is_empty() && files.is_empty();
+        ensure!(!empty, Trouble("there is nothing to send", "没有可发的内容"));
         let mut now = self.now.subscribe();
         let mut told = false;
         let (client, message) = loop {
             {
                 let now = now.borrow_and_update();
                 let pane = now.session(&address)?;
-                ensure!(pane.has_agent(), "a plain terminal would run what it is told");
+                ensure!(
+                    pane.has_agent(),
+                    Trouble(
+                        "a plain terminal would run what it is told",
+                        "这是普通终端，发过去的内容会被当成命令执行"
+                    )
+                );
                 if !pane.is_working() && !asks(pane) {
                     break (now.client()?, crate::message::Message::new(Some(pane), &words, files));
                 }
@@ -613,14 +630,14 @@ impl Shared {
                 let id = text(params, "id")?;
                 let load = self.load(&pane, Some(&client), MOST_ITEMS as usize, None);
                 let TranscriptLoad::Loaded(snapshot) = load else {
-                    bail!("the conversation can't be read");
+                    bail!(Trouble("the conversation can't be read", "读不到这个会话的对话"));
                 };
                 let found = snapshot.items.iter().rev().find_map(|item| match &item.kind {
                     ChatItemKind::Tool(call) if item.id == id => Some(step(call)),
                     ChatItemKind::Thinking { text } if item.id == id => Some(json!({ "text": text })),
                     _ => None,
                 });
-                found.context("this step is too far back")
+                found.context(Trouble("this step is too far back", "这一步太早了，读不到"))
             }
             "models" => {
                 let (pane, _) = session()?;
@@ -637,7 +654,10 @@ impl Shared {
             }
             "model" | "effort" => {
                 let (pane, client) = session()?;
-                ensure!(!pane.is_working() && !asks(&pane), "it is busy, try again when it is done");
+                ensure!(
+                    !pane.is_working() && !asks(&pane),
+                    Trouble("it is busy, try again when it is done", "它正忙，等它做完再试")
+                );
                 let to = text(params, "to")?;
                 ensure!(!to.contains(char::is_control), "not a name");
                 let agent = pane.display_agent();
@@ -645,7 +665,9 @@ impl Shared {
                     "model" => model_switch_command(agent, to),
                     _ => effort_switch_command(agent, to),
                 };
-                client.send_text(&pane.address, &command.context("this agent can't change that")?)?;
+                let command = command
+                    .context(Trouble("this agent can't change that", "这个智能体不支持切换"))?;
+                client.send_text(&pane.address, &command)?;
                 Ok(Value::Null)
             }
             "start" => self.start(params),
@@ -664,14 +686,14 @@ impl Shared {
             }
             "bot.save" => {
                 let (id, name) = (maybe(params, "id"), text(params, "name")?.to_string());
-                ensure!(!name.is_empty(), "a bot needs a name");
+                ensure!(!name.is_empty(), Trouble("a bot needs a name", "机器人需要一个名字"));
                 let (_, _, id) = update_workspace(|file| {
                     let new = id.is_empty();
                     let id = if new { format!("bot-{}", uuid::Uuid::new_v4()) } else { id };
                     if new {
                         file.bots.push(KarasBot { id: id.clone(), ..Default::default() });
                     }
-                    let bot = file.bots.iter_mut().find(|b| b.id == id).context("this bot is gone")?;
+                    let bot = file.bots.iter_mut().find(|b| b.id == id).context(NO_BOT)?;
                     bot.name = name;
                     bot.base_prompt = maybe(params, "prompt");
                     if let Some(mascot) = params["mascot"].as_str() {
@@ -703,7 +725,7 @@ impl Shared {
                 let folder = Some(maybe(params, "folder")).filter(|f| !f.is_empty()).unwrap_or(folder);
                 let mut members = Vec::new();
                 for id in params["bots"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    let bot = bots.iter().find(|b| b.id == id).context("this bot is gone")?;
+                    let bot = bots.iter().find(|b| b.id == id).context(NO_BOT)?;
                     members.push(Member::new(bot.name.trim(), &bot.id, "omp"));
                 }
                 for agent in params["agents"].as_array().into_iter().flatten().filter_map(Value::as_str) {
@@ -741,7 +763,7 @@ impl Shared {
                 topics()?.archive(text(params, "topic")?, "", "")?;
                 Ok(Value::Null)
             }
-            _ => bail!("this Karas is too old for that"),
+            _ => bail!(Trouble("this Karas is too old for that", "电脑上的 Karas 太旧，请先更新")),
         }
     }
 
@@ -1000,6 +1022,14 @@ fn step(call: &ToolCall) -> Value {
 /// Where the pairings are kept.
 pub fn phones_dir() -> PathBuf {
     karas_config_dir().join("phones")
+}
+
+fn refusal(err: &anyhow::Error) -> Value {
+    let mut answer = json!({ "error": format!("{err:#}") });
+    if let Some(Trouble(_, zh)) = err.downcast_ref() {
+        answer["zh"] = json!(zh);
+    }
+    answer
 }
 
 #[cfg(test)]

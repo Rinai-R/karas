@@ -14,6 +14,8 @@ type Stay = {
   /** Keeps the app running in the background, and says so with `text`. */
   start(text: string): Promise<void>
   stop(): Promise<void>
+  /** Sets the language of what Android itself shows of the app. Empty for the phone's. */
+  speak(language: string): void
   /** Whether notifications are allowed. */
   isAllowed(): boolean
   notify(notice: Shown): void

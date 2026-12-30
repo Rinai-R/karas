@@ -77,7 +77,7 @@ class StayService : Service() {
     return NotificationCompat.Builder(this, STAY)
       .setSmallIcon(R.drawable.karas_feather)
       .setContentTitle(applicationInfo.loadLabel(packageManager))
-      .setContentText(text ?: getString(R.string.stay_text))
+      .setContentText(text ?: worded(this).getString(R.string.stay_text))
       .setContentIntent(open(this, null))
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setOngoing(true)
@@ -97,8 +97,6 @@ class StayService : Service() {
 
   companion object {
     private var running: StayService? = null
-
-    private fun kept(context: Context) = context.getSharedPreferences("stay", Context.MODE_PRIVATE)
 
     fun isWanted(context: Context) = kept(context).getBoolean(ON, false)
 

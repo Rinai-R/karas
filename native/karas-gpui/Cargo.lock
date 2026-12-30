@@ -3083,7 +3083,7 @@ dependencies = [
 
 [[package]]
 name = "karas-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3111,7 +3111,7 @@ dependencies = [
 
 [[package]]
 name = "karas-gpui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

@@ -20,6 +20,6 @@ bun run typecheck && bun run test
 
 ## Releases
 
-A tag such as `v0.4.0` releases the Android app together with the Mac app. The version in `app.json` has to be the same. It is signed with the key in the repository's secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_CERTIFICATE_SHA256`. Android only installs an update that is signed with the same key, so it must not get lost.
+A tag such as `v0.3.1` releases the Android app together with the Mac app. The version in `app.json` has to be the same. It is signed with the key in the repository's secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_CERTIFICATE_SHA256`. Android only installs an update that is signed with the same key, so it must not get lost.
 
 The iPhone app is only built for the simulator. Installing it on a phone takes an Apple developer account.

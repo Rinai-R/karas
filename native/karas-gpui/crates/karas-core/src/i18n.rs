@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 /// Supported UI languages for Karas.
@@ -45,6 +47,18 @@ pub fn tr(lang: Lang, en: &'static str, zh: &'static str) -> &'static str {
         Lang::En => en,
     }
 }
+
+/// What went wrong, in English and Chinese. Logs and the command line have it in English.
+#[derive(Debug, Clone, Copy)]
+pub struct Trouble(pub &'static str, pub &'static str);
+
+impl fmt::Display for Trouble {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for Trouble {}
 
 #[cfg(test)]
 mod tests {

@@ -15,11 +15,19 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::i18n::Trouble;
+
 const INDEX: &str = "karas.topics";
 const PART_BYTES: usize = 512 * 1024;
 const MAX_TEXT_BYTES: usize = 100 * 1024;
 /// How often members may be called before the user speaks again, so they can't go on forever.
 pub const CALL_LIMIT: u32 = 60;
+
+const NO_TITLE: Trouble = Trouble("a topic needs a title", "话题需要一个标题");
+const ARCHIVED: Trouble = Trouble("this topic is archived", "这个话题已经归档");
+const NOT_IN_IT: Trouble = Trouble("it isn't in this topic", "它不在这个话题里");
+const TOO_BUSY: Trouble = Trouble("the topics are too busy; try again", "话题正忙，请再试一次");
+
 /// Headlines a call carries besides the posts it is about.
 const HEADLINES: usize = 12;
 /// Headlines a note carries.
@@ -244,8 +252,9 @@ impl<D: Docs> Topics<D> {
     /// The first member leads, so it has to be a bot.
     pub fn create(&self, title: &str, folder: &str, members: Vec<Member>) -> Result<Topic> {
         let title = title.trim();
-        ensure!(!title.is_empty(), "a topic needs a title");
-        ensure!(members.first().is_some_and(|m| !m.bot.is_empty()), "a topic needs a bot to lead it");
+        ensure!(!title.is_empty(), NO_TITLE);
+        let led = members.first().is_some_and(|m| !m.bot.is_empty());
+        ensure!(led, Trouble("a topic needs a bot to lead it", "话题需要一个机器人带队"));
         let now = now_ms();
         let mut topic = Topic {
             id: short_id(),
@@ -267,7 +276,7 @@ impl<D: Docs> Topics<D> {
 
     pub fn rename(&self, id: &str, title: &str) -> Result<()> {
         let title = title.trim();
-        ensure!(!title.is_empty(), "a topic needs a title");
+        ensure!(!title.is_empty(), NO_TITLE);
         self.change_topic(id, |t| {
             t.title = title.to_string();
             Ok(())
@@ -291,14 +300,14 @@ impl<D: Docs> Topics<D> {
     /// leads from then on if none did.
     pub fn add_member(&self, id: &str, member: &Member) -> Result<Member> {
         self.change_topic(id, |t| {
-            ensure!(!t.archived, "this topic is archived");
+            ensure!(!t.archived, ARCHIVED);
             join(t, member.clone())
         })
     }
 
     pub fn remove_member(&self, id: &str, member: &str) -> Result<()> {
         self.change_topic(id, |t| {
-            ensure!(t.member(member).is_some(), "it isn't in this topic");
+            ensure!(t.member(member).is_some(), NOT_IN_IT);
             if t.leader().is_some_and(|m| m.id == member) {
                 let other = t.members.iter().find(|m| m.id != member && !m.bot.is_empty());
                 t.lead = other.context("a topic needs a bot; bring in another one first")?.id.clone();
@@ -310,7 +319,7 @@ impl<D: Docs> Topics<D> {
 
     pub fn set_lead(&self, id: &str, member: &str) -> Result<()> {
         self.change_topic(id, |t| {
-            let member = t.member(member).context("it isn't in this topic")?;
+            let member = t.member(member).context(NOT_IN_IT)?;
             ensure!(!member.bot.is_empty(), "only a bot can lead a topic");
             t.lead = member.id.clone();
             Ok(())
@@ -320,7 +329,7 @@ impl<D: Docs> Topics<D> {
     pub fn set_muted(&self, id: &str, member: &str, muted: bool) -> Result<()> {
         self.change_topic(id, |t| {
             let member = t.members.iter_mut().find(|m| m.id == member);
-            member.context("it isn't in this topic")?.muted = muted;
+            member.context(NOT_IN_IT)?.muted = muted;
             Ok(())
         })
     }
@@ -356,14 +365,24 @@ impl<D: Docs> Topics<D> {
     /// Posts what a member, or with an empty `from` the user, has to say.
     pub fn post(&self, id: &str, from: &str, draft: &Draft) -> Result<Post> {
         let topic = self.topic(id)?;
-        ensure!(!topic.archived, "this topic is archived");
-        let leader = topic.leader().context("no bot leads this topic; add one first")?;
+        ensure!(!topic.archived, ARCHIVED);
+        let leader = topic.leader().context(Trouble(
+            "no bot leads this topic; add one first",
+            "这个话题没有机器人带队，请先加一个",
+        ))?;
         let text = draft.text.trim();
-        ensure!(!text.is_empty() || !draft.files.is_empty(), "there is nothing to post");
-        ensure!(text.len() <= MAX_TEXT_BYTES, "that is too long; put it in a file and post its path");
+        let empty = text.is_empty() && draft.files.is_empty();
+        ensure!(!empty, Trouble("there is nothing to post", "没有可发的内容"));
+        ensure!(
+            text.len() <= MAX_TEXT_BYTES,
+            Trouble(
+                "that is too long; put it in a file and post its path",
+                "内容太长，请写进文件，再发文件路径"
+            )
+        );
         let author = match from {
             "" => None,
-            _ => Some(topic.member(from).context("it isn't in this topic")?),
+            _ => Some(topic.member(from).context(NOT_IN_IT)?),
         };
         let mut to = mentioned(text, &topic.members);
         let kind = match draft.settles {
@@ -401,7 +420,7 @@ impl<D: Docs> Topics<D> {
     /// Closes the topic with a summary of what came of it.
     pub fn archive(&self, id: &str, from: &str, note: &str) -> Result<Post> {
         let topic = self.topic(id)?;
-        ensure!(!topic.archived, "this topic is archived already");
+        ensure!(!topic.archived, ARCHIVED);
         let name = topic.member(from).map(|m| m.name.clone()).unwrap_or_default();
         let post = self.append(
             &topic,
@@ -444,7 +463,7 @@ impl<D: Docs> Topics<D> {
                 break;
             }
             tries += 1;
-            ensure!(tries < 50, "the topic is too busy; try again");
+            ensure!(tries < 50, TOO_BUSY);
         }
         self.change_topic(&topic.id, |t| {
             t.parts = t.parts.max(number);
@@ -659,7 +678,7 @@ impl<D: Docs> Topics<D> {
                 return Ok(result);
             }
         }
-        bail!("the topics are too busy; try again")
+        bail!(TOO_BUSY)
     }
 
     fn change_topic<R>(&self, id: &str, apply: impl Fn(&mut Topic) -> Result<R>) -> Result<R> {

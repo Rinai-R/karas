@@ -17,7 +17,7 @@ use ureq::Agent;
 
 use super::noise::new_key;
 use super::wire::{decode_bytes, encode_bytes};
-use crate::i18n::Lang;
+use crate::i18n::{Lang, Trouble};
 
 /// The version of the protocol's client, not of Karas.
 pub(super) const CLIENT_VERSION: &str = "1.0.0";
@@ -139,19 +139,7 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// What went wrong while pairing, in English and Chinese.
-#[derive(Debug, Clone, Copy)]
-pub struct Trouble(pub(super) &'static str, pub(super) &'static str);
-
 pub const EXPIRED: Trouble = Trouble("the code ran out", "二维码已过期");
-
-impl fmt::Display for Trouble {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
-impl std::error::Error for Trouble {}
 
 /// Tells the user why pairing failed, as a sentence of its own.
 pub fn explain(err: &anyhow::Error, lang: Lang) -> String {

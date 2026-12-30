@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { keep, load } from './disk'
 
 export type Appearance = 'system' | 'dark' | 'light'
+/** Empty for the phone's language. */
+export type Language = '' | 'zh' | 'en'
 /** What the phone tells of while the app isn't open: also what is done, only what waits for the
  * user, or nothing. */
 export type Notify = 'all' | 'asks' | 'none'
@@ -9,6 +11,7 @@ export type TextSize = 'small' | 'normal' | 'large'
 
 type Settings = {
   appearance: Appearance
+  language: Language
   /** Groups on the home page that are folded, and bots whose sessions are shown, by their ids. */
   folded: string[]
   opened: string[]
@@ -24,6 +27,7 @@ type Settings = {
 
 let settings: Settings = {
   appearance: 'system',
+  language: '',
   folded: [],
   opened: [],
   notify: 'none',
