@@ -26,6 +26,8 @@ pub mod review_drafts;
 pub mod sender;
 pub mod sessions;
 pub mod skills;
+#[cfg(test)]
+mod testing;
 pub mod topic;
 pub mod topic_cli;
 pub mod transcript;

@@ -1362,6 +1362,7 @@ fn refusal(err: &anyhow::Error) -> Value {
 mod tests {
     use super::*;
     use crate::outbox::tests::{Fake, close, until};
+    use crate::testing::Folder;
 
     #[test]
     fn a_conversation_is_told_from_where_it_changed() {
@@ -1402,7 +1403,7 @@ mod tests {
     #[test]
     fn a_question_is_not_lost_to_a_look_from_before_it_was_drawn() {
         let drawn = Arc::new(AtomicBool::new(false));
-        let (client, _typed) = crate::asks::tests::holding("late", drawn.clone(), Value::Null);
+        let (client, _typed, _folder) = crate::asks::tests::holding(drawn.clone(), Value::Null);
         let pane = HerdrPane {
             address: "t1".into(),
             agent: "codex".into(),
@@ -1413,7 +1414,8 @@ mod tests {
             ..Default::default()
         };
         let sessions = HerdrSnapshot { panes: vec![pane], ..Default::default() };
-        let shared = desk(client, sessions.clone(), Fake::new().open());
+        let fake = Fake::new();
+        let shared = desk(client, sessions.clone(), fake.open());
         let said = || shared.now.borrow().sessions.panes[0].say.clone();
 
         // The one that looks again and again was early, and comes after the one that has it.
@@ -1434,7 +1436,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_older_phone_hears_why_a_message_for_a_session_that_asks_was_not_sent() {
-        let (client, typed) = crate::asks::tests::holding("phone", Arc::new(true.into()), Value::Null);
+        let (client, typed, _folder) = crate::asks::tests::holding(Arc::new(true.into()), Value::Null);
         // Nothing but its screen tells that it asks.
         let pane = HerdrPane { address: "t1".into(), agent: "codex".into(), ..Default::default() };
         let sessions = HerdrSnapshot { panes: vec![pane], ..Default::default() };
@@ -1453,7 +1455,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_message_goes_though_the_phone_is_gone() {
-        let fake = Fake::new();
+        let fake = Arc::new(Fake::new());
         let outbox = fake.open();
         fake.becomes(&outbox, "working");
         let shared = desk(fake.client.clone(), fake.snapshot(), outbox.clone());
@@ -1470,13 +1472,14 @@ mod tests {
             asked.await.unwrap().unwrap();
         }
         fake.becomes(&outbox, "idle");
+        let core = fake.clone();
         blocking(move || {
-            until("the first", || fake.typed() == ["from an older phone"]);
-            fake.becomes(&outbox, "idle");
-            until("the other", || fake.typed() == ["from an older phone", "from a new one"]);
-            fake.becomes(&outbox, "idle");
+            until("the first", || core.typed() == ["from an older phone"]);
+            core.becomes(&outbox, "idle");
+            until("the other", || core.typed() == ["from an older phone", "from a new one"]);
+            core.becomes(&outbox, "idle");
             std::thread::sleep(Duration::from_millis(600));
-            assert_eq!(fake.typed().len(), 2);
+            assert_eq!(core.typed().len(), 2);
         })
         .await
         .unwrap();
@@ -1602,13 +1605,12 @@ mod tests {
     fn a_phone_gets_the_pictures_of_a_conversation() {
         const HOME: &str = "KARAS_TEST_PICTURES_HOME";
         let Some(home) = std::env::var_os(HOME).map(PathBuf::from) else {
-            let home = std::env::temp_dir().join(format!("karas-desk-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(home.join("work")).unwrap();
+            let home = Folder::new();
+            std::fs::create_dir(home.join("work")).unwrap();
             let name = "remote::desk::tests::a_phone_gets_the_pictures_of_a_conversation";
             let mut test = std::process::Command::new(std::env::current_exe().unwrap());
-            test.args([name, "--exact", "--nocapture"]).env(HOME, &home).env("HOME", &home);
+            test.args([name, "--exact", "--nocapture"]).env(HOME, &*home).env("HOME", &*home);
             let out = test.output().unwrap();
-            let _ = std::fs::remove_dir_all(&home);
             let said = String::from_utf8_lossy(&out.stdout);
             assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
             return;
@@ -1634,7 +1636,7 @@ mod tests {
         let lines = records.map(|record| record.to_string()).join("\n") + "\n";
         std::fs::write(sessions.join("session_pics.jsonl"), lines).unwrap();
 
-        let desk = || {
+        let desk = |fake: &Fake| {
             let pane = |address: &str, session: &str| HerdrPane {
                 address: address.into(),
                 agent: "omp".into(),
@@ -1648,16 +1650,17 @@ mod tests {
             Arc::new(Shared {
                 now,
                 transcripts: Arc::default(),
-                outbox: Fake::new().open(),
+                outbox: fake.open(),
                 asked: Mutex::default(),
                 looks: AtomicBool::new(false),
                 pictures: Pictures::default(),
                 drawing: Semaphore::new(1),
             })
         };
+        let fakes = [Fake::new(), Fake::new()];
         let run = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         run.block_on(async {
-            let first = desk();
+            let first = desk(&fakes[0]);
             let pane = first.now.borrow().session("t1").unwrap().clone();
             let TranscriptLoad::Loaded(snapshot) = first.load(&pane, None, 60, None) else {
                 panic!("the conversation isn't found")
@@ -1665,7 +1668,7 @@ mod tests {
             let items = first.items(&pane, &snapshot);
             assert_eq!(items.len(), 2);
             // After a restart nothing was told yet.
-            for shared in [first, desk()] {
+            for shared in [first, desk(&fakes[1])] {
                 for item in &items {
                     let [picture] = &item["pictures"].as_array().unwrap()[..] else { panic!("{item}") };
                     assert_eq!((&picture["width"], &picture["height"]), (&json!(300), &json!(200)));
