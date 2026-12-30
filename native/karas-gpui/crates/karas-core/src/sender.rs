@@ -41,7 +41,7 @@ impl<'a> Sender<'a> {
                 !s.owner.is_empty() && Some(known) == address.as_deref()
             })
             .max_by_key(|s| s.created)
-            .filter(|s| s.home)
+            .filter(|s| s.home || s.woken)
             .and_then(|s| workspace.bots.iter().find(|bot| bot.id == s.owner));
         let name = match (bot, pane) {
             (Some(bot), _) => bot.name.clone(),
@@ -85,6 +85,7 @@ mod tests {
                 // It was the bot's own once, and is one it looks after now.
                 of_ann("t3", true, 1),
                 of_ann("t3", false, 2),
+                KarasProfileSession { woken: true, ..of_ann("t8", false, 1) },
             ],
             ..Default::default()
         };
@@ -96,6 +97,7 @@ mod tests {
 
         assert_eq!(find("t1", None), is("Ann", true, Some("t1")));
         assert_eq!(find("t9 plans", None), is("Ann", true, None));
+        assert_eq!(find("t8", None), is("Ann", true, None));
         assert_eq!(find("t2 checkout", None), is("Shop", false, Some("t2")));
         assert_eq!(find("t3", None), is("Notes", false, Some("t3")));
         assert_eq!(find("t7 my review", None), is("my review", false, None));

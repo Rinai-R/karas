@@ -99,7 +99,7 @@ impl Render for KarasApp {
         let side_dock = self.render_side_dock(wh, cx);
         let topic_page = self.render_topics(wh, cx);
         let panel_shown = topic_page.is_none();
-        let modal_el = self.view_dialog(wh, cx);
+        let modal_el = self.view_dialog(wh, window.viewport_size().height, cx);
         let lightbox_el = self.view_lightbox(cx);
         let ext_err_banner = self.view_config_error(wh, cx);
         let pane_gap = (self.cfg.pane_gap as f32).min(16.0);

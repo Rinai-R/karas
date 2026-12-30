@@ -720,6 +720,7 @@ impl Shared {
                     file.remove_bot(id);
                     Ok(())
                 })?;
+                crate::triggers::remove_bot(id)?;
                 Ok(Value::Null)
             }
             "bot.photo" => {

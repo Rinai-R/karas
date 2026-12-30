@@ -12,6 +12,7 @@ dirs.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 hmac = "0.13"
 image.workspace = true
+jiff = "0.2"
 libc = "0.2"
 log = { version = "0.4", features = ["std"] }
 parking_lot.workspace = true

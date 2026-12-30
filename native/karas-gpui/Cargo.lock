@@ -3092,6 +3092,7 @@ dependencies = [
  "futures-util",
  "hmac",
  "image",
+ "jiff",
  "libc",
  "log",
  "parking_lot",

@@ -23,6 +23,7 @@ pub mod skills;
 pub mod topic;
 pub mod topic_cli;
 pub mod transcript;
+pub mod triggers;
 pub mod updates;
 pub mod watch;
 pub mod workspace;
