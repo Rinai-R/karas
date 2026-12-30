@@ -74,6 +74,8 @@ impl KarasApp {
                 &self.topics.input,
                 tr(lang, "Message everyone, @ calls a member…", "说点什么，@ 可以叫某个成员…"),
             ),
+            (&self.reviews.comment_input, tr(lang, "Leave a comment", "写下评论")),
+            (&self.reviews.opinion_input, tr(lang, "Leave a comment on the whole", "写下总体意见（可不写）")),
             (&self.search_input, tr(lang, "Filter chats…", "筛选会话…")),
             (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
             (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
@@ -129,6 +131,9 @@ impl KarasApp {
             i.font_size = ui_f;
             i.apply_theme(&th);
         });
+        for input in [&self.reviews.comment_input, &self.reviews.opinion_input] {
+            input.update(cx, |i, _| i.apply_theme(&th));
+        }
         for input in self.phones.inputs().into_iter().chain(self.triggers.fields.all()) {
             input.update(cx, |i, _| i.apply_theme(&th));
         }

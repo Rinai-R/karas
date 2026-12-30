@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 use crate::briefing;
 use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
+use crate::review::Review;
 
 mod commands;
 mod opencode;
@@ -147,6 +148,8 @@ pub enum ChatItemKind {
         images: Vec<String>,
         /// Set if a person didn't type it.
         sender: Option<SentBy>,
+        /// What `text` says, if it is a review.
+        review: Option<Arc<Review>>,
     },
     Assistant { text: String },
     Thinking { text: String },
@@ -268,8 +271,29 @@ pub fn strip_system_envelopes(raw: &str) -> String {
     collapsed.trim().to_string()
 }
 
-/// The text of a user turn, and who sent it if a person didn't type it.
-fn user_message(raw: &str) -> (String, Option<SentBy>) {
+/// A user turn. `None` if nothing is left of it without what agents and their harness add.
+fn user_message(raw: &str, images: Vec<String>) -> Option<ChatItemKind> {
+    let (text, sender, review) = match review_message(raw) {
+        Some(review) => (review.plain(), None, Some(Arc::new(review))),
+        None => {
+            let (text, sender) = told_message(raw);
+            (text, sender, None)
+        }
+    };
+    let is_empty = text.is_empty() && images.is_empty();
+    (!is_empty).then_some(ChatItemKind::User { text, images, sender, review })
+}
+
+/// The review that Karas sent, before anything is taken out: its code may look like an envelope.
+fn review_message(raw: &str) -> Option<Review> {
+    let (before, review, after) = Review::find(raw)?;
+    // With words around it, someone quotes such a message.
+    let alone = |s: &str| strip_system_envelopes(s).is_empty();
+    (alone(before) && alone(after)).then_some(review)
+}
+
+/// The text of a message, and who sent it if a person didn't type it.
+fn told_message(raw: &str) -> (String, Option<SentBy>) {
     // With words around it, someone quotes such a message.
     let sent = RE_TERMINAL_MESSAGE.captures(raw).filter(|c| {
         strip_system_envelopes(&c[1]).is_empty() && strip_system_envelopes(&c[5]).is_empty()
@@ -1422,17 +1446,8 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 }
                 if e.get("display").and_then(Value::as_bool) == Some(true) {
                     let (text, images) = extract_pi_text_and_images(e.get("content"));
-                    let (cleaned, sender) = user_message(&text);
-                    if !cleaned.is_empty() || !images.is_empty() {
-                        items.push(ChatItem {
-                            id,
-                            time,
-                            kind: ChatItemKind::User {
-                                text: cleaned,
-                                images,
-                                sender,
-                            },
-                        });
+                    if let Some(kind) = user_message(&text, images) {
+                        items.push(ChatItem { id, time, kind });
                     }
                 }
             }
@@ -1444,17 +1459,8 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 match role {
                     "user" => {
                         let (text, images) = extract_pi_text_and_images(m.get("content"));
-                        let (cleaned, sender) = user_message(briefing::without(&text));
-                        if !cleaned.is_empty() || !images.is_empty() {
-                            items.push(ChatItem {
-                                id: id.clone(),
-                                time: time.clone(),
-                                kind: ChatItemKind::User {
-                                    text: cleaned,
-                                    images,
-                                    sender,
-                                },
-                            });
+                        if let Some(kind) = user_message(briefing::without(&text), images) {
+                            items.push(ChatItem { id: id.clone(), time: time.clone(), kind });
                         }
                         push_memory_notice(&text, id, time, items);
                     }
@@ -2243,18 +2249,8 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
         }
 
         if !user_texts.is_empty() || !user_images.is_empty() {
-            let joined = user_texts.join("\n");
-            let (cleaned, sender) = user_message(&joined);
-            if !cleaned.is_empty() || !user_images.is_empty() {
-                items.push(ChatItem {
-                    id: uuid,
-                    time,
-                    kind: ChatItemKind::User {
-                        text: cleaned,
-                        images: user_images,
-                        sender,
-                    },
-                });
+            if let Some(kind) = user_message(&user_texts.join("\n"), user_images) {
+                items.push(ChatItem { id: uuid, time, kind });
             }
         }
     }
@@ -2411,23 +2407,15 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                         let text = extract_codex_text(&blocks);
                         let trimmed = text.trim();
                         if role == "user" {
-                            let (cleaned, sender) = user_message(trimmed);
-                            if cleaned.starts_with("# AGENTS.md instructions")
-                                || cleaned.starts_with("<environment_context>")
+                            let kind = user_message(trimmed, extract_codex_images(&blocks));
+                            if let Some(ChatItemKind::User { text, .. }) = &kind
+                                && (text.starts_with("# AGENTS.md instructions")
+                                    || text.starts_with("<environment_context>"))
                             {
                                 continue;
                             }
-                            let images = extract_codex_images(&blocks);
-                            if !cleaned.is_empty() || !images.is_empty() {
-                                items.push(ChatItem {
-                                    id: item_id,
-                                    time,
-                                    kind: ChatItemKind::User {
-                                        text: cleaned,
-                                        images,
-                                        sender,
-                                    },
-                                });
+                            if let Some(kind) = kind {
+                                items.push(ChatItem { id: item_id, time, kind });
                             }
                         } else if !trimmed.is_empty() {
                             items.push(ChatItem {
@@ -3726,28 +3714,58 @@ mod tests {
     fn user_message_keeps_what_another_terminal_sent() {
         let by = |terminal: &str, is_task| Some(SentBy { terminal: terminal.to_string(), is_task });
         assert_eq!(
-            user_message("<hc from=\"t10 karas-ui\">Please\nreview</hc>"),
+            told_message("<hc from=\"t10 karas-ui\">Please\nreview</hc>"),
             ("Please\nreview".to_string(), by("t10 karas-ui", false))
         );
         assert_eq!(
-            user_message("<hc from=\"t3 lead\" reach=\"hc send t3 when done or stuck\">Review x.rs</hc>"),
+            told_message("<hc from=\"t3 lead\" reach=\"hc send t3 when done or stuck\">Review x.rs</hc>"),
             ("Review x.rs".to_string(), by("t3 lead", true))
         );
         assert_eq!(
-            user_message("<hc>t10 exited (exit 1)</hc>\ncontinue"),
+            told_message("<hc>t10 exited (exit 1)</hc>\ncontinue"),
             ("continue".to_string(), None)
         );
         assert_eq!(
-            user_message("<system-reminder>x</system-reminder>\n<hc from=\"t1\">Hi</hc>\n"),
+            told_message("<system-reminder>x</system-reminder>\n<hc from=\"t1\">Hi</hc>\n"),
             ("Hi".to_string(), by("t1", false))
         );
         // Who writes about such a message is still the one who wrote it.
         let about = "It says <hc from=\"t1\">…</hc> there";
-        assert_eq!(user_message(about), (about.to_string(), None));
+        assert_eq!(told_message(about), (about.to_string(), None));
         assert_eq!(
-            user_message(&format!("<hc from=\"t2\">{about}</hc>")),
+            told_message(&format!("<hc from=\"t2\">{about}</hc>")),
             (about.to_string(), by("t2", false))
         );
+    }
+
+    #[test]
+    fn a_review_is_known_again_unless_someone_quotes_or_changes_it() {
+        let comment = crate::review::Comment {
+            file: "index.html".into(),
+            lines: vec![crate::review::Line {
+                kind: crate::review::LineKind::Added,
+                number: Some(1),
+                text: "<!-- old --><system-reminder>x</system-reminder>".into(),
+            }],
+            is_outdated: false,
+            text: "Drop\n\n\n\nthis.".into(),
+        };
+        let sent = Review { id: "a1".into(), comments: vec![comment], ..Review::default() };
+        let read = |raw: &str| match user_message(raw, Vec::new()) {
+            Some(ChatItemKind::User { text, review, .. }) => (text, review.map(|r| (*r).clone())),
+            other => panic!("{other:?}"),
+        };
+        let message = sent.message();
+        // What the harness adds may be around it.
+        for raw in [message.clone(), format!("{message}\n<system-reminder>y</system-reminder>")] {
+            assert_eq!(read(&raw), (sent.plain(), Some(sent.clone())));
+        }
+        let quoted = format!("What is this?\n{message}");
+        assert_eq!(read(&quoted).1, None);
+        // All of it shows then, also the tag.
+        let changed = message.replace("this.", "that.");
+        let (text, review) = read(&changed);
+        assert!(review.is_none() && text.starts_with("<karas-review ") && text.contains("that."));
     }
 
     #[test]

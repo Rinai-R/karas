@@ -43,6 +43,10 @@ impl KarasApp {
     /// already is saved first.
     pub(super) fn edit_queued(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pane_id) = self.active_pane_id.clone() else { return };
+        // A review is changed where it was written.
+        if self.edit_queued_review(id, cx) {
+            return;
+        }
         if self.edited() != Some(id) {
             if !self.save_edit(cx) {
                 return;
@@ -81,7 +85,8 @@ impl KarasApp {
             return;
         }
         let queue = self.queue_view().waiting;
-        let at = queue.iter().position(|q| Some(q.id.as_str()) == self.edited());
+        let changed = [self.edited(), self.edited_review()];
+        let at = queue.iter().position(|q| changed.contains(&Some(q.id.as_str())));
         let before = at.and_then(|at| at.checked_sub(1)).and_then(|at| queue.get(at));
         if let Some(id) = before.or(queue.last()).map(|q| q.id.clone()) {
             self.edit_queued(&id, window, cx);
@@ -144,7 +149,9 @@ impl KarasApp {
     pub(super) fn unsent(&self, key: &str, cx: &Context<Self>) -> ComposerDraft {
         let changed = self.changed(key, cx);
         let mut unsent = ComposerDraft::default();
-        for queued in self.outbox.view(address_in(key)).waiting {
+        let waiting = self.outbox.view(address_in(key)).waiting.into_iter();
+        // Those that are more than words are reviews, which the panel takes back.
+        for queued in waiting.filter(|q| q.extra.is_none()) {
             match &changed {
                 Some((id, new)) if *id == queued.id => unsent.append(&new.text, &new.attachments),
                 _ => unsent.append(&queued.text, &queued.attachments),

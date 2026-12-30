@@ -248,13 +248,12 @@ fn add_question(id: String, at: i64, parts: &[(String, Value)], shown: &mut Tran
             _ => {}
         }
     }
-    let (text, sender) = user_message(&texts.join("\n"));
     let kind = if compacted {
         ChatItemKind::Notice { text: "Context compacted".to_string() }
-    } else if text.is_empty() && images.is_empty() {
-        return;
+    } else if let Some(said) = user_message(&texts.join("\n"), images) {
+        said
     } else {
-        ChatItemKind::User { text, images, sender }
+        return;
     };
     shown.items.push(ChatItem { id, time: time_of(at), kind });
 }

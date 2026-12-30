@@ -14,7 +14,7 @@ use crate::files_panel::Marks;
 use crate::markdown::{highlight_code_syntect, highlight_code_syntect_cached};
 
 /// Code longer than this is not waited for.
-const SHORT_BYTES: usize = 1024;
+pub const SHORT_BYTES: usize = 1024;
 /// How long frames wait for colours: so much of every so long.
 const SHARE: Duration = Duration::from_millis(8);
 const EVERY: Duration = Duration::from_millis(100);

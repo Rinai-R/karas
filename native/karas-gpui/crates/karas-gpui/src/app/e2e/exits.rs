@@ -4,6 +4,7 @@
 use serde_json::json;
 
 use super::agent_messages::{a_busy_session, cards};
+use super::diff::{a_change, code, comment, finish, open_panel, turn};
 use super::sessions::{two_sessions, working_bot};
 use super::terminal::{print, show_terminal, with_screen};
 use super::topics::{one_session, start_topic};
@@ -456,6 +457,23 @@ fn what_is_told_or_offered_for_a_moment_fades_out() {
             });
             t.frame();
         });
+    });
+}
+
+#[test]
+fn what_is_offered_for_changes_fades_out() {
+    e2e(|core| a_change(core, "omp"), |t| {
+        t.until_text("排好了");
+        open_panel(t);
+        turn(t, "trip.ts");
+        comment(t, "trip.ts", "分钟", "分钟", "In English, please.");
+        let from = code(t, "trip.ts", "const found", 2.0);
+        t.drag(from, from + point(px(60.0), px(0.0)));
+        t.bounds("diff-sel-comment");
+        assert_fades(t, "selection-bar", |t| tap(t, "escape"));
+        finish(t);
+        t.type_text("Nearly there.");
+        assert_fades(t, "review-form", |t| tap(t, "escape"));
     });
 }
 

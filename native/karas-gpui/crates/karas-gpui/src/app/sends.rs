@@ -19,6 +19,8 @@ use crate::sidebar::pane_needs_attention;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Origin {
     Composer,
+    /// The comments in the panel.
+    Review,
     SideChat,
     /// A form in a reply, by its key.
     Form(String),
@@ -54,7 +56,7 @@ pub(super) fn says_it_asks(pane: &HerdrPane) -> bool {
 }
 
 /// It asks something, so a message would be taken for the answer.
-fn asks(pane: &HerdrPane) -> bool {
+pub(super) fn asks(pane: &HerdrPane) -> bool {
     pane_needs_attention(pane) && pane.error.is_empty()
 }
 
@@ -175,15 +177,20 @@ impl KarasApp {
         self.scroll_chat_to_bottom();
         cx.notify();
 
-        let queue = self.outbox.view(&pane.address);
-        let others_first = !queue.held && !queue.waiting.is_empty();
-        if pane.is_working() || asks(&pane) || self.outbox.is_told(&pane) || others_first {
+        if self.has_to_wait(&pane) {
             if let Err(err) = self.outbox.post(&pane.address, Queued::new(text, attachments)) {
                 self.flash_error(err, cx);
             }
             return;
         }
         self.send_message(&pane.address, text, attachments, Origin::Composer, cx);
+    }
+
+    /// The session isn't free for a message, or others go before it.
+    pub(super) fn has_to_wait(&self, pane: &HerdrPane) -> bool {
+        let queue = self.outbox.view(&pane.address);
+        let others_first = !queue.held && !queue.waiting.is_empty();
+        pane.is_working() || asks(pane) || self.outbox.is_told(pane) || others_first
     }
 
     /// Sends a message to the session at `address`. If that fails it goes back to its origin.
@@ -239,6 +246,9 @@ impl KarasApp {
                             app.trigger_landed(run, Ok(Landed { address, turn }), cx);
                         }
                         app.status_banner = None;
+                        if origin == Origin::Review {
+                            app.note_review_sent(&text);
+                        }
                     }
                     Err(err) if let Origin::Trigger(run) = &origin => {
                         app.sent.remove(&pane_id);
@@ -277,8 +287,15 @@ impl KarasApp {
         match event {
             Event::Changed => {}
             Event::Went { address, shown } => self.note_sent(&address, &shown),
-            Event::Arrived { .. } => self.status_banner = None,
-            Event::Closed { address } => self.drop_edit(&format!("hc:{address}"), cx),
+            Event::Arrived { message, .. } => {
+                self.status_banner = None;
+                self.keep_queued_review(&message);
+            }
+            Event::Closed { address } => {
+                let pane_id = format!("hc:{address}");
+                self.drop_edit(&pane_id, cx);
+                self.drop_review_edit(&pane_id, cx);
+            }
             Event::Back { address, err, unsure } => {
                 self.sent.remove(&format!("hc:{address}"));
                 let failed = if unsure {
@@ -291,6 +308,8 @@ impl KarasApp {
                     self.unsaid.insert(address.clone());
                     self.look_for_question(address, cx);
                 }
+                // The conversation may have had it before the answer failed to come.
+                self.note_reviews_read(cx);
             }
         }
     }
@@ -338,6 +357,7 @@ impl KarasApp {
                 draft.append(&later.text, &later.attachments);
                 self.composer_mem.save_draft(pane_id, draft.text, draft.attachments);
             }
+            Origin::Review => self.review_came_back(&draft.text, cx),
             Origin::SideChat => {
                 self.side_pending.retain(|_, p| p.address.as_deref() != pane_id.strip_prefix("hc:"));
                 draft.append(self.side_input.read(cx).text(), &[]);
@@ -372,6 +392,9 @@ impl KarasApp {
         if self.edited() == Some(id) {
             self.leave_edit(cx);
         }
+        if self.edited_review() == Some(id) {
+            self.leave_review_edit(cx);
+        }
         cx.notify();
     }
 
@@ -380,6 +403,9 @@ impl KarasApp {
         let Some(pane) = self.active_pane().cloned() else { return };
         if self.edited() == Some(id) && !self.save_edit(cx) {
             return;
+        }
+        if self.edited_review() == Some(id) {
+            return self.submit_review_then(true, cx);
         }
         if let Err(err) = self.outbox.send_now(&pane.address, id, Editor::Window) {
             let failed = tr(self.lang, "It still waits", "这条仍在排队");

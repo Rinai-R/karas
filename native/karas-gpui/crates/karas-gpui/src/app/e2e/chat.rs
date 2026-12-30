@@ -500,25 +500,17 @@ fn the_panel_shows_what_changed_and_the_files() {
         assert!(difference(&folded, &t.picture_of(under)) > 500, "nothing unfolds");
         t.shot("diff");
 
-        // Lines are picked by their numbers, and what is written about them goes below each other.
-        let key = change["chg-".len()..].to_string();
-        let line = |t: &mut E2e, i: usize| {
-            let line = only(t, &format!("chg-line-{key}-{i}"));
-            t.bounds(&line).center()
-        };
-        let (removed, last) = (line(t, 1), line(t, 3));
-        t.drag(removed, last);
-        t.type_text("Why both?");
-        let first = line(t, 0);
-        t.click_at(first);
-        t.type_text("Keep it.");
-        t.shot("comments");
-        t.keys("enter");
+        // Lines are picked by their numbers, and all that is written about them goes at once, in the file's order.
+        super::diff::comment(t, "plan.txt", "two", "four", "Why both?");
+        super::diff::comment(t, "plan.txt", "one", "one", "Keep it.");
+        assert!(t.core.calls("terminal.send").is_empty());
+        super::diff::submit(t);
         t.until("the comments", |t| t.core.calls("terminal.send").len() == 1);
-        assert_eq!(
-            t.core.calls("terminal.send")[0]["text"],
-            "plan.txt:2-3\n> -two\n> +three\n> +four\n\nWhy both?\n\nplan.txt:1\n> one\n\nKeep it."
-        );
+        let sent = t.core.calls("terminal.send")[0]["text"].as_str().unwrap().to_string();
+        let review = karas_core::review::Review::read(&sent).expect("a review");
+        assert!(review.plain().ends_with(
+            "\n\nplan.txt:1\n> one\n\nKeep it.\n\nplan.txt:2-3\n> -two\n> +three\n> +four\n\nWhy both?"
+        ), "{sent}");
         t.click("insp-tab-files");
         t.until("the file", |t| t.all("ws-").iter().any(|id| id.ends_with("plan.txt") && t.sees(id)));
         t.click("hdr-insp-toggle");

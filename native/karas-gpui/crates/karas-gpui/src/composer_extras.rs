@@ -12,6 +12,7 @@ use gpui::{
 };
 use karas_core::i18n::{Lang, tr};
 use karas_core::outbox::{Attachment, Editor, View};
+use karas_core::review::Review;
 
 use crate::mark::Key;
 use crate::command::{Command, Def};
@@ -368,14 +369,17 @@ pub fn render_attachment_strip(
 }
 
 /// The messages that wait for a session. `edited`: the one that is being changed in the composer.
+/// `edited_review`: in the panel.
 pub fn render_prompt_queue_strip(
     view: &View,
     edited: Option<&str>,
+    edited_review: Option<&str>,
     th: KarasTheme,
     lang: Lang,
     on_send_now: Arc<dyn Fn(String) + 'static>,
     on_edit: Arc<dyn Fn(String) + 'static>,
     on_cancel_edit: Arc<dyn Fn() + 'static>,
+    on_cancel_review: Arc<dyn Fn() + 'static>,
     on_remove: Arc<dyn Fn(String) + 'static>,
     on_resume: Arc<dyn Fn() + 'static>,
 ) -> Option<AnyElement> {
@@ -393,11 +397,12 @@ pub fn render_prompt_queue_strip(
 
     let mut rows = Vec::with_capacity(queue.len());
     for (idx, item) in queue.iter().enumerate() {
-        let is_edited = edited == Some(item.id.as_str());
+        let is_edited_review = edited_review == Some(item.id.as_str());
+        let is_edited = is_edited_review || edited == Some(item.id.as_str());
         let elsewhere = view.edited.iter().any(|(id, by)| *id == item.id && *by == Editor::Phone);
         let (send_cb, send_id) = (on_send_now.clone(), item.id.clone());
         let (edit_cb, edit_id) = (on_edit.clone(), item.id.clone());
-        let cancel_cb = on_cancel_edit.clone();
+        let cancel_cb = if is_edited_review { &on_cancel_review } else { &on_cancel_edit }.clone();
         let (rm_cb, rm_id) = (on_remove.clone(), item.id.clone());
         let action = |key: String, label: &'static str| {
             div()
@@ -412,14 +417,14 @@ pub fn render_prompt_queue_strip(
                 .hover(move |s| s.bg(th.hover).text_color(th.fg))
                 .child(label)
         };
-        let single_line: String = item
-            .extra
-            .as_ref()
-            .map_or(&item.text, |extra| &extra.title)
+        let review = item.extra.as_ref().and_then(|_| Review::read(&item.text));
+        let title = item.extra.as_ref().map_or(&item.text, |extra| &extra.title);
+        let text = review.as_ref().map_or(title.as_str(), Review::excerpt);
+        let single_line: String = text
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let excerpt = if !single_line.is_empty() {
+        let excerpt = if !single_line.is_empty() || review.is_some() {
             single_line
         } else if !item.attachments.is_empty() {
             if lang == Lang::Zh {
@@ -474,6 +479,20 @@ pub fn render_prompt_queue_strip(
                                 .child(tr(lang, "Editing", "正在编辑")),
                         )
                     })
+                    .children(review.map(|review| {
+                        div()
+                            .key(SharedString::from(format!("queued-review-{idx}")))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .text_size(px(11.5))
+                            .text_color(th.muted_fg)
+                            .child(svg_icon("icons/file-diff.svg", 11.5, th.muted_fg))
+                            .child(div().text_color(th.fg).child(tr(lang, "Review", "代码评审")))
+                            .child(review.verdict.label(lang))
+                            .when(!review.comments.is_empty(), |d| d.child(review.summary(lang)))
+                    }))
                     .child(
                         div()
                             .flex_1()
@@ -616,7 +635,7 @@ pub fn render_prompt_queue_strip(
                                 .child(tr(lang, "Continue all", "继续全部")),
                         )
                     })
-                    .when(edited.is_some(), |d| {
+                    .when(edited.or(edited_review).is_some(), |d| {
                         d.child(
                             div()
                                 .flex_1()

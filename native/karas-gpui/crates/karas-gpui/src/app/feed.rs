@@ -48,7 +48,7 @@ pub(super) enum FeedSlot {
 /// One conversation as last read from disk.
 #[derive(Default)]
 pub(super) struct Feed {
-    pane_id: Option<String>,
+    pub(super) pane_id: Option<String>,
     pub(super) snapshot: TranscriptSnapshot,
     /// What its subagents at work did last, by their names.
     pub(super) agent_steps: HashMap<String, ToolCall>,
@@ -388,6 +388,7 @@ impl KarasApp {
             }
         }
         if slot == FeedSlot::Main {
+            self.note_reviews_read(cx);
             self.inspector_stale = true;
             let total = self.feed.snapshot.total_items;
             if let Some(id) = &self.feed.pane_id

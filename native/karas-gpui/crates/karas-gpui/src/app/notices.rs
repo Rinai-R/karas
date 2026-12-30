@@ -195,6 +195,7 @@ impl KarasApp {
     pub(super) fn close_ended(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let unsent = self.unsent(pane_id, cx);
         self.sessions.close_ended(pane_id);
+        self.reviews.put_away(pane_id, &self.outbox.view(address_in(pane_id)).waiting);
         self.outbox.forget(address_in(pane_id));
         self.queue_edits.remove(pane_id);
         self.recompute_partition();

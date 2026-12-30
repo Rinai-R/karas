@@ -1057,7 +1057,7 @@ struct Arrivals {
 impl Arrivals {
     fn read(&mut self, start: usize, items: &[ChatItem]) {
         let user = |(at, item): (usize, &ChatItem)| match &item.kind {
-            ChatItemKind::User { text, images, sender: None } => {
+            ChatItemKind::User { text, images, sender: None, .. } => {
                 Some((start + at, text.trim().to_string(), !images.is_empty()))
             }
             _ => None,
@@ -1281,7 +1281,7 @@ fn todos(snapshot: &TranscriptSnapshot) -> Value {
 
 fn item(item: &ChatItem) -> Value {
     let mut told = match &item.kind {
-        ChatItemKind::User { text, images, sender } => {
+        ChatItemKind::User { text, images, sender, .. } => {
             let is_task = sender.as_ref().is_some_and(|by| by.is_task);
             let sender = sender.as_ref().map(|by| &by.terminal);
             json!({
@@ -1536,7 +1536,7 @@ mod tests {
         let user = |text: &str| ChatItem {
             id: String::new(),
             time: String::new(),
-            kind: ChatItemKind::User { text: text.into(), images: vec![], sender: None },
+            kind: ChatItemKind::User { text: text.into(), images: vec![], sender: None, review: None },
         };
         let queued = |id: &str| Queued { id: id.into(), text: "go on".into(), ..Default::default() };
         let sent = |id: &str| crate::outbox::Done {
@@ -1560,6 +1560,41 @@ mod tests {
         assert_eq!(shown(&mut arrivals, &view), ["b sent"]);
         arrivals.read(3, &[user("go on"), user("go on"), user("go on")]);
         assert!(shown(&mut arrivals, &view).is_empty());
+    }
+
+    #[test]
+    fn a_review_that_was_sent_is_shown_once_and_without_its_tag() {
+        let review = crate::review::Review {
+            id: "a1".into(),
+            opinion: "Sort it.".into(),
+            ..Default::default()
+        };
+        let fake = Fake::new();
+        let outbox = fake.open();
+        let extra = crate::outbox::Extra { title: "Review: Sort it.".into(), data: Value::Null };
+        let message = Queued { id: "a".into(), text: review.message(), extra: Some(extra), ..Default::default() };
+        fake.becomes(&outbox, "working");
+        outbox.post("t1", message).unwrap();
+        let mut arrivals = Arrivals::default();
+        let mut shown = |read: &[ChatItem]| {
+            arrivals.read(0, read);
+            arrivals.queue(&outbox.view("t1"), true).0["items"].clone()
+        };
+        let waits = shown(&[]);
+        assert_eq!((&waits[0]["text"], &waits[0]["editable"]), (&json!("Review: Sort it."), &json!(false)));
+        fake.becomes(&outbox, "idle");
+        until("it to go", || outbox.view("t1").done.iter().any(|done| done.sent));
+        assert_eq!(fake.typed(), [review.message()]);
+        let sent = shown(&[]);
+        assert_eq!((&sent[0]["state"], &sent[0]["text"]), (&json!("sent"), &json!(review.plain())));
+        // As the transcript is read.
+        let kind = ChatItemKind::User {
+            text: review.plain(),
+            images: vec![],
+            sender: None,
+            review: Some(Arc::new(review)),
+        };
+        assert_eq!(shown(&[ChatItem { id: String::new(), time: String::new(), kind }]), json!([]));
     }
 
     /// Runs in a process of its own, for the home its conversation is found in.
@@ -1674,6 +1709,7 @@ mod tests {
                 text: "Hi".into(),
                 images: vec![],
                 sender: from.map(|t| crate::transcript::SentBy { terminal: t.to_string(), is_task: false }),
+                review: None,
             },
         };
         let items = [message(None), message(Some("t2")), message(Some("t3")), message(Some("t9"))];
@@ -1693,7 +1729,7 @@ mod tests {
         let told = |sender: Option<(&str, bool)>| {
             let sender = sender
                 .map(|(terminal, is_task)| crate::transcript::SentBy { terminal: terminal.into(), is_task });
-            let kind = ChatItemKind::User { text: "Hi".into(), images: vec![], sender };
+            let kind = ChatItemKind::User { text: "Hi".into(), images: vec![], sender, review: None };
             let told = item(&ChatItem { id: String::new(), time: String::new(), kind });
             (told["sender"].clone(), told["task"].clone())
         };

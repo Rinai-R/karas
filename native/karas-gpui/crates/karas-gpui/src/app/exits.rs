@@ -14,6 +14,7 @@ use super::{ActiveModal, KarasApp};
 use crate::chat_selection::Surface;
 use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
 use crate::command::Def;
+use crate::files_panel::is_code_selected;
 use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
 use crate::rich_media::LightboxItem;
 use crate::side_chat::selection_bar_place;
@@ -62,6 +63,8 @@ pub struct Here {
     /// Where the bars beside a selection are.
     pub selection: Exit<(f32, f32)>,
     pub side_selection: Exit<(f32, f32)>,
+    /// With whether it is code that can be commented on.
+    pub change_selection: Exit<((f32, f32), bool)>,
     pub side: Exit,
     pub topic_panel: Exit,
 }
@@ -149,6 +152,9 @@ impl KarasApp {
         here.selection.follow(bar, LEAVE, cx);
         let bar = selection_bar_place(Surface::Side, &self.side_scroll);
         here.side_selection.follow(bar, LEAVE, cx);
+        let bar = selection_bar_place(Surface::Changes, &self.reviews.scroll);
+        let bar = bar.map(|place| (place, self.can_review() && is_code_selected()));
+        here.change_selection.follow(bar, LEAVE, cx);
         here.side.follow(self.side_open.then_some(()), REVEAL_CLOSE, cx);
         here.topic_panel.follow(self.is_topic_panel_open().then_some(()), REVEAL_CLOSE, cx);
         self.exits = exits;

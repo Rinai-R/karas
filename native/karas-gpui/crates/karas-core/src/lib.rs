@@ -21,6 +21,8 @@ pub mod outbox;
 mod open_session;
 pub mod prompt;
 pub mod remote;
+pub mod review;
+pub mod review_drafts;
 pub mod sender;
 pub mod sessions;
 pub mod skills;

@@ -28,6 +28,8 @@ struct State {
     calls: Vec<(String, Value)>,
     /// What to answer a method with instead, once.
     failures: HashMap<String, String>,
+    /// The next call of this gets no answer: the connection breaks.
+    unanswered: Option<String>,
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
     screens: HashMap<String, Screen>,
@@ -222,7 +224,7 @@ impl FakeCore {
         writeln!(out, "{record}").unwrap();
     }
 
-    fn transcript(&self, address: &str) -> PathBuf {
+    pub fn transcript(&self, address: &str) -> PathBuf {
         let cwd = PathBuf::from(self.terminal(address)["cwd"].as_str().unwrap_or(""));
         let mut home = self.0.lock().home.clone();
         if let Some((machine, _)) = address.split_once('/') {
@@ -325,6 +327,11 @@ impl FakeCore {
         self.0.lock().failures.insert(method.to_string(), message.to_string());
     }
 
+    /// Breaks the connection at the next call of `method`, so that nobody knows what became of it.
+    pub fn break_at_next(&self, method: &str) {
+        self.0.lock().unanswered = Some(method.to_string());
+    }
+
     /// Its agent runs for long and never says what it does, as omp's settings may have it.
     pub fn never_reports(&self, address: &str) {
         // The first process is as old as the computer is up.
@@ -393,6 +400,11 @@ impl FakeCore {
                     state.subscribers.push(writer.try_clone().unwrap());
                 }
                 continue;
+            }
+            let breaks = self.0.lock().unanswered.take_if(|method| request["method"] == **method);
+            if let Some(method) = breaks {
+                self.0.lock().calls.push((method, request["params"].clone()));
+                return;
             }
             let framed = request["params"]["framed"] == true;
             let mut reply = self.answer(request["method"].as_str().unwrap(), &request["params"]);
