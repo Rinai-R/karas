@@ -38,7 +38,8 @@ impl KarasApp {
         self.launch_bot_session(bot_id, true, message, Starter::User(ComposerDraft { text, attachments }), cx);
     }
 
-    /// Starts the bot's own session with `task`, or a worker's.
+    /// Starts the bot's main session with `task`, or another one of its. In that a worker is at
+    /// work, or the bot itself if a trigger wakes it.
     pub(super) fn launch_bot_session(
         &mut self,
         bot_id: String,
@@ -57,9 +58,11 @@ impl KarasApp {
         let base_prompt = instructions.clone();
         let key = bot_key(&bot_id);
         let bot = bot_id.clone();
-        let main_of = if home { bot_id.clone() } else { String::new() };
+        let woken = !home && matches!(starter, Starter::Trigger { .. });
+        let itself = if home || woken { bot_id.clone() } else { String::new() };
         let record = move |app: &mut Self, address: &str, cx: &mut Context<Self>| {
-            let session = KarasProfileSession::of_bot(&bot, &base_prompt, home, address);
+            let mut session = KarasProfileSession::of_bot(&bot, &base_prompt, home, address);
+            session.woken = woken;
             app.change_workspace(cx, |wf| wf.sessions.push(session));
             if !home {
                 app.expanded_bots.insert(bot);
@@ -121,7 +124,7 @@ impl KarasApp {
             effort,
             instructions,
             task,
-            bot: main_of,
+            bot: itself,
             ..Default::default()
         };
         self.launch_session(start, show, record, then, cx);

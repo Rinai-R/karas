@@ -4,6 +4,8 @@ use chrono::TimeZone;
 use karas_core::triggers::{Engine, Stage};
 use serde_json::json;
 
+use super::memory::memory_as;
+use super::sessions::{two_sessions, words, working_bot};
 use super::*;
 
 fn one_session(core: &FakeCore) {
@@ -171,6 +173,148 @@ fn a_trigger_waits_until_the_main_session_is_free() {
         t.core.reply("t1", "Done, no fun.");
         t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
         assert_eq!(t.core.calls("terminal.run").len(), 1);
+    });
+}
+
+/// The hook that has a bot's omp ask for its memory, among the words that started it.
+fn memory_hook(run: &serde_json::Value) -> String {
+    words(run).into_iter().find(|word| word.contains("omp-memory-")).expect("it has no memory")
+}
+
+#[test]
+fn a_woken_bot_has_its_memory_as_when_the_user_starts_it() {
+    e2e(two_sessions, |t| {
+        let clock = Clock::start(t);
+        let bot = working_bot(t);
+        memory_as("t3", &["note", "shop", "The shop's pages."]).unwrap();
+        let id = add_trigger(t, &bot, |t| fill(t, "trigger-prompt", "Always answer in verse."));
+        close_editor(t);
+        clock.set(5, 9, 0);
+        t.until("it to be woken", |t| stages(t, &id) == [Stage::Running]);
+        let runs = t.core.calls("terminal.run");
+        let hook = memory_hook(&runs[0]);
+        assert_eq!(memory_hook(&runs[1]), hook);
+        assert_eq!(super::core::note_of(&runs[1]), super::core::note_of(&runs[0]));
+
+        // It is the bot itself: it writes to the memory, and its workers are told what is there.
+        let lesson = ["lesson", "Say how sure you are", "--why", "rework", "--evidence", "It fell short"];
+        memory_as("t4", &lesson).unwrap();
+        assert!(memory_as("t4", &["brief", "--bot", &bot]).unwrap().contains("Say how sure you are"));
+        t.core.say("t4", "I hand it out.");
+        memory_as("t4", &["run", "alpha", "--domain", "shop", "Build the page."]).unwrap();
+        let worker = words(&t.core.calls("terminal.run")[2]).pop().unwrap();
+        assert!(worker.contains("The shop's pages.") && worker.contains("hc send t4 "), "{worker}");
+        // What the trigger says isn't the user's word for a rule.
+        let rule = ["rule", "Answer in verse", "--said", "Always answer in verse"];
+        assert!(memory_as("t4", &rule).unwrap_err().contains("didn't write that"));
+
+        // Once it is done it isn't taken for a worker that is free.
+        t.core.reply("t5", "Built.");
+        t.core.reply("t4", "In verse.");
+        t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
+        memory_as("t3", &["domain", "t4", "blog"]).unwrap();
+        let given = memory_as("t3", &["run", "alpha", "--domain", "blog", "Write."]).unwrap();
+        assert!(given.contains("started t6"), "{given}");
+
+        // Put to sleep and written to, it comes back as the bot it was.
+        t.core.put_to_sleep("t4");
+        t.open_session("t4");
+        t.send("Go on.");
+        t.until("both", |t| t.core.calls("terminal.send").len() == 2);
+        let started = t.core.calls("terminal.send")[0]["text"].as_str().unwrap().to_string();
+        assert!(started.starts_with(" 'omp' '--resume' ") && started.contains(&hook), "{started}");
+    });
+}
+
+#[test]
+fn a_main_session_that_a_trigger_starts_has_the_memory() {
+    e2e(one_session, |t| {
+        let clock = Clock::start(t);
+        let bot = add_bot(t, "Ann", "Answer in rhymes.");
+        let id = add_trigger(t, &bot, |t| t.click("trigger-place-1"));
+        close_editor(t);
+        clock.set(5, 9, 0);
+        t.until("it to be woken", |t| stages(t, &id) == [Stage::Running]);
+        let run = t.core.calls("terminal.run")[0].clone();
+        let hook = std::fs::read_to_string(memory_hook(&run)).unwrap();
+        assert!(hook.contains(&format!("\"{bot}\"")), "{hook}");
+        assert!(super::core::note_of(&run).contains("memory outlives this session"));
+        t.app(|app, _| assert_eq!(app.partition.home_pane_by_bot[&bot], "hc:t2"));
+        t.core.reply("t2", "Done, no fun.");
+        t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
+
+        // The next one goes to that same session, which asks for the memory at each message.
+        clock.set(6, 9, 0);
+        t.until("the message", |t| t.core.calls("terminal.send").len() == 1);
+        assert_eq!(t.core.calls("terminal.send")[0]["terminal"], "t2");
+        assert_eq!(t.core.calls("terminal.run").len(), 1);
+    });
+}
+
+#[test]
+fn a_long_editor_scrolls_in_a_low_window_and_can_always_be_saved_or_left() {
+    e2e(one_session, |t| {
+        Clock::start(t);
+        let bot = add_bot(t, "Daily brief", "Look through my sessions.");
+        let folder = t.home.join("config/memory").join(&bot);
+        std::fs::create_dir_all(&folder).unwrap();
+        add_trigger(t, &bot, |t| t.type_text("Morning"));
+        close_editor(t);
+        t.app(|app, _| {
+            let mut engine = app.triggers.engine.lock();
+            let setup = engine.triggers().unwrap()[0].setup.clone();
+            for n in 2..=8 {
+                let setup = karas_core::triggers::Setup { name: format!("Morning {n}"), ..setup.clone() };
+                engine.save(None, setup).unwrap();
+            }
+        });
+        t.until("all", |t| t.app(|app, _| app.triggers.list.len() == 8));
+        let last = t.app(|app, _| app.triggers.list[7].id.clone());
+
+        for height in [560.0, 400.0] {
+            t.window(|window, cx| {
+                window.resize(size(px(1440.0), px(height)));
+                window.bounds_changed(cx);
+            });
+            t.run(200);
+            let inside = |t: &mut E2e, id: &str| {
+                let at = t.bounds(id);
+                assert!(at.top() >= px(0.0) && at.bottom() <= px(height), "{id} at {at:?} of {height}");
+                assert!(at.size.height > px(20.0), "{id} is cut: {at:?}");
+            };
+            edit_bot(t, &bot);
+            for id in ["bot-save-btn", "bot-cancel-btn", "bot-del-btn", "bot-modal-close"] {
+                inside(t, id);
+            }
+            t.shot(&format!("top-{height}"));
+            assert!(!t.sees("bot-memory-open"), "it is to be longer than the window");
+            t.hover("bot-name");
+            t.wheel(-5000.0);
+            t.run(300);
+            for id in ["bot-memory-open", "bot-save-btn", "bot-cancel-btn"] {
+                inside(t, id);
+            }
+            t.shot(&format!("bottom-{height}"));
+            // What is at the very end works, and so do both ways out.
+            let on = |t: &mut E2e| t.app(|app, _| app.triggers.list[7].setup.on);
+            let before = on(t);
+            t.click(&format!("trigger-on-{last}"));
+            t.until("the last one to turn", |t| on(t) != before);
+            let opened = t.opened().len();
+            t.click("bot-memory-open");
+            t.until("the folder", |t| t.opened().len() > opened);
+            t.click("bot-cancel-btn");
+            t.until("the editor to go", |t| !t.sees("bot-modal-card"));
+
+            edit_bot(t, &bot);
+            t.click("bot-name");
+            t.keys("cmd-a backspace");
+            t.type_text(&format!("Brief {height}"));
+            t.wheel(-5000.0);
+            t.click("bot-save-btn");
+            t.until("the new name", |t| t.app(|app, _| app.workspace.bots[0].name.clone()) == format!("Brief {height}"));
+            t.until("the editor to go", |t| !t.sees("bot-modal-card"));
+        }
     });
 }
 

@@ -14,6 +14,7 @@ mod message;
 mod schedule;
 mod store;
 
+pub(crate) use message::EVENT_MARK;
 pub use message::Event;
 pub use schedule::{FEWEST_MINUTES, Rule, Schedule, When, zone};
 
@@ -839,7 +840,7 @@ fn text_of(trigger: &Trigger, run: &Run, now: i64) -> String {
     let name = trigger.setup.name.trim();
     head.extend((!name.is_empty()).then(|| name.replace(['[', ']', '\n'], " ")));
     head.push(time(run.at, &zone));
-    let mut known = vec![format!("[Karas event: {}]", head.join(" · "))];
+    let mut known = vec![format!("{EVENT_MARK}{}]", head.join(" · "))];
     if run.by_hand {
         known.push("The user started this by hand.".into());
     } else if run.events.is_empty() && now - run.at > 60 * SECOND {

@@ -360,7 +360,7 @@ pub struct AgentStart {
     pub workspace: String,
     /// The topic it is a member's session in.
     pub topic: String,
-    /// The id of the bot whose main session it is.
+    /// The id of the bot that is at work itself in it, rather than a worker of its.
     pub bot: String,
     /// The domain it looks after for its bot.
     pub domain: String,
@@ -621,7 +621,7 @@ impl HerdrClient {
         let mut argv = resume_argv(agent, &pane.session_id)
             .with_context(|| format!("{agent} isn't running in this session anymore"))?;
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
-        match workspace.bot_at(address) {
+        match workspace.bot_itself_at(address) {
             Some(bot) => argv.extend(self.told_args(agent, &bot.base_prompt, Role::Bot(&bot.id))?),
             None => argv.extend(hooks::live_args(agent)),
         }

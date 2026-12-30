@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 const MOST_OF_FIELD: usize = 4096;
 const MOST_OF_ALL: usize = 16384;
 const CUT: &str = " [cut]";
+/// What the line starts with by which a message says that a trigger sent it. No event can contain it.
+pub(crate) const EVENT_MARK: &str = "[Karas event: ";
 
 /// Something that happened, as a plugin tells it. Nothing in here is taken for granted.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

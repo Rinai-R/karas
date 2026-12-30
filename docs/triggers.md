@@ -51,6 +51,8 @@ stateDiagram-v2
 3. The run is written down as `Sending` and synced to disk. Only then is the session started or told. Right before that the app asks once more: a trigger turned off, moved or deleted meanwhile cancels it, and a main session that got busy sends it back to waiting.
 4. The answer makes it `Running`, `Failed` or `Unsure`. It is over once the session, and what it started, is.
 
+**The bot itself.** A new session that a trigger starts is listed beside the bot's workers, but its record in `workspace.json` is marked `woken`: the bot itself is at work there. It is told what the main session is told, has the same memory and may write to it, and its workers get what is known of their domain. What a trigger says never counts as the user's word for a rule.
+
 **Never twice.** A claimed run is never claimed again. One still `Sending` that this process didn't send was cut off by a crash; it becomes `Unsure` and is left to the user. A core that refused gives `Failed`; an answer that never came gives `Unsure`. Times are also remembered by key, so a clock set back doesn't repeat them.
 
 **Late.** Karas has to be open. When it opens or the Mac wakes, only the latest time is made up for, and only within the allowed delay (4 hours by default). The rest is noted as missed.
