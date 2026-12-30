@@ -21,7 +21,7 @@ use crate::browser::BrowserPane;
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
 use crate::macos_chrome::open_external_path;
-use crate::markdown::{MONO_FONT, highlight_code_syntect};
+use crate::markdown::{MONO_FONT, highlight_code_syntect, known_syntax};
 use crate::motion::{
     Reveal, SegmentedItem, rotating_chevron, segmented_pill_control, slide_page_entrance,
     tooltip_view,
@@ -323,12 +323,7 @@ fn syntax_of(path: &Path) -> String {
         .or(path.file_name())
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    match ext.as_str() {
-        "ts" | "tsx" | "jsx" | "mjs" | "cjs" | "mts" | "cts" => "js".to_string(),
-        "jsonc" => "json".to_string(),
-        "zsh" => "sh".to_string(),
-        _ => ext,
-    }
+    known_syntax(&ext).to_string()
 }
 
 /// Whether the code begins within a comment, going by a line that only ends one.

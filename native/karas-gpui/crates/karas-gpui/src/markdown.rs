@@ -522,9 +522,12 @@ impl InlineBuf {
         let end = self.text.len();
 
         if let Some(hl) = style {
+            // A font only applies to runs that are all within it.
+            let after_mono = self.font_overrides.last().is_some_and(|last| last.0.end == start);
             if let Some(last) = self.highlights.last_mut()
                 && last.0.end == start
                 && last.1 == hl
+                && after_mono == mono
             {
                 last.0.end = end;
             } else {
@@ -1252,8 +1255,10 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, true);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    let padded = format!("\u{202F}{code}\u{202F}");
-                    buf.push_styled(&padded, hl, true, link.as_deref());
+                    // Room beside it, which would be as wide as a letter in the code's own font.
+                    buf.push_styled("\u{202F}", hl, false, link.as_deref());
+                    buf.push_styled(&code, hl, true, link.as_deref());
+                    buf.push_styled("\u{202F}", hl, false, link.as_deref());
                 }
             }
             Event::SoftBreak => {
@@ -1585,20 +1590,26 @@ fn render_block(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
-                .pl(px(4.0));
-
-            for (idx, item) in items.iter().enumerate() {
-                let (marker, marker_color) = match item.task {
+                .gap(px(4.0));
+            let markers: Vec<_> = items
+                .iter()
+                .enumerate()
+                .map(|(idx, item)| match item.task {
                     Some(true) => ("☑".to_string(), th.success),
                     Some(false) => ("☐".to_string(), th.muted_fg),
                     None if let Some(number) = &item.number => (number.clone(), th.muted_fg),
                     None => match start {
                         Some(n) => (format!("{}.", n + idx as u64), th.muted_fg),
-                        None => ("•".to_string(), th.primary),
+                        None => ("•".to_string(), with_alpha(th.fg, 0.88)),
                     },
-                };
+                })
+                .collect();
+            // All of a list begin at the same place, also when some have more digits.
+            let longest = markers.iter().map(|(marker, _)| marker.chars().count()).max().unwrap_or(1);
+            let marker_width = mctx.font_size * (0.62 * longest as f32 - 0.2).max(1.08);
 
+            for (item, (marker, marker_color)) in items.iter().zip(markers) {
+                let scale = if marker == "•" { 1.4 } else { 1.0 };
                 let item_body = div()
                     .flex_1()
                     .min_w_0()
@@ -1618,18 +1629,16 @@ fn render_block(
                         .flex()
                         .flex_row()
                         .items_start()
-                        .gap(px(8.0))
+                        .gap(px(6.0))
                         .child(
                             div()
-                                .min_w(px(if start.is_some() { 20.0 } else { 14.0 }))
+                                .min_w(px(marker_width))
                                 .flex_shrink_0()
-                                .text_size(px(mctx.font_size))
-                                .line_height(mctx.line_height())
-                                .text_color(if start.is_none() && item.task.is_none() {
-                                    with_alpha(th.muted_fg, 0.72)
-                                } else {
-                                    marker_color
-                                })
+                                .flex()
+                                .map(|d| if start.is_some() { d.justify_end() } else { d.justify_center() })
+                                .text_size(px(mctx.font_size * scale))
+                                .line_height(mctx.line_height().to_pixels(px(mctx.font_size).into(), px(0.0)))
+                                .text_color(marker_color)
                                 .child(FadingText(StyledText::new(marker))),
                         )
                         .child(item_body)
@@ -1666,7 +1675,12 @@ fn render_table(
         .min_w_0()
         .my(px(4.0))
         .flex()
-        .flex_col();
+        .flex_col()
+        .rounded(px(9.0))
+        .border_1()
+        .border_color(th.border)
+        .overflow_hidden();
+    let text_size = px((mctx.font_size - 0.5).max(12.0));
 
     if !headers.is_empty() {
         let mut head = div()
@@ -1682,9 +1696,10 @@ fn render_table(
                 .min_w_0()
                 .px(px(10.0))
                 .py(px(7.0))
-                .text_size(px((mctx.font_size - 1.5).max(11.5)))
+                .text_size(text_size)
+                .line_height(relative(1.52))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(th.muted_fg);
+                .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = headers.get(c_idx) {
                 cell = cell.child(render_inline(buf, mctx, id_counter));
             }
@@ -1707,7 +1722,7 @@ fn render_table(
                 .min_w_0()
                 .px(px(10.0))
                 .py(px(7.0))
-                .text_size(px((mctx.font_size - 0.5).max(12.0)))
+                .text_size(text_size)
                 .line_height(relative(1.52))
                 .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = row.get(c_idx) {
@@ -1719,6 +1734,16 @@ fn render_table(
     }
 
     table.into_any_element()
+}
+
+/// The language whose colours stand in for one that syntect doesn't know.
+pub(crate) fn known_syntax(lang: &str) -> &str {
+    match lang {
+        "ts" | "tsx" | "jsx" | "mjs" | "cjs" | "mts" | "cts" | "typescript" => "js",
+        "jsonc" => "json",
+        "zsh" => "sh",
+        _ => lang,
+    }
 }
 
 pub(crate) fn highlight_code_syntect(
@@ -1951,7 +1976,7 @@ fn render_code_block(
                 .child(tr(mctx.lang, "Copy", "复制")),
         );
 
-    let highlights = highlight_code_syntect_cached(&display_code, lang, th.dark);
+    let highlights = highlight_code_syntect_cached(&display_code, known_syntax(&lang_low), th.dark);
     let display_code = SharedString::from(display_code);
     let mut styled_code = StyledText::new(display_code.clone());
     if !highlights.is_empty() {
@@ -1975,8 +2000,8 @@ fn render_code_block(
                 .min_w_0()
                 .p(px(12.0))
                 .font_family(MONO_FONT)
-                .text_size(px((mctx.font_size - 1.5).max(11.5)))
-                .line_height(relative(1.48))
+                .text_size(px((mctx.font_size - 1.0).max(11.5)))
+                .line_height(relative(1.625))
                 .text_color(th.fg)
                 .child(SelectableText::new(
                     format!("md-sel-{}-{}", mctx.message_id, idx),
@@ -2191,6 +2216,14 @@ mod tests {
         let long = "字".repeat(LETTER_START_CHARS + 1);
         let start = letter_start(&long, "/", th);
         assert!(start.more && start.line.chars().count() == LETTER_START_CHARS);
+    }
+
+    #[test]
+    fn code_within_a_line_keeps_its_font_beside_the_room_around_it() {
+        let line = first_paragraph("Run `bun test` now.");
+        let (font, _) = &line.font_overrides[0];
+        assert_eq!(&line.text[font.clone()], "bun test");
+        assert!(line.highlights.iter().any(|(run, _)| run == font), "{:?}", line.highlights);
     }
 
     // The phone's tests have the same cases, in `desk.test.ts`.
