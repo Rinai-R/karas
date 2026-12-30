@@ -1276,6 +1276,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_trigger_passes_nothing_that_waits_and_is_not_passed() {
+        let fake = Fake::new();
+        let outbox = fake.open();
+        let pane = &fake.snapshot().panes[0];
+        let ride = outbox.ride_if_free(pane).unwrap();
+        outbox.post("t1", message("a", "one")).unwrap();
+        outbox.send_now("t1", "a", Editor::Phone).unwrap();
+        rest();
+        assert_eq!((fake.typed().len(), texts(&outbox)), (0, vec!["one".to_string()]));
+
+        // Whatever becomes of that one: it is on its way, not seen yet, waits, is changed or paused.
+        let draft = fake.draft.lock();
+        drop(ride);
+        until("it to go", || outbox.view("t1").sending.is_some());
+        assert!(outbox.ride_if_free(pane).is_none());
+        drop(draft);
+        until("it to arrive", || !outbox.is_under_way("t1"));
+        assert!(outbox.ride_if_free(pane).is_none());
+        outbox.post("t1", message("b", "two")).unwrap();
+        assert!(outbox.ride_if_free(pane).is_none());
+        outbox.edit("t1", "b", Editor::Phone).unwrap();
+        assert!(outbox.ride_if_free(pane).is_none());
+        outbox.leave("t1", "b", Editor::Phone);
+        outbox.hold("t1");
+        std::thread::sleep(SEEN_WITHIN);
+        assert!(outbox.ride_if_free(pane).is_none());
+        outbox.remove("t1", "b", Editor::Phone).unwrap();
+        assert!(outbox.ride_if_free(pane).is_some());
+        outbox.close(&fake.client, "t1").unwrap();
+        assert!(outbox.ride_if_free(pane).is_none());
+    }
+
+    #[test]
     fn files_go_with_a_message_that_is_removed_and_are_missed_when_they_are_gone() {
         let fake = Fake::new();
         fake.terminal.lock()["status"] = json!({ "state": "working" });
