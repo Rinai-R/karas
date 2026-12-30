@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use chrono::{Local, TimeZone};
 use gpui::{
     AnimationExt, AnyElement, Bounds, Context, CursorStyle, Div, ElementId, Entity, FontWeight,
     Hsla, ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
@@ -214,30 +215,20 @@ fn workspace_label_for_pane(pane: &HerdrPane) -> String {
     }
 }
 
-fn format_relative_time(ts_ms: i64, now_ms: i64, lang: Lang) -> String {
-    if ts_ms <= 0 {
+fn format_relative_time<Z: TimeZone>(ts_ms: i64, now_ms: i64, zone: &Z, lang: Lang) -> String
+where
+    Z::Offset: std::fmt::Display,
+{
+    let Some(at) = zone.timestamp_millis_opt(ts_ms).single().filter(|_| ts_ms > 0) else {
         return String::new();
-    }
+    };
     let diff_secs = ((now_ms - ts_ms) / 1000).max(0);
     if diff_secs < 60 {
         tr(lang, "Now", "刚刚").to_string()
     } else if diff_secs < 3600 {
         format!("{}m", diff_secs / 60)
     } else if diff_secs < 86_400 {
-        let total_mins = (ts_ms / 60_000).rem_euclid(24 * 60);
-        let h24 = (total_mins / 60) as u32;
-        let m = (total_mins % 60) as u32;
-        if lang == Lang::Zh {
-            format!("{h24:02}:{m:02}")
-        } else {
-            let (h12, suffix) = match h24 {
-                0 => (12, "AM"),
-                1..=11 => (h24, "AM"),
-                12 => (12, "PM"),
-                _ => (h24 - 12, "PM"),
-            };
-            format!("{h12}:{m:02} {suffix}")
-        }
+        at.format(tr(lang, "%-I:%M %p", "%H:%M")).to_string()
     } else if diff_secs < 172_800 {
         tr(lang, "Yesterday", "昨天").to_string()
     } else {
@@ -1955,7 +1946,7 @@ fn render_pane_row(
             .child(spinning_svg("icons/loader.svg", 12.5, with_alpha(th.muted_fg, 0.72)))
             .into_any_element(),
         PaneRowKind::Settled => {
-            let rel = format_relative_time(pane.last_active_ms, now_ms, lang);
+            let rel = format_relative_time(pane.last_active_ms, now_ms, &Local, lang);
             div()
                 .flex()
                 .items_center()
@@ -2217,6 +2208,20 @@ mod tests {
         let ordered = ordered_quick_jump_panes(&snap, &BotPartition::default());
         let ids: Vec<&str> = ordered.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, vec!["t3", "t2", "t4", "t1"]);
+    }
+
+    #[test]
+    fn times_of_the_last_day_are_shown_by_the_local_clock() {
+        let shown = |raw: &str, lang| {
+            let at = chrono::DateTime::parse_from_rfc3339(raw).unwrap();
+            let ts = at.timestamp_millis();
+            format_relative_time(ts, ts + 2 * 3_600_000, at.offset(), lang)
+        };
+        assert_eq!(shown("2026-12-27T17:42:18+08:00", Lang::Zh), "17:42");
+        assert_eq!(shown("2026-12-27T17:42:18+08:00", Lang::En), "5:42 PM");
+        assert_eq!(shown("2026-12-27T00:05:00-05:00", Lang::Zh), "00:05");
+        assert_eq!(shown("2026-12-27T00:05:00-05:00", Lang::En), "12:05 AM");
+        assert_eq!(shown("2026-12-27T12:30:00+05:30", Lang::En), "12:30 PM");
     }
 
     #[test]
