@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard'
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
 import { isSame, rows, voice, written, type Block, type Called } from '../desk/items'
@@ -11,7 +11,8 @@ import { faint, useStyles, useTheme, type Theme } from '../theme'
 import { AgentIcon, BotFace } from '../ui/avatar'
 import { Press } from '../ui/basics'
 import { Icon, type IconName } from '../ui/icon'
-import { Code } from '../ui/markdown'
+import { Code, LetterText } from '../ui/markdown'
+import { firstLines, isPlain, linesOf, readLetter } from '../ui/marks'
 import { Appear, Chevron, Fold, Spinner } from '../ui/motion'
 import { said, toast } from '../ui/sheet'
 import { Written } from '../ui/written'
@@ -243,21 +244,50 @@ function Agents({ agents }: { agents: Subagent[] }) {
   )
 }
 
-/** The words of a message, of which only the first `few` lines show at first if it is `long`. */
-function Words({ text, few, long }: { text: string; few: number; long: boolean }) {
+/** Shows only a part of what is `long` until it is asked for the rest. */
+function Folding({ long, children }: { long: boolean; children: (folded: boolean) => ReactNode }) {
   const s = useStyles(make)
   const [whole, setWhole] = useState(false)
   return (
     <>
-      <Text style={s.words} selectable numberOfLines={long && !whole ? few : undefined}>
-        {text}
-      </Text>
+      {children(long && !whole)}
       {long && (
         <Press style={s.more} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
           <Text style={s.moreText}>{whole ? tr('Show less', '收起') : tr('Show all', '展开全部')}</Text>
         </Press>
       )}
     </>
+  )
+}
+
+/** The words of a message, of which only the first `few` lines show at first if it is `long`. */
+function Words({ text, few, long }: { text: string; few: number; long: boolean }) {
+  const s = useStyles(make)
+  return (
+    <Folding long={long}>
+      {(folded) => (
+        <Text style={s.words} selectable numberOfLines={folded ? few : undefined}>
+          {text}
+        </Text>
+      )}
+    </Folding>
+  )
+}
+
+const FEW = 4
+
+/** What another session wrote, as Markdown or not. One line more than it would show isn't worth
+ * folding. */
+function Told({ text }: { text: string }) {
+  const { text: scale } = useTheme()
+  const nodes = useMemo(() => readLetter(text), [text])
+  if (isPlain(nodes)) {
+    return <Words text={text} few={FEW} long={rows(text, scale) > FEW + 1} />
+  }
+  return (
+    <Folding long={linesOf(nodes, scale) > FEW + 1}>
+      {(folded) => <LetterText nodes={folded ? firstLines(nodes, FEW, scale) : nodes} />}
+    </Folding>
   )
 }
 
@@ -361,8 +391,7 @@ function SessionMessage({ sender, text, images, computer }: {
     >
       <View style={s.letterBody}>
         {images > 0 && <Images count={images} />}
-        {/* One line more than it would show isn't worth folding. */}
-        {!!text && <Words text={text} few={4} long={rows(text, theme.text) > 5} />}
+        {!!text && <Told text={text} />}
       </View>
     </Letter>
   )

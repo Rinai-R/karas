@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock};
 use parking_lot::Mutex;
 
 use gpui::{
-    AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
+    AnyElement, DefiniteLength, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
     SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle, div, img,
     prelude::*, px, relative,
 };
@@ -64,7 +64,8 @@ struct CachedMarkdownDoc {
     file_cards: Vec<FileCardRef>,
 }
 
-static DOC_CACHE: LazyLock<Mutex<HashMap<(u64, u64, &'static str, bool), Arc<CachedMarkdownDoc>>>> =
+type DocKey = (u64, u64, &'static str, bool, bool);
+static DOC_CACHE: LazyLock<Mutex<HashMap<DocKey, Arc<CachedMarkdownDoc>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 static SYNTECT_CACHE: LazyLock<
@@ -77,17 +78,27 @@ fn fast_hash_str(s: &str) -> u64 {
     h.finish()
 }
 
-fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme) -> Arc<CachedMarkdownDoc> {
-    let key = (fast_hash_str(text), fast_hash_str(cwd), th.id, th.dark);
+fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme, letter: bool) -> Arc<CachedMarkdownDoc> {
+    let key = (fast_hash_str(text), fast_hash_str(cwd), th.id, th.dark, letter);
     if let Some(hit) = DOC_CACHE.lock().get(&key).cloned() {
         return hit;
     }
+    let doc = Arc::new(if letter { parse_letter(text, th) } else { parse_reply(text, cwd, th) });
+    let mut cache = DOC_CACHE.lock();
+    if cache.len() >= MAX_DOC_CACHE_ENTRIES {
+        cache.clear();
+    }
+    cache.insert(key, Arc::clone(&doc));
+    doc
+}
+
+fn parse_reply(text: &str, cwd: &str, th: KarasTheme) -> CachedMarkdownDoc {
     let mut segments = Vec::new();
     for seg in split_openui_segments(text) {
         match seg {
             Segment::Markdown(md) => {
                 if !md.trim().is_empty() {
-                    segments.push(ParsedSegment::Blocks(parse_markdown_blocks(&md, th)));
+                    segments.push(ParsedSegment::Blocks(parse_markdown_blocks(&md, th, false)));
                 }
             }
             Segment::OpenUi { block_line, code } => {
@@ -98,22 +109,35 @@ fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme) -> Arc<CachedMarkdown
             }
         }
     }
-    let file_cards = extract_file_cards(text, cwd);
-    let doc = Arc::new(CachedMarkdownDoc {
-        segments,
-        file_cards,
-    });
-    let mut cache = DOC_CACHE.lock();
-    if cache.len() >= MAX_DOC_CACHE_ENTRIES {
-        cache.clear();
-    }
-    cache.insert(key, Arc::clone(&doc));
-    doc
+    CachedMarkdownDoc { segments, file_cards: extract_file_cards(text, cwd) }
 }
+
+/// It never has an OpenUI card, as what is filled in there is sent in the user's name. Nor does it
+/// hand files to the user.
+fn parse_letter(text: &str, th: KarasTheme) -> CachedMarkdownDoc {
+    let mut blocks = parse_markdown_blocks(text, th, true);
+    let is_plain = |block: &Block| match block {
+        Block::Paragraph(buf) => {
+            buf.highlights.is_empty() && buf.links.is_empty() && buf.images.is_empty()
+        }
+        _ => false,
+    };
+    if blocks.iter().all(is_plain) {
+        // Without Markdown in it, it is best shown as it is.
+        blocks = vec![Block::Paragraph(InlineBuf { text: text.to_string(), ..Default::default() })];
+    }
+    CachedMarkdownDoc { segments: vec![ParsedSegment::Blocks(blocks)], file_cards: Vec::new() }
+}
+
+/// How high the lines of a letter are, by its font size.
+pub const LETTER_LINE: f32 = 1.52;
 
 pub struct MarkdownRenderCtx<'a> {
     pub message_id: &'a str,
     pub cwd: &'a str,
+    /// It is what another session sent, in a card. That may as well be a log or be full of paths, so
+    /// what only looks like Markdown stays as it was written, and titles are no larger than text.
+    pub letter: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub font_size: f32,
@@ -129,8 +153,14 @@ pub struct MarkdownRenderCtx<'a> {
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
+impl MarkdownRenderCtx<'_> {
+    fn line_height(&self) -> DefiniteLength {
+        relative(if self.letter { LETTER_LINE } else { 1.62 })
+    }
+}
+
 pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
-    let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme);
+    let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme, mctx.letter);
     let mut children: Vec<AnyElement> = Vec::new();
     let mut id_counter: usize = 0;
 
@@ -431,6 +461,8 @@ impl InlineBuf {
 #[derive(Clone)]
 struct ListItem {
     task: Option<bool>,
+    /// Its number as it was written, in a letter.
+    number: Option<String>,
     blocks: Vec<Block>,
 }
 
@@ -466,6 +498,7 @@ enum Container {
     },
     ListItem {
         task: Option<bool>,
+        number: Option<String>,
         blocks: Vec<Block>,
         pending_inline: Option<InlineBuf>,
     },
@@ -669,18 +702,229 @@ fn is_line_break_tag(html: &str) -> bool {
         .is_some_and(|t| t.trim_end_matches('/').trim().eq_ignore_ascii_case("br"))
 }
 
-fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
-    let opts = Options::ENABLE_TABLES
-        | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_TASKLISTS
-        | Options::ENABLE_MATH;
-    let input = space_cjk_emphasis(input);
-    let parser = Parser::new_ext(&input, opts);
+/// Where [`keep_literal`] moves ASCII characters to. Nothing people type is there.
+const LITERAL: u32 = 0x10_FE00;
+
+/// Gives back what was written.
+fn written(text: &str) -> Cow<'_, str> {
+    let ascii = |c: char| u32::from(c).checked_sub(LITERAL).and_then(|c| u8::try_from(c).ok());
+    if !text.contains(|c| ascii(c).is_some()) {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(text.chars().map(|c| ascii(c).map_or(c, char::from)).collect())
+}
+
+/// Some `*` in a letter.
+struct Stars {
+    at: usize,
+    len: usize,
+    opens: bool,
+    closes: bool,
+}
+
+impl Stars {
+    /// `a/**` and `2*3*4` emphasize nothing. The phone has the same rules in `marks.ts`.
+    fn read(input: &str, at: usize, len: usize) -> Self {
+        let before = input[..at].chars().next_back().unwrap_or(' ');
+        let after = input[at + len..].chars().next().unwrap_or(' ');
+        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let is_glob = len == 1 && (before == '.' || matches!(after, '/' | '.'));
+        let is_quoted = matches!(before, '\'' | '"') && before == after;
+        Self {
+            at,
+            len,
+            opens: !after.is_whitespace()
+                && !is_word(before)
+                && !matches!(before, '/' | '\\')
+                && !matches!(after, ',' | ';' | ':' | ')' | ']' | '}' | '|')
+                && !is_glob
+                && !is_quoted,
+            closes: !before.is_whitespace() && before != '/' && !is_word(after) && after != '/',
+        }
+    }
+}
+
+/// The part of a line after the marks of the list items it begins.
+fn after_list_marks(mut line: &str) -> &str {
+    loop {
+        let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
+        let rest = if digits.len() < line.len() {
+            digits.strip_prefix(['.', ')'])
+        } else {
+            line.strip_prefix(['-', '*', '+'])
+        };
+        match rest.filter(|rest| rest.starts_with([' ', '\t'])) {
+            Some(rest) => line = rest.trim_start(),
+            None => return line,
+        }
+    }
+}
+
+/// Moves what only looks like Markdown out of its way, to be put back by [`written`]: tags,
+/// backslashes, `_` as in `__init__.py`, `*` as in `a/*.ts`, definitions of links, and lines below a
+/// text that would make it a title.
+fn keep_literal(input: &str) -> String {
+    let mut moved: Vec<(usize, char)> = Vec::new();
+    let mut stars: Vec<Stars> = Vec::new();
+    let mut fence: Option<(char, usize)> = None;
+    let bytes = input.as_bytes();
+    let keep = |moved: &mut Vec<(usize, char)>, at: usize| {
+        moved.extend(char::from_u32(LITERAL + u32::from(bytes[at])).map(|c| (at, c)));
+    };
+    // Of those in one paragraph, only pairs mean something.
+    let settle = |stars: &mut Vec<Stars>, moved: &mut Vec<(usize, char)>| {
+        let mut open: Vec<usize> = Vec::new();
+        let mut paired = vec![false; stars.len()];
+        for (n, run) in stars.iter().enumerate() {
+            let begun = open.iter().rposition(|&o| stars[o].len == run.len).filter(|_| run.closes);
+            if let Some(begun) = begun {
+                paired[open[begun]] = true;
+                paired[n] = true;
+                open.truncate(begun);
+            } else if run.opens {
+                open.push(n);
+            }
+        }
+        for (run, _) in stars.drain(..).zip(paired).filter(|(_, paired)| !paired) {
+            (run.at..run.at + run.len).for_each(|at| keep(moved, at));
+        }
+    };
+
+    let mut end = 0;
+    for line in input.split_inclusive('\n') {
+        end += line.len();
+        let line = line.trim_start_matches([' ', '\t', '>']);
+        if let Some((ch, len)) = fence {
+            if is_closing_fence(line, ch, len) {
+                fence = None;
+            }
+            continue;
+        }
+        let text = after_list_marks(line);
+        if text.len() < line.len() || text.starts_with(['#', '|']) || text.trim().is_empty() {
+            settle(&mut stars, &mut moved);
+        }
+        if let Some((ch, len, info)) = fence_prefix(text)
+            && !(ch == '`' && info.contains('`'))
+        {
+            settle(&mut stars, &mut moved);
+            fence = Some((ch, len));
+            continue;
+        }
+        // Not other spaces, such as wide ones: a line that begins with one is text.
+        let bare = line.trim_ascii_end();
+        let only = |mark: char| !bare.is_empty() && bare.chars().all(|c| c == mark);
+        let start = end - line.len();
+        if only('=') {
+            keep(&mut moved, start);
+            continue;
+        }
+        if only('-') {
+            let len = bare.len();
+            if len < 3 {
+                keep(&mut moved, start);
+            } else {
+                // A line of these is one below a text, too.
+                moved.extend((start..start + len).map(|at| (at, '*')));
+            }
+            continue;
+        }
+        if bare.chars().all(|c| matches!(c, '*' | ' ')) && line.matches('*').count() > 2 {
+            continue;
+        }
+
+        let mut at = end - text.len();
+        while at < end {
+            let next = bytes[..end].get(at + 1).copied();
+            let run = bytes[at..end].iter().take_while(|&&b| b == bytes[at]).count();
+            at += match bytes[at] {
+                b'`' => {
+                    let after = &bytes[at + run..end];
+                    let mut ends = after.chunk_by(|a, b| (*a == b'`') == (*b == b'`')).scan(0, |sum, part| {
+                        *sum += part.len();
+                        Some((*sum, part))
+                    });
+                    let close = ends.find(|(_, part)| part[0] == b'`' && part.len() == run);
+                    run + close.map_or(0, |(len, _)| len)
+                }
+                b'\\' => match next {
+                    Some(b'|') if text.starts_with('|') => 2,
+                    Some(b) if b.is_ascii_punctuation() => {
+                        keep(&mut moved, at);
+                        keep(&mut moved, at + 1);
+                        2
+                    }
+                    _ => {
+                        keep(&mut moved, at);
+                        1
+                    }
+                },
+                b'<' => {
+                    let link = input[at + 1..end].split_once('>').map(|(link, _)| link).filter(|link| {
+                        (link.starts_with("https://") || link.starts_with("http://"))
+                            && !link.contains(char::is_whitespace)
+                    });
+                    if link.is_none() {
+                        keep(&mut moved, at);
+                    }
+                    1 + link.map_or(0, str::len)
+                }
+                b'&' | b'_' => {
+                    keep(&mut moved, at);
+                    1
+                }
+                b'~' => {
+                    if run == 1 {
+                        keep(&mut moved, at);
+                    }
+                    run
+                }
+                b']' if next == Some(b':') => {
+                    keep(&mut moved, at + 1);
+                    2
+                }
+                b'*' => {
+                    stars.push(Stars::read(input, at, run));
+                    run
+                }
+                _ => 1,
+            };
+        }
+    }
+    settle(&mut stars, &mut moved);
+
+    moved.sort_by_key(|(at, _)| *at);
+    let mut out = String::with_capacity(input.len() + moved.len() * 3);
+    let mut from = 0;
+    for (at, c) in moved {
+        out.push_str(&input[from..at]);
+        out.push(c);
+        from = at + 1;
+    }
+    out.push_str(&input[from..]);
+    out
+}
+
+/// `letter` as in [`MarkdownRenderCtx`].
+fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block> {
+    let mut opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    // `$A/$B` is no formula.
+    opts.set(Options::ENABLE_MATH, !letter);
+    let input = if letter { Cow::Owned(keep_literal(input)) } else { Cow::Borrowed(input) };
+    let input = space_cjk_emphasis(&input);
+    let parser = Parser::new_ext(&input, opts).into_offset_iter();
+    // Lines that are indented are a list, or part of a log.
+    let mut indented = false;
 
     let mut stack: Vec<Container> = vec![Container::Root(Vec::new())];
     let mut inline = InlineState::default();
+    // Lines of a letter keep their indentation, but for what belongs to a list.
+    let indent_after = |stack: &[Container], at: usize| {
+        let rest = if letter && stack.len() == 2 { &input[at..] } else { "" };
+        &rest[..rest.len() - rest.trim_start_matches([' ', '\t']).len()]
+    };
 
-    for event in parser {
+    for (event, range) in parser {
         match event {
             Event::Start(tag) => match tag {
                 Tag::Paragraph => stack.push(Container::Paragraph(InlineBuf::default())),
@@ -690,12 +934,11 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 }),
                 Tag::BlockQuote(_) => stack.push(Container::BlockQuote(Vec::new())),
                 Tag::CodeBlock(kind) => {
+                    indented = letter && matches!(kind, CodeBlockKind::Indented);
                     let lang = match kind {
-                        CodeBlockKind::Fenced(info) => info
-                            .split_whitespace()
-                            .next()
-                            .unwrap_or_default()
-                            .to_string(),
+                        CodeBlockKind::Fenced(info) => {
+                            written(info.split_whitespace().next().unwrap_or_default()).into_owned()
+                        }
                         CodeBlockKind::Indented => String::new(),
                     };
                     stack.push(Container::CodeBlock {
@@ -719,11 +962,19 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                         items: Vec::new(),
                     });
                 }
-                Tag::Item => stack.push(Container::ListItem {
-                    task: None,
-                    blocks: Vec::new(),
-                    pending_inline: None,
-                }),
+                Tag::Item => {
+                    let is_numbered =
+                        matches!(stack.last(), Some(Container::List { start: Some(_), .. }));
+                    let number = (letter && is_numbered)
+                        .then(|| input[range.start..].split_whitespace().next())
+                        .flatten();
+                    stack.push(Container::ListItem {
+                        task: None,
+                        number: number.map(ToOwned::to_owned),
+                        blocks: Vec::new(),
+                        pending_inline: None,
+                    });
+                }
                 Tag::Table(_) => stack.push(Container::Table {
                     headers: Vec::new(),
                     rows: Vec::new(),
@@ -748,9 +999,9 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 Tag::Strong => inline.strong += 1,
                 Tag::Emphasis => inline.emphasis += 1,
                 Tag::Strikethrough => inline.strikethrough += 1,
-                Tag::Link { dest_url, .. } => inline.links.push(dest_url.into_string()),
+                Tag::Link { dest_url, .. } => inline.links.push(written(&dest_url).into_owned()),
                 Tag::Image { dest_url, .. } => {
-                    inline.image = Some((dest_url.into_string(), String::new()));
+                    inline.image = Some((written(&dest_url).into_owned(), String::new()));
                 }
                 _ => {}
             },
@@ -774,7 +1025,13 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 }
                 TagEnd::CodeBlock => {
                     if let Some(Container::CodeBlock { lang, code }) = stack.pop() {
-                        push_block(&mut stack, Block::CodeBlock { lang, code });
+                        let block = if indented {
+                            let lines: Vec<_> = code.lines().map(|line| format!("    {line}")).collect();
+                            Block::Paragraph(InlineBuf { text: lines.join("\n"), ..Default::default() })
+                        } else {
+                            Block::CodeBlock { lang, code }
+                        };
+                        push_block(&mut stack, block);
                     }
                 }
                 TagEnd::List(_) => {
@@ -785,6 +1042,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 TagEnd::Item => {
                     if let Some(Container::ListItem {
                         task,
+                        number,
                         mut blocks,
                         pending_inline,
                     }) = stack.pop()
@@ -795,7 +1053,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                             blocks.push(Block::Paragraph(buf));
                         }
                         if let Some(Container::List { items, .. }) = stack.last_mut() {
-                            items.push(ListItem { task, blocks });
+                            items.push(ListItem { task, number, blocks });
                         }
                     }
                 }
@@ -850,6 +1108,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 _ => {}
             },
             Event::Text(text) => {
+                let text = written(&text);
                 if let Some((_, alt)) = &mut inline.image {
                     alt.push_str(&text);
                     continue;
@@ -887,6 +1146,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 }
             }
             Event::Code(code) => {
+                let code = written(&code);
                 if let Some((_, alt)) = &mut inline.image {
                     alt.push_str(&code);
                     continue;
@@ -903,15 +1163,19 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                     alt.push(' ');
                     continue;
                 }
+                let indent = indent_after(&stack, range.end);
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, false);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    buf.push_styled(" ", hl, false, link.as_deref());
+                    buf.push_styled(if letter { "\n" } else { " " }, hl, false, link.as_deref());
+                    buf.push_styled(indent, None, false, None);
                 }
             }
             Event::HardBreak => {
+                let indent = indent_after(&stack, range.end);
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     buf.push_styled("\n", None, false, None);
+                    buf.push_styled(indent, None, false, None);
                 }
             }
             Event::Rule => {
@@ -969,7 +1233,14 @@ fn render_inline(
     }
 
     for image in &buf.images {
-        parts.push(render_inline_image(image, mctx, id_counter));
+        let shown = render_inline_image(image, mctx, id_counter);
+        parts.push(if mctx.letter {
+            // So that it isn't cut through where the letter is folded.
+            let key = format!("md-img-sel-{}-{}", mctx.message_id, id_counter);
+            selectable_block(key, format!("![{}]({})", image.alt, image.dest_url), mctx.theme, shown)
+        } else {
+            shown
+        });
     }
 
     if parts.len() == 1 {
@@ -1153,6 +1424,7 @@ fn render_block(
     match block {
         Block::Heading { level, content } => {
             let (scale, weight) = match level {
+                _ if mctx.letter => (1.0, FontWeight::SEMIBOLD),
                 1 => (1.32, FontWeight::BOLD),
                 2 => (1.18, FontWeight::SEMIBOLD),
                 3 => (1.06, FontWeight::SEMIBOLD),
@@ -1164,8 +1436,8 @@ fn render_block(
                 .mt(px(if *level <= 2 { 4.0 } else { 2.0 }))
                 .text_size(px(mctx.font_size * scale))
                 .font_weight(weight)
-                .line_height(relative(1.32))
-                .text_color(th.fg)
+                .line_height(if mctx.letter { mctx.line_height() } else { relative(1.32) })
+                .text_color(if mctx.letter { with_alpha(th.fg, 0.88) } else { th.fg })
                 .child(render_inline(content, mctx, id_counter))
                 .into_any_element()
         }
@@ -1173,9 +1445,11 @@ fn render_block(
             .w_full()
             .min_w_0()
             .text_size(px(mctx.font_size))
-            .line_height(relative(1.62))
+            .line_height(mctx.line_height())
             .text_color(if in_blockquote {
                 th.muted_fg
+            } else if mctx.letter {
+                th.fg
             } else {
                 with_alpha(th.fg, 0.88)
             })
@@ -1214,6 +1488,7 @@ fn render_block(
                 let (marker, marker_color) = match item.task {
                     Some(true) => ("☑".to_string(), th.success),
                     Some(false) => ("☐".to_string(), th.muted_fg),
+                    None if let Some(number) = &item.number => (number.clone(), th.muted_fg),
                     None => match start {
                         Some(n) => (format!("{}.", n + idx as u64), th.muted_fg),
                         None => ("•".to_string(), th.primary),
@@ -1245,7 +1520,7 @@ fn render_block(
                                 .min_w(px(if start.is_some() { 20.0 } else { 14.0 }))
                                 .flex_shrink_0()
                                 .text_size(px(mctx.font_size))
-                                .line_height(relative(1.62))
+                                .line_height(mctx.line_height())
                                 .text_color(if start.is_none() && item.task.is_none() {
                                     with_alpha(th.muted_fg, 0.72)
                                 } else {
@@ -1734,15 +2009,15 @@ mod tests {
         let cfg = KarasConfig::default();
         let th = KarasTheme::resolve(&cfg, WindowAppearance::Dark);
         let md = "## Heading\n\nSome **bold** text and `code`.\n\n```rust\nlet a = 1;\n```\n";
-        let doc1 = get_or_parse_doc(md, "/tmp", th);
-        let doc2 = get_or_parse_doc(md, "/tmp", th);
+        let doc1 = get_or_parse_doc(md, "/tmp", th, false);
+        let doc2 = get_or_parse_doc(md, "/tmp", th, false);
         assert!(Arc::ptr_eq(&doc1, &doc2));
         assert_eq!(doc1.segments.len(), 1);
     }
 
     fn first_paragraph(md: &str) -> InlineBuf {
         let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
-        parse_markdown_blocks(md, th)
+        parse_markdown_blocks(md, th, false)
             .into_iter()
             .find_map(|b| match b {
                 Block::Paragraph(buf) => Some(buf),
@@ -1770,6 +2045,81 @@ mod tests {
         }
         // Code is never rewritten.
         assert!(first_paragraph("运行`a**“b”**c`即可").text.contains("a**“b”**c"));
+    }
+
+    fn letter(text: &str) -> Vec<Block> {
+        parse_markdown_blocks(text, KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark), true)
+    }
+
+    /// The text of the only paragraph, and whether any of it is styled.
+    fn letter_line(text: &str) -> (String, bool) {
+        match &letter(text)[..] {
+            [Block::Paragraph(buf)] => {
+                (buf.text.clone(), !buf.highlights.is_empty() || !buf.links.is_empty())
+            }
+            blocks => panic!("{} blocks: {text}", blocks.len()),
+        }
+    }
+
+    // The phone's tests have the same cases, in `desk.test.ts`.
+    #[test]
+    fn what_only_looks_like_a_mark_in_a_letter_stays_as_it_was_written() {
+        for text in [
+            "one\n  two\n    at three (a.js:1)\n\ttab",
+            "src/__init__.py _tmp_ /var/_cache_/x __name__",
+            "src/**/foo/**/*.ts a/*.ts,b/*.ts *.js|*.ts|*.rs",
+            "2*3*4 .*a.* count(*), sum(*) \"*\" or \"*\" f(*args, **kwargs)",
+            r#"C:\_new\*.log \[x\] grep "a\|b" \\host"#,
+            "make \\\n  --release",
+            "<foo>\n<bar attr=\"1\">x</bar> Vec<std::string> <br> &lt; &amp; &nbsp;",
+            "PATH=~/bin:~/x $A/$B",
+            "\u{3000}---\n\u{3000}**",
+            "Results\n=======\nok\n--\nbye",
+            "[error]: timeout\n[INFO]: started",
+            "see main.rs, README.md and a@b.co",
+        ] {
+            assert_eq!(letter_line(text), (text.to_string(), false));
+        }
+        let trace = letter("failed:\n\n    at one\n    at two");
+        assert!(matches!(&trace[1], Block::Paragraph(buf) if buf.text == "    at one\n    at two"));
+        assert!(matches!(letter("a\n---\nb")[..], [Block::Paragraph(_), Block::Rule, Block::Paragraph(_)]));
+        let list = letter("2) a\n5) b");
+        let Block::List { items, .. } = &list[0] else { panic!("no list") };
+        let numbers: Vec<_> = items.iter().filter_map(|item| item.number.as_deref()).collect();
+        assert_eq!(numbers, ["2)", "5)"]);
+        // Nothing is taken for something else after code, whatever is in it.
+        let code = "a\n---\n_b_ \\* <c> **d**";
+        for (before, after) in [("```sh\n", "\n```"), ("- ```\n  ", "\n  ```"), ("~~~\n", "\n~~~")] {
+            let blocks = letter(&format!("{before}{}{after}\n\n__init__.py", code.replace('\n', if before.starts_with('-') { "\n  " } else { "\n" })));
+            let block = match &blocks[0] {
+                Block::List { items, .. } => &items[0].blocks[0],
+                block => block,
+            };
+            assert!(matches!(block, Block::CodeBlock { code: found, .. } if found.trim_end() == code), "{before}");
+            assert!(matches!(&blocks[1], Block::Paragraph(buf) if buf.text == "__init__.py"), "{before}");
+        }
+    }
+
+    #[test]
+    fn markdown_in_a_letter_is_read() {
+        for text in [
+            "**Do** it, **now**.",
+            "加一个**“行程页”**，**不要**改",
+            "**.env** and **/etc/hosts**",
+            "(**a**)",
+            "**two\nlines**",
+        ] {
+            assert_eq!(letter_line(text), (text.replace("**", ""), true));
+        }
+        assert_eq!(letter_line("[a_b](https://a.b/c_d)"), ("a_b".to_string(), true));
+        assert_eq!(letter_line("<https://a.b/c_d>"), ("https://a.b/c_d".to_string(), true));
+        assert_eq!(letter_line("~~a~~ *b*"), ("a b".to_string(), true));
+        assert_eq!(letter_line(r"`C:\_a\`"), ("\u{202F}C:\\_a\\\u{202F}".to_string(), true));
+        // Also right below a tag.
+        assert!(matches!(&letter("<task>\n# Goal\n</task>")[1], Block::Heading { content, .. } if content.text == "Goal"));
+        let table = letter("| a_b | c |\n| --- | --- |\n| x \\| y | <z> |");
+        let Block::Table { rows, .. } = &table[0] else { panic!("no table") };
+        assert_eq!([&rows[0][0].text, &rows[0][1].text], ["x | y", "<z>"]);
     }
 
     #[test]

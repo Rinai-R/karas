@@ -1,63 +1,14 @@
 import * as Clipboard from 'expo-clipboard'
-import MarkdownIt from 'markdown-it'
-import cjk from 'markdown-it-cjk-friendly'
 import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Press } from './basics'
 import { Icon } from './icon'
+import { inlineOf, readAnswer, words, type Node } from './marks'
 import { toast } from './sheet'
 
-type Token = ReturnType<MarkdownIt['parse']>[number]
-type Node = { token: Token; children: Node[] }
-
-const markdown = new MarkdownIt({ linkify: true, breaks: true }).use(cjk)
-
-/** Tells names that are called with an `@` from other text. They are given as `names`. */
-markdown.core.ruler.push('mentions', (state) => {
-  const { names }: { names?: string[] } = state.env
-  if (!names?.length) {
-    return
-  }
-  const all = [...names].sort((a, b) => b.length - a.length)
-  const called = new RegExp(`(@(?:${all.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'i')
-  for (const block of state.tokens) {
-    block.children = block.children?.flatMap((token) => {
-      if (token.type !== 'text' || !called.test(token.content)) {
-        return [token]
-      }
-      return token.content.split(called).map((content, at) => {
-        const part = new state.Token(at % 2 ? 'mention' : 'text', '', 0)
-        part.content = content
-        return part
-      })
-    }) ?? null
-  }
-})
-
 export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' })
-
-/** Puts what lies between an opening and a closing token inside the first. */
-function nest(tokens: Token[]): Node[] {
-  const root: Node[] = []
-  const open: Node[][] = [root]
-  for (const token of tokens) {
-    if (token.nesting < 0) {
-      open.pop()
-      continue
-    }
-    const node: Node = { token, children: [] }
-    open.at(-1)?.push(node)
-    if (token.nesting > 0) {
-      open.push(node.children)
-    }
-  }
-  return root
-}
-
-const words = (nodes: Node[]): string =>
-  nodes.map((node) => node.token.content + words(node.children)).join('')
 
 function openLink(url: string): void {
   if (/^(https?|mailto):/i.test(url)) {
@@ -130,13 +81,18 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
   })
 }
 
-const inlineOf = (node: Node | undefined): Node[] => nest(node?.token.children ?? [])
-
-/** Code that can be copied, and scrolls sideways if it is wide. */
-export function Code({ text, language, most }: { text: string; language?: string; most?: number }) {
+/** Code that can be copied, and scrolls sideways if it is wide. `most` is how high it gets, and
+ * `lines` how many of its lines show. */
+export function Code({ text, language, most, lines }: {
+  text: string
+  language?: string
+  most?: number
+  lines?: number
+}) {
   const s = useStyles(make)
   const theme = useTheme()
   const diff = language === 'diff'
+  const shown = text.split('\n', lines)
   const copy = (): void => {
     void Clipboard.setStringAsync(text)
     toast(tr('Copied', '已复制'))
@@ -152,7 +108,7 @@ export function Code({ text, language, most }: { text: string; language?: string
         <ScrollView style={!!most && { maxHeight: most }} nestedScrollEnabled scrollEnabled={!!most}>
           <Text style={s.mono} selectable>
             {diff
-              ? text.split('\n').map((line, at) => (
+              ? shown.map((line, at) => (
                   <Text
                     key={at}
                     style={
@@ -166,7 +122,7 @@ export function Code({ text, language, most }: { text: string; language?: string
                     {line + '\n'}
                   </Text>
                 ))
-              : text}
+              : shown.join('\n')}
           </Text>
         </ScrollView>
       </ScrollView>
@@ -199,7 +155,7 @@ function Table({ node, s }: { node: Node; s: Styles }) {
       onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
     >
       <View>
-        {rows.map((row, at) => (
+        {rows.slice(0, node.most).map((row, at) => (
           <View key={at} style={[s.tableRow, at > 0 && s.tableLine]}>
             {row.children.map((cell, column) => (
               <Text
@@ -217,34 +173,38 @@ function Table({ node, s }: { node: Node; s: Styles }) {
   )
 }
 
-function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): ReactNode {
+function Block({ node, s, tight, first }: { node: Node; s: Styles; tight?: boolean; first?: boolean }): ReactNode {
   const { token, children } = node
   const blocks = (close?: boolean) =>
     children.map((child, at) => <Block key={at} node={child} s={s} tight={close} />)
   switch (token.type) {
     case 'paragraph_open':
       return (
-        <Text style={[s.text, !tight && s.apart]} selectable>
+        <Text style={[s.text, !tight && s.apart, first && s.first]} selectable numberOfLines={node.most}>
           {inline(inlineOf(children[0]), s)}
         </Text>
       )
     case 'heading_open':
       return (
-        <Text style={[s.text, s.heading, token.tag === 'h1' && s.h1, token.tag === 'h2' && s.h2]} selectable>
+        <Text
+          style={[s.text, s.heading, token.tag === 'h1' && s.h1, token.tag === 'h2' && s.h2, first && s.first]}
+          selectable
+          numberOfLines={node.most}
+        >
           {inline(inlineOf(children[0]), s)}
         </Text>
       )
     case 'bullet_list_open':
     case 'ordered_list_open': {
-      const first = Number(token.attrGet('start') ?? 1)
+      const start = Number(token.attrGet('start') ?? 1)
       return (
-        <View style={!tight && s.apart}>
+        <View style={[!tight && s.apart, first && s.first]}>
           {children.map((item, at) => (
             <View key={at} style={s.listItem}>
               {token.type === 'bullet_list_open' ? (
                 <View style={s.dot} />
               ) : (
-                <Text style={s.number}>{`${first + at}.`}</Text>
+                <Text style={s.number}>{item.token.meta ?? `${start + at}.`}</Text>
               )}
               <View style={s.grow}>
                 {item.children.map((child, k) => (
@@ -260,7 +220,9 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
       return <View style={s.quote}>{blocks()}</View>
     case 'fence':
     case 'code_block':
-      return <Code text={token.content.replace(/\n$/, '')} language={token.info.trim().split(/\s/)[0]} />
+      return (
+        <Code text={token.content.replace(/\n$/, '')} language={token.info.trim().split(/\s/)[0]} lines={node.most} />
+      )
     case 'table_open':
       return <Table node={node} s={s} />
     case 'hr':
@@ -278,7 +240,7 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
 
 export const Markdown = memo(function Markdown({ text, names }: { text: string; names?: string[] }) {
   const s = useStyles(make)
-  const nodes = useMemo(() => nest(markdown.parse(text, { names })), [text, names])
+  const nodes = useMemo(() => readAnswer(text, names), [text, names])
   return (
     <>
       {nodes.map((node, at) => (
@@ -288,11 +250,24 @@ export const Markdown = memo(function Markdown({ text, names }: { text: string; 
   )
 })
 
+/** What another session sent, in its card. */
+export function LetterText({ nodes }: { nodes: Node[] }) {
+  const s = useStyles(makeQuiet)
+  return (
+    <View>
+      {nodes.map((node, at) => (
+        <Block key={at} node={node} s={s} first={!at} />
+      ))}
+    </View>
+  )
+}
+
 const make = (t: Theme) =>
   StyleSheet.create({
     grow: { flex: 1, minWidth: 0 },
     text: { fontSize: 16 * t.text, lineHeight: 26 * t.text, color: t.textPrimary },
     apart: { marginVertical: 5 },
+    first: { marginTop: 0 },
     heading: { marginTop: 16, marginBottom: 4, fontWeight: '600', fontSize: 16.5 * t.text },
     h1: { fontSize: 20 * t.text, lineHeight: 29 * t.text },
     h2: { fontSize: 18 * t.text, lineHeight: 27 * t.text },
@@ -342,3 +317,18 @@ const make = (t: Theme) =>
     cell: { paddingRight: 14, paddingVertical: 9, fontSize: 14.5 * t.text, lineHeight: 20 * t.text, color: t.textPrimary },
     cellHead: { fontSize: 13 * t.text, color: t.textSecondary }
   })
+
+/** For what stands in a card: as close as plain text, and with titles no larger than it. */
+const makeQuiet = (t: Theme): Styles => {
+  const text = { fontSize: 16 * t.text, lineHeight: 24 * t.text }
+  const s = make(t)
+  return {
+    ...s,
+    text: { ...s.text, ...text },
+    number: { ...s.number, ...text },
+    dot: { ...s.dot, marginTop: 9.5 * t.text },
+    heading: { ...s.heading, ...text, marginTop: 10, marginBottom: 0 },
+    h1: text,
+    h2: text
+  }
+}

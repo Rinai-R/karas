@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
     Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
-    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, StyledText, div, hsla,
+    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, div, hsla,
     img, prelude::*, px, relative,
 };
 use karas_core::config::KarasConfig;
@@ -33,8 +33,8 @@ use crate::composer_extras::{
     render_prompt_queue_strip, render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
-use crate::chat_selection::{SelectableText, Surface, selectable_plain_text, selection_surface};
-use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
+use crate::chat_selection::{Surface, selectable_message, selectable_plain_text, selection_surface};
+use crate::markdown::{LETTER_LINE, MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{
     REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
@@ -666,6 +666,7 @@ fn markdown_ctx<'a>(
     MarkdownRenderCtx {
         message_id,
         cwd,
+        letter: false,
         theme,
         lang: p.lang,
         font_size,
@@ -2661,7 +2662,7 @@ fn render_msg_hover_bar(
 }
 
 /// How many lines show of what another session sent, until it is unfolded.
-const SESSION_MESSAGE_LINES: f32 = 4.0;
+const SESSION_MESSAGE_LINES: usize = 4;
 
 /// What a bot or another session sent with `hc send`. The user didn't write it, so it is no bubble.
 struct SessionMessage<'a> {
@@ -2701,7 +2702,7 @@ impl SessionMessage<'_> {
             .when(!thumbs.is_empty(), |d| {
                 d.child(div().flex().flex_wrap().gap(px(8.0)).children(thumbs))
             })
-            .when(!text.is_empty(), |d| d.child(self.words(text, p, font, found)))
+            .when(!text.is_empty(), |d| d.child(self.words(text, p, cwd, font, found)))
             .child(render_msg_hover_bar(
                 id,
                 &self.item.time,
@@ -2755,9 +2756,16 @@ impl SessionMessage<'_> {
         div().flex().child(from)
     }
 
-    fn words(&self, text: String, p: &ChatBodyProps<'_>, font: f32, found: FindMatchState) -> Reveal {
+    fn words(
+        &self,
+        text: String,
+        p: &ChatBodyProps<'_>,
+        cwd: &str,
+        font: f32,
+        found: FindMatchState,
+    ) -> Reveal {
         let (th, lang) = (p.theme, p.lang);
-        let line = font * 1.52;
+        let line = font * LETTER_LINE;
         let key = format!("hc-{}", self.item.id);
         // What the search found may be further down.
         let open = resolve_open(p.open_state, &key, found != FindMatchState::None).0;
@@ -2775,11 +2783,19 @@ impl SessionMessage<'_> {
                 .on_click(move |_, _, _| on_set_open(toggled.clone(), !open))
                 .child(label),
         );
-        let text = SharedString::from(text);
-        let words = SelectableText::new(key.clone(), text.clone(), StyledText::new(text), th).clipped();
-        let words = div().text_size(px(font)).line_height(px(line)).text_color(th.fg).child(words);
-        Reveal::new(SharedString::from(key), open, Some(words.into_any_element()))
-            .peek(line * SESSION_MESSAGE_LINES, more.into_any_element())
+        let ctx = MarkdownRenderCtx { letter: true, ..markdown_ctx(p, cwd, &self.item.id, th, font) };
+        let words = render_markdown_message(&text, &ctx);
+        let exact = Rc::new(Cell::new(None));
+        let measured = exact.clone();
+        let words = selectable_message(
+            text,
+            SESSION_MESSAGE_LINES,
+            line,
+            move |height| measured.set(Some(height)),
+            words,
+        );
+        Reveal::new(SharedString::from(key), open, Some(words))
+            .peek(line * SESSION_MESSAGE_LINES as f32, exact, more.into_any_element())
     }
 }
 

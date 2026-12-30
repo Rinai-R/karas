@@ -21,6 +21,7 @@ use ratex_types::color::Color as MathColor;
 use ratex_types::math_style::MathStyle;
 use regex::Regex;
 
+use crate::chat_selection::tell_lines;
 use crate::mark::Key;
 use crate::components::svg_icon;
 use crate::image_cache::CachedImage;
@@ -1533,7 +1534,15 @@ pub fn render_unified_diff_block(
                         .child(tr(lang, "Copy", "复制")),
                 ),
         )
-        .child(div().w_full().py(px(6.0)).flex().flex_col().children(rows))
+        .child(
+            div()
+                .w_full()
+                .py(px(6.0))
+                .flex()
+                .flex_col()
+                .on_children_prepainted(|rows, _, _| tell_lines(&rows))
+                .children(rows),
+        )
         .into_any_element()
 }
 

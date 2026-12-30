@@ -258,6 +258,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                 let ctx = MarkdownRenderCtx {
                     message_id: &item.id,
                     cwd: p.pane.map_or("", |pane| pane.cwd.as_str()),
+                    letter: false,
                     theme: th,
                     lang,
                     font_size: font,

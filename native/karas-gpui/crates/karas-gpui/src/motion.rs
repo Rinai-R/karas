@@ -1,5 +1,7 @@
 //! Reusable 120fps GPUI 0.3 motion primitives matching Alma's HDS & HDC spring/easing physics.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -260,6 +262,8 @@ pub fn leaving(id: &'static str, gone: bool, overlay: AnyElement) -> AnyElement 
 struct RevealState {
     /// Natural height of the content, once laid out.
     height: Option<f32>,
+    /// How much of it shows while it is folded, if the content knows better than who asked for it.
+    least: Option<f32>,
     /// It was seen folded, or was folded since: from now on it moves. What is open from the start
     /// is simply there.
     moves: bool,
@@ -278,7 +282,13 @@ pub struct Reveal {
     id: ElementId,
     open: bool,
     content: Option<AnyElement>,
-    peek: Option<(f32, AnyElement)>,
+    peek: Option<Peek>,
+}
+
+struct Peek {
+    height: f32,
+    exact: Rc<Cell<Option<f32>>>,
+    more: AnyElement,
 }
 
 impl Reveal {
@@ -291,10 +301,11 @@ impl Reveal {
         }
     }
 
-    /// Folded, it still shows this much of its content, which is then always needed. `more` stands
-    /// below, unless folding would save no more room than that takes.
-    pub fn peek(mut self, height: f32, more: AnyElement) -> Self {
-        self.peek = Some((height, more));
+    /// Folded, it still shows this much of its content, which is then always needed. While it is
+    /// laid out, the content sets in `exact` where it can be cut off. `more` stands below, unless
+    /// folding would save no more room than that takes.
+    pub fn peek(mut self, height: f32, exact: Rc<Cell<Option<f32>>>, more: AnyElement) -> Self {
+        self.peek = Some(Peek { height, exact, more });
         self
     }
 }
@@ -304,6 +315,7 @@ impl RenderOnce for Reveal {
         let open = self.open;
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| RevealState {
             height: None,
+            least: None,
             moves: !open,
             began_folded: !open,
         });
@@ -313,17 +325,20 @@ impl RenderOnce for Reveal {
         let Some(content) = self.content else {
             return div().into_any_element();
         };
-        let (height, moves, began_folded) = {
+        let (height, least, moves, began_folded) = {
             let s = state.read(cx);
-            (s.height, s.moves, s.began_folded)
+            (s.height, s.least, s.moves, s.began_folded)
         };
         let peeks = self.peek.is_some();
+        let exact = self.peek.as_ref().map(|peek| peek.exact.clone());
         let measure = canvas(
             move |bounds, _, cx| {
                 let h = f32::from(bounds.size.height);
+                let least = exact.as_ref().and_then(|exact| exact.get());
                 state.update(cx, |s, cx| {
-                    if s.height.is_none_or(|old| (old - h).abs() > 0.5) {
+                    if s.least != least || s.height.is_none_or(|old| (old - h).abs() > 0.5) {
                         s.height = Some(h);
+                        s.least = least;
                         if s.moves || peeks {
                             cx.notify();
                         }
@@ -341,7 +356,8 @@ impl RenderOnce for Reveal {
             .overflow_hidden()
             .child(div().relative().w_full().flex_shrink_0().child(content).child(measure));
         let full = height.unwrap_or(0.0);
-        let (least, more) = self.peek.map_or((0.0, None), |(least, more)| (least, Some(more)));
+        let (least, more) =
+            self.peek.map_or((0.0, None), |peek| (least.unwrap_or(peek.height), Some(peek.more)));
         if peeks && height.is_none() && !open {
             // Not measured yet, so there is nothing to move from.
             return body.max_h(px(least)).into_any_element();

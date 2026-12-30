@@ -8,6 +8,7 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -46,8 +47,25 @@ struct Run {
     key: SharedString,
     text: SharedString,
     bounds: Bounds<Pixels>,
+    /// What can be seen of it.
+    shown: Bounds<Pixels>,
+    message: Option<Rc<Message>>,
     /// `None` for blocks selected whole (formulas, diagrams, diffs).
     body: Option<RunBody>,
+}
+
+/// What a [`selectable_message`] was made from.
+struct Message {
+    source: SharedString,
+    /// What is outside of it is cut off.
+    view: Bounds<Pixels>,
+}
+
+/// A line of a message, or a `piece` that is no text, such as a picture.
+struct Line {
+    top: Pixels,
+    bottom: Pixels,
+    piece: bool,
 }
 
 /// Lines of a run laid out as one text, which may leave some of the run's text out.
@@ -208,6 +226,10 @@ struct ChatSelection {
     dragging: bool,
     /// Where each surface's scrolled content started (window y) when it last painted.
     content_top: [Pixels; 2],
+    /// The message that is being painted.
+    message: Option<Rc<Message>>,
+    /// The lines of the message that is being laid out.
+    lines: Option<Vec<Line>>,
 }
 
 thread_local! {
@@ -219,6 +241,8 @@ thread_local! {
             selected: None,
             dragging: false,
             content_top: [Pixels::ZERO; 2],
+            message: None,
+            lines: None,
         })
     };
 }
@@ -229,11 +253,13 @@ fn with_selection<R>(f: impl FnOnce(&mut ChatSelection) -> R) -> R {
 
 impl ChatSelection {
     fn endpoint_at(&self, surface: Surface, position: Point<Pixels>) -> Option<Endpoint> {
-        let away = |run: &Run| distance(run.bounds, position);
+        let away = |run: &Run| distance(run.shown, position);
         let run = self
             .runs
             .iter()
             .filter(|r| r.surface == surface)
+            // What is folded away lies behind what is below.
+            .filter(|r| r.message.is_none() || r.shown.size.height > Pixels::ZERO)
             .min_by(|a, b| nearer(away(a), away(b)))?;
         Some(Endpoint {
             key: run.key.clone(),
@@ -310,7 +336,8 @@ impl ChatSelection {
         Some((url.clone(), body.cwd.clone()))
     }
 
-    fn selected_runs(&self) -> Vec<(&Run, Range<usize>)> {
+    /// All runs of the surface with a selection, and what is selected of each.
+    fn walked(&self) -> Vec<(&Run, Range<usize>)> {
         let Some(sel) = &self.selected else {
             return Vec::new();
         };
@@ -319,36 +346,63 @@ impl ChatSelection {
             .iter()
             .filter(|r| r.surface == sel.surface)
             .map(|r| (r, walk.step(&r.key, r.text.len(), &sel.anchor, &sel.head)))
-            .filter(|(_, range)| !range.is_empty())
             .collect()
+    }
+
+    fn selected_runs(&self) -> Vec<(&Run, Range<usize>)> {
+        let mut runs = self.walked();
+        runs.retain(|(_, range)| !range.is_empty());
+        runs
     }
 
     fn text(&self) -> String {
         let mut out = String::new();
         let mut prev: Option<Bounds<Pixels>> = None;
-        for (run, range) in self.selected_runs() {
+        let mut add = |bounds: Bounds<Pixels>, text: &str| {
             if let Some(prev) = prev {
                 // Cells of one table row sit side by side; everything else stacks.
-                let same_row =
-                    run.bounds.top() < prev.bottom() && run.bounds.left() >= prev.right();
+                let same_row = bounds.top() < prev.bottom() && bounds.left() >= prev.right();
                 out.push(if same_row { '\t' } else { '\n' });
             }
-            out.push_str(run.text.get(range).unwrap_or_default());
-            prev = Some(run.bounds);
+            out.push_str(text);
+            prev = Some(bounds);
+        };
+        let walked = self.walked();
+        let together = |a: &(&Run, Range<usize>), b: &(&Run, Range<usize>)| {
+            a.0.message.as_ref().zip(b.0.message.as_ref()).is_some_and(|(a, b)| Rc::ptr_eq(a, b))
+        };
+        for runs in walked.chunk_by(together) {
+            let (last, _) = &runs[runs.len() - 1];
+            if let Some(message) = &last.message
+                && runs.iter().all(|(run, range)| range.len() == run.text.len())
+            {
+                add(last.bounds, &message.source);
+                continue;
+            }
+            for (run, range) in runs.iter().filter(|(_, range)| !range.is_empty()) {
+                add(run.bounds, run.text.get(range.clone()).unwrap_or_default());
+            }
         }
         out.replace('\u{202F}', "")
     }
 
     /// Registers a painted run and returns the part of it to highlight.
-    fn paint_run(&mut self, run: Run) -> Range<usize> {
+    fn paint_run(
+        &mut self,
+        key: SharedString,
+        text: SharedString,
+        bounds: Bounds<Pixels>,
+        body: Option<RunBody>,
+    ) -> Range<usize> {
         let range = match &self.selected {
-            Some(sel) if sel.surface == run.surface => {
-                self.walk
-                    .step(&run.key, run.text.len(), &sel.anchor, &sel.head)
+            Some(sel) if sel.surface == self.painting => {
+                self.walk.step(&key, text.len(), &sel.anchor, &sel.head)
             }
             _ => 0..0,
         };
-        self.runs.push(run);
+        let message = self.message.clone();
+        let shown = message.as_ref().map_or(bounds, |m| bounds.intersect(&m.view));
+        self.runs.push(Run { surface: self.painting, key, text, bounds, shown, message, body });
         range
     }
 }
@@ -361,7 +415,7 @@ pub fn selected_text() -> Option<String> {
 /// The runs drawn last, with where they are.
 #[cfg(test)]
 pub fn painted() -> Vec<(String, Bounds<Pixels>)> {
-    with_selection(|s| s.runs.iter().map(|r| (r.text.to_string(), r.bounds)).collect())
+    with_selection(|s| s.runs.iter().map(|r| (r.text.to_string(), r.shown)).collect())
 }
 
 /// Drops the selection.
@@ -540,7 +594,6 @@ pub struct SelectableText {
     highlight: Hsla,
     links: Vec<(Range<usize>, String)>,
     cwd: SharedString,
-    clipped: bool,
 }
 
 impl SelectableText {
@@ -558,14 +611,7 @@ impl SelectableText {
             highlight: highlight_color(th),
             links: Vec::new(),
             cwd: SharedString::default(),
-            clipped: false,
         }
-    }
-
-    /// Something around it may cut it off. What is hidden then doesn't lie over what is below.
-    pub fn clipped(mut self) -> Self {
-        self.clipped = true;
-        self
     }
 
     pub fn links(mut self, links: &[(Range<usize>, String)], cwd: &str) -> Self {
@@ -586,6 +632,80 @@ pub fn selectable_plain_text(
     SelectableText::new(key, text.clone(), StyledText::new(text), th).into_any_element()
 }
 
+/// A message that something around it may cut off. What is hidden doesn't lie over what is below,
+/// and once all of it is selected it is copied as `source`. `measured` is told how much of it to
+/// show if only `few` lines of this height are wanted, or infinity if hiding the rest isn't worth it.
+pub fn selectable_message(
+    source: impl Into<SharedString>,
+    few: usize,
+    line: f32,
+    measured: impl Fn(f32) + 'static,
+    content: AnyElement,
+) -> AnyElement {
+    let source = source.into();
+    let begin = canvas(
+        |_, _, _| with_selection(|s| s.lines = Some(Vec::new())),
+        move |_, _, window, _| {
+            let view = window.content_mask().bounds;
+            with_selection(|s| s.message = Some(Rc::new(Message { source, view })));
+        },
+    );
+    let end = canvas(
+        move |bounds, _, _| {
+            let lines = with_selection(|s| s.lines.take()).unwrap_or_default();
+            let lines = lines.iter().map(|l| {
+                (f32::from(l.top - bounds.top()), f32::from(l.bottom - bounds.top()), l.piece)
+            });
+            measured(first_lines(lines.collect(), few, line));
+        },
+        |_, _, _, _| with_selection(|s| s.message = None),
+    );
+    gpui::div()
+        .relative()
+        .w_full()
+        .min_w_0()
+        .child(begin.absolute().inset_0())
+        .child(content)
+        .child(end.absolute().inset_0())
+        .into_any_element()
+}
+
+/// How high the first `few` of these lines are, each given by its top, its bottom and whether it is
+/// a piece that is no text, which counts for as many lines as it is high. One line more isn't worth
+/// hiding.
+fn first_lines(mut lines: Vec<(f32, f32, bool)>, few: usize, line: f32) -> f32 {
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Those of table cells are side by side.
+    lines.dedup_by(|next, last| {
+        let beside = next.0 < last.1 - 1.0;
+        if beside {
+            last.1 = last.1.max(next.1);
+        }
+        beside
+    });
+    let (mut count, mut shown) = (0, None);
+    for (top, bottom, piece) in lines {
+        count += if piece { ((bottom - top) / line).ceil() as usize } else { 1 };
+        if count <= few {
+            shown = Some(bottom);
+        } else if shown.is_none() {
+            // A small picture is shown whole, of a large one only the top.
+            let most = few as f32 * line;
+            shown = Some(if bottom <= most * 2.5 { bottom } else { most });
+        }
+    }
+    shown.filter(|_| count > few + 1).unwrap_or(f32::INFINITY)
+}
+
+/// Tells where the lines of a block are that has no selectable text.
+pub fn tell_lines(bounds: &[Bounds<Pixels>]) {
+    with_selection(|s| {
+        if let Some(lines) = &mut s.lines {
+            lines.extend(bounds.iter().map(|b| Line { top: b.top(), bottom: b.bottom(), piece: false }));
+        }
+    });
+}
+
 /// Covers a block that has no selectable characters of its own (a formula, a diagram)
 /// so that a selection passing over it includes `source`.
 pub fn selectable_block(
@@ -596,24 +716,25 @@ pub fn selectable_block(
 ) -> AnyElement {
     let (key, text) = (key.into(), source.into());
     let cover = canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let range = with_selection(|s| {
-                s.paint_run(Run {
-                    surface: s.painting,
-                    key,
-                    text,
-                    bounds,
-                    body: None,
-                })
+        |bounds, _, _| {
+            with_selection(|s| {
+                let Some(lines) = &mut s.lines else { return };
+                // It may have told its lines.
+                if !lines.iter().any(|l| l.top >= bounds.top() && l.bottom <= bounds.bottom()) {
+                    lines.push(Line { top: bounds.top(), bottom: bounds.bottom(), piece: true });
+                }
             });
+        },
+        move |bounds, _, window, _| {
+            let range = with_selection(|s| s.paint_run(key, text, bounds, None));
             if !range.is_empty() {
                 window.paint_quad(fill(bounds, highlight_color(th)).corner_radii(px(9.0)));
             }
         },
     )
     .absolute()
-    .size_full();
+    // Without this it would be below the block.
+    .inset_0();
     gpui::div()
         .relative()
         .w_full()
@@ -646,8 +767,7 @@ pub fn selectable_parts(
             let range = with_selection(|s| {
                 let body =
                     RunBody { hitbox, parts, digit, links: Vec::new(), cwd: SharedString::default() };
-                let surface = s.painting;
-                s.paint_run(Run { surface, key, text, bounds, body: Some(body) })
+                s.paint_run(key, text, bounds, Some(body))
             });
             for (layout, lines) in shown {
                 let part = Part { layout, lines };
@@ -780,6 +900,18 @@ impl Element for SelectableText {
         cx: &mut App,
     ) -> Hitbox {
         self.styled.prepaint(None, None, bounds, &mut (), window, cx);
+        with_selection(|s| {
+            let Some(lines) = &mut s.lines else { return };
+            let (layout, mut top) = (self.styled.layout(), bounds.top());
+            let height = layout.line_height();
+            for line in layout.line_layouts() {
+                let end = top + line.size(height).height;
+                while top + height * 0.5 < end {
+                    lines.push(Line { top, bottom: top + height, piece: false });
+                    top += height;
+                }
+            }
+        });
         window.insert_hitbox(bounds, HitboxBehavior::Normal)
     }
 
@@ -807,24 +939,18 @@ impl Element for SelectableText {
             window.set_cursor_style(cursor, hitbox);
         }
 
-        let shown = if self.clipped { bounds.intersect(&window.content_mask().bounds) } else { bounds };
+        let body = RunBody {
+            hitbox: hitbox.clone(),
+            parts: vec![Part {
+                layout: layout.clone(),
+                lines: Arc::new([PartLine { from: 0, shows: 0..self.text.len(), number: None }]),
+            }],
+            digit: Pixels::ZERO,
+            links: std::mem::take(&mut self.links),
+            cwd: self.cwd.clone(),
+        };
         let range = with_selection(|s| {
-            s.paint_run(Run {
-                surface: s.painting,
-                key: self.key.clone(),
-                text: self.text.clone(),
-                bounds: shown,
-                body: Some(RunBody {
-                    hitbox: hitbox.clone(),
-                    parts: vec![Part {
-                        layout: layout.clone(),
-                        lines: Arc::new([PartLine { from: 0, shows: 0..self.text.len(), number: None }]),
-                    }],
-                    digit: Pixels::ZERO,
-                    links: std::mem::take(&mut self.links),
-                    cwd: self.cwd.clone(),
-                }),
-            })
+            s.paint_run(self.key.clone(), self.text.clone(), bounds, Some(body))
         });
         paint_highlight(&layout, range, bounds, self.highlight, window);
         self.styled
@@ -856,6 +982,24 @@ mod tests {
         let expected = vec![0..0, 4..10, 0..10, 0..3];
         assert_eq!(walk(at("b", 4), at("d", 3)), expected);
         assert_eq!(walk(at("d", 3), at("b", 4)), expected);
+    }
+
+    #[test]
+    fn only_whole_lines_show_of_what_is_folded() {
+        let texts = |n: usize, high: f32| (0..n).map(move |i| (i as f32 * high, (i + 1) as f32 * high, false));
+        assert_eq!(first_lines(texts(6, 20.0).collect(), 4, 20.0), 80.0);
+        assert_eq!(first_lines(texts(5, 20.0).collect(), 4, 20.0), f32::INFINITY);
+        // Rows of a table, the first with two lines in one of its cells.
+        let cells = [(7.0, 27.0), (7.0, 27.0), (27.0, 47.0), (61.0, 81.0), (61.0, 81.0), (95.0, 115.0)];
+        let mut rows: Vec<_> = cells.map(|(top, bottom)| (top, bottom, false)).into();
+        assert_eq!(first_lines(rows.clone(), 4, 20.0), f32::INFINITY);
+        rows.extend([(129.0, 149.0, false), (163.0, 183.0, false)]);
+        assert_eq!(first_lines(rows, 4, 20.0), 115.0);
+        // Pictures are as many lines as they are high.
+        let picture = |high: f32| vec![(0.0, high, true), (high, high + 20.0, false)];
+        assert_eq!(first_lines(picture(60.0), 4, 20.0), f32::INFINITY);
+        assert_eq!(first_lines(picture(180.0), 4, 20.0), 180.0);
+        assert_eq!(first_lines(picture(400.0), 4, 20.0), 80.0);
     }
 
     #[test]
