@@ -13,6 +13,7 @@ use crate::app::core_host::CoreJob;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::dialog::{AROUND_BODY, dialog, form_footer, input_field};
 use crate::macos_chrome::open_external_path;
+use crate::motion::leaving;
 use crate::rich_media::render_lightbox_modal;
 use crate::settings_modal::{
     BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
@@ -23,9 +24,31 @@ use crate::settings_modal::{
 use crate::sidebar::pane_is_working;
 
 impl KarasApp {
-    /// The open dialog, or the one on its way out.
-    pub(super) fn view_dialog(
+    /// The open dialog, above those on their way out but for the one that was opened over it.
+    pub(super) fn view_dialogs(
         &self,
+        wh: AnyWindowHandle,
+        height: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let back = self.active_modal == ActiveModal::BotEditor;
+        let mut layers: Vec<_> =
+            self.exits.modals.iter().map(|(modal, exit)| (*modal, exit.is_leaving())).collect();
+        layers.sort_by_key(|(modal, gone)| match gone {
+            true if back && *modal == ActiveModal::Trigger => 2,
+            true => 0,
+            false => 1,
+        });
+        let layer = |(modal, gone)| {
+            let dialog = self.view_dialog(modal, wh, height, cx)?;
+            Some(leaving(("modal-leaving", modal as usize), gone, dialog))
+        };
+        layers.into_iter().filter_map(layer).collect()
+    }
+
+    fn view_dialog(
+        &self,
+        modal: ActiveModal,
         wh: AnyWindowHandle,
         height: Pixels,
         cx: &mut Context<Self>,
@@ -33,7 +56,7 @@ impl KarasApp {
         let (th, lang) = (self.theme.plain(&self.cfg), self.lang);
         let (e, acx) = (cx.entity(), cx.to_async());
         let cb_app = app_callbacks(&e, &acx);
-        match self.modal_leaving.as_ref().map_or(self.active_modal, |(modal, _)| *modal) {
+        match modal {
             ActiveModal::None => None,
             ActiveModal::Settings => {
                 let cb = SettingsModalCallbacks {
@@ -182,6 +205,7 @@ impl KarasApp {
                     page_seq: self.settings_page_seq,
                     page_dir: self.settings_page_dir,
                     versions_open: self.settings_versions_open,
+                    versions_shown: self.exits.versions.shown().is_some(),
                     fonts: &self.fonts,
                     font_search: self.font_search_input.clone(),
                     font_query: self.font_search_input.read(cx).text(),
@@ -422,10 +446,10 @@ impl KarasApp {
         let (th, lang) = (self.theme, self.lang);
         let (e, acx) = (cx.entity(), cx.to_async());
         let cb_app = app_callbacks(&e, &acx);
-        self.lightbox_item.as_ref().map(|item| {
-            render_lightbox_modal(
+        self.exits.lightbox.shown().map(|((item, zoom), gone)| {
+            let picture = render_lightbox_modal(
                 item,
-                self.lightbox_zoom,
+                *zoom,
                 th,
                 lang,
                 cb_app(|a, cx| {
@@ -442,7 +466,8 @@ impl KarasApp {
                         });
                     })
                 },
-            )
+            );
+            leaving("lightbox-leaving", gone, picture)
         })
     }
 }

@@ -62,7 +62,7 @@ use crate::command::{Command, Run};
 use crate::components::{
     InputCopy, InputEvent, InputPaste, InputSelectAll, KarasTextInput, svg_icon,
 };
-use crate::motion::{popover_entrance, tooltip_view};
+use crate::motion::{Exit, LEAVE, come_and_go, tooltip_view};
 use crate::terminal_links::{TerminalLink, link_at};
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -380,6 +380,10 @@ pub struct GhosttyTerminalView {
     /// Set while the find bar is open.
     search: Option<Search>,
     find_input: Entity<KarasTextInput>,
+    /// Which match is shown and how many there are, once something is searched for.
+    find_bar: Exit<Option<(usize, usize)>>,
+    /// By how many lines the screen is scrolled up.
+    scroll_badge: Exit<isize>,
     lang: Lang,
     _pump_task: gpui::Task<()>,
 }
@@ -504,6 +508,8 @@ impl GhosttyTerminalView {
             ime_preedit: String::new(),
             search: None,
             find_input,
+            find_bar: Exit::default(),
+            scroll_badge: Exit::default(),
             lang,
             _pump_task: pump_task,
         }
@@ -525,6 +531,7 @@ impl GhosttyTerminalView {
 
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.search.is_none() {
+            self.find_input.update(cx, |i, cx| i.clear(cx));
             self.search = Search::new(&self.terminal).ok();
         }
         let fh = self.find_input.read(cx).focus_handle(cx);
@@ -534,7 +541,6 @@ impl GhosttyTerminalView {
 
     pub fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.search.take().is_some() {
-            self.find_input.update(cx, |i, cx| i.clear(cx));
             window.focus(&self.focus_handle, cx);
             cx.notify();
         }
@@ -2415,7 +2421,14 @@ impl Render for GhosttyTerminalView {
         let (th, lang) = (self.theme, self.lang);
         let scrolled_up = self.scrolled_up_lines.max(0);
         // The find bar takes its place.
-        let show_scroll_pill = scrolled_up > 0 && self.search.is_none();
+        let away = (scrolled_up > 0 && self.search.is_none()).then_some(scrolled_up);
+        self.scroll_badge.follow(away, LEAVE, cx);
+        let found = self.search.as_ref().map(|search| {
+            let total = search.total_matches().unwrap_or(0);
+            let current = search.selected_index().ok().flatten().map_or(0, |index| index + 1);
+            matches!(search.needle(), Ok(Some(_))).then_some((current, total))
+        });
+        self.find_bar.follow(found, LEAVE, cx);
         let show_exit_pill = self.session_exited;
         let exit_msg = self
             .status_line
@@ -2445,13 +2458,16 @@ impl Render for GhosttyTerminalView {
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_scroll_wheel))
             .child(GhosttyCanvasElement { view })
-            .when(show_scroll_pill, |d| {
+            .when_some(self.scroll_badge.shown(), |d, (&scrolled_up, gone)| {
                 let label = match lang {
                     Lang::Zh => format!("↑ {scrolled_up} 行"),
                     Lang::En if scrolled_up == 1 => "↑ 1 line".to_string(),
                     Lang::En => format!("↑ {scrolled_up} lines"),
                 };
-                d.child(
+                d.child(come_and_go(
+                    "term-scroll-badge-anim",
+                    gone,
+                    0.0,
                     div()
                         .key("term-scroll-badge")
                         .absolute()
@@ -2471,13 +2487,9 @@ impl Render for GhosttyTerminalView {
                         .hover(move |s| s.bg(th.hover).text_color(th.fg))
                         .on_click(cx.listener(|this, _, _, cx| this.scroll_to_bottom(cx)))
                         .child(label),
-                )
+                ))
             })
-            .when_some(self.search.as_ref(), |d, search| {
-                let total = search.total_matches().unwrap_or(0);
-                let current = search.selected_index().ok().flatten().map_or(0, |index| index + 1);
-                let has_q = matches!(search.needle(), Ok(Some(_)));
-                let badge = format!("{current} / {total}");
+            .when_some(self.find_bar.shown(), |d, (&found, gone)| {
                 let bar = div()
                     .key("term-find-bar")
                     .w(px(310.0))
@@ -2494,7 +2506,7 @@ impl Render for GhosttyTerminalView {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(svg_icon("icons/search.svg", 13.0, th.muted_fg))
                     .child(div().flex_1().min_w_0().child(self.find_input.clone()))
-                    .when(has_q, |b| {
+                    .when_some(found, |b, (current, total)| {
                         b.child(
                             div()
                                 .flex_shrink_0()
@@ -2505,7 +2517,7 @@ impl Render for GhosttyTerminalView {
                                 .text_size(px(10.5))
                                 .font_family(BUNDLED_MONO_FONT)
                                 .text_color(if total == 0 { th.danger } else { th.fg })
-                                .child(badge),
+                                .child(format!("{current} / {total}")),
                         )
                     })
                     .child(
@@ -2558,7 +2570,7 @@ impl Render for GhosttyTerminalView {
                         .absolute()
                         .top(px(10.0))
                         .right(px(14.0))
-                        .child(popover_entrance("term-find-anim", bar)),
+                        .child(come_and_go("term-find-anim", gone, 4.0, bar)),
                 )
             })
             .when(show_exit_pill, |d| {

@@ -24,7 +24,7 @@ use crate::chat_selection::{
 use crate::chat_view::notice_label;
 use crate::components::{KarasTextInput, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
-use crate::motion::{popover_entrance, render_overlay_scrollbar, spinning_svg, tooltip_view};
+use crate::motion::{come_and_go, render_overlay_scrollbar, spinning_svg, tooltip_view};
 use crate::rich_media::LightboxItem;
 use crate::theme::{KarasTheme, font_family, with_alpha};
 
@@ -90,15 +90,11 @@ pub struct SelectionAction {
     pub run: Arc<dyn Fn() + 'static>,
 }
 
-/// The bar beside the selection in `surface`'s feed, `None` while nothing is selected.
-/// Must be a child of the element `scroll` tracks: it moves with the text.
-pub fn render_selection_bar(
-    surface: Surface,
-    scroll: &ScrollHandle,
-    actions: Vec<SelectionAction>,
-    th: KarasTheme,
-) -> Option<AnyElement> {
-    const BAR_H: f32 = 32.0;
+const BAR_H: f32 = 32.0;
+
+/// Where the bar beside the selection in `surface`'s feed goes, from the left and the top of what
+/// `scroll` tracks. `None` while nothing is selected.
+pub fn selection_bar_place(surface: Surface, scroll: &ScrollHandle) -> Option<(f32, f32)> {
     const BAR_W: f32 = 250.0;
     let span = selection_span(surface)?;
     let view = scroll.bounds();
@@ -110,8 +106,17 @@ pub fn render_selection_bar(
         f32::from(span.bottom) + 6.0
     };
     let max_left = (f32::from(view.size.width) - BAR_W).max(8.0);
-    let left = f32::from(span.left - view.left()).clamp(8.0, max_left);
+    Some((f32::from(span.left - view.left()).clamp(8.0, max_left), top))
+}
 
+/// The bar beside a selection, at its place, and whether it is on its way out. Must be a child of
+/// the element that scrolls: it moves with the text.
+pub fn render_selection_bar(
+    shown: Option<(&(f32, f32), bool)>,
+    actions: Vec<SelectionAction>,
+    th: KarasTheme,
+) -> Option<AnyElement> {
+    let (&(left, top), gone) = shown?;
     let mut bar = div()
         .key("selection-bar")
         .occlude()
@@ -156,7 +161,7 @@ pub fn render_selection_bar(
             .absolute()
             .top(px(top))
             .left(px(left))
-            .child(popover_entrance("selection-bar-anim", bar))
+            .child(come_and_go("selection-bar-anim", gone, 4.0, bar))
             .into_any_element(),
     )
 }
@@ -191,6 +196,8 @@ pub struct SideChatProps<'a> {
     pub quotes: &'a [String],
     pub input: Entity<KarasTextInput>,
     pub scroll: ScrollHandle,
+    /// Where the bar beside the selection is, and whether it is on its way out.
+    pub selection_bar: Option<(&'a (f32, f32), bool)>,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub cb: SideChatCallbacks,
@@ -358,8 +365,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
     }
 
     let selection_bar = render_selection_bar(
-        Surface::Side,
-        &p.scroll,
+        p.selection_bar,
         vec![
             SelectionAction {
                 id: "side-sel-quote",

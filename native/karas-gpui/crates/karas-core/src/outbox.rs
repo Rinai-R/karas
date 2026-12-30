@@ -5,14 +5,14 @@
 //! and what was on its way is said to be uncertain.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, File};
+use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, Sender as Wake, channel};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,6 +23,7 @@ use crate::config::{karas_config_dir, write_file_atomic};
 use crate::herdr::{HerdrClient, HerdrPane, RpcError, SESSION_OVER};
 use crate::i18n::{Lang, Trouble};
 use crate::live::Update;
+use crate::lock::Lock;
 use crate::message::{Message, is_media};
 
 const FILE: &str = "queue.json";
@@ -366,11 +367,12 @@ struct Inner {
     state: Mutex<State>,
     /// Where it is kept, unless another Karas does that or what is there can't be replaced.
     dir: Option<PathBuf>,
+    /// It goes before `changed`, whose end tells that it is free.
+    _lock: Option<Lock>,
     changed: watch::Sender<u64>,
     events: mpsc::UnboundedSender<Event>,
     wake: Wake<()>,
     trouble: Option<Why>,
-    _lock: Option<File>,
 }
 
 #[derive(Clone)]
@@ -383,7 +385,9 @@ impl Outbox {
     }
 
     fn open_in(dir: &Path) -> (Self, Events) {
-        let (dir, lock, lines, trouble) = match take_lock(dir) {
+        let lock = Lock::take(&dir.join("queue.lock"));
+        let lock = lock.context("it can't be locked").and_then(|lock| lock.context("another Karas has it"));
+        let (dir, lock, lines, trouble) = match lock {
             Ok(lock) => {
                 let (lines, trouble) = read(dir);
                 // Never over something that is still there and couldn't be read.
@@ -400,11 +404,11 @@ impl Outbox {
         let inner = Arc::new(Inner {
             state: Mutex::new(State { lines, ..State::default() }),
             dir,
+            _lock: lock,
             changed: watch::Sender::new(0),
             events,
             wake,
             trouble,
-            _lock: lock,
         });
         let weak = Arc::downgrade(&inner);
         let run = move || {
@@ -931,13 +935,6 @@ fn discard(client: Option<&HerdrClient>, address: &str, files: &[Attachment]) {
     }
 }
 
-fn take_lock(dir: &Path) -> Result<File> {
-    fs::create_dir_all(dir)?;
-    let lock = File::create(dir.join("queue.lock"))?;
-    lock.try_lock().map_err(|err| anyhow!("another Karas has it: {err}"))?;
-    Ok(lock)
-}
-
 /// What waited when Karas quit. If that can't be read it is put aside, and the user is told where.
 fn read(dir: &Path) -> (BTreeMap<String, Line>, Option<Why>) {
     let path = dir.join(FILE);
@@ -1144,11 +1141,9 @@ pub(crate) mod tests {
 
     /// Everything that has to do with a queue ends with it, a moment after it is dropped.
     pub(crate) fn close(outbox: Outbox) {
-        let left = Arc::downgrade(&outbox.0);
+        let changes = outbox.changes();
         drop(outbox);
-        until("it to close", || left.strong_count() == 0);
-        // The lock goes a moment after the last one that holds it.
-        rest();
+        until("it to close", || changes.has_changed().is_err());
     }
 
     #[test]
@@ -1255,7 +1250,9 @@ pub(crate) mod tests {
         fake.terminal.lock()["status"] = json!({ "state": "blocked", "kind": "question" });
         outbox.send_now("t1", "a", Editor::Phone).unwrap();
         rest();
-        assert_eq!((fake.typed().len(), texts(&outbox).len()), (0, 1));
+        // It is tried again and again, and counts as on its way while it is.
+        let view = outbox.view("t1");
+        assert_eq!((fake.typed().len(), view.waiting.iter().chain(&view.sending).count()), (0, 1));
         fake.becomes(&outbox, "working");
         until("it to go", || fake.typed() == ["hello"]);
     }

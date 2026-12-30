@@ -1,8 +1,7 @@
 //! Where triggers are kept, and which of several open Karas fires them.
 
 use std::ffi::OsString;
-use std::fs::{self, File, TryLockError};
-use std::os::unix::fs::MetadataExt;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -11,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Trigger;
 use crate::config::write_file_atomic;
+use crate::lock::Lock;
 
 const FILE: &str = "triggers.json";
 
@@ -90,9 +90,9 @@ pub(super) struct Lead {
     first: bool,
     dir: PathBuf,
     socket: PathBuf,
-    held: Vec<File>,
+    held: Vec<Lock>,
     /// Shows others that the packaged app is open.
-    here: Option<File>,
+    here: Option<Lock>,
 }
 
 impl Lead {
@@ -115,21 +115,21 @@ impl Lead {
         }
         let here = beside(&self.socket, "karas.lock");
         if self.first {
-            if !self.here.as_ref().is_some_and(|file| is_at(file, &here)) {
-                self.here = lock(&here);
+            if !self.here.as_ref().is_some_and(|lock| lock.is_at(&here)) {
+                self.here = take(&here);
             }
-        } else if is_locked(&here) {
+        } else if Lock::is_taken(&here) {
             self.held.clear();
             return false;
         }
         let paths = [beside(&self.socket, "triggers.lock"), self.dir.join("triggers.lead")];
         // Someone may have cleared the folder, and another Karas locked a new file.
         let holds = self.held.len() == paths.len()
-            && self.held.iter().zip(&paths).all(|(file, path)| is_at(file, path));
+            && self.held.iter().zip(&paths).all(|(lock, path)| lock.is_at(path));
         if !holds {
             self.held.clear();
             // Both or none, or two could keep each other from it.
-            self.held = paths.iter().map(|path| lock(path)).collect::<Option<_>>().unwrap_or_default();
+            self.held = paths.iter().map(|path| take(path)).collect::<Option<_>>().unwrap_or_default();
         }
         !self.held.is_empty()
     }
@@ -142,19 +142,6 @@ fn beside(socket: &Path, end: &str) -> PathBuf {
     name.into()
 }
 
-/// The file at `path`, unless someone else holds it.
-fn lock(path: &Path) -> Option<File> {
-    fs::create_dir_all(path.parent()?).ok()?;
-    let file = File::create(path).ok()?;
-    file.try_lock().is_ok().then_some(file)
-}
-
-/// Shared, so that two who look at once don't take each other for its holder.
-fn is_locked(path: &Path) -> bool {
-    File::open(path).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
-}
-
-fn is_at(file: &File, path: &Path) -> bool {
-    let id = |meta: fs::Metadata| (meta.dev(), meta.ino());
-    file.metadata().ok().map(id).is_some_and(|this| fs::metadata(path).ok().map(id) == Some(this))
+fn take(path: &Path) -> Option<Lock> {
+    Lock::take(path).ok().flatten()
 }

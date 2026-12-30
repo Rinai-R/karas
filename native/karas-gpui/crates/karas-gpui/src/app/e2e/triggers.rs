@@ -32,10 +32,10 @@ fn sent(t: &E2e) -> Vec<String> {
 }
 
 /// The time triggers go by: this one on January 5, 2027, a Tuesday, here.
-struct Clock(Arc<AtomicI64>);
+pub(super) struct Clock(Arc<AtomicI64>);
 
 impl Clock {
-    fn start(t: &mut E2e) -> Self {
+    pub(super) fn start(t: &mut E2e) -> Self {
         let clock = Self(Arc::default());
         clock.set(5, 8, 0);
         let now = clock.0.clone();
@@ -61,7 +61,7 @@ fn settings(t: &mut E2e, change: fn(&mut karas_core::config::KarasConfig)) {
     t.run(300);
 }
 
-fn add_bot(t: &mut E2e, name: &str, prompt: &str) -> String {
+pub(super) fn add_bot(t: &mut E2e, name: &str, prompt: &str) -> String {
     t.click("sb-new-bot-btn");
     t.click("bot-name");
     t.type_text(name);
@@ -73,7 +73,7 @@ fn add_bot(t: &mut E2e, name: &str, prompt: &str) -> String {
     t.app(|app, _| app.workspace.bots.last().unwrap().id.clone())
 }
 
-fn edit_bot(t: &mut E2e, bot: &str) {
+pub(super) fn edit_bot(t: &mut E2e, bot: &str) {
     t.hover(&format!("sb-bot-{bot}"));
     t.click(&format!("sb-bot-edit-{bot}"));
     t.bounds("bot-modal-card");
@@ -87,7 +87,7 @@ fn fill(t: &mut E2e, field: &str, text: &str) {
 }
 
 /// Creates a trigger from the bot's editor, as the form offers it but for `change`. Gives its id.
-fn add_trigger(t: &mut E2e, bot: &str, change: impl FnOnce(&mut E2e)) -> String {
+pub(super) fn add_trigger(t: &mut E2e, bot: &str, change: impl FnOnce(&mut E2e)) -> String {
     edit_bot(t, bot);
     t.click("trigger-new");
     t.bounds("trigger-card");
@@ -98,7 +98,7 @@ fn add_trigger(t: &mut E2e, bot: &str, change: impl FnOnce(&mut E2e)) -> String 
     t.app(|app, _| app.triggers.list.last().unwrap().id.clone())
 }
 
-fn close_editor(t: &mut E2e) {
+pub(super) fn close_editor(t: &mut E2e) {
     t.keys("escape");
     t.until("the editor to close", |t| !t.sees("bot-modal-card"));
     t.move_to(point(px(900.0), px(300.0)), None);
@@ -447,7 +447,8 @@ fn a_long_editor_scrolls_in_a_low_window_and_can_always_be_saved_or_left() {
             t.click("bot-memory-open");
             t.until("the folder", |t| t.opened().len() > opened);
             t.click("bot-cancel-btn");
-            t.until("the editor to go", |t| !t.sees("bot-modal-card"));
+            // Opened again on its way out, it would still be scrolled.
+            t.until("the editor to go", |t| t.all("bot-modal-card").is_empty());
 
             edit_bot(t, &bot);
             t.click("bot-name");
