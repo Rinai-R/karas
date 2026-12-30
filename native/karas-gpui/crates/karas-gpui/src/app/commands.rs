@@ -240,6 +240,10 @@ impl KarasApp {
             self.model_menu_open = false;
             self.effort_menu_open = false;
             self.sidebar_context_menu = None;
+        } else if self.shows_changes() && self.close_review_form(cx) {
+            // What was written in it is kept.
+        } else if self.is_comment_in_hand(window, cx) {
+            self.leave_comment(window, cx);
         } else if selected_text().is_some() {
             clear_selection();
         } else if self.is_edit_in_hand(window, cx) {

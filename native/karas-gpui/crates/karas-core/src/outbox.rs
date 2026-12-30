@@ -25,6 +25,7 @@ use crate::i18n::{Lang, Trouble};
 use crate::live::Update;
 use crate::lock::Lock;
 use crate::message::{Message, is_media};
+use crate::review::Review;
 
 const FILE: &str = "queue.json";
 const VERSION: u64 = 1;
@@ -338,7 +339,7 @@ pub enum Event {
     Changed,
     /// A message from the queue is on its way, and will be shown like this.
     Went { address: String, shown: String },
-    Arrived { address: String },
+    Arrived { address: String, message: Queued },
     /// It is first in line again, and nothing goes on by itself. `unsure`: it may have arrived.
     Back { address: String, err: anyhow::Error, unsure: bool },
     /// The user ended this session, and nothing waits for it anymore.
@@ -832,8 +833,8 @@ impl Inner {
                 Trip::Arrived(turn, shown) => {
                     line.land(Some(turn));
                     line.starts = None;
-                    line.finish(message.id, true, Some(shown));
-                    event = Some(Event::Arrived { address: address.to_string() });
+                    line.finish(message.id.clone(), true, Some(shown));
+                    event = Some(Event::Arrived { address: address.to_string(), message });
                 }
                 Trip::NotYet => {
                     line.land(None);
@@ -888,7 +889,8 @@ impl Inner {
         let shown = message.shown();
         let _ = self.events.send(Event::Went { address: address.to_string(), shown: shown.clone() });
         Ok(match message.send(client, address) {
-            (Ok(turn), _) => Trip::Arrived(turn, shown),
+            // The conversation has a review without its tag.
+            (Ok(turn), _) => Trip::Arrived(turn, Review::read(&shown).map_or(shown, |review| review.plain())),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
     }

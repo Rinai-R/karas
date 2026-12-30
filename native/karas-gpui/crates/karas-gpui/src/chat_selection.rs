@@ -29,6 +29,9 @@ use crate::theme::{KarasTheme, with_alpha};
 pub enum Surface {
     Main,
     Side,
+    /// The changes beside the conversation, where each file is a run of its own and a selection
+    /// stays within one.
+    Changes,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +44,13 @@ struct Selected {
     surface: Surface,
     anchor: Endpoint,
     head: Endpoint,
+}
+
+impl Selected {
+    fn may_reach(&self, run: &Run) -> bool {
+        run.surface == self.surface
+            && (run.surface != Surface::Changes || run.key == self.anchor.key)
+    }
 }
 
 struct Run {
@@ -174,6 +184,11 @@ impl Run {
     }
 }
 
+fn line_range_at(text: &str, at: usize) -> Range<usize> {
+    let start = text[..at].rfind('\n').map_or(0, |n| n + 1);
+    start..text[at..].find('\n').map_or(text.len(), |n| at + n)
+}
+
 /// How far below or above, and beside something a position is.
 fn distance(bounds: Bounds<Pixels>, position: Point<Pixels>) -> (f32, f32) {
     let gap = |lo: Pixels, hi: Pixels, v: Pixels| f32::from((lo - v).max(v - hi)).max(0.0);
@@ -226,7 +241,7 @@ struct ChatSelection {
     selected: Option<Selected>,
     dragging: bool,
     /// Where each surface's scrolled content started (window y) when it last painted.
-    content_top: [Pixels; 2],
+    content_top: [Pixels; 3],
     /// The message that is being painted.
     message: Option<Rc<Message>>,
     /// The lines of the message that is being laid out.
@@ -241,7 +256,7 @@ thread_local! {
             walk: Walk::Before,
             selected: None,
             dragging: false,
-            content_top: [Pixels::ZERO; 2],
+            content_top: [Pixels::ZERO; 3],
             message: None,
             lines: None,
         })
@@ -253,12 +268,14 @@ fn with_selection<R>(f: impl FnOnce(&mut ChatSelection) -> R) -> R {
 }
 
 impl ChatSelection {
-    fn endpoint_at(&self, surface: Surface, position: Point<Pixels>) -> Option<Endpoint> {
+    /// Where the selection ends if it is taken to `position`.
+    fn endpoint_at(&self, position: Point<Pixels>) -> Option<Endpoint> {
+        let selected = self.selected.as_ref()?;
         let away = |run: &Run| distance(run.shown, position);
         let run = self
             .runs
             .iter()
-            .filter(|r| r.surface == surface)
+            .filter(|r| selected.may_reach(r))
             // What is folded away lies behind what is below.
             .filter(|r| r.message.is_none() || r.shown.size.height > Pixels::ZERO)
             .min_by(|a, b| nearer(away(a), away(b)))?;
@@ -269,10 +286,7 @@ impl ChatSelection {
     }
 
     fn drag_to(&mut self, position: Point<Pixels>) -> bool {
-        let Some(surface) = self.selected.as_ref().map(|s| s.surface) else {
-            return false;
-        };
-        let Some(next) = self.endpoint_at(surface, position) else {
+        let Some(next) = self.endpoint_at(position) else {
             return false;
         };
         match &mut self.selected {
@@ -299,7 +313,7 @@ impl ChatSelection {
         };
         if ev.modifiers.shift
             && let Some(sel) = &mut self.selected
-            && sel.surface == surface
+            && sel.may_reach(run)
         {
             sel.head = at(idx);
             self.dragging = true;
@@ -308,6 +322,8 @@ impl ChatSelection {
         let (range, dragging) = match ev.click_count {
             0 | 1 => (idx..idx, true),
             2 => (word_range_at(&run.text, idx), false),
+            // There a run is a whole file.
+            _ if surface == Surface::Changes => (line_range_at(&run.text, idx), false),
             _ => (0..run.text.len(), false),
         };
         self.selected = Some(Selected {
@@ -413,6 +429,14 @@ pub fn selected_text() -> Option<String> {
     with_selection(|s| Some(s.text()).filter(|t| !t.is_empty()))
 }
 
+/// What is selected of a file in [`Surface::Changes`]: the key of its run, and where in its text.
+pub fn selected_change() -> Option<(SharedString, Range<usize>)> {
+    with_selection(|s| {
+        s.selected.as_ref().filter(|sel| sel.surface == Surface::Changes)?;
+        s.selected_runs().first().map(|(run, range)| (run.key.clone(), range.clone()))
+    })
+}
+
 /// The runs drawn last, with where they are.
 #[cfg(test)]
 pub fn painted() -> Vec<(String, Bounds<Pixels>)> {
@@ -425,6 +449,16 @@ pub fn clear_selection() {
         s.selected = None;
         s.dragging = false;
     });
+}
+
+/// Drops what is selected in the changes, or only if it is in the run `key`.
+pub fn clear_change_selection(key: Option<&str>) {
+    let is_it = |sel: &Selected| {
+        sel.surface == Surface::Changes && key.is_none_or(|key| sel.anchor.key == key)
+    };
+    if with_selection(|s| s.selected.as_ref().is_some_and(is_it)) {
+        clear_selection();
+    }
 }
 
 /// First and last selected line of a finished selection, for placing actions beside it.

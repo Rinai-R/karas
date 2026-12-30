@@ -43,6 +43,7 @@ impl KarasApp {
     /// Writes down what is written but not sent, if it changed. What waits in the queue is kept
     /// there.
     pub(super) fn persist_drafts(&mut self, cx: &mut Context<Self>) {
+        self.reviews.persist();
         let mut drafts: HashMap<String, ComposerDraft> = self
             .composer_mem
             .drafts()

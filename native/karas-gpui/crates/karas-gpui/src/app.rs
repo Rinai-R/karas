@@ -43,6 +43,7 @@ mod launch;
 mod notices;
 pub mod phones;
 mod queue_edit;
+mod reviews;
 mod sends;
 mod settings;
 mod topics;
@@ -55,6 +56,7 @@ use core_host::CoreHost;
 use exits::Exits;
 use feed::{Feed, FeedSlot, SidePending};
 use queue_edit::QueueEdit;
+use reviews::Reviews;
 use sends::{Asked, Origin, says_it_asks};
 use phones::PhonesState;
 use topics::{TopicsState, bot_key};
@@ -69,7 +71,7 @@ use crate::chat_view::{
 use crate::column::ColumnDrag;
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{ComposerDraft, ComposerMemory};
-use crate::files_panel::{InspectorSnapshot, InspectorTab, Review};
+use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
 use crate::rich_media::LightboxItem;
@@ -196,7 +198,8 @@ pub struct KarasApp {
     /// Changes whose diff was unfolded, by path.
     inspector_diffs_open: OpenState,
     /// Lines of a change being picked to write about.
-    review: Option<Review>,
+    picked: Option<PickedLines>,
+    reviews: Reviews,
     /// Shown in place of the file tree.
     inspector_file: Option<PathBuf>,
     browser: Option<Entity<BrowserPane>>,
@@ -629,7 +632,8 @@ impl KarasApp {
             inspector_stale: false,
             inspector_loaded_at: None,
             inspector_diffs_open: OpenState::new(),
-            review: None,
+            picked: None,
+            reviews: Reviews::new(&theme, cx),
             inspector_file: None,
             browser: None,
             side_open: false,
@@ -731,6 +735,7 @@ impl KarasApp {
         mut outbox: Events,
         cx: &mut Context<Self>,
     ) {
+        self.reviews.load();
         self.saved_drafts = load_state(DRAFTS_FILE);
         self.composer_mem = ComposerMemory::with_drafts(self.saved_drafts.clone());
         let drafts_task = cx.spawn(async move |this, cx| {
@@ -1299,6 +1304,7 @@ impl KarasApp {
             || in_closed_field
             || hidden_phone_field
             || hidden_composer
+            || self.is_in_hidden_review_field(window, cx)
             || window.focused(cx).is_none()
             || modal_closed
                 && (self.focus_handle.is_focused(window)
@@ -1354,6 +1360,7 @@ impl KarasApp {
         self.sync_terminal(cx);
         // Another session's files; what it edited is known once its transcript is read.
         self.inspector_snap = InspectorSnapshot::default();
+        self.picked = None;
         self.inspector_file = None;
         self.inspector_diffs_open.clear();
         self.inspector_seq += 1;

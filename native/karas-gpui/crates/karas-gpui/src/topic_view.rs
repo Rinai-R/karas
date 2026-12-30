@@ -136,7 +136,7 @@ fn member_avatar(member: &Member, bots: &[KarasBot], size: f32, th: KarasTheme) 
     avatar(bot, &member.agent, size, th)
 }
 
-fn clock(at: i64) -> String {
+pub fn clock(at: i64) -> String {
     let Some(at) = chrono::DateTime::from_timestamp_millis(at) else { return String::new() };
     let at = at.with_timezone(&chrono::Local);
     let today = at.date_naive() == chrono::Local::now().date_naive();

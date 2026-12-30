@@ -445,6 +445,7 @@ impl KarasApp {
                             defer_app(&acx, &e, move |a, cx| a.remove_queued(&id, cx));
                         })
                     },
+                    on_review: self.review_acts(wh, cx),
                     on_edit_queued: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |id| {
@@ -541,10 +542,11 @@ impl KarasApp {
                     copied_msg_id: self.copied_msg_id.as_deref(),
                     queue: &queue,
                     edited: self.edited(),
+                    edited_review: self.edited_review(),
                     unsent: active_pane
                         .as_ref()
                         .filter(|p| p.ended.is_some())
-                        .map(|p| self.unsent(&p.id, cx)),
+                        .map(|p| self.unsent_words(&p.id, cx)),
                     attachments: &self.attachments,
                     cb,
                 });

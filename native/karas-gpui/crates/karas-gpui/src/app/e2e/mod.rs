@@ -24,6 +24,7 @@ mod chat;
 mod column;
 mod core;
 mod core_host;
+mod diff;
 mod exits;
 mod memory;
 mod notices;
@@ -83,6 +84,29 @@ fn e2e_and_after<B: Fn(&FakeCore), S: Fn(&mut E2e)>(
         let home = t.home.clone();
         drop(t);
         after(&home);
+    });
+}
+
+/// As [`e2e`], and runs `later` once the app has quit and started again.
+fn e2e_and_again<B: Fn(&FakeCore), S: Fn(&mut E2e)>(
+    before: B,
+    scenario: S,
+    later: impl Fn(&mut E2e),
+) {
+    in_own_process::<S>(true, |home, name| {
+        let core = FakeCore::listen(&home.join("s"), &home);
+        before(&core);
+        let mut t = E2e::open(core.clone(), home.clone(), name);
+        scenario(&mut t);
+        // Unlike after a real restart the process is still there, and in it the queue that has the
+        // lock and would go on sending.
+        let outbox = t.app(|app, _| app.outbox.clone());
+        outbox.waiting().iter().for_each(|(address, _)| outbox.hold(address));
+        drop(t);
+        let _ = std::fs::remove_file(home.join("config/queue.lock"));
+        let mut t = E2e::open(core, home, name);
+        later(&mut t);
+        t.shot("end");
     });
 }
 

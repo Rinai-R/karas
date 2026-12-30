@@ -151,7 +151,7 @@ fn refs_of(kind: &ChatItemKind) -> Vec<(Arc<str>, Option<String>)> {
     let not_on_the_web = |(image, _): &(Arc<str>, _)| !is_web(image);
     let named = |src: String| (src.as_str().into(), Some(short(&src)));
     match kind {
-        ChatItemKind::User { text, images, sender } => {
+        ChatItemKind::User { text, images, sender, .. } => {
             let images = images.iter().map(|image| (image.as_str().into(), None));
             // What the user writes is shown as it is.
             let within = if sender.is_some() { pictures_in_letter(text) } else { Vec::new() };
@@ -370,6 +370,7 @@ mod tests {
             text,
             images: vec![data.clone(), "https://x.dev/a.png".into()],
             sender: None,
+            review: None,
         });
         let answer = format!("![a](wide.png) ![b](https://x.dev/b.png) ![c]({data}) `![d](d.png)`");
         let answer = pictures.of(&place, &says(&answer));
@@ -379,7 +380,7 @@ mod tests {
         };
         let letter = |sender: Option<SentBy>| {
             let text = "Look:\n<img src=\"wide.png\">\nwarn: <img src=\"b.png\">".to_string();
-            of(ChatItemKind::User { text, images: vec![], sender })
+            of(ChatItemKind::User { text, images: vec![], sender, review: None })
         };
         let from_other = letter(Some(SentBy { terminal: "t2".into(), is_task: false }));
         assert_eq!((sizes(&from_other), &from_other[0]["src"]), (vec![(4000, 1000)], &json!("wide.png")));

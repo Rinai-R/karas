@@ -2,13 +2,14 @@
 
 use std::sync::Arc;
 
-use gpui::{ClipboardItem, Context, Div, Window};
+use gpui::{AnyWindowHandle, ClipboardItem, Context, Div, Window};
 use karas_core::i18n::tr;
 use karas_core::memory::Memory;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::app::launch::Starter;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
+use crate::chat_selection::clear_change_selection;
 use crate::composer_extras::ComposerDraft;
 use crate::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, render_files_panel};
 use crate::macos_chrome::open_external_path;
@@ -263,7 +264,11 @@ impl KarasApp {
         })
     }
 
-    pub(super) fn view_files_panel(&self, insp_w: f32, cx: &Context<Self>) -> Div {
+    pub(super) fn view_files_panel(&self, insp_w: f32, wh: AnyWindowHandle, cx: &Context<Self>) -> Div {
+        if !self.shows_changes() {
+            // It would be copied without being seen.
+            clear_change_selection(None);
+        }
         let (th, lang) = (self.theme, self.lang);
         let (e, acx) = (cx.entity(), cx.to_async());
         let acts = app_callbacks(&e, &acx);
@@ -272,10 +277,11 @@ impl KarasApp {
             tab: self.inspector_tab,
             expanded_dirs: &self.inspector_expanded_dirs,
             open_diffs: &self.inspector_diffs_open,
-            review: self.review.as_ref(),
-            can_review: self
-                .active_pane()
-                .is_some_and(|p| p.has_agent() && p.ended.is_none() && !self.topics.is_shown()),
+            picked: self.picked.as_ref(),
+            can_review: self.can_review(),
+            selection_bar: self.exits.here.change_selection.shown(),
+            review: self.review_props(self.review_acts(wh, cx), cx),
+            scroll: self.reviews.scroll.clone(),
             browser: self.browser.clone().filter(|_| self.inspector_open),
             width: insp_w,
             lang,
@@ -338,13 +344,17 @@ impl KarasApp {
                         });
                     })
                 },
-                on_review: {
+                on_pick: {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |path, row, begins| {
                         defer_app(&acx, &e, move |a, cx| a.pick_lines(path, row, begins, cx));
                     })
                 },
-                on_refresh: acts(|a, cx| a.refresh_inspector(cx)),
+                on_refresh: acts(|a, cx| {
+                    a.picked = None;
+                    clear_change_selection(None);
+                    a.refresh_inspector(cx);
+                }),
                 on_start_resize: acts(|a, cx| {
                     a.resizing_inspector = true;
                     cx.notify();

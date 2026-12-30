@@ -2,10 +2,12 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use chrono::TimeZone;
 use karas_core::outbox::Queued;
+use karas_core::review::Review;
 use karas_core::triggers::{Engine, Stage};
 use karas_core::workspace::{KarasBot, KarasProfileSession, update_workspace};
 use serde_json::json;
 
+use super::diff::{a_change, comment, open_panel, submit, turn};
 use super::memory::memory_as;
 use super::sessions::{two_sessions, words, working_bot};
 use super::*;
@@ -18,6 +20,10 @@ fn one_session(core: &FakeCore) {
 /// `t1` is the main session of the bot "ann".
 fn bot_with_session(core: &FakeCore) {
     one_session(core);
+    give_to_bot();
+}
+
+fn give_to_bot() {
     update_workspace(|file| {
         file.bots.push(KarasBot { id: "ann".into(), name: "Ann".into(), ..Default::default() });
         file.sessions.push(KarasProfileSession::of_bot("ann", "", true, "t1"));
@@ -260,6 +266,58 @@ fn what_a_phone_wrote_goes_before_a_trigger() {
         t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
         t.run(1500);
         assert_eq!(sent(t).len(), 2);
+    });
+}
+
+#[test]
+fn a_trigger_waits_behind_a_queued_review() {
+    let changed = |core: &FakeCore| {
+        a_change(core, "omp");
+        give_to_bot();
+    };
+    e2e(changed, |t| {
+        let clock = Clock::start(t);
+        t.click("sb-bot-ann");
+        t.until_text("排好了");
+        let id = add_trigger(t, "ann", |t| t.click("trigger-place-1"));
+        close_editor(t);
+        open_panel(t);
+        turn(t, "trip.ts");
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        t.bounds("cmp-stop-btn");
+        comment(t, "trip.ts", "分钟", "分钟", "In English, please.");
+        submit(t);
+        t.bounds("queued-review-0");
+        t.run(700);
+        // The session is free from now on, and only the review, which is being changed, is in the way.
+        t.click("queued-edit-0");
+        t.run(900);
+        t.core.reply("t1", "Free.");
+        t.until("it to be free", |t| !t.sees("cmp-stop-btn"));
+        clock.set(5, 9, 0);
+        t.until("it to wait", |t| stages(t, &id) == [Stage::Waiting]);
+        t.run(2500);
+        assert_eq!((sent(t).len(), stages(t, &id)), (0, vec![Stage::Waiting]));
+        t.shot("waits");
+
+        t.click("queued-cancel-0");
+        t.until("the review", |t| sent(t).len() == 1);
+        let review = Review::read(&sent(t)[0]).expect("a review");
+        assert_eq!(review.comments[0].text, "In English, please.");
+        t.run(2500);
+        assert_eq!((sent(t).len(), stages(t, &id)), (1, vec![Stage::Waiting]));
+
+        t.core.reply("t1", "Did that.");
+        t.until("the trigger's message", |t| sent(t).len() == 2);
+        assert!(sent(t)[1].starts_with("Do your scheduled work now."));
+        t.core.reply("t1", "Did that too.");
+        t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
+        t.run(1500);
+        assert_eq!(sent(t).len(), 2);
+        t.app(|app, _| {
+            let history = app.reviews.history.iter().map(|sent| &sent.review);
+            assert_eq!(history.collect::<Vec<_>>(), [&review]);
+        });
     });
 }
 

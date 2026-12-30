@@ -22,6 +22,7 @@ use karas_core::models::{AgentLaunch, compact_tokens};
 use karas_core::openui::parse_openui_echo;
 use karas_core::outbox::{Attachment, View};
 use karas_core::prompt::PendingPrompt;
+use karas_core::review::Review;
 use karas_core::sender::Sender;
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
@@ -48,6 +49,7 @@ use crate::motion::{
     tooltip_view, with_fold,
 };
 use crate::rich_media::LightboxItem;
+use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
 use crate::side_chat::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 use crate::steps::Steps;
@@ -461,6 +463,7 @@ pub struct ChatBodyCallbacks {
     pub on_remove_queued: Arc<dyn Fn(String) + 'static>,
     pub on_edit_queued: Arc<dyn Fn(String) + 'static>,
     pub on_cancel_edit: Arc<dyn Fn() + 'static>,
+    pub on_review: OnReview,
     pub on_resume_queue: Arc<dyn Fn() + 'static>,
     pub on_pick_file_mention: Arc<dyn Fn(String) + 'static>,
     /// An edge of the column was pressed: which side, where, and how often it was clicked.
@@ -522,6 +525,8 @@ pub struct ChatBodyProps<'a> {
     pub queue: &'a View,
     /// The queued message that is being changed in the composer.
     pub edited: Option<&'a str>,
+    /// The queued review that is being changed in the panel.
+    pub edited_review: Option<&'a str>,
     /// What was written for a session that has ended by now.
     pub unsent: Option<ComposerDraft>,
     pub cb: ChatBodyCallbacks,
@@ -1075,7 +1080,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     said_before = false;
                 }
                 FeedBlock::Single(item) => match &item.kind {
-                    ChatItemKind::User { text, images, sender: Some(by) } => {
+                    ChatItemKind::User { text, images, sender: Some(by), .. } => {
                         let sender = Sender::find(&by.terminal, pane.machine(), p.sessions, p.workspace);
                         let is_task = by.is_task;
                         let message = SessionMessage { item, text, images, sender: &sender, is_task };
@@ -1086,7 +1091,31 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         gaps.push(LETTER_GAP);
                         feed_els.push(message.render(&p, cwd, chat_font, find_state));
                     }
-                    ChatItemKind::User { text, images, sender: None } => {
+                    ChatItemKind::User { text, review: Some(review), .. } => {
+                        if after_letter && let Some(gap) = gaps.last_mut() {
+                            *gap = FEED_GAP;
+                        }
+                        let actions = below_message(render_msg_actions(
+                            &item.id,
+                            &item.time,
+                            text,
+                            card_group(review),
+                            p.copied_msg_id == Some(item.id.as_str()),
+                            th,
+                            lang,
+                            p.cb.on_copy_message.clone(),
+                            p.cb.on_quote_message.clone(),
+                            None,
+                        ))
+                        .into_any_element();
+                        let card = ReviewCard {
+                            found: found_fill(find_state, th),
+                            actions: Some(actions),
+                            ..review_card(&p, review, chat_font)
+                        };
+                        feed_els.push(card.render());
+                    }
+                    ChatItemKind::User { text, images, sender: None, .. } => {
                         if after_letter && let Some(gap) = gaps.last_mut() {
                             *gap = FEED_GAP;
                         }
@@ -1212,10 +1241,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             }
         }
     }
-    if let Some(text) = p.sent {
-        if is_letter && let Some(gap) = gaps.last_mut() {
-            *gap = FEED_GAP;
-        }
+    if p.sent.is_some() && is_letter && let Some(gap) = gaps.last_mut() {
+        *gap = FEED_GAP;
+    }
+    if let Some(review) = p.sent.and_then(Review::read) {
+        let card = review_card(&p, &Arc::new(review), chat_font).render();
+        feed_els.push(div().w_full().opacity(0.72).child(card).into_any_element());
+    } else if let Some(text) = p.sent {
         let bubble = render_user_message(
             "sent",
             "",
@@ -1726,11 +1758,16 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let queue_strip = render_prompt_queue_strip(
         p.queue,
         p.edited,
+        p.edited_review,
         th,
         lang,
         p.cb.on_send_queued_now.clone(),
         p.cb.on_edit_queued.clone(),
         p.cb.on_cancel_edit.clone(),
+        {
+            let on = p.cb.on_review.clone();
+            Arc::new(move || on(ReviewAct::CancelEdit))
+        },
         p.cb.on_remove_queued.clone(),
         p.cb.on_resume_queue.clone(),
     );
@@ -2706,6 +2743,34 @@ fn render_msg_actions(
 /// The actions of a message that has no room for them itself.
 fn below_message(actions: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     actions.absolute().top(relative(1.0)).right(px(0.0))
+}
+
+fn review_card<'a>(p: &'a ChatBodyProps<'_>, review: &'a Arc<Review>, font: f32) -> ReviewCard<'a> {
+    ReviewCard {
+        review,
+        font,
+        found: None,
+        open_state: p.open_state,
+        text: ReviewText {
+            cwd: p.pane.map(|pane| pane.cwd.clone()).unwrap_or_default(),
+            theme: p.theme,
+            lang: p.lang,
+            svg_renderer: p.svg_renderer.clone(),
+            on_copy_code: p.cb.on_copy_code.clone(),
+            on_open_lightbox: p.cb.on_open_lightbox.clone(),
+        },
+        on_set_open: p.cb.on_set_open.clone(),
+        on: p.cb.on_review.clone(),
+        actions: None,
+    }
+}
+
+fn found_fill(found: FindMatchState, th: KarasTheme) -> Option<gpui::Hsla> {
+    match found {
+        FindMatchState::Active => Some(with_alpha(th.primary, 0.32)),
+        FindMatchState::Matched => Some(with_alpha(th.primary, 0.16)),
+        FindMatchState::None => None,
+    }
 }
 
 /// How many lines there is room for in what another session sent once it is unfolded, until all is

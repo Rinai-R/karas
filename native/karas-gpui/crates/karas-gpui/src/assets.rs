@@ -85,6 +85,7 @@ impl AssetSource for KarasAssets {
             "mic",
             "image",
             "wrench",
+            "user",
         )
     }
 
