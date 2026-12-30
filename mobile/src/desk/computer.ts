@@ -68,6 +68,8 @@ type Ties = {
 export class Computer {
   reach: Reach = 'connecting'
   home: Home | undefined
+  /** Whether it keeps the messages that wait. An older one only has them while the phone waits. */
+  queues = false
   /** How it is connected, or was last. */
   way: 'direct' | 'relay' = 'relay'
 
@@ -151,8 +153,9 @@ export class Computer {
     }
   }
 
-  /** Asks once. `on` hears what comes before the last answer, and `more` follows the request.
-   * `onBytes` gets the bytes that follow an answer. */
+  /** Asks once. `on` hears what comes before the last answer, and `more` follows the request. With
+   * `on` nothing counts as the last answer if the connection ends there. `onBytes` gets the bytes
+   * that follow an answer. */
   ask<T = unknown>(
     method: string,
     params: object = {},
@@ -180,8 +183,8 @@ export class Computer {
           on?.(last.ok as T)
         }
       }
-      stream.onClose = () => {
-        if (!last) {
+      stream.onClose = (cut) => {
+        if (!last || (cut && on)) {
           reject(new Lost())
         } else if (last.error) {
           reject(new Error(whyOf(last.error, last.zh)))
@@ -259,9 +262,10 @@ export class Computer {
       const streams = createRemoteStreams(link, () => this.streams === streams && lost('LINK_CLOSED'))
       this.streams = streams
       this.greeting = setTimeout(() => lost('NO_ANSWER'), GREET_WITHIN)
-      this.ask<{ direct?: string[] }>('hello', { name: this.phone }).then(
-        ({ direct = [] }) => {
+      this.ask<{ direct?: string[]; queue?: boolean }>('hello', { name: this.phone }).then(
+        ({ direct = [], queue = false }) => {
           clearTimeout(this.greeting)
+          this.queues = queue
           if (over) {
             return
           }

@@ -1,0 +1,143 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { RemoteLink } from '../link/contract'
+import { acceptRemoteStreams, createRemoteStreams } from '../link/streams'
+
+const disk = new Map<string, string>()
+vi.mock('../disk', () => ({
+  load: (name: string) => (disk.has(name) ? JSON.parse(disk.get(name)!) : undefined),
+  keep: (name: string, value: unknown) => void disk.set(name, JSON.stringify(value))
+}))
+vi.mock('expo-crypto', () => ({
+  randomUUID: () => crypto.randomUUID(),
+  getRandomValues: (bytes: Uint8Array) => crypto.getRandomValues(bytes)
+}))
+vi.mock('expo-localization', () => ({ getLocales: () => [{ languageCode: 'en' }], useLocales: () => [] }))
+vi.mock('./files', () => ({ pieces: async () => ({ size: 0, pieces: [] }) }))
+
+/** The app as it is after it was opened. */
+async function open() {
+  vi.resetModules()
+  const outbox = await import('./outbox')
+  const { Computer } = await import('./computer')
+  const { draftOf } = await import('../settings')
+  /** A computer, and what it hears. It answers once told to. */
+  const connect = (queues: boolean) => {
+    const ties = { keep: async () => {}, keepNear: () => {}, changed: () => {}, news: () => {} }
+    const computer = new Computer({ peer: { deviceId: 'mac' } } as never, 'Phone', [], ties)
+    computer.queues = queues
+    const heard: Record<string, unknown>[] = []
+    let answer: ((value: object, last?: boolean) => void) | undefined
+    let cut = (): void => {}
+    const plug = (): void => {
+      const link = (): RemoteLink => ({ path: 'direct', send: () => {}, close: () => {}, onData: () => {}, onClose: () => {} })
+      const [here, there] = [link(), link()]
+      here.send = (data) => there.onData(data)
+      there.send = (data) => here.onData(data)
+      acceptRemoteStreams(there, (stream) => {
+        stream.onData = (data) => {
+          const { method, params } = JSON.parse(data as string)
+          heard.push({ method, ...params })
+          answer = (value, last = true) => {
+            stream.send(JSON.stringify(value))
+            if (last) {
+              stream.close()
+            }
+          }
+        }
+      })
+      const streams = createRemoteStreams(here, () => {})
+      Object.assign(computer, { streams })
+      cut = () => {
+        Object.assign(computer, { streams: undefined })
+        streams.close()
+      }
+    }
+    plug()
+    return { computer, heard, plug, cut: () => cut(), answer: (value: object, last?: boolean) => answer!(value, last) }
+  }
+  return { ...outbox, connect, draftOf }
+}
+
+const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 5))
+
+beforeEach(() => disk.clear())
+
+it('sends a message again under the same id until the computer has it', async () => {
+  const app = await open()
+  const mac = app.connect(true)
+  app.sendMessage(mac.computer, 't1', 'hello', [])
+  expect(app.leaving('mac', 't1').map((m) => [m.text, m.state])).toEqual([['hello', 'going']])
+  await settled()
+  // It got there, but nobody hears of that.
+  mac.cut()
+  await settled()
+  expect(app.leaving('mac', 't1')[0]!.state).toBe('going')
+  mac.plug()
+  app.sendRest(mac.computer)
+  app.sendRest(mac.computer)
+  await settled()
+  expect(mac.heard.map((asked) => [asked.method, asked.text])).toEqual([['send', 'hello'], ['send', 'hello']])
+  expect(mac.heard[1]!.id).toBe(mac.heard[0]!.id)
+  mac.answer({ ok: { taken: true } })
+  await settled()
+  expect(app.leaving('mac', 't1')[0]!.state).toBe('taken')
+  app.settle('mac', 't1', { held: false, items: [], done: [String(mac.heard[0]!.id)] })
+  expect(app.leaving('mac', 't1')).toEqual([])
+})
+
+it('does not take a wait that was cut off for a message that was sent', async () => {
+  const app = await open()
+  const old = app.connect(false)
+  app.sendMessage(old.computer, 't1', 'hello', [])
+  await settled()
+  old.answer({ ok: { waiting: true } }, false)
+  await settled()
+  expect(app.leaving('mac', 't1')[0]!.state).toBe('waiting')
+  old.cut()
+  await settled()
+  expect(app.leaving('mac', 't1').map((m) => [m.text, m.state])).toEqual([['hello', 'unsure']])
+  // Nor does it go twice by itself.
+  old.plug()
+  app.sendRest(old.computer)
+  await settled()
+  expect(old.heard.length).toBe(1)
+  app.sendAgain(old.computer, app.leaving('mac', 't1')[0]!.id)
+  await settled()
+  old.answer({ ok: { sent: true } })
+  await settled()
+  expect(app.leaving('mac', 't1')).toEqual([])
+})
+
+it('keeps what was on its way when the app is closed, and says so instead of sending it', async () => {
+  const app = await open()
+  app.sendMessage(app.connect(true).computer, 't1', 'to a new one', [])
+  app.sendMessage(app.connect(false).computer, 't1', 'to an old one', [])
+  await settled()
+  const again = await open()
+  const mac = again.connect(true)
+  again.sendRest(mac.computer)
+  await settled()
+  expect(mac.heard).toEqual([])
+  expect(again.leaving('mac', 't1').map((m) => [m.text, m.state])).toEqual([
+    ['to a new one', 'left'],
+    ['to an old one', 'unsure']
+  ])
+})
+
+it('gives a message back that the computer refuses', async () => {
+  const app = await open()
+  const mac = app.connect(true)
+  app.sendMessage(mac.computer, 't1', 'hello', [])
+  await settled()
+  mac.answer({ error: 'this session is over', zh: '这个会话已经结束' })
+  await settled()
+  expect([app.leaving('mac', 't1'), app.draftOf('mac/t1')]).toEqual([[], 'hello'])
+
+  const back = vi.fn()
+  app.onRefused('mac', 't1', back)
+  app.sendMessage(mac.computer, 't1', 'again', [])
+  await settled()
+  mac.answer({ error: 'this session is over' })
+  await settled()
+  expect(back.mock.calls[0]![0].text).toBe('again')
+})

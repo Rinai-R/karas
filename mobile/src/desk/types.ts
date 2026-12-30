@@ -131,6 +131,29 @@ export type StepDetail = {
   diffs?: { path: string; text: string }[]
 }
 
+/** A message in the queue of a session, which the computer keeps. */
+export type Queued = {
+  id: string
+  /** `next`: it goes before its turn. `sent`: it isn't in the conversation yet. */
+  state: 'waiting' | 'next' | 'sending' | 'sent'
+  text: string
+  /** The names of its files. */
+  files: string[]
+  /** Why it wasn't sent when it was its turn, or what it waits for. */
+  why?: { en: string; zh: string } | null
+  edited?: 'computer' | 'phone' | null
+  /** It is more than its words, which only the computer can change. */
+  editable?: boolean
+}
+
+export type Queue = {
+  /** Nothing goes on until someone says so. */
+  held: boolean
+  items: Queued[]
+  /** The ids of those that were sent or removed last. */
+  done: string[]
+}
+
 export type ChatNews = {
   session: Session
   prompt: Prompt | null
@@ -144,6 +167,8 @@ export type ChatNews = {
   todos: { text: string; state: string }[] | null
   /** By what `sender` of an item says. An older computer doesn't tell them. */
   senders?: Record<string, Sender>
+  /** An older computer has none. */
+  queue?: Queue
   items: { start: number; from: number; items: Item[] } | null
 }
 
