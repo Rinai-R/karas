@@ -135,7 +135,14 @@ impl KarasApp {
         .detach();
     }
 
+    /// Sends what is in the composer, or saves it if it is a queued message that is being changed.
     pub(super) fn send_composer(&mut self, cx: &mut Context<Self>) {
+        if self.edited().is_some() {
+            if self.save_edit(cx) {
+                self.send_queued(cx);
+            }
+            return;
+        }
         let text = self.composer_input.read(cx).text().trim().to_string();
         if text.is_empty() && self.attachments.is_empty() {
             return;
@@ -269,6 +276,11 @@ impl KarasApp {
     ) {
         let mut draft = ComposerDraft { text, attachments };
         match origin {
+            // The composer has a queued message now, which this is no part of.
+            Origin::Composer if let Some(edit) = self.queue_edits.get_mut(pane_id) => {
+                draft.append(&edit.draft.text, &edit.draft.attachments);
+                edit.draft = draft;
+            }
             Origin::Composer if self.composer_key().as_deref() == Some(pane_id) => {
                 draft.append(self.composer_input.read(cx).text(), &self.attachments);
                 self.attachments = draft.attachments;
@@ -308,9 +320,9 @@ impl KarasApp {
         self.active_pane_id.as_ref().is_some_and(|id| self.sends.held.contains(id))
     }
 
-    fn take_queued(&mut self, pane_id: &str, at: usize) -> Option<QueuedPrompt> {
+    fn take_queued(&mut self, pane_id: &str, id: &str) -> Option<QueuedPrompt> {
         let queue = self.queued_prompts.get_mut(pane_id)?;
-        let taken = (at < queue.len()).then(|| queue.remove(at));
+        let taken = queue.iter().position(|q| q.id == id).map(|at| queue.remove(at));
         if queue.is_empty() {
             self.queued_prompts.remove(pane_id);
             self.sends.held.remove(pane_id);
@@ -318,16 +330,23 @@ impl KarasApp {
         taken
     }
 
-    pub(super) fn remove_queued(&mut self, at: usize, cx: &mut Context<Self>) {
-        if let Some(id) = self.active_pane_id.clone() {
-            self.take_queued(&id, at);
-            cx.notify();
+    pub(super) fn remove_queued(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(pane_id) = self.active_pane_id.clone() else { return };
+        if self.edited() == Some(id) {
+            self.leave_edit(cx);
         }
+        self.take_queued(&pane_id, id);
+        self.send_queued(cx);
+        cx.notify();
     }
 
-    pub(super) fn send_queued_now(&mut self, at: usize, cx: &mut Context<Self>) {
+    /// Sends a queued message before its turn, as it is in the composer if it is being changed.
+    pub(super) fn send_queued_now(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(pane) = self.active_pane().cloned() else { return };
-        if let Some(next) = self.take_queued(&pane.id, at) {
+        if self.edited() == Some(id) && !self.save_edit(cx) {
+            return;
+        }
+        if let Some(next) = self.take_queued(&pane.id, id) {
             self.send_message(&pane.address, next.text, next.attachments, Origin::Queue, cx);
             cx.notify();
         }
@@ -342,6 +361,14 @@ impl KarasApp {
         cx.notify();
     }
 
+    /// The first message that waits for this session, unless it is being changed: then it and
+    /// those behind it wait on.
+    fn next_queued(&self, pane_id: &str) -> Option<&QueuedPrompt> {
+        let next = self.queued_prompts.get(pane_id)?.first()?;
+        let edit = self.queue_edits.get(pane_id);
+        edit.is_none_or(|edit| edit.id != next.id).then_some(next)
+    }
+
     /// Sends every session that is free the next message that waits for it.
     pub(super) fn send_queued(&mut self, cx: &mut Context<Self>) {
         let free = |p: &&HerdrPane| {
@@ -351,15 +378,17 @@ impl KarasApp {
                 && !asks(p)
                 && !self.sends.is_told(p)
                 && !self.sends.held.contains(&p.id)
-                && self.queued_prompts.contains_key(&p.id)
         };
         let free: Vec<_> = self.sessions.snapshot().panes
             .iter()
             .filter(free)
-            .map(|p| (p.id.clone(), p.address.clone()))
+            .filter_map(|p| {
+                let next = self.next_queued(&p.id)?;
+                Some((p.id.clone(), p.address.clone(), next.id.clone()))
+            })
             .collect();
-        for (id, address) in free {
-            if let Some(next) = self.take_queued(&id, 0) {
+        for (id, address, next) in free {
+            if let Some(next) = self.take_queued(&id, &next) {
                 self.send_message(&address, next.text, next.attachments, Origin::Queue, cx);
             }
         }

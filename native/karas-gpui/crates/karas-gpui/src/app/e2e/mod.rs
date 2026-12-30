@@ -28,6 +28,7 @@ mod memory;
 mod notices;
 mod phones;
 mod pictures;
+mod queue;
 mod sends;
 mod sessions;
 mod settings;

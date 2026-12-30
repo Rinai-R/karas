@@ -20,7 +20,6 @@ use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps,
     render_chat_body, render_chat_header,
 };
-use crate::command::matching_slash_commands;
 use crate::mark::Key;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
 use crate::side_chat::quote_block;
@@ -135,7 +134,7 @@ impl KarasApp {
                 let m_query = self.model_search_input.read(cx).text().to_string();
                 let find_q = self.chat_find_input.read(cx).text().to_string();
                 let composer_txt = self.composer_input.read(cx).text().to_string();
-                let slash_matches = matching_slash_commands(&composer_txt);
+                let slash_matches = self.slash_matches(&composer_txt);
                 let file_mentions = if slash_matches.is_empty() {
                     self.active_file_mentions(&composer_txt)
                 } else {
@@ -385,6 +384,14 @@ impl KarasApp {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |raw| {
                             defer_win(&acx, wh, &e, move |a, win, cx| {
+                                if a.edited().is_some() {
+                                    let first = tr(
+                                        a.lang,
+                                        "Save or cancel the queued message you are editing first",
+                                        "请先保存或取消正在编辑的排队消息",
+                                    );
+                                    return a.flash_banner(first.to_string(), cx);
+                                }
                                 a.composer_input
                                     .update(cx, |inp, cx| inp.set_text(raw, cx));
                                 let fh = a.composer_input.read(cx).focus_handle(cx);
@@ -424,16 +431,23 @@ impl KarasApp {
                     },
                     on_send_queued_now: {
                         let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |idx| {
-                            defer_app(&acx, &e, move |a, cx| a.send_queued_now(idx, cx));
+                        Arc::new(move |id| {
+                            defer_app(&acx, &e, move |a, cx| a.send_queued_now(&id, cx));
                         })
                     },
                     on_remove_queued: {
                         let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |idx| {
-                            defer_app(&acx, &e, move |a, cx| a.remove_queued(idx, cx));
+                        Arc::new(move |id| {
+                            defer_app(&acx, &e, move |a, cx| a.remove_queued(&id, cx));
                         })
                     },
+                    on_edit_queued: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |id| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.edit_queued(&id, win, cx));
+                        })
+                    },
+                    on_cancel_edit: cb_app(KarasApp::cancel_edit),
                     on_resume_queue: cb_app(|a, cx| a.resume_queue(cx)),
                     on_pick_file_mention: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -523,6 +537,11 @@ impl KarasApp {
                     copied_msg_id: self.copied_msg_id.as_deref(),
                     queued_prompts: self.queue(),
                     queue_held: self.is_queue_held(),
+                    edited: self.edited(),
+                    unsent: active_pane
+                        .as_ref()
+                        .filter(|p| p.ended.is_some())
+                        .map(|p| self.unsent(&p.id, cx)),
                     file_mentions: &file_mentions,
                     file_mention_idx: self.file_mention_idx,
                     attachments: &self.attachments,

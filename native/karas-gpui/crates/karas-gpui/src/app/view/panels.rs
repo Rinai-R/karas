@@ -20,7 +20,10 @@ impl KarasApp {
         let cb_app = app_callbacks(&e, &acx);
         let wh = window.window_handle();
         let pinned_set = self.activity.pinned_set();
-        let draft_set = self.composer_mem.draft_pane_ids();
+        let mut draft_set = self.composer_mem.draft_pane_ids();
+        // What was put away for a change isn't sent either.
+        let edits = self.queue_edits.keys().filter(|id| self.active_pane_id.as_ref() != Some(id));
+        draft_set.extend(edits.cloned());
         let topic_shown = self.topics.is_shown();
         let search_q = self.search_input.read(cx).text().to_string();
         let cb = SidebarCallbacks {

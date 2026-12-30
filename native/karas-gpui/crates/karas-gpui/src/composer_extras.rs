@@ -183,6 +183,9 @@ impl ComposerMemory {
     pub fn take_draft(&mut self, pane_id: &str) -> ComposerDraft {
         self.drafts.remove(pane_id).unwrap_or_default()
     }
+    pub fn attachments_mut(&mut self, pane_id: &str) -> &mut Vec<PendingAttachment> {
+        &mut self.drafts.entry(pane_id.to_string()).or_default().attachments
+    }
     #[allow(dead_code)]
     pub fn has_draft(&self, pane_id: &str) -> bool {
         self.drafts.contains_key(pane_id)
@@ -372,13 +375,17 @@ pub struct QueuedPrompt {
 }
 
 /// The messages that wait for a session. `held`: they don't go on until someone says so.
+/// `edited`: the one that is being changed in the composer.
 pub fn render_prompt_queue_strip(
     queue: &[QueuedPrompt],
     held: bool,
+    edited: Option<&str>,
     th: KarasTheme,
     lang: Lang,
-    on_send_now: Arc<dyn Fn(usize) + 'static>,
-    on_remove: Arc<dyn Fn(usize) + 'static>,
+    on_send_now: Arc<dyn Fn(String) + 'static>,
+    on_edit: Arc<dyn Fn(String) + 'static>,
+    on_cancel_edit: Arc<dyn Fn() + 'static>,
+    on_remove: Arc<dyn Fn(String) + 'static>,
     on_resume: Arc<dyn Fn() + 'static>,
 ) -> Option<AnyElement> {
     if queue.is_empty() {
@@ -394,8 +401,24 @@ pub fn render_prompt_queue_strip(
 
     let mut rows = Vec::with_capacity(queue.len());
     for (idx, item) in queue.iter().enumerate() {
-        let send_cb = on_send_now.clone();
-        let rm_cb = on_remove.clone();
+        let is_edited = edited == Some(item.id.as_str());
+        let (send_cb, send_id) = (on_send_now.clone(), item.id.clone());
+        let (edit_cb, edit_id) = (on_edit.clone(), item.id.clone());
+        let cancel_cb = on_cancel_edit.clone();
+        let (rm_cb, rm_id) = (on_remove.clone(), item.id.clone());
+        let action = |key: String, label: &'static str| {
+            div()
+                .key(SharedString::from(key))
+                .px(px(7.0))
+                .py(px(2.5))
+                .rounded(px(5.0))
+                .cursor(CursorStyle::PointingHand)
+                .text_size(px(11.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.muted_fg)
+                .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                .child(label)
+        };
         let single_line: String = item
             .text
             .split_whitespace()
@@ -423,7 +446,7 @@ pub fn render_prompt_queue_strip(
                 .px(px(8.0))
                 .py(px(4.5))
                 .rounded(px(7.0))
-                .bg(with_alpha(th.muted, 0.55))
+                .bg(if is_edited { with_alpha(th.primary, 0.14) } else { with_alpha(th.muted, 0.55) })
                 .flex()
                 .items_center()
                 .justify_between()
@@ -435,6 +458,21 @@ pub fn render_prompt_queue_strip(
                         .flex()
                         .items_center()
                         .gap(px(6.0))
+                        .when(is_edited, |d| {
+                            d.child(
+                                div()
+                                    .key("queued-editing")
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.0))
+                                    .text_size(px(11.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(th.primary)
+                                    .child(svg_icon("icons/pencil.svg", 11.0, th.primary))
+                                    .child(tr(lang, "Editing", "正在编辑")),
+                            )
+                        })
                         .child(
                             div()
                                 .flex_1()
@@ -474,22 +512,25 @@ pub fn render_prompt_queue_strip(
                         .items_center()
                         .gap(px(4.0))
                         .flex_shrink_0()
-                        .child(
-                            div()
-                                .key(SharedString::from(format!("queued-send-{idx}")))
-                                .px(px(7.0))
-                                .py(px(2.5))
-                                .rounded(px(5.0))
-                                .cursor(CursorStyle::PointingHand)
-                                .text_size(px(11.0))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(th.muted_fg)
-                                .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                        .child(if is_edited {
+                            action(format!("queued-cancel-{idx}"), tr(lang, "Cancel", "取消编辑"))
                                 .on_click(move |_, _, cx| {
                                     cx.stop_propagation();
-                                    send_cb(idx);
+                                    cancel_cb();
                                 })
-                                .child(tr(lang, "Send now", "立即发送")),
+                        } else {
+                            action(format!("queued-edit-{idx}"), tr(lang, "Edit", "编辑"))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    edit_cb(edit_id.clone());
+                                })
+                        })
+                        .child(
+                            action(format!("queued-send-{idx}"), tr(lang, "Send now", "立即发送"))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    send_cb(send_id.clone());
+                                }),
                         )
                         .child(
                             div()
@@ -504,7 +545,7 @@ pub fn render_prompt_queue_strip(
                                 .hover(move |s| s.opacity(1.0).bg(th.hover))
                                 .on_click(move |_, _, cx| {
                                     cx.stop_propagation();
-                                    rm_cb(idx);
+                                    rm_cb(rm_id.clone());
                                 })
                                 .child(svg_icon("icons/x.svg", 11.0, th.muted_fg)),
                         ),
@@ -554,6 +595,24 @@ pub fn render_prompt_queue_strip(
                                 .hover(move |s| s.bg(th.hover))
                                 .on_click(move |_, _, _| on_resume())
                                 .child(tr(lang, "Continue", "继续发送")),
+                        )
+                    })
+                    .when(edited.is_some(), |d| {
+                        d.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .text_right()
+                                .text_size(px(11.0))
+                                .text_color(th.muted_fg)
+                                .child(tr(
+                                    lang,
+                                    "The one being edited and those after it wait until you are done",
+                                    "编辑结束前，这条和它后面的不会自动发送",
+                                )),
                         )
                     }),
             )
