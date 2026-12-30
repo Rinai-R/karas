@@ -7,7 +7,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
 
 use crate::far::{Mirrors, Run};
@@ -28,6 +28,8 @@ pub struct ToolCall {
     pub summary: String,
     pub input: serde_json::Value,
     pub result: Option<String>,
+    /// The pictures of its result, as references. Shared, for one may be the whole picture.
+    pub images: Vec<Arc<str>>,
     pub is_error: bool,
     pub done: bool,
     pub diff_added: usize,
@@ -1529,6 +1531,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                             summary,
                                             input,
                                             result: None,
+                                            images: Vec::new(),
                                             is_error: false,
                                             done: false,
                                             diff_added,
@@ -1606,6 +1609,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            tc.images = result_images(m.get("content"));
                             if let Some(trace) = details.and_then(|d| d.get("trace")) {
                                 tc.commands = Commands::read(trace);
                             }
@@ -2139,6 +2143,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                             summary,
                             input,
                             result: None,
+                            images: Vec::new(),
                             is_error: false,
                             done: false,
                             diff_added,
@@ -2170,6 +2175,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                         tc.ended_ms = record_ms(e.get("timestamp"));
                         tc.is_error = is_error;
                         tc.result = clip_result(tc.kind(), &cleaned);
+                        tc.images = result_images(b.get("content"));
                     }
                 }
                 ("user", "text") => {
@@ -2429,6 +2435,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                                 summary,
                                 input,
                                 result: None,
+                                images: Vec::new(),
                                 is_error: false,
                                 done,
                                 diff_added,
@@ -2459,6 +2466,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = failed;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            tc.images = result_images(pl.get("output"));
                         }
                     }
                     _ => {}
@@ -2500,6 +2508,14 @@ fn extract_codex_images(blocks: &[Value]) -> Vec<String> {
         }
     }
     out
+}
+
+/// The pictures among the blocks of a tool's result. One that is kept where only its agent finds it
+/// is an empty reference, so that it isn't missing without a word.
+fn result_images(content: Option<&Value>) -> Vec<Arc<str>> {
+    let blocks = content.and_then(Value::as_array).into_iter().flatten();
+    let pictures = blocks.filter(|b| matches!(b["type"].as_str(), Some("image" | "input_image")));
+    pictures.map(|b| extract_image_ref(b).unwrap_or_default().into()).collect()
 }
 
 fn format_shell_command(cmd_val: Option<&Value>) -> String {
@@ -3140,6 +3156,7 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use uuid::Uuid;
 
     fn temp_dir(label: &str) -> PathBuf {
@@ -3483,6 +3500,50 @@ mod tests {
         assert!(bash_tc.is_error);
         assert_eq!(bash_tc.result.as_deref(), Some("test result: FAILED"));
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tool_results_keep_their_pictures() {
+        let dir = temp_dir("pictures");
+        let blob = format!("blob:sha256:{}", "ab".repeat(32));
+        let omp = [
+            json!({ "type": "message", "id": "a", "message": { "role": "assistant", "content": [
+                { "type": "toolCall", "id": "c", "name": "read", "arguments": { "path": "a.png" } }] } }),
+            json!({ "type": "message", "id": "b", "message": { "role": "toolResult", "toolCallId": "c", "content": [
+                { "type": "text", "text": "Read image file [image/png]" },
+                { "type": "image", "mimeType": "image/webp", "data": blob }] } }),
+        ];
+        let claude = [
+            json!({ "type": "assistant", "uuid": "a", "message": { "content": [
+                { "type": "tool_use", "id": "c", "name": "Read", "input": { "file_path": "a.png" } }] } }),
+            json!({ "type": "user", "uuid": "b", "message": { "role": "user", "content": [
+                { "type": "tool_result", "tool_use_id": "c", "content": [
+                    { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AA==" } }] }] } }),
+        ];
+        let codex = [
+            json!({ "type": "response_item", "payload": {
+                "type": "function_call", "call_id": "c", "name": "view_image", "arguments": "{\"path\":\"a.png\"}" } }),
+            json!({ "type": "response_item", "payload": { "type": "function_call_output", "call_id": "c", "output": [
+                { "type": "input_image", "image_url": "data:image/png;base64,AA==", "detail": "high" },
+                { "type": "input_image", "file_id": "file-1" }] } }),
+        ];
+        let inline = "data:image/png;base64,AA==";
+        for (name, records, images, text) in [
+            ("omp", omp, &[blob.as_str()][..], Some("Read image file [image/png]")),
+            ("claude", claude, &[inline], None),
+            ("codex", codex, &[inline, ""], None),
+        ] {
+            let file = dir.join(format!("{name}.jsonl"));
+            fs::write(&file, records.map(|r| r.to_string()).join("\n") + "\n").unwrap();
+            let shown = parse_transcript_file(&file, "", 10).unwrap();
+            let [ChatItem { kind: ChatItemKind::Tool(call), .. }] = &shown.items[..] else {
+                panic!("{name}: {:?}", shown.items)
+            };
+            assert!(call.done, "{name}");
+            assert_eq!(call.images.iter().map(|i| &**i).collect::<Vec<_>>(), images, "{name}");
+            assert_eq!(call.result.as_deref(), text, "{name}");
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

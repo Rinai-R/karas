@@ -32,6 +32,7 @@ mod queue;
 mod sends;
 mod sessions;
 mod settings;
+mod shown_pictures;
 mod steps;
 mod terminal;
 mod topics;

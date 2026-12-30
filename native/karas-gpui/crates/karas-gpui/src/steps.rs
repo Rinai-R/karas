@@ -1,6 +1,7 @@
 //! What an agent did between two messages, the way a terminal would show it: a line for each step,
 //! and under it, along a thin rule, what the step changed or printed.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
@@ -9,8 +10,8 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 use chrono::DateTime;
 use gpui::{
-    AnimationExt, AnyElement, CursorStyle, Div, HighlightStyle, Hsla, SharedString, SpringAnimation,
-    StyledText, canvas, div, prelude::*, px, relative,
+    AnimationExt, AnyElement, CursorStyle, Div, HighlightStyle, Hsla, ObjectFit, SharedString,
+    SpringAnimation, StyledText, canvas, div, prelude::*, px, relative,
 };
 use karas_core::config::ExpandConfig;
 use karas_core::i18n::{Lang, tr};
@@ -23,14 +24,18 @@ use serde_json::Value;
 use crate::chat_selection::{
     NUMBER_GAP, Part, SelectableText, digit_width, selectable_parts, selectable_plain_text,
 };
-use crate::chat_view::{OpenState, resolve_open};
+use crate::chat_view::{OpenState, picture_thumb, resolve_open};
 use crate::components::svg_icon;
 use crate::files_panel::{
     CodeRow, RowKind, code_rows, counts, edited_files, highlight_rows, render_code_row,
 };
+use crate::image_cache::{
+    THUMB_ASPECTS, THUMB_HEIGHT, Thumb, ask_for_thumb, load_any_image_ref, thumb,
+};
 use crate::mark::Key;
 use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
 use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron, spinning_svg};
+use crate::rich_media::LightboxItem;
 use crate::step_text::{
     Excerpt, Printed, Shown, calm, excerpt, printed_by, printed_by_command, shown,
 };
@@ -40,6 +45,8 @@ use crate::theme::{KarasTheme, with_alpha};
 const OUTPUT_LINES: usize = 6;
 const COMMAND_LINES: usize = 3;
 const DIFF_LINES: usize = 24;
+/// How high pictures are when there are several, so that five fit in a line.
+const PICTURES_HEIGHT: f32 = 84.0;
 /// A command longer than this is shown by what it is for.
 const COMMAND_CHARS: usize = 100;
 /// Longer than any row is wide; the row itself cuts it off with an ellipsis.
@@ -244,6 +251,24 @@ fn trim_output(text: &str) -> (&str, Option<i32>) {
         code = rest.lines().take(4).find_map(code_in);
     }
     (rest, code)
+}
+
+/// What a call answered, without what tells the model about pictures that are shown.
+fn said(tc: &ToolCall) -> Option<Cow<'_, str>> {
+    let text = tc.result.as_deref()?;
+    if tc.images.is_empty() {
+        return Some(text.into());
+    }
+    let notes = [
+        "Read image file [",
+        "Read SVG file [",
+        "Read image attachment ",
+        "[Image: original ",
+        "Image read successfully",
+    ];
+    let lines = text.lines().filter(|line| !notes.iter().any(|note| line.starts_with(note)));
+    let text = lines.collect::<Vec<_>>().join("\n");
+    (!text.trim().is_empty()).then(|| text.into())
 }
 
 /// Whether a line of output says that something went well or wrong, if it does.
@@ -670,6 +695,7 @@ pub(crate) struct Steps<'a> {
     pub lang: Lang,
     pub render_thinking: &'a dyn Fn(&str, &str) -> AnyElement,
     pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
+    pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
 impl Steps<'_> {
@@ -778,12 +804,13 @@ impl Steps<'_> {
             meta: meta.into_iter().collect(),
         };
         let body = mounted.then(|| {
-            div()
-                .pl(px(8.0))
-                .flex()
-                .flex_col()
-                .children(reads.iter().map(|tc| self.tool(tc, now_ms)))
-                .into_any_element()
+            let only_pictures = |tc: &ToolCall| !tc.images.is_empty() && said(tc).is_none();
+            let parts = reads.chunk_by(|a, b| only_pictures(a) && only_pictures(b));
+            let parts = parts.map(|part| match part {
+                [one] if !only_pictures(one) => self.tool(one, now_ms),
+                pictures => self.pictures(pictures, true),
+            });
+            div().pl(px(8.0)).flex().flex_col().children(parts).into_any_element()
         });
         self.framed("reads", &key, line, true, open, body)
     }
@@ -792,7 +819,8 @@ impl Steps<'_> {
         let th = self.theme;
         let is_command = tc.kind() == ToolKind::Bash;
         let changes = changes_of(tc, th.dark).filter(|c| !c.rows.is_empty());
-        let (output, exit_code) = match tc.result.as_deref() {
+        let said = said(tc);
+        let (output, exit_code) = match said.as_deref() {
             Some(text) if is_command => trim_output(text),
             Some(text) => (text.trim_end(), None),
             None => ("", None),
@@ -850,8 +878,11 @@ impl Steps<'_> {
             meta,
         };
 
-        let has_body =
-            changes.is_some() || output.is_some() || command.is_some() || several.is_some();
+        let has_body = changes.is_some()
+            || output.is_some()
+            || command.is_some()
+            || several.is_some()
+            || !tc.images.is_empty();
         let (open, mounted) = self.is_open(&tc.id, self.expand.tool(tc.kind()));
         let body = (has_body && mounted).then(|| {
             let mut body = div().flex().flex_col();
@@ -871,9 +902,101 @@ impl Steps<'_> {
                 let text = self.output(&id, output, is_command, printed_by(tc), color);
                 body = body.child(text.when(command.or(several.map(|_| "")).is_some(), |d| d.mt(px(6.0))));
             }
+            if !tc.images.is_empty() {
+                body = body.child(self.pictures(&[tc], false));
+            }
             body.into_any_element()
         });
         self.framed("tool", &tc.id, line, has_body, open, body)
+    }
+
+    /// The pictures these calls came back with, side by side.
+    fn pictures(&self, calls: &[&ToolCall], named: bool) -> Div {
+        let count: usize = calls.iter().map(|tc| tc.images.len()).sum();
+        let height = if count == 1 { THUMB_HEIGHT } else { PICTURES_HEIGHT };
+        let pictures = calls.iter().flat_map(|tc| (0..tc.images.len()).map(|n| self.picture(tc, n, height, named)));
+        div().pl(px(8.0)).py(px(4.0)).flex().flex_wrap().gap(px(8.0)).children(pictures)
+    }
+
+    fn picture(&self, tc: &ToolCall, n: usize, height: f32, named: bool) -> Div {
+        let (th, image) = (self.theme, tc.images[n].clone());
+        let key = format!("{}-{n}", tc.id);
+        let name = match input_str(tc, &["file_path", "path"]) {
+            Some(path) if tc.images.len() == 1 => file_name(path).to_string(),
+            _ => format!("{} #{}", tr(self.lang, "Image", "图片"), n + 1),
+        };
+        let frame = div().flex().flex_col().gap(px(2.0));
+        let (width, picture) = match thumb(&image, self.cwd) {
+            Some(Thumb::Missing) => {
+                let text = format!("{name} · {}", tr(self.lang, "can't be shown", "图片无法显示"));
+                let text = selectable_plain_text(format!("tool-text-{key}:pic"), text, th);
+                let chip = div()
+                    .key(SharedString::from(format!("pic-missing-{key}")))
+                    .px(px(9.0))
+                    .py(px(4.0))
+                    .rounded(px(7.0))
+                    .border_1()
+                    .border_color(th.border)
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .text_size(px(self.size - 0.5))
+                    .text_color(th.muted_fg)
+                    .child(svg_icon("icons/image.svg", 12.0, th.muted_fg))
+                    .child(text);
+                return frame.child(chip);
+            }
+            Some(Thumb::Ready(small)) => {
+                let aspect = small.width as f32 / small.height as f32;
+                let width = height * aspect.clamp(*THUMB_ASPECTS.start(), *THUMB_ASPECTS.end());
+                // A small one isn't blown up.
+                let fits = small.width as f32 <= width && small.height as f32 <= height;
+                let fit = if fits { ObjectFit::ScaleDown } else { ObjectFit::Cover };
+                let title = format!("{name} ({}×{})", small.width, small.height);
+                let (cwd, open, render) =
+                    (self.cwd.to_string(), self.on_open_lightbox.clone(), small.render.clone());
+                let on_open = move || {
+                    let whole = load_any_image_ref(&image, &cwd).unwrap_or_else(|| small.clone());
+                    open(LightboxItem {
+                        title: title.clone(),
+                        render: whole.render,
+                        width: whole.width,
+                        height: whole.height,
+                        source_path: None,
+                    });
+                };
+                (width, picture_thumb(format!("pic-{key}"), render, (width, height), fit, th, on_open))
+            }
+            // As high as it will be, so nothing moves when it comes.
+            Some(Thumb::Coming) | None => {
+                let (cwd, width) = (self.cwd.to_string(), height * 1.6);
+                let ask = canvas(
+                    move |bounds, window, cx| {
+                        // Only what is in view is read, or a long conversation would read hundreds.
+                        if !window.content_mask().bounds.intersects(&bounds) {
+                            return;
+                        }
+                        if let Some(old) = ask_for_thumb(&image, &cwd) {
+                            cx.drop_image(old, Some(window));
+                        }
+                        window.request_animation_frame();
+                    },
+                    |_, _, _, _| {},
+                );
+                let place = div().w(px(width)).h(px(height)).rounded(px(9.0)).bg(th.code_bg);
+                (width, place.child(ask.size_full()).into_any_element())
+            }
+        };
+        frame.child(picture).when(named, |d| {
+            d.child(
+                div()
+                    .w(px(width))
+                    .truncate()
+                    .text_size(px(self.size - 2.0))
+                    .text_color(th.muted_fg)
+                    .child(name),
+            )
+        })
     }
 
     /// What several commands are for.
