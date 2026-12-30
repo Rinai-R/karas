@@ -36,7 +36,9 @@ use crate::image_cache::load_any_image_ref;
 use crate::chat_selection::{
     Surface, selectable_cover, selectable_message, selectable_plain_text, selection_surface,
 };
-use crate::markdown::{LETTER_LINE, MarkdownRenderCtx, letter_start, render_markdown_message};
+use crate::markdown::{
+    LETTER_LINE, MONO_FONT, MarkdownRenderCtx, letter_start, render_markdown_message,
+};
 use crate::motion::{
     HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
@@ -45,7 +47,7 @@ use crate::motion::{
 use crate::rich_media::LightboxItem;
 use crate::side_chat::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
-use crate::steps::{Steps, clean_tool_summary};
+use crate::steps::Steps;
 
 fn format_elapsed_mmss(secs: u64) -> String {
     let m = secs / 60;
@@ -62,23 +64,25 @@ pub(crate) fn notice_label(text: &str, lang: Lang) -> &str {
     }
 }
 
-fn latest_live_activity(items: &[ChatItem], lang: Lang) -> String {
-    for it in items.iter().rev() {
-        match &it.kind {
-            ChatItemKind::Tool(tc) if !tc.done => {
-                let sum = clean_tool_summary(tc);
-                if !sum.is_empty() {
-                    return sum;
-                }
-            }
-            ChatItemKind::Thinking { .. } => {
-                return tr(lang, "Thinking…", "思考中…").to_string();
-            }
-            ChatItemKind::Assistant { .. } | ChatItemKind::User { .. } => break,
-            _ => {}
-        }
+/// What the agent is at, where no step says so itself.
+fn live_label(items: &[ChatItem], lang: Lang) -> &'static str {
+    let said = |it: &&ChatItem| {
+        matches!(it.kind, ChatItemKind::Assistant { .. } | ChatItemKind::User { .. })
+    };
+    let mut since = items.iter().rev().take_while(|it| !said(it));
+    if since.any(|it| matches!(it.kind, ChatItemKind::Thinking { .. })) {
+        tr(lang, "Thinking…", "思考中…")
+    } else {
+        tr(lang, "Working…", "执行中…")
     }
-    tr(lang, "Working…", "执行中…").to_string()
+}
+
+fn waiting_label(background: usize, lang: Lang) -> SharedString {
+    match (background, lang) {
+        (n, Lang::Zh) => format!("等待 {n} 个后台任务").into(),
+        (1, _) => "Waiting for a background task".into(),
+        (n, _) => format!("Waiting for {n} background tasks").into(),
+    }
 }
 use crate::theme::{KarasTheme, font_family, with_alpha};
 
@@ -503,8 +507,8 @@ pub struct ChatBodyProps<'a> {
     pub composer_focused: bool,
     pub dictating: bool,
     pub working_elapsed_secs: Option<u64>,
-    /// It stopped working just now; what says so is still on its way out.
-    pub working_leaving: bool,
+    /// It was told something, which its status doesn't show yet.
+    pub told: bool,
     pub model_search_input: Entity<KarasTextInput>,
     pub model_search_query: &'a str,
     pub model_menu_open: bool,
@@ -684,6 +688,57 @@ fn markdown_ctx<'a>(
 
 /// Between messages there is room for the actions of the upper one.
 const FEED_GAP: f32 = 22.0;
+/// Below the last of them. What the agent is at stands in it, so nothing moves when that comes
+/// and goes.
+const FEED_END: f32 = 36.0;
+
+/// The last line of the feed, in the style of a step. Without a `label` the step above says what
+/// goes on, and only the time of the whole turn is left to tell.
+fn render_live_line(
+    id: SharedString,
+    label: Option<SharedString>,
+    elapsed_secs: Option<u64>,
+    size: f32,
+    th: KarasTheme,
+    lang: Lang,
+) -> AnyElement {
+    let clock = elapsed_secs.map(format_elapsed_mmss).map(|clock| match label {
+        Some(_) => clock,
+        None => format!("{} {clock}", tr(lang, "Total", "共")),
+    });
+    let spinner = label.is_some().then(|| spinning_svg("icons/loader.svg", 14.0, th.muted_fg));
+    let line = div()
+        .key("chat-working-line")
+        .h(px(size + 12.0))
+        .max_w_full()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .text_color(th.muted_fg)
+        .child(div().size(px(14.0)).flex_shrink_0().children(spinner))
+        .when_some(label, |d, label| {
+            d.child(
+                div()
+                    .key("chat-working-label")
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(size + 0.5))
+                    .child(label),
+            )
+        })
+        .when_some(clock, |d, clock| {
+            d.child(
+                div()
+                    .key("chat-working-clock")
+                    .flex_shrink_0()
+                    .text_size(px(size - 1.0))
+                    .font_family(MONO_FONT)
+                    .child(clock),
+            )
+        });
+    // Its end belongs to the actions of the message above.
+    rise_in(id, 0.0, 180, div().w_full().pr(px(96.0)).flex().child(line))
+}
 
 /// Between a message from another session and what the agent says or does.
 const LETTER_GAP: f32 = 12.0;
@@ -807,8 +862,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let pane = p.pane.unwrap();
     let is_working = pane.status == "working" || pane.status == "running";
     // It stopped, but goes on once what it left running in the background is done.
-    let waits = !is_working && pane.background > 0 && pane.error.is_empty();
-    let has_working_line = (is_working || waits) && p.pending_prompt.is_none();
+    let waits = !is_working && !p.told && pane.background > 0 && pane.error.is_empty();
+    // Whether the last steps show by themselves what the agent is at.
+    let mut step_tells = false;
+    let step_size = (chat_font - 1.0).max(10.0);
     // Group first, then slice the tail N visible conversation blocks so a tool-heavy turn
     // (e.g., 80 consecutive tool/thinking events = 1 collapsed block) never hides the chat history!
     let total_mem = p.transcript.items.len();
@@ -970,6 +1027,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         let mut said_before = false;
         let mut after_steps = false;
         for (block_idx, block) in blocks.into_iter().enumerate() {
+            step_tells = false;
             let below_steps = std::mem::take(&mut after_steps);
             let after_letter = is_letter;
             is_letter = matches!(
@@ -996,11 +1054,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         agent_steps: p.agent_steps,
                         running: p.running_commands,
                         all: find_state != FindMatchState::None,
-                        size: (chat_font - 1.0).max(10.0),
+                        size: step_size,
                         theme: th,
                         lang,
                         render_thinking: &|id, text| {
-                            let mctx = markdown_ctx(&p, cwd, id, quiet, (chat_font - 1.0).max(10.0));
+                            let mctx = markdown_ctx(&p, cwd, id, quiet, step_size);
                             render_markdown_message(text, &mctx)
                         },
                         on_set_open: p.cb.on_set_open.clone(),
@@ -1012,6 +1070,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     gaps.resize(feed_els.len(), FEED_GAP);
                     gaps.push(8.0);
                     after_steps = true;
+                    step_tells = steps.is_at_work();
                     feed_els.push(
                         found_frame(div().w_full(), find_state, th)
                             .child(steps.render())
@@ -1501,11 +1560,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             );
         }
 
-        let pop_bottom = if has_working_line {
-            166.0
-        } else {
-            116.0
-        };
         popover_entrance(
             "cmp-model-pop-anim",
             div()
@@ -1514,7 +1568,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .absolute()
-                .bottom(px(pop_bottom))
+                .bottom(px(116.0))
                 .left(px(0.0))
                 .w(px(380.0))
                 .h(px(360.0))
@@ -1644,11 +1698,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     .into_any_element(),
             );
         }
-        let pop_bottom = if has_working_line {
-            166.0
-        } else {
-            116.0
-        };
         popover_entrance(
             "cmp-effort-pop-anim",
             div()
@@ -1657,7 +1706,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .absolute()
-                .bottom(px(pop_bottom))
+                .bottom(px(116.0))
                 .left(px(156.0))
                 .w(px(180.0))
                 .p(px(6.0))
@@ -1736,55 +1785,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             ),
         )
     });
-
-    // What the agent is doing: a line of its own above the composer, whose size it leaves alone.
-    let leaves = p.working_leaving && p.pending_prompt.is_none();
-    let working_line = (has_working_line || leaves).then(|| {
-        let live_label = match pane.background {
-            _ if !waits => latest_live_activity(&p.transcript.items, lang),
-            1 => tr(lang, "Waiting for a background task", "等待 1 个后台任务").to_string(),
-            n if lang == Lang::Zh => format!("等待 {n} 个后台任务"),
-            n => format!("Waiting for {n} background tasks"),
-        };
-        let elapsed_str = p.working_elapsed_secs.map(format_elapsed_mmss);
-        div()
-            .key("chat-working-line")
-            .w_full()
-            .h(px(28.0))
-            .px(px(4.0))
-            .pb(px(6.0))
-            .flex()
-            .items_center()
-            .gap(px(7.0))
-            .child(spinning_svg("icons/loader.svg", 12.0, with_alpha(th.muted_fg, 0.85)))
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(with_alpha(th.fg, 0.66))
-                    .child(live_label),
-            )
-            .when_some(elapsed_str, |d, clock| {
-                d.child(
-                    div()
-                        .flex_shrink_0()
-                        .text_size(px(11.0))
-                        .font_family("JetBrainsMono Nerd Font Mono")
-                        .text_color(with_alpha(th.muted_fg, 0.7))
-                        .child(clock),
-                )
-            })
-            .into_any_element()
-    });
-    let working_line = Reveal::new(
-        SharedString::from(format!("chat-working-{}", pane.id)),
-        has_working_line,
-        working_line,
-    );
 
     let stop_btn = (is_working && p.pending_prompt.is_none()).then(|| {
         div()
@@ -1873,7 +1873,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .flex_col()
                 .children(todo_line)
                 .child(todo_list)
-                .child(working_line)
                 .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
                     d.child(
@@ -2211,8 +2210,32 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let show_jump_pill = !p.chat_pinned_bottom && actually_scrolled_up && has_blocks;
 
     // Every one is a child of the feed itself, so `scroll_to_item` finds what was searched for.
-    let total_feed_els = feed_els.len();
-    gaps.resize(total_feed_els, FEED_GAP);
+    gaps.resize(feed_els.len(), FEED_GAP);
+    if let Some(last) = gaps.last_mut() {
+        *last = 0.0;
+    }
+    // Where an unread transcript will be, it would only jump to its place below that.
+    let unread = p.transcript_loading && feed_els.is_empty();
+    let is_busy = is_working || waits || p.told;
+    let live_line = (is_busy && p.pending_prompt.is_none() && !unread).then(|| {
+        // No step is about a message that was only just sent.
+        let step_tells = step_tells && is_working && p.sent.is_none();
+        let label = if waits {
+            Some(waiting_label(pane.background, lang))
+        } else {
+            (!step_tells).then(|| live_label(&p.transcript.items, lang).into())
+        };
+        let id = SharedString::from(format!("chat-working-{}", pane.id));
+        render_live_line(id, label, p.working_elapsed_secs, step_size, th, lang)
+    });
+    let feed_end = div()
+        .w_full()
+        .flex_shrink_0()
+        // A large font needs more room, also while the line isn't there.
+        .h(px(FEED_END.max(step_size + 12.0 + 8.0)))
+        .px(px(COLUMN_PAD))
+        .when(feed_els.is_empty(), |d| d.mt(px(16.0)))
+        .child(div().w_full().max_w(column_w).mx_auto().pt(px(4.0)).children(live_line));
     let place = Place::of(&p.chat_scroll_handle);
     let centered_rows: Vec<AnyElement> = feed_els
         .into_iter()
@@ -2222,7 +2245,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .w_full()
                 .px(px(COLUMN_PAD))
                 .when(i == 0, |d| d.pt(px(16.0)))
-                .pb(px(if i + 1 == total_feed_els { 36.0 } else { gaps[i] }))
+                .pb(px(gaps[i]))
                 .child(div().w_full().max_w(column_w).mx_auto().child(el))
                 .into_any_element();
             if i == place.row { place.mark(row) } else { row }
@@ -2320,6 +2343,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             d.font_family(font_family(&p.cfg.chat.font))
                         })
                         .children(centered_rows)
+                        .child(feed_end)
                         .children(selection_bar)
                         .with_animation(
                             SharedString::from(format!("chat-shown-{}", p.shown_seq)),
@@ -3726,6 +3750,20 @@ fn render_pending_prompt_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_agent_is_at_is_told_by_what_it_did_since_it_last_spoke() {
+        let item = |kind| ChatItem { id: String::new(), time: String::new(), kind };
+        let said = || item(ChatItemKind::Assistant { text: "So.".into() });
+        let thought = || item(ChatItemKind::Thinking { text: "Hm.".into() });
+        assert_eq!(live_label(&[], Lang::En), "Working…");
+        assert_eq!(live_label(&[said(), thought()], Lang::En), "Thinking…");
+        assert_eq!(live_label(&[said(), thought()], Lang::Zh), "思考中…");
+        assert_eq!(live_label(&[thought(), said()], Lang::Zh), "执行中…");
+        assert_eq!(waiting_label(1, Lang::En), "Waiting for a background task");
+        assert_eq!(waiting_label(2, Lang::En), "Waiting for 2 background tasks");
+        assert_eq!(waiting_label(2, Lang::Zh), "等待 2 个后台任务");
+    }
 
     #[test]
     fn message_times_are_shown_by_the_local_clock() {

@@ -396,6 +396,38 @@ fn a_command_shows_its_clock_and_then_its_output_without_leaving_the_end() {
 }
 
 #[test]
+fn a_step_at_work_is_not_repeated_below_it() {
+    let running = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        for n in 0..40 {
+            core.say("t1", &format!("Line number {n}."));
+        }
+        core.does(json!([{ "type": "thinking", "thinking": "Which tests are there?" }]));
+        core.set("t1", "status", json!({ "state": "working" }));
+        core.set("t1", "turn", json!(1));
+    };
+    e2e(running, |t| {
+        // A thought doesn't turn by itself.
+        t.bounds("chat-working-label");
+        t.core.does(json!([call("c1", "bash", json!({ "command": "sleep 60" }))]));
+        let row = t.bounds("tool-row-c1");
+        t.run(900);
+        assert!(!t.sees("chat-working-label") && t.sees("chat-working-clock"));
+        assert!(t.below().abs() < 1.0);
+        t.shot("running");
+        let row_at = t.bounds("tool-row-c1");
+        assert_eq!(row.left(), row_at.left());
+
+        t.core.done("c1", "");
+        t.bounds("chat-working-label");
+        for _ in 0..40 {
+            t.run(16);
+            assert_eq!(t.bounds("tool-row-c1").origin, row_at.origin);
+        }
+    });
+}
+
+#[test]
 fn subagents_tell_what_they_do_until_they_are_done() {
     let handed_over = |core: &FakeCore| {
         core.add_session("omp", "work");

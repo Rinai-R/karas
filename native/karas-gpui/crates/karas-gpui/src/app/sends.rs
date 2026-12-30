@@ -94,6 +94,14 @@ impl KarasApp {
         self.asked.as_ref().filter(|asked| asked.address == open.address)
     }
 
+    /// The open session has a message that its status doesn't show yet, perhaps as it only starts.
+    pub(super) fn is_open_told(&self) -> bool {
+        self.active_pane().is_some_and(|pane| {
+            let starts = || pane.is_new_conversation() && self.sent_message().is_some();
+            !asks(pane) && (self.sends.is_told(pane) || starts())
+        })
+    }
+
     /// Answers the question of the open session, if it is still what its screen asks.
     pub(super) fn answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
         let Some(asked) = self.asked().cloned() else { return };

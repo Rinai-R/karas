@@ -67,7 +67,7 @@ use crate::composer_extras::{ComposerDraft, ComposerMemory, QueuedPrompt};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, Review};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
-use crate::motion::{LEAVE, REVEAL_CLOSE};
+use crate::motion::LEAVE;
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
@@ -209,9 +209,6 @@ pub struct KarasApp {
     modal_shown: ActiveModal,
     /// The modal fading out, and the timer that ends it.
     modal_leaving: Option<(ActiveModal, gpui::Task<()>)>,
-    /// The open session, if the last frame showed it working.
-    working_shown: Option<String>,
-    working_leaving: Option<gpui::Task<()>>,
     lightbox_item: Option<LightboxItem>,
     lightbox_zoom: f32,
     settings_page: SettingsPage,
@@ -637,8 +634,6 @@ impl KarasApp {
             active_modal: ActiveModal::None,
             modal_shown: ActiveModal::None,
             modal_leaving: None,
-            working_shown: None,
-            working_leaving: None,
             lightbox_item: None,
             lightbox_zoom: 1.0,
             settings_page: SettingsPage::Home,
@@ -897,30 +892,18 @@ impl KarasApp {
 
     /// Notices what the last frame showed and this one doesn't, and keeps it for its way out.
     fn track_leaving(&mut self, cx: &mut Context<Self>) {
-        let end_after = |wait: Duration, end: fn(&mut Self), cx: &mut Context<Self>| {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(wait).await;
-                let _ = this.update(cx, |app, cx| {
-                    end(app);
-                    cx.notify();
-                });
-            })
-        };
         if self.active_modal != self.modal_shown {
             let left = std::mem::replace(&mut self.modal_shown, self.active_modal);
-            self.modal_leaving = (self.active_modal == ActiveModal::None)
-                .then(|| (left, end_after(LEAVE, |a| a.modal_leaving = None, cx)));
-        }
-        let working = self
-            .active_pane()
-            .filter(|p| p.status == "working" || p.status == "running")
-            .map(|p| p.id.clone());
-        if working != self.working_shown {
-            let left = std::mem::replace(&mut self.working_shown, working);
-            self.working_leaving = (left.is_some()
-                && self.working_shown.is_none()
-                && left == self.active_pane_id)
-                .then(|| end_after(REVEAL_CLOSE, |a| a.working_leaving = None, cx));
+            self.modal_leaving = (self.active_modal == ActiveModal::None).then(|| {
+                let end = cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(LEAVE).await;
+                    let _ = this.update(cx, |app, cx| {
+                        app.modal_leaving = None;
+                        cx.notify();
+                    });
+                });
+                (left, end)
+            });
         }
     }
 
