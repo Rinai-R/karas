@@ -5,29 +5,45 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.edit
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
+import java.util.Locale
 
 internal const val STAY = "stay"
 private const val WAITS = "waits"
 private const val DONE = "done"
 private const val NOTICE = 2
+private const val LANGUAGE = "language"
+
+internal fun kept(context: Context) = context.getSharedPreferences("stay", Context.MODE_PRIVATE)
+
+/** Has its texts in the language the app is set to, which may not be the phone's. */
+internal fun worded(context: Context): Context {
+  val language = kept(context).getString(LANGUAGE, null)
+  if (language.isNullOrEmpty()) return context
+  val config = Configuration(context.resources.configuration)
+  config.setLocale(Locale.forLanguageTag(language))
+  return context.createConfigurationContext(config)
+}
 
 internal fun manager(context: Context): NotificationManager =
   context.getSystemService(NotificationManager::class.java)
 
 internal fun channels(context: Context) {
   if (Build.VERSION.SDK_INT < 26) return
+  val words = worded(context)
   val channels = listOf(
     Triple(STAY, R.string.stay_channel, NotificationManager.IMPORTANCE_MIN),
     Triple(WAITS, R.string.waits_channel, NotificationManager.IMPORTANCE_HIGH),
@@ -35,7 +51,7 @@ internal fun channels(context: Context) {
   )
   manager(context).createNotificationChannels(
     channels.map { (id, name, importance) ->
-      NotificationChannel(id, context.getString(name), importance).apply {
+      NotificationChannel(id, words.getString(name), importance).apply {
         setShowBadge(id != STAY)
       }
     }
@@ -63,6 +79,7 @@ class StayModule : Module() {
 
     AsyncFunction("start") { text: String -> StayService.start(context, text) }.runOnQueue(Queues.MAIN)
     AsyncFunction("stop") { StayService.stop(context) }.runOnQueue(Queues.MAIN)
+    Function("speak") { language: String -> kept(context).edit { putString(LANGUAGE, language) } }
 
     Function("isAllowed") { NotificationManagerCompat.from(context).areNotificationsEnabled() }
     Function("notify") { notice: Notice -> show(notice) }

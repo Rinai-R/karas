@@ -2,11 +2,21 @@
   "expo": {
     "name": "Karas",
     "slug": "karas-mobile",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "karas",
+    "locales": {
+      "zh-Hans": {
+        "ios": {
+          "NSCameraUsageDescription": "Karas 用相机扫描电脑上的二维码来配对。",
+          "NSMicrophoneUsageDescription": "语音输入时，Karas 需要使用麦克风。",
+          "NSSpeechRecognitionUsageDescription": "Karas 把你说的话转成文字。",
+          "NSLocalNetworkUsageDescription": "手机和电脑在同一网络时，Karas 会直接连接电脑。"
+        }
+      }
+    },
     "ios": {
       "bundleIdentifier": "dev.karas.app",
       "infoPlist": {
@@ -43,7 +53,7 @@
         "expo-camera",
         {
           "cameraPermission": "Karas scans the QR code on your computer to pair with it.",
-          "microphonePermission": false,
+          "microphonePermission": "Karas listens while you dictate a message.",
           "recordAudioAndroid": false
         }
       ],

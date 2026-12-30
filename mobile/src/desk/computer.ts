@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { openRemoteControl } from '../link/control'
 import type { RemoteBinding, RemoteControlSocket, RemoteLink, RemoteStream } from '../link/contract'
 import { openDirect } from '../link/direct'
@@ -7,7 +8,10 @@ import type { Home } from './types'
 
 export type Reach = 'connecting' | 'online' | 'offline' | 'over'
 
-type Answer = { ok?: unknown; error?: string }
+/** An error may also be told in Chinese. */
+type Answer = { ok?: unknown; error?: string; zh?: string }
+
+const whyOf = (error: string, zh = error): string => tr(error, zh)
 
 /** A request that goes on: it is made again whenever the computer is connected again. */
 type Follow = {
@@ -175,7 +179,7 @@ export class Computer {
         if (!last) {
           reject(new Lost())
         } else if (last.error) {
-          reject(new Error(last.error))
+          reject(new Error(whyOf(last.error, last.zh)))
         } else {
           resolve(last.ok as T)
         }
@@ -351,7 +355,7 @@ export class Computer {
     stream.onData = (data) => {
       const answer = JSON.parse(data as string) as Answer
       if (answer.error) {
-        follow.failed(answer.error)
+        follow.failed(whyOf(answer.error, answer.zh))
       } else {
         follow.on(answer.ok as never)
       }

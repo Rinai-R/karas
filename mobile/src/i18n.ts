@@ -1,9 +1,25 @@
-import { getLocales } from 'expo-localization'
+import { getLocales, useLocales } from 'expo-localization'
+import { getSettings, useSettings } from './settings'
 
-const zh = getLocales()[0]?.languageCode === 'zh'
+const isChinese = (locales: { languageCode: string | null }[]): boolean => locales[0]?.languageCode === 'zh'
+
+/** Whether the phone is in Chinese, which can change while the app runs. */
+let chinesePhone = isChinese(getLocales())
+
+const speaksChinese = (): boolean => {
+  const { language } = getSettings()
+  return language ? language === 'zh' : chinesePhone
+}
 
 export function tr(en: string, chinese: string): string {
-  return zh ? chinese : en
+  return speaksChinese() ? chinese : en
+}
+
+/** Whether the app is in Chinese. Only for the root, which has everything drawn again. */
+export function useChinese(): boolean {
+  chinesePhone = isChinese(useLocales())
+  useSettings()
+  return speaksChinese()
 }
 
 /** How long ago this was, in few letters. */

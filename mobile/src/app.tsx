@@ -10,6 +10,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { useReducedMotion } from 'react-native-reanimated'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { followLinks } from './desk/stay'
+import { useChinese } from './i18n'
 import { nav, type Pages } from './nav'
 import { BotPage, BotSettingsPage } from './screens/bot'
 import { BotForm } from './screens/bot-form'
@@ -31,9 +32,11 @@ export function App() {
   const system = useColorScheme()
   const { appearance, textSize } = useSettings()
   const dark = appearance === 'system' ? system !== 'light' : appearance === 'dark'
+  const chinese = useChinese()
+  // Everything with a text depends on the theme, so a new one also shows a new language.
   const theme = useMemo(
     () => ({ ...(dark ? themes.dark : themes.light), text: TEXT[textSize] }),
-    [dark, textSize]
+    [dark, textSize, chinese]
   )
   const still = useReducedMotion()
   const navigation = useMemo(() => {

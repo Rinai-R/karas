@@ -51,7 +51,12 @@ export function stayAgain(): void {
   keepStaying()
 }
 
-onSettings(() => keepStaying())
+const speak = (): void => stay?.speak(getSettings().language)
+speak()
+onSettings(() => {
+  speak()
+  keepStaying()
+})
 
 const urlOf = (computer: string, to: Notice['to']): string =>
   `karas://open?computer=${encodeURIComponent(computer)}&${

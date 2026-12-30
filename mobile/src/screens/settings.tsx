@@ -6,7 +6,7 @@ import { stay } from '../../modules/karas-stay'
 import { useComputers } from '../desk/desks'
 import { askToNotify, canStay } from '../desk/stay'
 import { tr } from '../i18n'
-import { setSettings, useSettings, type Appearance, type Notify, type TextSize } from '../settings'
+import { setSettings, useSettings, type Appearance, type Language, type Notify, type TextSize } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Pills } from '../ui/basics'
 import { canDictate } from '../ui/dictation'
@@ -27,7 +27,13 @@ const sizes = (): { value: TextSize; label: string }[] => [
   { value: 'large', label: tr('Large', '大') }
 ]
 
-const languages = (): { value: string; label: string }[] => [
+const languages = (): { value: Language; label: string }[] => [
+  { value: '', label: tr('Like the phone', '跟随系统') },
+  { value: 'zh', label: '简体中文' },
+  { value: 'en', label: 'English' }
+]
+
+const spoken = (): { value: string; label: string }[] => [
   { value: '', label: tr('Like the phone', '跟随系统') },
   { value: 'cmn-Hans-CN', label: '普通话' },
   { value: 'en-US', label: 'English' }
@@ -67,9 +73,16 @@ function AppearanceSheet() {
   )
 }
 
+function LanguageSheet() {
+  const { language } = useSettings()
+  return (
+    <Choices icon="Languages" items={languages()} value={language} onPick={(next) => setSettings({ language: next })} />
+  )
+}
+
 export const levels = (): { value: Notify; label: string }[] => [
-  { value: 'asks', label: tr('When something waits for me', '等我处理时') },
-  { value: 'all', label: tr('Also when something is done', '等我处理和做完时') },
+  { value: 'asks', label: tr('What waits for me', '等我处理时') },
+  { value: 'all', label: tr('Also what is done', '等我处理和做完时') },
   { value: 'none', label: tr('Never', '不提醒') }
 ]
 
@@ -143,7 +156,7 @@ function SpeechSheet() {
   return (
     <>
       {able && (
-        <Choices icon="Mic" items={languages()} value={speech} onPick={(next) => setSettings({ speech: next })} />
+        <Choices icon="Mic" items={spoken()} value={speech} onPick={(next) => setSettings({ speech: next })} />
       )}
       <Text style={s.note}>
         {able
@@ -190,7 +203,7 @@ function NotifyAll() {
 export function Settings() {
   const s = useStyles(make)
   const insets = useSafeAreaInsets()
-  const { appearance, notify, textSize, speech } = useSettings()
+  const { appearance, language, notify, textSize, speech } = useSettings()
   const look = looks().find(({ value }) => value === appearance)?.label
   return (
     <ScrollView
@@ -205,6 +218,12 @@ export function Settings() {
           end={look}
           onPress={() => openSheet(tr('Appearance', '外观'), <AppearanceSheet />)}
         />
+        <Item
+          icon="Languages"
+          title={tr('Language', '语言')}
+          end={languages().find(({ value }) => value === language)?.label}
+          onPress={() => openSheet(tr('Language', '语言'), <LanguageSheet />)}
+        />
         {canStay && (
           <Item
             icon="Bell"
@@ -216,7 +235,7 @@ export function Settings() {
         <Item
           icon="Mic"
           title={tr('Dictation', '语音')}
-          end={languages().find(({ value }) => value === speech)?.label}
+          end={spoken().find(({ value }) => value === speech)?.label}
           onPress={() => openSheet(tr('Dictation', '语音'), <SpeechSheet />)}
         />
         <Item
