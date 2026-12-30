@@ -94,7 +94,9 @@ fn a_topic_calls_its_lead_and_shows_what_members_post() {
         assert_eq!(t.core.calls("terminal.send")[0]["terminal"], "t2");
 
         // Both get a hook that tells them what else is said there; an ordinary session doesn't.
-        let has = |run: &Value, text: &str| run["argv"].to_string().contains(text);
+        let has = |run: &Value, text: &str| {
+            run["argv"].to_string().contains(text) || core::note_of(run).contains(text)
+        };
         assert!(has(&runs[0], "omp-topics.js") && has(&runs[1], "topic news --claude"));
         let hook = std::fs::read_to_string(t.home.join("config/hooks/omp-topics.js")).unwrap();
         assert!(!hook.contains("\"KARAS\""), "the hook doesn't know the program");

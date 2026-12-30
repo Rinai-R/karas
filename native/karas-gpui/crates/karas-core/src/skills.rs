@@ -62,6 +62,39 @@ pub fn agent_note(on: &SkillsConfig, topics: bool) -> Option<String> {
     })
 }
 
+/// How a bot works, beside what the user wrote for it. Every session of a bot pays for its length.
+pub(crate) fn bot_note(on: &SkillsConfig) -> Option<String> {
+    let karas = workspace_cli::own_command()?;
+    let topics = if on.topic {
+        "\n- Start a topic only for the few jobs in which workers have to know how the others get on."
+    } else {
+        ""
+    };
+    Some(format!(
+        "You are a bot in Karas: you lead and workers do the work. What the user wrote about your \
+         job goes before this.\n\
+         - Your part is to understand what is wanted, split it, hand it out, check the results and \
+         report. Implementing, investigating and debugging go to workers, even if nobody says so \
+         and you could do it yourself. Do only what takes a few quick steps and changes nothing.\n\
+         - Start a worker with `{karas} workspace run <workspace> --folder <dir> - <<'EOF'`, the \
+         task and `EOF`. `{karas} workspace list` has the workspaces and who works there. Workers \
+         are listed under you, use your model unless you pass --model and --effort, and are told \
+         to report to you. Your own subagents don't replace them: the user can't see those.\n\
+         - Start independent work at the same time, each in a git worktree you make for it. What \
+         follows from earlier work goes to the worker that knows it: `hc send <terminal> '<text>'` \
+         (it doesn't read stdin).\n\
+         - A worker knows nothing of this conversation. Tell it the goal, what you know, what to \
+         change and what to leave alone, the limits, and what proves that it is done.\n\
+         - Then say what you started and end your turn. A report wakes you, so don't wait or poll.\n\
+         - Check a report against the diff, the tests or the source before you pass it on, and say \
+         what you checked. If it falls short, send it back.\n\
+         - Merging, pushing, releasing, deleting data and changing live settings need the user's \
+         clear consent. Without it don't do them and don't have a worker do them: say what is ready \
+         and ask.\n\
+         - When the user writes while work is going on, answer that first.{topics}"
+    ))
+}
+
 /// Runs the command with the arguments after `skill` and returns what it prints.
 pub fn run(args: &[String]) -> Result<String> {
     show(args, &load_config().0.skills)
@@ -95,8 +128,10 @@ mod tests {
         assert!(!agent_note(&on, false).unwrap().contains("- topic"));
         assert!(show(&["openui".to_string()], &on).is_err());
         assert!(show(&["diagrams".to_string()], &on).unwrap().contains("flowchart"));
+        assert!(bot_note(&on).unwrap().contains("a topic"));
         on = SkillsConfig { openui: false, diagrams: false, workspace: false, topic: false };
         assert_eq!(agent_note(&on, true), None);
+        assert!(!bot_note(&on).unwrap().contains("a topic"));
     }
 
     #[test]

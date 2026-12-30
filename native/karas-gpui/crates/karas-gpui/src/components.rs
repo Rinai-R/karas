@@ -909,9 +909,12 @@ impl KarasTextInput {
     }
 
     fn on_paste(&mut self, _: &InputPaste, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = cx.read_from_clipboard() else {
-            return;
-        };
+        if let Some(item) = cx.read_from_clipboard() {
+            self.paste(&item, window, cx);
+        }
+    }
+
+    pub fn paste(&mut self, item: &ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
         for entry in item.entries() {
             if let ClipboardEntry::Image(img) = entry {
                 cx.emit(InputEvent::PastedImage {

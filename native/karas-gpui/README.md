@@ -88,6 +88,14 @@ dist/Karas.app/Contents/MacOS/Karas topic help
 dist/Karas.app/Contents/MacOS/Karas app help
 ```
 
+## Bots
+
+A bot leads: it splits what you ask for, gives the work to workers, checks what they report and answers you. It asks you before anything is merged, pushed, released or deleted, or live settings are changed. It is told so when its session starts, after the prompt you wrote for it, which goes first where the two differ.
+
+- Whatever a bot's session starts is listed under the bot, with `Karas workspace run` as well as with `hc run`. Move it to another bot or to the chats from its menu and it stays there.
+- `Karas workspace run` uses the model and effort of the session it is called from, unless `--model` and `--effort` say otherwise or it starts another agent. If that session is in a Herdr space, the new one gets a tab in the same space. Herdr doesn't show sessions that are in no space, such as those of a bot started in Karas.
+- If herdr-core or the computer goes down, a worker comes back in its conversation with its instructions and goes on with what it was doing. omp does that by itself, unless the bot's prompt has an `@` in it. Other agents, and such a bot, come back once you write to them.
+
 ## Topics
 
 A topic is a group chat for the few jobs in which several agents have to know what the others found. Bots start topics when a job needs one, so ask a bot for it. A topic is listed under the bot that leads it.

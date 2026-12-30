@@ -210,14 +210,7 @@ impl KarasApp {
                     Arc::new(move || {
                         let id = del_id.clone();
                         defer_app(&acx, &e, move |a, cx| {
-                            a.change_workspace(cx, |wf| {
-                                wf.bots.retain(|b| b.id != id);
-                                // Without its bot a session would show nowhere.
-                                for s in wf.sessions.iter_mut().filter(|s| s.owner == id) {
-                                    s.owner.clear();
-                                    s.home = false;
-                                }
-                            });
+                            a.change_workspace(cx, |wf| wf.remove_bot(&id));
                             if a.active_bot().is_none() {
                                 a.active_bot_id = None;
                             }

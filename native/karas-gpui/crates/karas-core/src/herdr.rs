@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
@@ -16,10 +17,12 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::asks::{ASKS, is_silent, title_asks};
 use crate::config::load_config;
 use crate::core_setup::CoreFit;
-use crate::skills::agent_note;
-use crate::hooks;
+use crate::skills::{agent_note, bot_note};
+use crate::i18n::Trouble;
+use crate::{hooks, open_session};
 use crate::workspace::load_workspace;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
@@ -127,6 +130,8 @@ const TITLE_LABEL: &str = "karas.title";
 const WORKSPACE_LABEL: &str = "karas.workspace";
 /// Terminal label naming the topic a session is a member's in.
 const TOPIC_LABEL: &str = "karas.topic";
+/// Terminal label naming the space Herdr shows a terminal in. It shows none without.
+const SPACE_LABEL: &str = "herdr.space";
 /// Terminal label with the last turn a person looked at. Herdr's own apps share it.
 const SEEN_LABEL: &str = "herdr.seen";
 
@@ -164,6 +169,10 @@ pub struct HerdrPane {
     pub side_of: String,
     /// The topic it is a member's session in, empty for an ordinary session.
     pub topic: String,
+    /// The terminals it was started from: its parent, the parent of that, and so on.
+    pub started_by: Vec<String>,
+    /// The space Herdr shows it in, empty if it doesn't.
+    pub space: String,
     /// Why the last turn failed, or how the program ended, empty if neither. Not from the core's
     /// status, which calls such a session done.
     pub error: String,
@@ -349,9 +358,30 @@ pub struct AgentStart {
     pub topic: String,
     /// It is a bot's main session.
     pub is_bot: bool,
+    /// The session that starts it, if one does. It is told when this one can't go on, and this one
+    /// stays when it ends.
+    pub parent: String,
+    /// The space Herdr shows it in.
+    pub space: String,
     /// What the agent is asked right away.
     pub task: String,
 }
+
+/// Who an agent is, which decides what it is told.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Bot,
+    /// Brought into a topic.
+    Member,
+    Other,
+}
+
+/// Why a message counts as not sent though it was typed. Sent again, it would be there twice.
+pub const LEFT_IN_INPUT: Trouble = Trouble(
+    "the agent didn't start on it. It may still be in the input of its terminal, so look there \
+     before you send it again",
+    "智能体没有开始处理。内容可能还留在它终端的输入框里，重发前请先看一下",
+);
 
 /// What herdr-core answered instead of a result.
 #[derive(Debug)]
@@ -389,9 +419,17 @@ impl HerdrClient {
 
     /// Performs a single newline-delimited JSON-RPC 2.0 request/response over the Unix socket.
     pub fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
-        let mut stream = UnixStream::connect(&self.socket).with_context(|| {
+        Self::call_on(self.connect()?, method, params, timeout)
+    }
+
+    pub(crate) fn connect(&self) -> Result<UnixStream> {
+        UnixStream::connect(&self.socket).with_context(|| {
             format!("failed to connect to herdr-core socket {}", self.socket.display())
-        })?;
+        })
+    }
+
+    /// The same over a connection someone else can hang up.
+    fn call_on(mut stream: UnixStream, method: &str, params: Value, timeout: Duration) -> Result<Value> {
         stream.set_read_timeout(Some(timeout)).ok();
         stream.set_write_timeout(Some(timeout)).ok();
 
@@ -457,14 +495,61 @@ impl HerdrClient {
     /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`). Returns the
     /// turn the agent was in then. One that was quit is started again first.
     pub fn send_text(&self, address: &str, text: &str) -> Result<u64> {
-        self.wake(address)?;
-        self.submit(address, text)
+        if self.wake(address)? {
+            // Nor does it tell whether it started on it.
+            let sent = self.unless_it_asks(address, |line| Self::submit_on(line, address, text))?;
+            return Ok(turn_of(&sent));
+        }
+        let sent = self.submit(address, text)?;
+        // Agents do commands without a turn.
+        let command = text.trim_start().starts_with(['/', '!', '$', '#']);
+        if sent["started"] == false && !command {
+            self.expect_reaction(address, &sent)?;
+        }
+        Ok(turn_of(&sent))
+    }
+
+    /// Fails if the agent still is as it was when the message `sent` went in. The core watched it
+    /// for a few seconds before.
+    fn expect_reaction(&self, address: &str, sent: &Value) -> Result<()> {
+        const LIMIT: Duration = Duration::from_secs(5);
+        let since = Instant::now();
+        while since.elapsed() < LIMIT {
+            let get = json!({ "terminal": address });
+            let now = self.call("terminal.get", get, Duration::from_secs(5))?;
+            if now["turn"] != sent["turn"] || now["status"]["state"] != sent["status"] {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        bail!(LEFT_IN_INPUT)
+    }
+
+    /// Whether the program in the foreground of a terminal started a while ago, going by its
+    /// record.
+    fn runs_for_long(&self, record: &Value) -> bool {
+        const LONG_SECS: u64 = 30;
+        const AGE: &str = "ps -o etime= -p \"$1\"";
+        let Some(pid) = record["foreground"]["pid"].as_i64().map(|pid| pid.to_string()) else {
+            return false;
+        };
+        let machine = record["address"].as_str().and_then(|a| a.split_once('/')).map(|(m, _)| m);
+        let said = match machine {
+            Some(machine) => self.run_script(machine, AGE, &[&pid]).ok(),
+            None => std::process::Command::new("/bin/sh")
+                .args(["-c", AGE, "sh", &pid])
+                .output()
+                .ok()
+                .map(|out| out.stdout),
+        };
+        said.and_then(|said| seconds_of(std::str::from_utf8(&said).ok()?)).is_some_and(|s| s >= LONG_SECS)
     }
 
     /// Starts the agent of a session again if only a shell is left of it, which would run what the
     /// agent is told. Alma wakes the ones it put to sleep the same way, and notices when one is
-    /// awake again.
-    fn wake(&self, address: &str) -> Result<()> {
+    /// awake again. Also waits for an agent that is starting to take input. True if its agent
+    /// doesn't report what it does, so that only its screen tells whether it asks something.
+    fn wake(&self, address: &str) -> Result<bool> {
         /// One at a time: a second command would be typed into the agent that the first starts.
         static WAKING: Mutex<()> = Mutex::new(());
         let look = || -> Result<(Value, Option<HerdrPane>)> {
@@ -485,18 +570,48 @@ impl HerdrClient {
             Ok(false)
         };
         let asleep = |pane: Option<HerdrPane>| pane.filter(|pane| pane.asleep);
-        if asleep(look()?.1).is_none() {
-            return Ok(());
+        let silent = |(record, pane): &(Value, Option<HerdrPane>)| {
+            is_silent(record) && pane.as_ref().is_some_and(HerdrPane::has_agent)
+        };
+        // omp takes text before, but not the Enter after it. The pane says idle then, too.
+        let is_starting = |record: &Value, pane: &Option<HerdrPane>| {
+            pane.as_ref().is_some_and(|p| !p.asleep && p.display_agent() == "omp") && is_silent(record)
+        };
+        let wait_for_input = || -> Result<()> {
+            let asks = Cell::new(false);
+            let over = wait(30, &|record, pane| {
+                // It may ask something before it gets that far.
+                asks.set(is_starting(record, &pane) && self.asks_now(address).unwrap_or(false));
+                asks.get() || !is_starting(record, &pane)
+            })?;
+            ensure!(!asks.get(), ASKS);
+            ensure!(over, Trouble(
+                "omp hasn't said that it takes input; look at its terminal, or send it again anyway",
+                "omp 一直没有表示可以接收输入；请看一下它的终端，或者再发一次",
+            ));
+            Ok(())
+        };
+        let now = look()?;
+        if is_starting(&now.0, &now.1) {
+            // Telling its status can be off in omp's settings.
+            if self.runs_for_long(&now.0) {
+                return Ok(true);
+            }
+            wait_for_input()?;
+        } else if !now.1.as_ref().is_some_and(|pane| pane.asleep) {
+            return Ok(silent(&now));
         }
         let _waking = WAKING.lock();
-        let (record, pane) = look()?;
-        let Some(pane) = asleep(pane) else { return Ok(()) };
+        let now = look()?;
+        let says_nothing = silent(&now);
+        let (record, pane) = now;
+        let Some(pane) = asleep(pane) else { return Ok(says_nothing) };
         let agent = pane.display_agent();
         let mut argv = resume_argv(agent, &pane.session_id)
             .with_context(|| format!("{agent} isn't running in this session anymore"))?;
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
         match workspace.bot_at(address) {
-            Some(bot) => argv.extend(self.told_args(agent, &bot.base_prompt, true)?),
+            Some(bot) => argv.extend(self.told_args(agent, &bot.base_prompt, Role::Bot)?),
             None => argv.extend(hooks::live_args(agent)),
         }
         log::info!("{agent} in {address} was quit, and is started again");
@@ -506,14 +621,19 @@ impl HerdrClient {
             ensure!(back, "the shell of this session didn't start again");
         }
         self.submit(address, &command_line(&argv))?;
-        // It has a status once it takes input.
-        let up = wait(30, &|_, pane| pane.is_some_and(|p| !p.asleep && !p.status.is_empty()))?;
+        let up = wait(30, &|_, pane| pane.is_some_and(|p| !p.asleep && !p.agent.is_empty()))?;
         ensure!(up, "{agent} was quit in this session and didn't start again");
-        Ok(())
+        wait_for_input()?;
+        Ok(silent(&look()?))
     }
 
-    fn submit(&self, address: &str, text: &str) -> Result<u64> {
-        let sent = self.call(
+    fn submit(&self, address: &str, text: &str) -> Result<Value> {
+        Self::submit_on(self.connect()?, address, text)
+    }
+
+    fn submit_on(line: UnixStream, address: &str, text: &str) -> Result<Value> {
+        Self::call_on(
+            line,
             "terminal.send",
             json!({
                 "terminal": address,
@@ -522,15 +642,19 @@ impl HerdrClient {
             // It waits up to a minute for what a person is typing there, and hanging up earlier
             // would take the message back.
             Duration::from_secs(80),
-        )?;
-        Ok(sent.get("turn").and_then(Value::as_u64).unwrap_or(0))
+        )
     }
 
     /// Pastes each of `pieces` into the terminal's input by itself and doesn't submit them. Unlike
     /// typed input they don't count as a person's draft, which `send_text` would wait for.
     /// `size` is the terminal's own, so that this doesn't change it.
+    ///
+    /// The core drops what it hasn't read yet once it can't write to a connection anymore, so this
+    /// one stays open until the core has answered the close that follows the pieces.
     pub fn paste_ahead(&self, address: &str, size: (u16, u16), pieces: &[String]) -> Result<()> {
-        self.wake(address)?;
+        if self.wake(address)? {
+            self.ensure_asks_nothing(address)?;
+        }
         let (reader, writer) = open_attach_link(&self.socket)?;
         reader.set_read_timeout(Some(Duration::from_secs(5))).ok();
         let params = json!({
@@ -541,16 +665,22 @@ impl HerdrClient {
             "observe": false,
         });
         let mut pasted = false;
-        run_attach_link(reader, &writer, &params, |event| {
-            if let LinkEvent::Ready(reply) = event
-                && reply["automatic_input"] == true
-            {
-                pasted = pieces.iter().all(|piece| {
-                    let paste = format!("\x1b[200~{piece}\x1b[201~");
-                    writer.lock().send(FRAME_AUTOMATIC_INPUT, paste.as_bytes())
-                });
+        run_attach_link(reader, &writer, &params, |event| match event {
+            LinkEvent::Ready(reply) => {
+                let mut writer = writer.lock();
+                reply["automatic_input"] == true
+                    && pieces.iter().all(|piece| {
+                        let paste = format!("\x1b[200~{piece}\x1b[201~");
+                        writer.send(FRAME_AUTOMATIC_INPUT, paste.as_bytes())
+                    })
+                    && writer.send(FRAME_CLOSE, &[])
             }
-            false
+            LinkEvent::Frame(FRAME_CLOSE, reason) => {
+                // With a reason it is the program that ended.
+                pasted = reason.is_empty();
+                false
+            }
+            LinkEvent::Frame(..) => true,
         });
         writer.lock().shutdown();
         if pasted { Ok(()) } else { bail!("herdr-core didn't take the attachments") }
@@ -638,12 +768,15 @@ impl HerdrClient {
     }
 
     /// What an agent is told besides its task, as arguments to start it with.
-    fn told_args(&self, agent: &str, instructions: &str, topics: bool) -> Result<Vec<String>> {
+    fn told_args(&self, agent: &str, instructions: &str, role: Role) -> Result<Vec<String>> {
         let skills = load_config().0.skills;
-        let mut note = agent_note(&skills, topics).unwrap_or_default();
-        if topics && let Some(machines) = self.machines_note() {
-            note = format!("{note}\n\n{machines}").trim_start().to_string();
-        }
+        let topics = role != Role::Other;
+        let notes = [
+            if role == Role::Bot { bot_note(&skills) } else { None },
+            agent_note(&skills, topics),
+            if topics { self.machines_note() } else { None },
+        ];
+        let note = notes.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
         let mut args = instruction_args(agent, instructions, &note)?;
         if topics && skills.topic {
             args.extend(hooks::topic_args(agent));
@@ -656,8 +789,12 @@ impl HerdrClient {
     pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
         let mut argv =
             build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
-        let topics = start.is_bot || !start.topic.is_empty();
-        argv.extend(self.told_args(&start.agent, &start.instructions, topics)?);
+        let role = match start.is_bot {
+            true => Role::Bot,
+            false if !start.topic.is_empty() => Role::Member,
+            false => Role::Other,
+        };
+        argv.extend(self.told_args(&start.agent, &start.instructions, role)?);
         let task = start.task.trim();
         if !task.is_empty() {
             if argv.is_empty() {
@@ -675,13 +812,18 @@ impl HerdrClient {
         if !start.topic.is_empty() {
             labels.insert(TOPIC_LABEL.to_string(), json!(start.topic));
         }
-        // A recovered terminal runs its argv again, which would ask the task twice.
-        let keep = task.is_empty();
-        self.run_terminal(json!({ "argv": argv, "keep": keep, "labels": labels }), &start.cwd)
+        if !start.space.is_empty() {
+            labels.insert(SPACE_LABEL.to_string(), json!(start.space));
+        }
+        let mut params = json!({ "argv": argv, "labels": labels });
+        if !start.parent.is_empty() {
+            params["parent"] = json!(start.parent);
+            params["outlive_parent"] = json!(true);
+        }
+        self.run_terminal(params, &start.cwd)
     }
 
     /// Starts a side chat of the terminal at `parent`: an agent asked `prompt` right away.
-    /// Not kept, because a recovered terminal would run its argv and ask again.
     pub fn run_side_chat(
         &self,
         parent: &str,
@@ -733,6 +875,9 @@ impl HerdrClient {
     }
 
     fn run_terminal(&self, mut params: Value, cwd: &str) -> Result<HerdrPane> {
+        // When the core is lost, the agent is started again in its session, or a shell is, which
+        // `wake` does that from. The core doesn't run the argv again, so no task is asked twice.
+        params["keep"] = json!(true);
         if !cwd.trim().is_empty() {
             params["cwd"] = json!(cwd);
         }
@@ -1126,6 +1271,7 @@ fn run_attach_link(
                 continue;
             }
             if frame.frame_type == FRAME_CLOSE {
+                on_event(LinkEvent::Frame(FRAME_CLOSE, frame.payload));
                 return;
             }
             if frame.frame_type == FRAME_DATA {
@@ -1191,6 +1337,18 @@ fn is_resting(terminal: &Value) -> bool {
     argv.any(|arg| arg.rsplit('/').next() == Some("alma-rest.sh"))
 }
 
+/// The seconds in what `ps` calls elapsed time: `[[days-]hours:]minutes:seconds`.
+fn seconds_of(elapsed: &str) -> Option<u64> {
+    let (days, time) = elapsed.trim().split_once('-').unwrap_or(("0", elapsed.trim()));
+    let time = time.split(':').try_fold(0, |sum, part| Some(sum * 60 + part.parse::<u64>().ok()?))?;
+    Some(days.parse::<u64>().ok()? * 86_400 + time)
+}
+
+/// The turn an agent was in when a message went in, by what the core answered.
+fn turn_of(sent: &Value) -> u64 {
+    sent["turn"].as_u64().unwrap_or(0)
+}
+
 /// How an agent is started to go on with a session, if it can.
 fn resume_argv(agent: &str, session: &str) -> Option<Vec<String>> {
     let args: &[&str] = match agent {
@@ -1228,10 +1386,20 @@ pub(crate) fn snapshot_of(
     let mut panes = Vec::with_capacity(terminals.len());
     let mut workspaces = Vec::new();
     let mut seen_workspaces = HashSet::new();
+    // Also of those that are over: what they started may go on.
+    let parents: HashMap<&str, &str> = terminals
+        .iter()
+        .filter_map(|t| Some((t["address"].as_str()?, t["parent"].as_str()?)))
+        .collect();
     for term in terminals {
-        let Some(pane) = parse_terminal_pane(term, home.as_deref()) else {
+        let Some(mut pane) = parse_terminal_pane(term, home.as_deref()) else {
             continue;
         };
+        while let Some(parent) = pane.started_by.last().and_then(|last| parents.get(last.as_str()))
+            && !pane.started_by.iter().any(|known| known == parent)
+        {
+            pane.started_by.push(parent.to_string());
+        }
         if !pane.workspace_id.is_empty() && seen_workspaces.insert(pane.workspace_id.clone()) {
             workspaces.push(HerdrWorkspace {
                 id: pane.workspace_id.clone(),
@@ -1319,6 +1487,15 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
             }
         }
     }
+    // The file it has open tells better than the label, which may be of a session it was in before.
+    let pid = fg.and_then(|f| f.get("pid")).and_then(Value::as_i64);
+    if matches!(agent.as_str(), "omp" | "pi")
+        && !address.contains('/')
+        && let Some(open) = pid.and_then(|pid| open_session::of_process(i32::try_from(pid).ok()?))
+    {
+        session_id = open;
+        session_agent = agent.clone();
+    }
 
     let (status, blocked_kind, status_title) = parse_status_fields(obj, &agent);
 
@@ -1343,7 +1520,15 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
     // What is left of a session whose agent was quit is the shell it was started from. Alma does
     // that to idle ones, for example.
     let shell = fg.and_then(|f| f.get("name")).and_then(Value::as_str).is_some_and(is_shell);
-    let asleep = shell && agent.is_empty() && !session_agent.is_empty() && !session_id.is_empty();
+    // The core starts an agent again from a shell, too.
+    let resuming = fg
+        .and_then(|f| f.get("argv")?.as_array())
+        .is_some_and(|argv| argv.iter().any(|a| a.as_str().is_some_and(|a| a.contains(" __resume "))));
+    let asleep = shell
+        && !resuming
+        && agent.is_empty()
+        && !session_agent.is_empty()
+        && !session_id.is_empty();
 
     let created_ms = obj.get("created_ms").and_then(Value::as_i64).unwrap_or(0);
     let last_active_ms = obj
@@ -1366,9 +1551,9 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         obj.get("where").and_then(Value::as_str).unwrap_or(""),
     ]);
     let workspace_label = derive_workspace_label(&where_str, &cwd, home);
-    let raw_space = label_str("herdr.space");
-    let workspace_id = if !raw_space.is_empty() {
-        format!("hc:{raw_space}")
+    let space = label_str(SPACE_LABEL);
+    let workspace_id = if !space.is_empty() {
+        format!("hc:{space}")
     } else if !cwd.is_empty() {
         format!("hc:dir:{cwd}")
     } else {
@@ -1389,6 +1574,8 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         workspace_label,
         workspace_tag: label_str(WORKSPACE_LABEL),
         topic: label_str(TOPIC_LABEL),
+        started_by: obj.get("parent").and_then(Value::as_str).map(str::to_string).into_iter().collect(),
+        space,
         tab_id,
         cwd,
         agent,
@@ -1559,6 +1746,11 @@ fn parse_status_fields(
         .unwrap_or("")
         .to_string();
     let mut status_title = String::new();
+
+    let title = obj.get("title").and_then(Value::as_str).unwrap_or_default();
+    if agent == "codex" && obj.get("status").is_none_or(Value::is_null) && title_asks(title) {
+        return ("blocked".to_string(), "question".to_string(), status_title);
+    }
 
     let raw_state = match obj.get("status") {
         Some(Value::Object(st)) => {
@@ -1792,7 +1984,16 @@ fn instruction_args(agent: &str, instructions: &str, note: &str) -> Result<Vec<S
     if prompt.is_empty() {
         return Ok(Vec::new());
     }
-    Ok(vec!["--append-system-prompt".to_string(), prompt.join("\n\n")])
+    let mut prompt = prompt.join("\n\n");
+    // omp only tells the core how to start it again if no argument has several lines. In a file it
+    // would replace `@path` with what is there.
+    if agent == "omp" && !prompt.contains('@') {
+        match hooks::kept_note(&prompt) {
+            Ok(path) => prompt = path,
+            Err(err) => log::warn!("omp can't be started again by the core: {err:#}"),
+        }
+    }
+    Ok(vec!["--append-system-prompt".to_string(), prompt])
 }
 
 /// The user's own Codex instructions, which ours would replace.
@@ -1931,6 +2132,49 @@ fn local_host_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shell_the_core_starts_an_agent_from_is_not_all_that_is_left_of_it() {
+        let asleep = |argv: Value| {
+            let terminal = json!({
+                "address": "t1",
+                "labels": { "karas.session": "omp:id:s1" },
+                "foreground": { "name": "zsh", "argv": argv },
+            });
+            parse_terminal_pane(&terminal, None).unwrap().asleep
+        };
+        assert!(asleep(json!(["/bin/zsh", "-l"])));
+        let script = "exec \"$1\" __resume \"$2\" --first";
+        assert!(!asleep(json!(["/bin/zsh", "-lic", script, "/bin/zsh", "/hc", "/resume-1.json"])));
+    }
+
+    #[test]
+    fn reads_how_long_a_process_runs() {
+        assert_eq!(seconds_of("   00:07\n"), Some(7));
+        assert_eq!(seconds_of("01:02:03"), Some(3723));
+        assert_eq!(seconds_of("5-16:55:51"), Some(5 * 86_400 + 60_951));
+        assert_eq!(seconds_of(""), None);
+    }
+
+    #[test]
+    fn a_session_knows_all_it_was_started_from() {
+        let terminal = |address: &str, parent: Value, state: &str| {
+            json!({ "address": address, "parent": parent, "state": state })
+        };
+        let terminals = [
+            terminal("t1", Value::Null, "live"),
+            // Over by now, but what it started goes on.
+            terminal("t2", json!("t1"), "finished"),
+            terminal("t3", json!("t2"), "live"),
+            terminal("t4", json!("t5"), "live"),
+            terminal("t5", json!("t4"), "live"),
+        ];
+        let panes = snapshot_of(&terminals, &Value::Null, Vec::new()).panes;
+        let of = |address: &str| &panes.iter().find(|p| p.address == address).unwrap().started_by;
+        assert!(of("t1").is_empty());
+        assert_eq!(*of("t3"), ["t2", "t1"]);
+        assert_eq!(*of("t4"), ["t5", "t4"]);
+    }
 
     #[test]
     fn encode_and_decode_frames_roundtrip_and_partial_tail() {
@@ -2153,6 +2397,31 @@ mod tests {
         assert_eq!(pane.cols, 108);
         assert_eq!(pane.rows, 34);
         assert_eq!(pane.last_active_ms, 1798383975603);
+    }
+
+    #[test]
+    fn the_session_an_agent_has_open_counts_more_than_its_label() {
+        let root = std::env::temp_dir().join(format!("karas-open-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("agent/sessions/-project");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (before, now) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
+        let session = |address: &str| {
+            let raw = json!({
+                "address": address,
+                "foreground": { "name": "omp", "argv": ["omp"], "pid": std::process::id() },
+                "labels": { "alma.session": format!("omp:id:{before}") }
+            });
+            parse_terminal_pane(&raw, None).unwrap().session_id
+        };
+        let name = format!("2026-12-30T06-00-00-000Z_{now}.jsonl");
+        let _subagent = std::fs::File::create(dir.join("0-Look_around.jsonl")).unwrap();
+        let _elsewhere = std::fs::File::create(root.join(&name)).unwrap();
+        assert_eq!(session("t1"), before, "no session is open that could be found by its id");
+
+        let _open = std::fs::File::create(dir.join(&name)).unwrap();
+        assert_eq!(session("t1"), now);
+        assert_eq!(session("far/t1"), before, "the process is another machine's");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

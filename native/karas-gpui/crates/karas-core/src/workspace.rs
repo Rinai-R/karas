@@ -13,7 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
 use crate::config::{karas_config_dir, write_file_atomic};
-use crate::herdr::{HerdrSnapshot, HerdrWorkspace};
+use crate::herdr::{HerdrPane, HerdrSnapshot, HerdrWorkspace};
 
 /// The colors to choose from for the tile behind a bot's animal, the default first.
 pub const BOT_COLORS: &[&str] = &[
@@ -188,6 +188,15 @@ impl KarasWorkspaceFile {
         self.bots.iter().find(|b| !address.is_empty() && self.homes_of(&b.id).contains(&address))
     }
 
+    /// Removes a bot. Its sessions stay, among the chats: without a bot they would show nowhere.
+    pub fn remove_bot(&mut self, bot: &str) {
+        self.bots.retain(|b| b.id != bot);
+        for session in self.sessions.iter_mut().filter(|s| s.owner == bot) {
+            session.owner.clear();
+            session.home = false;
+        }
+    }
+
     /// Files the session at `address` under a bot, as one of its workers, or with `None` back
     /// among the chats.
     pub fn assign_session(&mut self, address: &str, title: &str, agent: &str, bot_id: Option<&str>) {
@@ -202,7 +211,8 @@ impl KarasWorkspaceFile {
                 known = true;
             }
         }
-        if !known && bot_id.is_some() {
+        // Also without a bot, or the one that started the session would get it back.
+        if !known {
             self.sessions.push(KarasProfileSession {
                 id: format!("s-{}", Uuid::new_v4()),
                 title: title.to_string(),
@@ -316,83 +326,44 @@ pub fn decode_data_url(url: &str) -> Option<Vec<u8>> {
 ///
 /// - When multiple live panes are bound with `home: true` for the same bot,
 ///   the session with the newest `created` timestamp is selected as home.
-/// - Only sessions with `home: false` are placed into `worker_panes_by_bot`.
-/// - Every live pane matched to a bot session (including superseded `home: true`
+/// - A session without a record belongs where the one that started it does. A record always
+///   counts, also one without an owner: the user put it back among the chats.
+/// - Every live pane that belongs to a bot (including superseded `home: true`
 ///   panes) is included in `owned_panes` so it does not leak into unassigned chats.
-pub fn partition_bot_panes(
+pub fn partition_bot_panes<'a>(
     wf: &KarasWorkspaceFile,
-    live_pane_ids_and_addrs: &[(String, String)],
+    live: impl IntoIterator<Item = &'a HerdrPane>,
 ) -> BotPartition {
-    #[derive(Clone, Copy)]
-    struct Binding<'a> {
-        owner: &'a str,
-        home: bool,
-        created: i64,
-    }
-
-    let mut bind_by_key: HashMap<String, Binding<'_>> = HashMap::new();
-    for session in &wf.sessions {
-        if session.owner.is_empty() || session.address.is_empty() {
-            continue;
-        }
-        let binding = Binding {
-            owner: session.owner.as_str(),
-            home: session.home,
-            created: session.created,
-        };
-        let bare = session
-            .address
-            .strip_prefix("hc:")
-            .unwrap_or(session.address.as_str());
-        let prefixed = format!("hc:{bare}");
-
-        for key in [prefixed, bare.to_string()] {
-            match bind_by_key.get(&key) {
-                Some(prev) if binding.created < prev.created => {}
-                _ => {
-                    bind_by_key.insert(key, binding);
-                }
-            }
+    let mut records: HashMap<&str, &KarasProfileSession> = HashMap::new();
+    for session in wf.sessions.iter().filter(|s| !s.address.is_empty()) {
+        let address = session.address.strip_prefix("hc:").unwrap_or(&session.address);
+        if records.get(address).is_none_or(|known| session.created >= known.created) {
+            records.insert(address, session);
         }
     }
 
     let mut partition = BotPartition::default();
     let mut home_created: HashMap<&str, i64> = HashMap::new();
 
-    for (pane_id, pane_addr) in live_pane_ids_and_addrs {
-        let binding = bind_by_key.get(pane_id.as_str()).or_else(|| {
-            if pane_addr.is_empty() {
-                None
-            } else {
-                bind_by_key.get(pane_addr.as_str())
-            }
-        });
-
-        let Some(&b) = binding else {
+    for pane in live {
+        let own = records.get(pane.address.as_str());
+        let from = || pane.started_by.iter().find_map(|address| records.get(address.as_str()));
+        let Some(record) = own.or_else(from).filter(|r| !r.owner.is_empty()) else {
             continue;
         };
-
-        if !partition.owned_panes.insert(pane_id.clone()) {
+        if !partition.owned_panes.insert(pane.id.clone()) {
             continue;
         }
 
-        if b.home {
-            let replace = match home_created.get(b.owner) {
-                Some(&prev_created) => b.created >= prev_created,
-                None => true,
-            };
-            if replace {
-                home_created.insert(b.owner, b.created);
-                partition
-                    .home_pane_by_bot
-                    .insert(b.owner.to_string(), pane_id.clone());
+        let owner = record.owner.as_str();
+        if own.is_some() && record.home {
+            if home_created.get(owner).is_none_or(|created| record.created >= *created) {
+                home_created.insert(owner, record.created);
+                partition.home_pane_by_bot.insert(owner.to_string(), pane.id.clone());
             }
         } else {
-            partition
-                .worker_panes_by_bot
-                .entry(b.owner.to_string())
-                .or_default()
-                .push(pane_id.clone());
+            let workers = partition.worker_panes_by_bot.entry(owner.to_string()).or_default();
+            workers.push(pane.id.clone());
         }
     }
 
@@ -402,6 +373,15 @@ pub fn partition_bot_panes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pane(address: &str, started_by: &[&str]) -> HerdrPane {
+        HerdrPane {
+            id: format!("hc:{address}"),
+            address: address.to_string(),
+            started_by: started_by.iter().map(|a| a.to_string()).collect(),
+            ..Default::default()
+        }
+    }
 
     fn temp_dir(label: &str) -> PathBuf {
         std::env::temp_dir().join(format!("karas-core-ws-{label}-{}", Uuid::new_v4()))
@@ -552,12 +532,12 @@ mod tests {
             ],
         };
 
-        let live = vec![
-            ("hc:addr-home-old".to_string(), "addr-home-old".to_string()),
-            ("hc:addr-home-new".to_string(), "addr-home-new".to_string()),
-            ("hc:addr-worker-1".to_string(), "addr-worker-1".to_string()),
-            ("custom-pane-id".to_string(), "addr-worker-b".to_string()),
-            ("hc:unowned-chat".to_string(), "unowned-chat".to_string()),
+        let live = [
+            pane("addr-home-old", &[]),
+            pane("addr-home-new", &[]),
+            pane("addr-worker-1", &[]),
+            pane("addr-worker-b", &[]),
+            pane("unowned-chat", &[]),
         ];
 
         let part = partition_bot_panes(&wf, &live);
@@ -574,13 +554,13 @@ mod tests {
         );
         assert_eq!(
             part.worker_panes_by_bot.get("bot-b"),
-            Some(&vec!["custom-pane-id".to_string()])
+            Some(&vec!["hc:addr-worker-b".to_string()])
         );
 
         assert!(part.owned_panes.contains("hc:addr-home-old"));
         assert!(part.owned_panes.contains("hc:addr-home-new"));
         assert!(part.owned_panes.contains("hc:addr-worker-1"));
-        assert!(part.owned_panes.contains("custom-pane-id"));
+        assert!(part.owned_panes.contains("hc:addr-worker-b"));
         assert!(!part.owned_panes.contains("hc:unowned-chat"));
         assert_eq!(part.owned_panes.len(), 4);
     }
@@ -599,10 +579,7 @@ mod tests {
             sessions: vec![home("old", 1), home("new", 2)],
             ..Default::default()
         };
-        let live = vec![
-            ("hc:t1".to_string(), "t1".to_string()),
-            ("hc:t2".to_string(), "t2".to_string()),
-        ];
+        let live = [pane("t1", &[]), pane("t2", &[])];
 
         wf.assign_session("t1", "", "omp", Some("bot-b"));
         wf.assign_session("hc:t2", "Chat", "omp", Some("bot-b"));
@@ -615,5 +592,36 @@ mod tests {
         let part = partition_bot_panes(&wf, &live);
         assert_eq!(part.worker_panes_by_bot["bot-b"], ["hc:t2"]);
         assert!(!part.owned_panes.contains("hc:t1"));
+    }
+
+    #[test]
+    fn what_a_bot_starts_is_its_own_until_someone_says_otherwise() {
+        let mut wf = KarasWorkspaceFile {
+            bots: vec![KarasBot { id: "a".into(), ..Default::default() }],
+            sessions: vec![KarasProfileSession::of_bot("a", "", true, "t1")],
+            ..Default::default()
+        };
+        let live = [
+            pane("t1", &[]),
+            pane("t2", &["t1"]),
+            pane("box/t1", &["t1"]),
+            pane("t4", &["t3", "t1"]),
+            pane("t5", &["t9"]),
+        ];
+        let workers = |wf: &KarasWorkspaceFile| {
+            partition_bot_panes(wf, &live).worker_panes_by_bot.remove("a").unwrap_or_default()
+        };
+        assert_eq!(workers(&wf), ["hc:t2", "hc:box/t1", "hc:t4"]);
+        assert_eq!(partition_bot_panes(&wf, &live).home_pane_by_bot["a"], "hc:t1");
+
+        wf.assign_session("t2", "", "omp", None);
+        wf.assign_session("t4", "", "omp", Some("b"));
+        assert_eq!(workers(&wf), ["hc:box/t1"]);
+        wf.assign_session("t2", "", "omp", Some("a"));
+        assert_eq!(workers(&wf), ["hc:t2", "hc:box/t1"]);
+
+        // Without the bot they are all chats, not a missing bot's.
+        wf.remove_bot("a");
+        assert!(!partition_bot_panes(&wf, &live).owned_panes.contains("hc:box/t1"));
     }
 }

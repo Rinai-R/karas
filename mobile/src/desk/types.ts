@@ -33,6 +33,19 @@ export type Bot = {
   home: string | null
 }
 
+/** What a bot is drawn from. */
+export type BotLook = Pick<Bot, 'id' | 'name' | 'mascot' | 'color' | 'photo' | 'glyph'>
+
+/** Another session or a bot that sent a message with `hc send`. */
+export type Sender = {
+  name: string
+  /** Only if the bot itself sent it, and not a session it looks after. */
+  bot: BotLook | null
+  /** Both only while its session is there. */
+  agent: string | null
+  session: string | null
+}
+
 export type Member = { id: string; name: string; bot: string; agent: string; session: string }
 
 export type Topic = {
@@ -116,6 +129,8 @@ export type ChatNews = {
     window: number | null
   } | null
   todos: { text: string; state: string }[] | null
+  /** By what `sender` of an item says. An older computer doesn't tell them. */
+  senders?: Record<string, Sender>
   items: { start: number; from: number; items: Item[] } | null
 }
 

@@ -126,13 +126,7 @@ impl KarasApp {
                     record(app, &address, cx);
                     app.sessions.started(pane);
                     app.sessions_changed(cx);
-                    app.select_pane(id.clone(), cx);
-                    app.active_bot_id = app
-                        .partition
-                        .home_pane_by_bot
-                        .iter()
-                        .find(|(_, pane)| **pane == id)
-                        .map(|(bot, _)| bot.clone());
+                    app.select_pane(id, cx);
                     then(app, Some(&address), cx);
                 }
                 Err(err) => {

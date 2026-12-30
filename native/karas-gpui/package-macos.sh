@@ -70,12 +70,23 @@ case "$kind" in
     ls -lh "$app/Contents/MacOS/Karas" "$zip"
     ;;
   install)
-    # Swapped by renaming, so a Karas that is open keeps running until it is quit.
+    # Swapped by renaming, so a Karas that is open keeps running until it is quit. Its files have to
+    # stay until then, or macOS opens no file dialog for it. A later install removes them. If they
+    # were put aside before, it doesn't run from the installed one.
     installed=/Applications/Karas.app
+    aside=${installed%/*}/.karas-open
+    for left in "$aside"-*; do
+      kill -0 "${left##*-}" 2>/dev/null || rm -rf "$left"
+    done
     rm -rf "$installed.new" "$installed.old"
     ditto "$app" "$installed.new"
     [ ! -e "$installed" ] || mv "$installed" "$installed.old"
     mv "$installed.new" "$installed"
+    running=$(pgrep -xf "$installed/Contents/MacOS/Karas" | head -1 || true)
+    if [ -n "$running" ] && [ -e "$installed.old" ] && [ ! -e "$aside-$running" ]; then
+      mkdir "$aside-$running"
+      mv "$installed.old" "$aside-$running/Karas.app"
+    fi
     rm -rf "$installed.old"
     # The same app twice: opening Karas has to mean the installed one.
     "$register" -u "$PWD/$app" || true

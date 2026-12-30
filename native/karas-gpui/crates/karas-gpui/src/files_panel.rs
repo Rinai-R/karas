@@ -42,7 +42,7 @@ const TABS: [InspectorTab; 3] = [
     InspectorTab::Browser,
 ];
 
-type Marks = Vec<(Range<usize>, HighlightStyle)>;
+pub type Marks = Vec<(Range<usize>, HighlightStyle)>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitChange {
@@ -86,7 +86,7 @@ pub struct CodeRow {
     pub kind: RowKind,
     pub number: Option<usize>,
     pub text: SharedString,
-    marks: Marks,
+    pub marks: Marks,
     /// The part of a changed line that differs from what it replaced or became.
     pub changed: Range<usize>,
 }
@@ -317,42 +317,69 @@ fn read_text(path: &Path) -> Option<String> {
 }
 
 fn syntax_of(path: &Path) -> String {
+    // Some files, such as a Makefile, are known by their whole name.
     let ext = path
         .extension()
+        .or(path.file_name())
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "ts" | "tsx" | "jsx" | "mjs" | "cjs" => "js".to_string(),
+        "ts" | "tsx" | "jsx" | "mjs" | "cjs" | "mts" | "cts" => "js".to_string(),
         "jsonc" => "json".to_string(),
         "zsh" => "sh".to_string(),
         _ => ext,
     }
 }
 
+/// Whether the code begins within a comment, going by a line that only ends one.
+fn begins_in_comment(code: &str, syntax: &str) -> bool {
+    let has_blocks = [
+        "rs", "js", "go", "c", "h", "cc", "cpp", "hpp", "m", "mm", "cs", "java", "scala", "php", "css",
+    ];
+    has_blocks.contains(&syntax)
+        && code
+            .lines()
+            .take_while(|line| !line.contains("/*"))
+            .any(|line| line.trim_end().ends_with("*/"))
+}
+
 /// Colours the rows as one piece of code, so comments and strings spanning lines come out right.
 pub fn highlight_rows(rows: &mut [CodeRow], path: &Path, dark: bool) {
+    let syntax = syntax_of(path);
+    // What two hunks leave out may have ended what the first began.
+    for rows in rows.split_mut(|row| row.kind == RowKind::Gap) {
+        highlight_hunk(rows, &syntax, dark);
+    }
+}
+
+fn highlight_hunk(rows: &mut [CodeRow], syntax: &str, dark: bool) {
     let mut code = String::new();
-    let starts: Vec<usize> = rows
-        .iter()
-        .map(|row| {
-            let at = code.len();
-            code.push_str(&row.text);
-            code.push('\n');
-            at
-        })
-        .collect();
+    let mut starts: Vec<usize> = Vec::with_capacity(rows.len());
+    for row in rows.iter_mut() {
+        row.marks.clear();
+        starts.push(code.len());
+        code.push_str(&row.text);
+        code.push('\n');
+    }
+    if begins_in_comment(&code, syntax) {
+        const OPENING: &str = "/*\n";
+        code.insert_str(0, OPENING);
+        starts.iter_mut().for_each(|start| *start += OPENING.len());
+    }
     let mut at = 0;
-    for (range, style) in highlight_code_syntect(&code, &syntax_of(path), dark) {
-        while at + 1 < starts.len() && starts[at + 1] <= range.start {
+    for (range, style) in highlight_code_syntect(&code, syntax, dark) {
+        // One that goes on over several lines colours each of them.
+        while at < starts.len() && starts[at] < range.end {
+            let (row, from) = (&mut rows[at], starts[at]);
+            let start = range.start.max(from) - from;
+            let end = (range.end - from).min(row.text.len());
+            if start < end {
+                row.marks.push((start..end, style));
+            }
+            if range.end <= from + row.text.len() {
+                break;
+            }
             at += 1;
-        }
-        let Some(row) = rows.get_mut(at) else {
-            return;
-        };
-        let start = range.start - starts[at];
-        let end = (range.end - starts[at]).min(row.text.len());
-        if start < end && row.kind != RowKind::Gap {
-            row.marks.push((start..end, style));
         }
     }
 }

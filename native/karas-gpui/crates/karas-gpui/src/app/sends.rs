@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use gpui::Context;
 use karas_core::herdr::HerdrPane;
+use karas_core::asks::ASKS;
 use karas_core::i18n::tr;
 pub(super) use karas_core::prompt::Answer;
 use karas_core::message::{Message, is_media};
@@ -198,8 +199,14 @@ impl KarasApp {
         let address = address.to_string();
         cx.spawn(async move |this, cx| {
             let to = address.clone();
-            let send = async move { message.send(&client, &to) };
-            let (sent, pasted) = cx.background_executor().spawn(send).await;
+            let send = async move {
+                let (sent, pasted) = message.send(&client, &to);
+                // The core doesn't tell of this question, or the message had waited for it.
+                let asks = sent.as_ref().is_err_and(|err| err.downcast_ref() == Some(&ASKS));
+                let screen = asks.then(|| client.read_screen(&to, 0).ok()).flatten();
+                (sent, pasted, screen)
+            };
+            let (sent, pasted, screen) = cx.background_executor().spawn(send).await;
             let _ = this.update(cx, |app, cx| {
                 app.sends.landed(&address);
                 match sent {
@@ -218,6 +225,11 @@ impl KarasApp {
                             "没有发出去，内容已放回",
                         );
                         app.show_error(failed, &err, cx);
+                        if let Some((pane, screen)) = app.active_pane().zip(screen)
+                            && pane.id == pane_id
+                        {
+                            app.asked = Asked::read(pane, &screen);
+                        }
                     }
                 }
                 cx.notify();

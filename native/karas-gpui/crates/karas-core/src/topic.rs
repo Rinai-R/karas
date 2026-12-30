@@ -15,6 +15,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::herdr::LEFT_IN_INPUT;
 use crate::i18n::Trouble;
 
 const INDEX: &str = "karas.topics";
@@ -639,16 +640,19 @@ impl<D: Docs> Topics<D> {
                 None => sessions.start(&topic, &member, &text),
             };
             let failed = sent.as_ref().err().map(|err| format!("{err:#}"));
+            // It goes with what the member is told next, and would be there twice if told again.
+            let typed = sent.as_ref().is_err_and(|err| err.downcast_ref() == Some(&LEFT_IN_INPUT));
             self.change_topic(id, |t| {
                 let calls = t.calls;
                 if let Some(m) = t.members.iter_mut().find(|m| m.id == member_id) {
                     m.starting = 0;
                     match &sent {
                         Ok(address) => (m.address, m.met) = (address.clone(), true),
+                        Err(_) if typed => m.met = true,
                         Err(_) => m.told = member.told,
                     }
                 }
-                if sent.is_err() {
+                if sent.is_err() && !typed {
                     t.calls = calls.saturating_sub(1);
                 }
                 Ok(())
@@ -884,6 +888,7 @@ mod tests {
         live: RefCell<Vec<String>>,
         said: RefCell<Vec<(String, String)>>,
         broken: Cell<bool>,
+        deaf: Cell<bool>,
     }
 
     impl Sessions for Fake {
@@ -892,6 +897,7 @@ mod tests {
         }
         fn send(&self, address: &str, text: &str) -> Result<()> {
             self.said.borrow_mut().push((address.to_string(), text.to_string()));
+            ensure!(!self.deaf.get(), LEFT_IN_INPUT);
             Ok(())
         }
         fn start(&self, _: &Topic, member: &Member, text: &str) -> Result<String> {
@@ -1007,6 +1013,24 @@ mod tests {
         topics.post(&topic.id, "", &say("more")).unwrap();
         topics.call_members(&sessions, &topic.id).unwrap();
         assert!(sessions.said.borrow()[1].1.contains("You are Scout"));
+    }
+
+    #[test]
+    fn what_is_left_in_the_input_of_a_member_is_not_typed_again() {
+        let (topics, topic) = setup();
+        let sessions = Fake::default();
+        topics.post(&topic.id, "", &say("first")).unwrap();
+        topics.call_members(&sessions, &topic.id).unwrap();
+        sessions.deaf.set(true);
+        topics.post(&topic.id, "", &say("second")).unwrap();
+        let calls = topics.call_members(&sessions, &topic.id).unwrap();
+        assert!(matches!(&calls[..], [(_, Call::Failed(_))]));
+        sessions.deaf.set(false);
+        topics.post(&topic.id, "", &say("third")).unwrap();
+        topics.call_members(&sessions, &topic.id).unwrap();
+        let said = sessions.said.borrow();
+        assert_eq!(said.len(), 3);
+        assert_eq!(said.iter().filter(|(_, text)| text.contains("second")).count(), 1);
     }
 
     #[test]

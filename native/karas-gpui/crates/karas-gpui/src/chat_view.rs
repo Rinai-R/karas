@@ -11,17 +11,18 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
     Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
-    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, div, hsla,
+    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, StyledText, div, hsla,
     img, prelude::*, px, relative,
 };
 use karas_core::config::KarasConfig;
-use karas_core::herdr::{Ended, HerdrPane};
+use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
 use karas_core::models::{AgentLaunch, compact_tokens};
 use karas_core::openui::parse_openui_echo;
 use karas_core::prompt::PendingPrompt;
+use karas_core::sender::Sender;
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
-use karas_core::workspace::KarasBot;
+use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
 use crate::app::core_host::CoreNotice;
 use crate::column::{COLUMN_PAD, Place, column_edges, keep_place};
 use crate::mark::Key;
@@ -32,7 +33,7 @@ use crate::composer_extras::{
     render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
-use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
+use crate::chat_selection::{SelectableText, Surface, selectable_plain_text, selection_surface};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{
     REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
@@ -413,6 +414,8 @@ pub struct ChatBodyCallbacks {
     pub on_interrupt: Arc<dyn Fn() + 'static>,
     /// Takes the session whose program ended out of the list.
     pub on_close_ended: Arc<dyn Fn() + 'static>,
+    /// Goes to another session, by its id.
+    pub on_open_session: Arc<dyn Fn(String) + 'static>,
     pub on_attach_file: Arc<dyn Fn() + 'static>,
     /// Starts dictating into the composer, or with `false` stops.
     pub on_dictate: Arc<dyn Fn(bool) + 'static>,
@@ -464,6 +467,9 @@ pub struct ChatBodyProps<'a> {
     pub core: Option<CoreNotice>,
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
+    /// Where those are found who sent it something.
+    pub sessions: &'a HerdrSnapshot,
+    pub workspace: &'a KarasWorkspaceFile,
     pub transcript: &'a TranscriptSnapshot,
     /// A message that was sent but isn't in the transcript yet.
     pub sent: Option<&'a str>,
@@ -991,14 +997,18 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     said_before = false;
                 }
                 FeedBlock::Single(item) => match &item.kind {
-                    ChatItemKind::User { text, images, sender } => {
+                    ChatItemKind::User { text, images, sender: Some(from) } => {
+                        let sender = Sender::find(from, pane.machine(), p.sessions, p.workspace);
+                        let message = SessionMessage { item, text, images, sender: &sender };
+                        feed_els.push(message.render(&p, cwd, chat_font, find_state));
+                    }
+                    ChatItemKind::User { text, images, sender: None } => {
                         let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         feed_els.push(render_user_message(
                             &item.id,
                             &item.time,
                             text,
                             images,
-                            sender.as_deref(),
                             cwd,
                             chat_font,
                             is_copied,
@@ -1121,7 +1131,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             "",
             text,
             &[],
-            None,
             cwd,
             chat_font,
             false,
@@ -2619,13 +2628,135 @@ fn render_msg_hover_bar(
         .into_any_element()
 }
 
+/// How many lines show of what another session sent, until it is unfolded.
+const SESSION_MESSAGE_LINES: f32 = 4.0;
+
+/// What a bot or another session sent with `hc send`. The user didn't write it, so it is no bubble.
+struct SessionMessage<'a> {
+    item: &'a ChatItem,
+    text: &'a str,
+    images: &'a [String],
+    sender: &'a Sender<'a>,
+}
+
+impl SessionMessage<'_> {
+    fn render(self, p: &ChatBodyProps<'_>, cwd: &str, font: f32, found: FindMatchState) -> AnyElement {
+        let (th, lang, id) = (p.theme, p.lang, &self.item.id);
+        let grp = SharedString::from(format!("hc-grp-{id}"));
+        let (thumbs, decoded_any) = render_message_images(id, self.images, cwd, th, lang, &p.cb.on_open_lightbox);
+        let text = clean_image_placeholder_lines(self.text, decoded_any);
+        let border = match found {
+            FindMatchState::Active => with_alpha(th.primary, 0.82),
+            FindMatchState::Matched => with_alpha(th.primary, 0.45),
+            FindMatchState::None => th.border,
+        };
+        div()
+            .key(SharedString::from(format!("hc-card-{id}")))
+            .relative()
+            .group(grp.clone())
+            .w_full()
+            .min_w_0()
+            .px(px(13.0))
+            .pt(px(7.0))
+            .pb(px(10.0))
+            .rounded(px(12.0))
+            .border_1()
+            .border_color(border)
+            .flex()
+            .flex_col()
+            .gap(px(5.0))
+            .child(self.head(p))
+            .when(!thumbs.is_empty(), |d| {
+                d.child(div().flex().flex_wrap().gap(px(8.0)).children(thumbs))
+            })
+            .when(!text.is_empty(), |d| d.child(self.words(text, p, font, found)))
+            .child(render_msg_hover_bar(
+                id,
+                &self.item.time,
+                self.text,
+                grp,
+                p.copied_msg_id == Some(id.as_str()),
+                th,
+                lang,
+                p.cb.on_copy_message.clone(),
+                p.cb.on_quote_message.clone(),
+                None,
+            ))
+            .into_any_element()
+    }
+
+    /// Who it is from. A click goes there.
+    fn head(&self, p: &ChatBodyProps<'_>) -> Div {
+        let (th, lang) = (p.theme, p.lang);
+        let face = match (self.sender.bot, self.sender.pane) {
+            (Some(bot), _) => render_bot_avatar(bot, 20.0, th),
+            (None, Some(pane)) => render_agent_mark(pane.display_agent(), true, 16.0, th),
+            (None, None) => svg_icon("icons/terminal.svg", 14.0, th.muted_fg).into_any_element(),
+        };
+        let name = div()
+            .key(SharedString::from(format!("hc-name-{}", self.sender.name)))
+            .min_w_0()
+            .truncate()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(th.fg)
+            .child(self.sender.name.clone());
+        let from = div()
+            .key(SharedString::from(format!("hc-from-{}", self.item.id)))
+            .min_w_0()
+            .h(px(26.0))
+            .flex()
+            .items_center()
+            .gap(px(7.0))
+            .text_size(px(12.5))
+            .text_color(th.muted_fg)
+            .child(face)
+            .child(name)
+            .child(div().flex_shrink_0().child(tr(lang, "sent a message", "发来消息")))
+            .when_some(self.sender.pane, |d, pane| {
+                let (id, on_open) = (pane.id.clone(), p.cb.on_open_session.clone());
+                d.cursor(CursorStyle::PointingHand)
+                    .hover(move |s| s.text_color(th.fg))
+                    .tooltip(tooltip_view(tr(lang, "Open its session", "打开它的会话"), None, th))
+                    .on_click(move |_, _, _| on_open(id.clone()))
+                    .child(svg_icon("icons/chevron-right.svg", 12.0, th.muted_fg))
+            });
+        div().flex().child(from)
+    }
+
+    fn words(&self, text: String, p: &ChatBodyProps<'_>, font: f32, found: FindMatchState) -> Reveal {
+        let (th, lang) = (p.theme, p.lang);
+        let line = font * 1.52;
+        let key = format!("hc-{}", self.item.id);
+        // What the search found may be further down.
+        let open = resolve_open(p.open_state, &key, found != FindMatchState::None).0;
+        let label = if open { tr(lang, "Show less", "收起") } else { tr(lang, "Show all", "展开全部") };
+        let on_set_open = p.cb.on_set_open.clone();
+        let toggled = key.clone();
+        let more = div().flex().child(
+            div()
+                .key(SharedString::from(format!("more-{key}")))
+                .pt(px(5.0))
+                .text_size(px(12.0))
+                .text_color(th.muted_fg)
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.text_color(th.primary))
+                .on_click(move |_, _, _| on_set_open(toggled.clone(), !open))
+                .child(label),
+        );
+        let text = SharedString::from(text);
+        let words = SelectableText::new(key.clone(), text.clone(), StyledText::new(text), th).clipped();
+        let words = div().text_size(px(font)).line_height(px(line)).text_color(th.fg).child(words);
+        Reveal::new(SharedString::from(key), open, Some(words.into_any_element()))
+            .peek(line * SESSION_MESSAGE_LINES, more.into_any_element())
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_user_message(
     msg_id: &str,
     time: &str,
     text: &str,
     images: &[String],
-    sender: Option<&str>,
     cwd: &str,
     ui_font: f32,
     is_copied: bool,
@@ -2719,7 +2850,76 @@ fn render_user_message(
             .into_any_element();
     }
 
-    // Decode real pasted/attached images (blob:sha256, data:image, or local paths) into GPU thumbnails.
+    let (img_els, decoded_any) =
+        render_message_images(msg_id, images, cwd, th, lang, &on_open_lightbox);
+    let clean_text = clean_image_placeholder_lines(text, decoded_any);
+
+    div()
+        .w_full()
+        .min_w_0()
+        .group(grp.clone())
+        .flex()
+        .justify_end()
+        .child(
+            div()
+                .relative()
+                .max_w(relative(0.84))
+                .min_w_0()
+                .px(px(13.0))
+                .py(px(9.0))
+                .rounded(px(14.0))
+                .bg(th.user_bubble_bg)
+                .border_1()
+                .border_color(if find_state == FindMatchState::None {
+                    with_alpha(th.border, 0.55)
+                } else {
+                    bubble_border
+                })
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .when(!img_els.is_empty(), |d| {
+                    d.child(div().flex().flex_wrap().gap(px(8.0)).children(img_els))
+                })
+                .when(!clean_text.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_size(px(ui_font))
+                            .line_height(px(ui_font * 1.52))
+                            .text_color(th.fg)
+                            .child(selectable_plain_text(
+                                SharedString::from(format!("usr-sel-{msg_id}")),
+                                clean_text,
+                                th,
+                            )),
+                    )
+                })
+                .child(render_msg_hover_bar(
+                    msg_id,
+                    time,
+                    text,
+                    grp,
+                    is_copied,
+                    th,
+                    lang,
+                    on_copy_message,
+                    on_quote_message,
+                    Some(on_resend_message),
+                )),
+        )
+        .into_any_element()
+}
+
+/// The pictures of a message (blob:sha256, data:image, or local paths) as thumbnails, and whether
+/// any of them could be read.
+fn render_message_images(
+    msg_id: &str,
+    images: &[String],
+    cwd: &str,
+    th: KarasTheme,
+    lang: Lang,
+    on_open_lightbox: &Arc<dyn Fn(LightboxItem) + 'static>,
+) -> (Vec<AnyElement>, bool) {
     let mut img_els: Vec<AnyElement> = Vec::new();
     let mut decoded_any = false;
     for (idx, img_ref) in images.iter().enumerate() {
@@ -2792,71 +2992,7 @@ fn render_user_message(
             );
         }
     }
-
-    let clean_text = clean_image_placeholder_lines(text, decoded_any);
-
-    div()
-        .w_full()
-        .min_w_0()
-        .group(grp.clone())
-        .flex()
-        .justify_end()
-        .child(
-            div()
-                .relative()
-                .max_w(relative(0.84))
-                .min_w_0()
-                .px(px(13.0))
-                .py(px(9.0))
-                .rounded(px(14.0))
-                .bg(th.user_bubble_bg)
-                .border_1()
-                .border_color(if find_state == FindMatchState::None {
-                    with_alpha(th.border, 0.55)
-                } else {
-                    bubble_border
-                })
-                .flex()
-                .flex_col()
-                .gap(px(8.0))
-                .when_some(sender, |d, sender| {
-                    d.child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(th.muted_fg)
-                            .child(format!("{} {sender}", tr(lang, "From", "来自"))),
-                    )
-                })
-                .when(!img_els.is_empty(), |d| {
-                    d.child(div().flex().flex_wrap().gap(px(8.0)).children(img_els))
-                })
-                .when(!clean_text.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .text_size(px(ui_font))
-                            .line_height(px(ui_font * 1.52))
-                            .text_color(th.fg)
-                            .child(selectable_plain_text(
-                                SharedString::from(format!("usr-sel-{msg_id}")),
-                                clean_text,
-                                th,
-                            )),
-                    )
-                })
-                .child(render_msg_hover_bar(
-                    msg_id,
-                    time,
-                    text,
-                    grp,
-                    is_copied,
-                    th,
-                    lang,
-                    on_copy_message,
-                    on_quote_message,
-                    Some(on_resend_message),
-                )),
-        )
-        .into_any_element()
+    (img_els, decoded_any)
 }
 
 /// Stands where the composer was once the program is gone: why, and what it said last.

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use parking_lot::Mutex;
 
+use crate::core_setup::has_ended;
 use crate::herdr::HerdrPane;
 use crate::transcript::{Found, Places, pick_transcript};
 
@@ -95,11 +96,7 @@ pub fn remove_left_behind() {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let owner = name.to_str().and_then(|n| n.strip_prefix(FOLDER)?.split_once('-')?.0.parse().ok());
-        let Some(owner) = owner.filter(|&pid: &i32| pid > 0) else { continue };
-        // SAFETY: signal 0 only asks whether the process is there.
-        let gone = unsafe { libc::kill(owner, 0) } != 0
-            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
-        if gone && let Err(err) = fs::remove_dir_all(entry.path()) {
+        if owner.is_some_and(has_ended) && let Err(err) = fs::remove_dir_all(entry.path()) {
             log::warn!("old copies of conversations can't be removed: {err}");
         }
     }

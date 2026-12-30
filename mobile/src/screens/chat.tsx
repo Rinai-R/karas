@@ -6,7 +6,7 @@ import { useComputer } from '../desk/desks'
 import { pickFiles, pickPhotos, type Picked } from '../desk/files'
 import { blocks, merge, turns, type Items } from '../desk/items'
 import { asksOf, askText, stateText, titleOf } from '../desk/look'
-import type { ChatNews, Models, Prompt, Session } from '../desk/types'
+import type { ChatNews, Models, Prompt, Sender, Session } from '../desk/types'
 import { tr } from '../i18n'
 import { go, nav, type PageProps } from '../nav'
 import { setDraft, useSettings } from '../settings'
@@ -70,7 +70,10 @@ function useChat(computer: Computer | undefined, session: string) {
       following.current?.say({ limit: limit.current })
     }
   }, [items])
-  return { news, items, over, older, known: known.current }
+  // As text, so that messages aren't drawn anew with all other news.
+  const told = JSON.stringify(news?.senders ?? {})
+  const senders = useMemo<Record<string, Sender>>(() => JSON.parse(told), [told])
+  return { news, items, over, older, known: known.current, senders }
 }
 
 function Options({ computer, session, settings }: {
@@ -223,7 +226,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const { computer: at, session: id } = route.params
   const computer = useComputer(at)
   const home = computer?.home
-  const { news, items, over, older, known } = useChat(computer, id)
+  const { news, items, over, older, known, senders } = useChat(computer, id)
   const listed = home?.sessions.find((session) => session.id === id)
   const session = news?.session ? { ...listed, ...news.session } : listed
   const bot = home?.bots.find((b) => b.home === id)
@@ -234,7 +237,10 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const [files, setFiles] = useState<Picked[]>([])
   const [sending, setSending] = useState<Sending[]>([])
   const count = useRef(0)
-  const source = useMemo(() => (computer ? { computer, session: id, known } : undefined), [computer, id, known])
+  const source = useMemo(
+    () => (computer ? { computer, session: id, known, senders } : undefined),
+    [computer, id, known, senders]
+  )
   const { steps } = useSettings()
   // The turn is over once its answer is there, and only then makes way for it.
   const writes = useWriting(id)

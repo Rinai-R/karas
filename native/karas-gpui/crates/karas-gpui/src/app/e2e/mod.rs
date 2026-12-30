@@ -19,12 +19,14 @@ use crate::assets::{KarasAssets, bundled_fonts};
 use crate::mark::PLACES;
 use core::FakeCore;
 
+mod agent_messages;
 mod chat;
 mod column;
 mod core;
 mod core_host;
 mod notices;
 mod phones;
+mod pictures;
 mod sends;
 mod sessions;
 mod settings;
@@ -58,12 +60,24 @@ struct E2e {
 
 /// Runs `scenario` once the sessions `before` sets up are there and the app has started.
 fn e2e<B: Fn(&FakeCore), S: Fn(&mut E2e)>(before: B, scenario: S) {
+    e2e_and_after(before, scenario, |_| {});
+}
+
+/// As [`e2e`]. `after` gets the home once the app has quit.
+fn e2e_and_after<B: Fn(&FakeCore), S: Fn(&mut E2e)>(
+    before: B,
+    scenario: S,
+    after: impl Fn(&std::path::Path),
+) {
     in_own_process::<S>(true, |home, name| {
         let core = FakeCore::listen(&home.join("s"), &home);
         before(&core);
         let mut t = E2e::open(core, home, name);
         scenario(&mut t);
         t.shot("end");
+        let home = t.home.clone();
+        drop(t);
+        after(&home);
     });
 }
 

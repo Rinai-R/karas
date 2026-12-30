@@ -7,12 +7,19 @@ use std::time::Duration;
 use gpui::Context;
 use karas_core::config::save_state;
 use karas_core::i18n::tr;
+use karas_core::message::is_media;
 
 use super::topics::draft_key;
 use super::{DRAFTS_FILE, KarasApp, MAX_ATTACHMENTS};
 use crate::chat_view::PendingAttachment;
 use crate::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
 use crate::dictation::{self, DictationEvent};
+
+fn to_png(picture: &[u8]) -> Option<Vec<u8>> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::load_from_memory(picture).ok()?.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    Some(png.into_inner())
+}
 
 /// Dictating into the composer. The session is there once access has been granted.
 pub(super) struct DictationRun {
@@ -70,7 +77,9 @@ impl KarasApp {
         if bytes.is_empty() {
             return;
         }
-        let ext = if format.is_empty() { "png" } else { format };
+        // Agents don't read the TIFF that some apps copy pictures as.
+        let png = (!is_media(&format!("a.{format}"))).then(|| to_png(bytes)).flatten();
+        let (ext, bytes) = png.as_deref().map_or((format, bytes), |png| ("png", png));
         let fname = format!("clipboard-{}.{ext}", &uuid::Uuid::new_v4().to_string()[..8]);
         let local_path = std::env::temp_dir().join(&fname);
         if std::fs::write(&local_path, bytes).is_err() {

@@ -8,8 +8,9 @@ use std::fs;
 
 use anyhow::{Context, Result};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
-use crate::config::karas_config_dir;
+use crate::config::{karas_config_dir, write_file_atomic};
 use crate::transcript::live_dir;
 use crate::workspace_cli::own_command;
 
@@ -46,6 +47,19 @@ pub(crate) fn topic_args(agent: &str) -> Vec<String> {
         log::warn!("{agent} starts without news of its topics: {err:#}");
         Vec::new()
     })
+}
+
+/// Puts what an omp is told in a file, and gives its path. omp reads it again whenever it is
+/// started again, and only the core knows until when that is. So it is never removed, and never
+/// changed: it is named after its content, which few sessions have to themselves.
+pub(crate) fn kept_note(text: &str) -> Result<String> {
+    let digest: String = Sha256::digest(text).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let (dir, name) = (karas_config_dir().join("notes"), format!("{digest}.md"));
+    let path = dir.join(&name);
+    if !fs::read(&path).is_ok_and(|old| old == text.as_bytes()) {
+        write_file_atomic(&dir, &name, text.as_bytes())?;
+    }
+    Ok(path.to_string_lossy().into_owned())
 }
 
 fn extension(name: &str, text: &str) -> Result<Vec<String>> {

@@ -256,9 +256,15 @@ impl KarasApp {
         if !self.takes_stray_text(window, cx) {
             return false;
         }
-        let copied = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
-        self.add_to_main_input(&copied, window, cx);
-        !copied.is_empty()
+        let Some(copied) = cx.read_from_clipboard() else { return false };
+        if self.topics.open.is_some() {
+            // Topics take no files, but their paths.
+            self.add_to_main_input(&copied.text().unwrap_or_default(), window, cx);
+        } else {
+            self.add_to_main_input("", window, cx);
+            self.composer_input.update(cx, |input, cx| input.paste(&copied, window, cx));
+        }
+        true
     }
 
     fn jump_to_session(&mut self, key: &str, cx: &mut Context<Self>) -> bool {

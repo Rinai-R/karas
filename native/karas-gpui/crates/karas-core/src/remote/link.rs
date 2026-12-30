@@ -93,6 +93,15 @@ impl Request {
     }
 }
 
+#[cfg(test)]
+impl Request {
+    /// One that a phone waits for as long as the other is kept.
+    pub(super) fn alone() -> (Self, impl Sized) {
+        let ((says, said), (replies, told)) = (unbounded_channel(), unbounded_channel());
+        (Self { id: 1, said, replies }, (says, told))
+    }
+}
+
 impl Drop for Request {
     fn drop(&mut self) {
         let _ = self.replies.send(Reply::Close(self.id));

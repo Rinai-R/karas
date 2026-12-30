@@ -4,12 +4,13 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use chrono::DateTime;
 use gpui::{
     AnimationExt, AnyElement, CursorStyle, Div, HighlightStyle, Hsla, SharedString, SpringAnimation,
-    StyledText, div, prelude::*, px, relative,
+    StyledText, canvas, div, prelude::*, px, relative,
 };
 use karas_core::config::ExpandConfig;
 use karas_core::i18n::{Lang, tr};
@@ -19,7 +20,9 @@ use karas_core::transcript::{
 use parking_lot::Mutex;
 use serde_json::Value;
 
-use crate::chat_selection::{SelectableText, selectable_plain_text};
+use crate::chat_selection::{
+    NUMBER_GAP, Part, SelectableText, digit_width, selectable_parts, selectable_plain_text,
+};
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
 use crate::files_panel::{
@@ -28,14 +31,15 @@ use crate::files_panel::{
 use crate::mark::Key;
 use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
 use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron, spinning_svg};
+use crate::step_text::{
+    Excerpt, Printed, Shown, calm, excerpt, printed_by, printed_by_command, shown,
+};
 use crate::theme::{KarasTheme, with_alpha};
 
 /// How many lines of an output or a script show before the rest is asked for.
 const OUTPUT_LINES: usize = 6;
 const COMMAND_LINES: usize = 3;
 const DIFF_LINES: usize = 24;
-/// Longer lines are cut until everything is asked for.
-const LINE_CHARS: usize = 400;
 /// A command longer than this is shown by what it is for.
 const COMMAND_CHARS: usize = 100;
 /// Longer than any row is wide; the row itself cuts it off with an ellipsis.
@@ -46,6 +50,8 @@ const STEPS_PORTION: usize = 10;
 /// A step this young comes in moving.
 const FRESH_MS: i64 = 2000;
 const MAX_CACHED_DIFFS: usize = 2048;
+/// How much is coloured as one piece, at most.
+const PIECE_BYTES: usize = 48 * 1024;
 
 /// How long something took, to the tenth of a second while that matters.
 fn format_duration(ms: i64) -> String {
@@ -176,6 +182,14 @@ fn command_of(tc: &ToolCall) -> Option<(&str, bool)> {
     Some((command, fits))
 }
 
+/// The language of what `command_of` gives.
+fn code_syntax(tc: &ToolCall) -> &str {
+    if tc.name.eq_ignore_ascii_case("eval") {
+        return input_str(tc, &["language"]).unwrap_or_default();
+    }
+    "bash"
+}
+
 /// What a call worked on, and whether that is code rather than words.
 fn tool_object(tc: &ToolCall, cwd: &str) -> (String, bool) {
     let object = match tc.kind() {
@@ -247,9 +261,65 @@ fn line_verdict(line: &str) -> Option<bool> {
 // ---------------------------------------------------------------------------
 
 struct Changes {
+    /// Of these only the first are coloured, those that show before the rest is asked for.
     rows: Vec<CodeRow>,
+    /// The row each file begins with.
+    files: Vec<(usize, String)>,
     /// They were read off the output, which then need not be shown again.
     is_result: bool,
+    /// All rows coloured, once that is done. For a big file it takes longer than a frame.
+    coloured: OnceLock<Vec<CodeRow>>,
+    asked: AtomicBool,
+}
+
+impl Changes {
+    /// How many rows are left out until asked for.
+    fn hidden(&self) -> usize {
+        if self.rows.len() > DIFF_LINES + 1 { self.rows.len() - DIFF_LINES } else { 0 }
+    }
+
+    /// The rows to show, and whether they are still being coloured.
+    fn shown(self: &Arc<Self>, all: bool, dark: bool) -> (&[CodeRow], bool) {
+        let hidden = self.hidden();
+        if !all || hidden == 0 {
+            return (&self.rows[..self.rows.len() - hidden], false);
+        }
+        if let Some(rows) = self.coloured.get() {
+            return (rows, false);
+        }
+        if !self.asked.swap(true, Ordering::Relaxed) {
+            let changes = self.clone();
+            std::thread::spawn(move || {
+                let mut rows = changes.rows.clone();
+                colour(&mut rows, &changes.files, dark);
+                changes.coloured.set(rows)
+            });
+        }
+        (&self.rows, true)
+    }
+}
+
+/// Has the next frame drawn, for colours that are on the way.
+fn look_again() -> impl IntoElement {
+    canvas(|_, window, _| window.request_animation_frame(), |_, _, _, _| {})
+}
+
+fn colour(rows: &mut [CodeRow], files: &[(usize, String)], dark: bool) {
+    for (n, (from, path)) in files.iter().enumerate() {
+        let to = files.get(n + 1).map_or(rows.len(), |(next, _)| *next).min(rows.len());
+        let mut from = *from;
+        while from < to {
+            let mut bytes = 0;
+            let fits = rows[from..to].iter().take_while(|row| {
+                bytes += row.text.len() + 1;
+                bytes <= PIECE_BYTES
+            });
+            let count = fits.count().max(1);
+            highlight_rows(&mut rows[from..from + count], Path::new(path), dark);
+            rows[from..from + count].iter_mut().for_each(|row| calm(&mut row.marks));
+            from += count;
+        }
+    }
 }
 
 /// By call, whether it is done, and whether the theme is dark. A call's changes are drawn anew with
@@ -277,30 +347,41 @@ fn changes_of(tc: &ToolCall, dark: bool) -> Option<Arc<Changes>> {
 
 fn read_changes(tc: &ToolCall, from_result: Option<&str>, dark: bool) -> Changes {
     let named = edited_files(tc).first().copied().unwrap_or_default();
-    let mut files: Vec<(&str, Vec<CodeRow>)> =
-        tc.diffs.iter().map(|d| (d.path.as_str(), parse_changes(&d.text))).collect();
-    if files.is_empty() && tc.kind() == ToolKind::Edit {
-        files.push((named, changes_in_input(&tc.input)));
+    let mut parts: Vec<(String, Vec<CodeRow>)> = Vec::new();
+    for diff in &tc.diffs {
+        // That it is another file is said by its path, which the diff itself may lack.
+        parts.extend(parse_changes(&diff.text).into_iter().map(|(path, rows)| {
+            (if diff.path.is_empty() { path } else { diff.path.clone() }, rows)
+        }));
     }
-    files.retain(|(_, rows)| !rows.is_empty());
-    let is_result = files.is_empty() && from_result.is_some();
+    if parts.is_empty() && tc.kind() == ToolKind::Edit {
+        parts = changes_in_input(&tc.input);
+    }
+    parts.retain(|(_, rows)| !rows.is_empty());
+    let is_result = parts.is_empty() && from_result.is_some();
     if let Some(result) = from_result.filter(|_| is_result) {
-        files.push((named, parse_changes(result)));
+        parts = parse_changes(result);
     }
-    let several = files.len() > 1;
-    let mut rows = Vec::new();
-    for (path, mut part) in files {
+    let several = parts.len() > 1;
+    let (mut rows, mut files) = (Vec::new(), Vec::new());
+    for (path, mut part) in parts {
         mark_changed_parts(&mut part);
-        highlight_rows(&mut part, Path::new(if path.is_empty() { named } else { path }), dark);
         if several {
-            rows.push(CodeRow::new(RowKind::Gap, None, path));
+            push_gap(&mut rows, &path);
         }
+        files.push((rows.len(), if path.is_empty() { named.to_string() } else { path }));
         rows.append(&mut part);
     }
-    Changes { rows, is_result }
+    let mut changes =
+        Changes { rows, files, is_result, coloured: OnceLock::new(), asked: AtomicBool::new(false) };
+    let shown = changes.rows.len() - changes.hidden();
+    colour(&mut changes.rows[..shown], &changes.files, dark);
+    changes
 }
 
-fn changes_in_input(input: &Value) -> Vec<CodeRow> {
+/// The changes an edit asks for, by file as in [`parse_changes`].
+fn changes_in_input(input: &Value) -> Vec<(String, Vec<CodeRow>)> {
+    let one = |rows: Vec<CodeRow>| vec![(String::new(), rows)];
     let text = |v: &Value, keys: &[&str]| {
         keys.iter().find_map(|k| v.get(k)?.as_str().map(str::to_string))
     };
@@ -311,7 +392,7 @@ fn changes_in_input(input: &Value) -> Vec<CodeRow> {
             .then(|| replaced_rows(&old.unwrap_or_default(), &new.unwrap_or_default()))
     };
     if let Some(rows) = replaced(input) {
-        return rows;
+        return one(rows);
     }
     if let Some(edits) = input.get("edits").and_then(Value::as_array) {
         let mut rows = Vec::new();
@@ -319,12 +400,13 @@ fn changes_in_input(input: &Value) -> Vec<CodeRow> {
             push_gap(&mut rows, "");
             rows.extend(part);
         }
-        return rows;
+        return one(rows);
     }
     if let Some(patch) = text(input, &["patch"]) {
         return parse_changes(&patch);
     }
-    text(input, &["content"]).map_or_else(Vec::new, |c| code_rows(&c, RowKind::Added, usize::MAX))
+    text(input, &["content"])
+        .map_or_else(Vec::new, |c| one(code_rows(&c, RowKind::Added, usize::MAX)))
 }
 
 /// One text in place of another, with a line around what differs.
@@ -369,8 +451,11 @@ fn numbered_line(line: &str) -> Option<CodeRow> {
     Some(CodeRow::new(kind, Some(number.trim_start().parse().ok()?), text))
 }
 
-/// Reads omp's diffs, unified ones, and the patches of Codex.
-fn parse_changes(text: &str) -> Vec<CodeRow> {
+/// Reads omp's diffs, unified ones, and the patches of Codex. Each file's rows come with its path,
+/// as far as the text says.
+fn parse_changes(text: &str) -> Vec<(String, Vec<CodeRow>)> {
+    let mut files: Vec<(String, Vec<CodeRow>)> = Vec::new();
+    let mut named = String::new();
     let mut rows = Vec::new();
     if text.lines().find(|l| !l.is_empty()).is_some_and(|l| numbered_line(l).is_some()) {
         for line in text.lines() {
@@ -385,18 +470,18 @@ fn parse_changes(text: &str) -> Vec<CodeRow> {
         while let Some(line) = lines.next() {
             if line.starts_with("--- ") && lines.peek().is_some_and(|l| l.starts_with("+++ ")) {
                 let path = lines.next().map_or("", |l| l[4..].trim());
-                if !rows.is_empty() {
-                    push_gap(&mut rows, path.strip_prefix("b/").unwrap_or(path));
-                }
+                // Without what `diff -u` says after a tab. A deleted file has no new path.
+                let new = path.split('\t').next().unwrap_or(path);
+                let path = if new == "/dev/null" { line[4..].trim() } else { new };
+                let path = path.strip_prefix("b/").or(path.strip_prefix("a/")).unwrap_or(path);
+                files.push((std::mem::replace(&mut named, path.to_string()), std::mem::take(&mut rows)));
                 continue;
             }
             let file = ["*** Update File: ", "*** Add File: ", "*** Delete File: "]
                 .iter()
                 .find_map(|p| line.strip_prefix(p));
             if let Some(path) = file {
-                if !rows.is_empty() {
-                    push_gap(&mut rows, path);
-                }
+                files.push((std::mem::replace(&mut named, path.to_string()), std::mem::take(&mut rows)));
                 next = None;
                 continue;
             }
@@ -440,10 +525,14 @@ fn parse_changes(text: &str) -> Vec<CodeRow> {
             rows.push(CodeRow::new(kind, number, text));
         }
     }
-    while rows.last().is_some_and(|r| r.kind == RowKind::Gap) {
-        rows.pop();
+    files.push((named, rows));
+    for (_, rows) in &mut files {
+        while rows.last().is_some_and(|r| r.kind == RowKind::Gap) {
+            rows.pop();
+        }
     }
-    rows
+    files.retain(|(_, rows)| !rows.is_empty());
+    files
 }
 
 /// Finds what differs between lines that were replaced one for one.
@@ -767,18 +856,19 @@ impl Steps<'_> {
         let body = (has_body && mounted).then(|| {
             let mut body = div().flex().flex_col();
             if let Some(command) = command {
-                let text = self.text(&format!("{}:cmd", tc.id), command, false, th.fg_secondary);
+                let text = self.script(&format!("{}:cmd", tc.id), command, code_syntax(tc));
                 body = body.child(text);
             }
             for (n, command) in several.iter().flat_map(|c| c.list.iter().enumerate()) {
                 body = body.child(self.command(tc, n, command, own_outputs, now_ms));
             }
             if let Some(changes) = &changes {
-                body = body.child(self.changes(&tc.id, &changes.rows));
+                body = body.child(self.changes(&tc.id, changes));
             }
             if let Some(output) = output {
                 let color = if tc.is_error && !is_command { th.danger } else { th.muted_fg };
-                let text = self.text(&format!("{}:out", tc.id), output, is_command, color);
+                let id = format!("{}:out", tc.id);
+                let text = self.output(&id, output, is_command, printed_by(tc), color);
                 body = body.child(text.when(command.or(several.map(|_| "")).is_some(), |d| d.mt(px(6.0))));
             }
             body.into_any_element()
@@ -849,7 +939,7 @@ impl Steps<'_> {
                     .justify_center()
                     .child(sign),
             )
-            .child(self.text(&format!("{key}:cmd"), &command.text, false, th.fg_secondary).min_w_0())
+            .child(self.script(&format!("{key}:cmd"), &command.text, "bash").min_w_0())
             .child(
                 div().h(line_height).pl(px(8.0)).flex_shrink_0().flex().items_center().gap(px(8.0)).children(meta),
             )
@@ -859,7 +949,9 @@ impl Steps<'_> {
                 |line, lit| line.opacity(lit),
             );
         let output = command.output.as_deref().filter(|_| shows_output).map(|output| {
-            let text = self.text(&format!("{key}:out"), output, true, th.muted_fg);
+            let printed = printed_by_command(&command.text)
+                .filter(|_| command.state == CommandState::Done);
+            let text = self.output(&format!("{key}:out"), output, true, printed, th.muted_fg);
             div().pl(px(20.0)).pb(px(4.0)).child(text).into_any_element()
         });
         let shown = output.is_some();
@@ -1045,16 +1137,17 @@ impl Steps<'_> {
             ))
     }
 
-    fn changes(&self, id: &str, rows: &[CodeRow]) -> impl IntoElement {
+    fn changes(&self, id: &str, changes: &Arc<Changes>) -> impl IntoElement {
         let key = format!("{id}:diff");
         let (all, _) = self.is_open(&key, false);
-        let hidden = if rows.len() > DIFF_LINES + 1 { rows.len() - DIFF_LINES } else { 0 };
-        let shown = if all { rows.len() } else { rows.len() - hidden };
+        let hidden = changes.hidden();
+        let (rows, unfinished) = changes.shown(all, self.theme.dark);
         div()
             .key(SharedString::from(format!("diff-{id}")))
             .flex()
             .flex_col()
-            .children(rows[..shown].iter().map(|r| render_code_row(r, self.size, true, self.theme)))
+            .children(rows.iter().map(|r| render_code_row(r, self.size, true, self.theme)))
+            .when(unfinished, |d| d.child(look_again()))
             .when(hidden > 0, |d| d.child(self.more_below(key, hidden, all)))
     }
 
@@ -1087,65 +1180,103 @@ impl Steps<'_> {
             .into_any_element()
     }
 
-    /// A command or an output: a few lines, and the others when asked for. `from_end` keeps the last.
-    fn text(&self, id: &str, text: &str, from_end: bool, color: Hsla) -> Div {
+    /// A command or the code that was run: its first lines, and the others when asked for.
+    fn script(&self, id: &str, text: &str, syntax: &str) -> Div {
         let th = self.theme;
-        let lines: Vec<&str> = text.lines().collect();
-        let limit = if id.ends_with(":cmd") { COMMAND_LINES } else { OUTPUT_LINES };
-        let hidden = if lines.len() > limit + 1 { lines.len() - limit } else { 0 };
-        let few = if from_end { &lines[hidden..] } else { &lines[..lines.len() - hidden] };
-        let cut = |line: &str| line.char_indices().nth(LINE_CHARS).map(|(at, _)| at);
-        let is_cut = few.iter().any(|l| cut(l).is_some());
-        let (all, _) = self.is_open(id, false);
+        let part = excerpt(text, COMMAND_LINES, false, self.is_open(id, false).0);
+        // Red is for what went wrong, not for a command's options.
+        let fits = |style: &HighlightStyle| {
+            syntax != "bash" || style.color.is_none_or(|c| (0.06..0.94).contains(&c.h))
+        };
+        let colors = highlight_code_syntect_cached(&part.text, syntax, th.dark);
+        let mut marks = colors.iter().filter(|(_, style)| fits(style)).cloned().collect();
+        calm(&mut marks);
+        let Excerpt { text, hidden, is_cut, .. } = part;
+        let body = self.selectable(id, text.into(), marks);
+        self.with_more(id, self.mono(th.fg_secondary).pl(px(8.0)).child(body), hidden, is_cut, false)
+    }
 
-        let mut shown = String::new();
+    /// An output: a few lines, and the others when asked for. `from_end` keeps the last.
+    fn output(
+        &self,
+        id: &str,
+        text: &str,
+        from_end: bool,
+        printed: Option<Printed<'_>>,
+        color: Hsla,
+    ) -> Div {
+        let th = self.theme;
+        let (all, _) = self.is_open(id, false);
+        if let Some(read) = printed.and_then(|p| shown(text, &p, OUTPUT_LINES, from_end, all, th)) {
+            let body = self.mono(th.fg_secondary);
+            let body = if read.blocks.is_empty() {
+                body.pl(px(8.0)).child(self.selectable(id, read.text.clone(), read.marks.clone()))
+            } else {
+                body.child(self.lines(id, &read))
+            };
+            let body = body.when(read.unfinished, |d| d.child(look_again()));
+            return self.with_more(id, body, read.hidden, read.is_cut, from_end);
+        }
+        let part = excerpt(text, OUTPUT_LINES, from_end, all);
         let mut marks: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
-        for line in if all { &lines[..] } else { few } {
-            if !shown.is_empty() {
-                shown.push('\n');
-            }
-            let from = shown.len();
-            match cut(line).filter(|_| !all) {
-                Some(at) => {
-                    shown.push_str(&line[..at]);
-                    shown.push('…');
-                }
-                None => shown.push_str(line),
-            }
-            if let Some(good) = line_verdict(line).filter(|_| !id.ends_with(":cmd")) {
+        for (n, at) in &part.lines {
+            let line = part.all[*n];
+            if let Some(good) = line_verdict(line) {
                 // What went well only has its tick coloured: there may be many.
                 let (color, end) = if good {
                     let tick = line.len() - line.trim_start().len();
-                    (th.success, from + tick + '✓'.len_utf8())
+                    (th.success, at.start + tick + '✓'.len_utf8())
                 } else {
-                    (th.danger, shown.len())
+                    (th.danger, at.end)
                 };
-                marks.push((from..end, HighlightStyle::color(color)));
+                marks.push((at.start..end, HighlightStyle::color(color)));
             }
         }
-        if id.ends_with(":cmd") {
-            // Red is for what went wrong, not for options.
-            let calm = |style: &HighlightStyle| style.color.is_none_or(|c| (0.06..0.94).contains(&c.h));
-            let colors = highlight_code_syntect_cached(&shown, "bash", th.dark);
-            marks.extend(colors.iter().filter(|(_, style)| calm(style)).cloned());
-        }
+        let Excerpt { text, hidden, is_cut, .. } = part;
+        let body = self.selectable(id, text.into(), marks);
+        self.with_more(id, self.mono(color).pl(px(8.0)).child(body), hidden, is_cut, from_end)
+    }
+
+    /// Lines with their numbers in a column, as wide as that of changes unless they need more.
+    fn lines(&self, id: &str, read: &Shown) -> AnyElement {
+        let number_size = self.size - 1.0;
+        let column = (read.digits as f32 * digit_width(number_size) + NUMBER_GAP + 4.0).max(42.0);
+        let mut parts = Vec::with_capacity(read.blocks.len());
+        let blocks = read.blocks.iter().map(|block| {
+            let text = StyledText::new(block.text.clone()).with_highlights(block.marks.iter().cloned());
+            parts.push(Part { layout: text.layout().clone(), lines: block.lines.clone() });
+            div().w_full().min_w_0().pl(px(if block.in_column { column } else { 8.0 })).child(text)
+        });
+        let list = div().w_full().flex().flex_col().children(blocks);
+        selectable_parts(format!("tool-text-{id}"), read.text.clone(), parts, number_size, self.theme, list)
+    }
+
+    fn selectable(
+        &self,
+        id: &str,
+        text: SharedString,
+        marks: Vec<(Range<usize>, HighlightStyle)>,
+    ) -> AnyElement {
         let key = format!("tool-text-{id}");
-        let selectable = if marks.is_empty() {
-            selectable_plain_text(key, shown, th)
-        } else {
-            let shown = SharedString::from(shown);
-            let styled = StyledText::new(shown.clone()).with_highlights(marks);
-            SelectableText::new(key, shown, styled, th).into_any_element()
-        };
-        let body = div()
-            .pl(px(8.0))
+        if marks.is_empty() {
+            return selectable_plain_text(key, text, self.theme);
+        }
+        let styled = StyledText::new(text.clone()).with_highlights(marks);
+        SelectableText::new(key, text, styled, self.theme).into_any_element()
+    }
+
+    fn mono(&self, color: Hsla) -> Div {
+        div()
             .min_w_0()
             .text_size(px(self.size))
             .line_height(px(self.size + 7.0))
             .font_family(MONO_FONT)
             .text_color(color)
-            .child(selectable);
-        let more = (hidden > 0 || is_cut).then_some(());
+    }
+
+    /// `body` with what asks for the lines it leaves out.
+    fn with_more(&self, id: &str, body: Div, hidden: usize, is_cut: bool, from_end: bool) -> Div {
+        let (all, _) = self.is_open(id, false);
         if from_end && hidden > 0 {
             let label = match (all, self.lang) {
                 (true, _) => tr(self.lang, "Only the last lines", "只看最后几行").to_string(),
@@ -1154,7 +1285,8 @@ impl Steps<'_> {
             };
             return div().child(self.more_button(id.to_string(), label, !all)).child(body);
         }
-        div().child(body).children(more.map(|()| self.more_below(id.to_string(), hidden, all)))
+        let more = (hidden > 0 || is_cut).then(|| self.more_below(id.to_string(), hidden, all));
+        div().child(body).children(more)
     }
 }
 
@@ -1236,6 +1368,34 @@ mod tests {
         for output in ["- a\n- list", "+1 555", "plain"] {
             assert!(!looks_like_diff(output, false), "{output}");
         }
+    }
+
+    #[test]
+    fn each_file_of_a_diff_is_coloured_as_what_it_is() {
+        let git = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-# one\n+# two\ndiff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-# one\n+# two";
+        let tc = call("Bash", json!({ "command": "git diff" }), git);
+        let rows = read_changes(&tc, Some(git), true).rows;
+        assert_eq!([&rows[0].text, &rows[3].text], ["a.py", "b.txt"]);
+        let colour = |n: usize| rows[n].marks[0].1.color;
+        assert_ne!(colour(1), colour(4), "a comment looks like words");
+    }
+
+    #[test]
+    fn a_long_file_is_coloured_to_its_end_and_loses_no_line() {
+        let line = "let a = \"one\"; // two";
+        let content = format!("{line}\n").repeat(5000);
+        let tc = call("Write", json!({ "path": "a.rs", "content": content }), "ok");
+        let changes = Arc::new(read_changes(&tc, None, true));
+        assert_eq!(changes.shown(false, true).0.len(), DIFF_LINES);
+        let start = std::time::Instant::now();
+        while changes.shown(true, true).1 {
+            assert_eq!(changes.shown(true, true).0.len(), 5000);
+            assert!(start.elapsed().as_secs() < 60, "it is never done");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (rows, _) = changes.shown(true, true);
+        assert!(rows.len() == 5000 && rows.iter().all(|r| r.text == line && r.marks == rows[0].marks));
+        assert!(rows[0].marks.len() > 3);
     }
 
     #[test]

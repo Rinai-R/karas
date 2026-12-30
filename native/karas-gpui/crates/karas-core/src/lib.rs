@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod asks;
 pub mod config;
 pub mod core_setup;
 pub mod far;
@@ -10,8 +11,10 @@ pub mod logging;
 pub mod message;
 pub mod models;
 pub mod openui;
+mod open_session;
 pub mod prompt;
 pub mod remote;
+pub mod sender;
 pub mod sessions;
 pub mod skills;
 pub mod topic;

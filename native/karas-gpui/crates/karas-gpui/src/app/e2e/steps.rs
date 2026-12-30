@@ -529,6 +529,73 @@ fn failed_steps_show_why_and_a_cut_off_one_stands_still() {
     });
 }
 
+#[test]
+fn what_was_read_is_coloured_and_copied_as_it_was_printed() {
+    const CODE: &str = "9:fn total(items: &[Item]) -> u64 {
+10:    let note = \"two
+11:        lines\";
+12:
+13:    items.iter().map(|i| i.price).sum() // 含税
+14:}";
+    const FOUND: &str = "# src/\n## cart.rs#BDFF\n 9:fn total() {\n*10:    let note = 1;";
+    let reading = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        for (id, name, input, output) in [
+            ("r1", "read", json!({ "path": "src/cart.rs:9-14" }), format!("[src/cart.rs#1A2B]\n{CODE}")),
+            ("g1", "grep", json!({ "pattern": "note" }), FOUND.to_string()),
+            ("r2", "read", json!({ "path": "cart.txt" }), format!("[cart.txt#1A2B]\n{CODE}")),
+            ("g2", "grep", json!({ "pattern": "odd" }), "odd 9:fn total() { let a = 1; }".to_string()),
+        ] {
+            core.does(json!([call(id, name, input)]));
+            core.done(id, &output);
+        }
+        core.reply("t1", "Read.");
+    };
+    e2e(reading, |t| {
+        t.until_text("Read.");
+        t.run(700);
+        t.shot("read");
+        let vivid = |t: &mut E2e, text: &str| {
+            let area = t.text_bounds(text);
+            let picture = t.picture_of(area);
+            let spread = |p: &image::Rgba<u8>| p.0[..3].iter().max().unwrap() - p.0[..3].iter().min().unwrap();
+            picture.pixels().filter(|p| spread(p) > 60).count()
+        };
+        assert!(vivid(t, "[src/cart.rs") > 200 && vivid(t, "## cart.rs") > 50, "code is grey");
+        assert_eq!((vivid(t, "[cart.txt"), vivid(t, "odd 9:")), (0, 0), "words are coloured");
+
+        let copied = |t: &mut E2e, from: Point<Pixels>, to: Point<Pixels>| {
+            t.drag(from, to);
+            t.keys("cmd-c");
+            t.clipboard()
+        };
+        for whole in [format!("[src/cart.rs#1A2B]\n{CODE}"), FOUND.to_string()] {
+            let area = t.text_bounds(&whole);
+            let (first, last) = (area.top() + px(8.0), area.bottom() - px(8.0));
+            let ends = (point(area.left() + px(1.0), first), point(area.right() - px(2.0), last));
+            assert_eq!(copied(t, ends.0, ends.1), whole);
+            assert_eq!(copied(t, ends.1, ends.0), whole, "upwards");
+        }
+        // From within one line to within another, with the number between them.
+        let area = t.text_bounds("[src/cart.rs");
+        let row = area.size.height / 7.0;
+        let at = |n: f32| area.top() + row * (n + 0.5);
+        let some = copied(t, point(area.right() - px(2.0), at(1.0)), point(area.right() - px(2.0), at(3.0)));
+        assert_eq!(some, "\n10:    let note = \"two\n11:        lines\";");
+        // From one number to another, and a word alone.
+        let left = area.left() + px(3.0);
+        assert_eq!(copied(t, point(left, at(2.0)), point(left, at(4.0))), "10:    let note = \"two\n11:        lines\";\n");
+        // What is offered for a selection may lie over the word, so it goes first.
+        t.click_at(point(area.right() + px(40.0), at(0.0)));
+        t.until("nothing to be selected", |t| !t.sees("selection-bar"));
+        t.move_to(point(area.left() + px(12.0), at(0.0)), None);
+        t.press(MouseButton::Left, 2);
+        t.release(MouseButton::Left, 2);
+        t.keys("cmd-c");
+        assert_eq!(t.clipboard(), "src");
+    });
+}
+
 /// OpenCode, which has its database open for as long as it runs.
 struct OpenCode(std::process::Child);
 

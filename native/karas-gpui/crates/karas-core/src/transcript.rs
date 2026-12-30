@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -144,6 +144,9 @@ pub struct TodoItem {
 pub struct AgentSettings {
     pub model: String,
     pub effort: String,
+    /// What omp was set to where that is no level, such as `auto` or `off`, and `effort` what it
+    /// came to.
+    pub effort_mode: String,
     pub cwd: String,
     pub git_branch: String,
     pub permission_mode: String,
@@ -206,10 +209,14 @@ static RE_SYSTEM_ENVELOPES: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid regex")
 });
 
-/// What another terminal sent with `hc send`. An `<hc>` without a sender is a status note.
+/// What another terminal sent with `hc send`, and what is around it. An `<hc>` without a sender is
+/// a status note.
 static RE_TERMINAL_MESSAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?is)<hc\s+from="([^"]*)"[^>]*>(.*?)</hc>"#).expect("valid regex")
+    Regex::new(r#"(?is)^(.*?)<hc\s+from="([^"]*)"[^>]*>(.*)</hc>(.*)$"#).expect("valid regex")
 });
+
+static RE_TERMINAL_TAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?i)^<hc\s+from=""#).expect("valid regex"));
 
 static RE_EXCESS_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\r?\n(?:[ \t]*\r?\n){2,}").expect("valid regex")
@@ -217,10 +224,13 @@ static RE_EXCESS_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Removes internal agent/harness XML envelopes (`<system-notice>`, `<system-reminder>`,
 /// `<hc>`, `<goal_context>`, `<todo_context>`, and HTML comments `<!-- ... -->`) across
-/// newlines case-insensitively and collapses excess blank lines.
+/// newlines case-insensitively and collapses excess blank lines. An `<hc>` with a sender is only
+/// here if someone writes about it, and stays.
 pub fn strip_system_envelopes(raw: &str) -> String {
     let stripped = if raw.contains('<') {
-        RE_SYSTEM_ENVELOPES.replace_all(raw, "")
+        RE_SYSTEM_ENVELOPES.replace_all(raw, |found: &Captures| {
+            if RE_TERMINAL_TAG.is_match(&found[0]) { found[0].to_string() } else { String::new() }
+        })
     } else {
         std::borrow::Cow::Borrowed(raw)
     };
@@ -230,11 +240,14 @@ pub fn strip_system_envelopes(raw: &str) -> String {
 
 /// The text of a user turn, and the terminal it came from if a person didn't type it.
 fn user_message(raw: &str) -> (String, Option<String>) {
-    let Some(sender) = RE_TERMINAL_MESSAGE.captures(raw).map(|c| c[1].to_string()) else {
-        return (strip_system_envelopes(raw), None);
-    };
-    let unwrapped = RE_TERMINAL_MESSAGE.replace_all(raw, "$2");
-    (strip_system_envelopes(&unwrapped), Some(sender))
+    // With words around it, someone quotes such a message.
+    let sent = RE_TERMINAL_MESSAGE.captures(raw).filter(|c| {
+        strip_system_envelopes(&c[1]).is_empty() && strip_system_envelopes(&c[4]).is_empty()
+    });
+    match sent {
+        Some(c) => (strip_system_envelopes(&c[3]), Some(c[2].to_string())),
+        None => (strip_system_envelopes(raw), None),
+    }
 }
 
 /// Walks upward from `dir` looking for `.git/HEAD` (including worktree/submodule
@@ -1328,6 +1341,9 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
             "thinking_level_change" => {
                 if let Some(lvl) = non_empty_str(e.get("thinkingLevel")) {
                     apply_pi_effort(settings, &lvl);
+                    let set = non_empty_str(e.get("configured")).unwrap_or(lvl).to_ascii_lowercase();
+                    settings.effort_mode =
+                        if matches!(set.as_str(), "auto" | "off") { set } else { String::new() };
                 }
             }
             // omp notes when a call really begins: its message is only written once complete.
@@ -3604,6 +3620,17 @@ mod tests {
         assert_eq!(
             user_message("<hc>t10 exited (exit 1)</hc>\ncontinue"),
             ("continue".to_string(), None)
+        );
+        assert_eq!(
+            user_message("<system-reminder>x</system-reminder>\n<hc from=\"t1\">Hi</hc>\n"),
+            ("Hi".to_string(), Some("t1".to_string()))
+        );
+        // Who writes about such a message is still the one who wrote it.
+        let about = "It says <hc from=\"t1\">…</hc> there";
+        assert_eq!(user_message(about), (about.to_string(), None));
+        assert_eq!(
+            user_message(&format!("<hc from=\"t2\">{about}</hc>")),
+            (about.to_string(), Some("t2".to_string()))
         );
     }
 
