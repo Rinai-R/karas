@@ -4,6 +4,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
+use crate::briefing::with_memory;
 use crate::herdr::{HerdrClient, HerdrPane};
 
 pub struct Message {
@@ -14,6 +15,8 @@ pub struct Message {
     files: Vec<String>,
     /// The size of the terminal they are pasted into.
     size: Option<(u16, u16)>,
+    /// The session, if it is omp's, which may be a bot's with a memory.
+    omp: Option<HerdrPane>,
 }
 
 pub fn is_media(path: &str) -> bool {
@@ -29,12 +32,11 @@ pub fn quote_path(path: &str) -> String {
 impl Message {
     /// `files` are paths on the machine of the session.
     pub fn new(pane: Option<&HerdrPane>, text: &str, files: Vec<String>) -> Self {
-        let size = pane
-            .filter(|p| p.display_agent() == "omp" && p.blocked_kind.is_empty())
-            .map(|p| (p.cols, p.rows));
+        let omp = pane.filter(|p| p.display_agent() == "omp").cloned();
+        let size = omp.as_ref().filter(|p| p.blocked_kind.is_empty()).map(|p| (p.cols, p.rows));
         let (media, files) =
             files.into_iter().partition(|path| size.is_some() && is_media(path));
-        Self { text: text.to_string(), media, files, size }
+        Self { text: text.to_string(), media, files, size, omp }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -69,6 +71,10 @@ impl Message {
             if text.is_empty() { " ".to_string() } else { text }
         } else {
             self.mentioning(self.media.iter().chain(&self.files))
+        };
+        let text = match &self.omp {
+            Some(pane) => with_memory(pane, &text),
+            None => text.into(),
         };
         (client.send_text(address, &text), pasted)
     }

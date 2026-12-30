@@ -514,9 +514,7 @@ impl HerdrClient {
             return Ok(turn_of(&self.unless_it_asks(address, submit)?));
         }
         let sent = submit(self.connect()?)?;
-        // Agents do commands without a turn.
-        let command = text.trim_start().starts_with(['/', '!', '$', '#']);
-        if sent["started"] == false && !command {
+        if sent["started"] == false && !is_command(text) {
             self.expect_reaction(address, &sent)?;
         }
         Ok(turn_of(&sent))
@@ -1343,6 +1341,11 @@ fn read_bounded_line<R: BufRead>(reader: &mut R, out: &mut Vec<u8>, max_bytes: u
         reader.consume(len);
         total += len;
     }
+}
+
+/// Agents do these without a turn.
+pub(crate) fn is_command(text: &str) -> bool {
+    text.trim_start().starts_with(['/', '!', '$', '#'])
 }
 
 fn is_shell(program: &str) -> bool {
