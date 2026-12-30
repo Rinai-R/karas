@@ -1,3 +1,5 @@
+import { brokenEmbed } from './embed'
+
 /** How far behind what has arrived the text may be, in seconds, and how fast it goes at least while
  * any is waiting, in characters a second. */
 const BEHIND = 0.8
@@ -50,6 +52,12 @@ export function mend(text: string): string {
   if (/^\n*\|[^\n]*(\n[|\s:-]*)?$/.test(last)) {
     return text.slice(0, from)
   }
+  // A picture comes as a whole.
+  const tag = brokenEmbed(last)
+  if (tag >= 0 && !isOdd(last.slice(0, tag), /`/g)) {
+    last = last.slice(0, tag).trimEnd()
+  }
+  last = last.replace(/\s*!\[[^\][]*(\]\([^)\s]*|\])?$/, '')
   // The address of a link.
   last = last.replace(/!?\[([^\][]*)(\]\([^)\s]*|\])?$/, '$1')
   // One that just began means nothing yet, and any other gets its second half.

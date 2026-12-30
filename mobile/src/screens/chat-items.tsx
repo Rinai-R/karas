@@ -1,9 +1,10 @@
 import * as Clipboard from 'expo-clipboard'
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
 import { isSame, rows, voice, written, type Block, type Called } from '../desk/items'
-import type { Item, Sender, Step, StepDetail, Subagent } from '../desk/types'
+import { withoutMarks } from '../desk/pictures'
+import type { Item, Picture, Sender, Step, StepDetail, Subagent } from '../desk/types'
 import { clock, lasted, tr } from '../i18n'
 import { go } from '../nav'
 import { useSettings } from '../settings'
@@ -11,8 +12,9 @@ import { faint, useStyles, useTheme, type Theme } from '../theme'
 import { AgentIcon, BotFace } from '../ui/avatar'
 import { Press } from '../ui/basics'
 import { Icon, type IconName } from '../ui/icon'
-import { Code } from '../ui/markdown'
+import { AlbumContext, Code } from '../ui/markdown'
 import { Appear, Chevron, Fold, Spinner } from '../ui/motion'
+import { Thumbs, type Album } from '../ui/picture'
 import { said, toast } from '../ui/sheet'
 import { Written } from '../ui/written'
 
@@ -59,11 +61,13 @@ function summary(items: Item[]): string {
   const count = (does: Step['does']): number =>
     items.filter((item) => item.kind === 'step' && item.does === does).length
   const [read, edit, run, other] = [count('read'), count('edit'), count('run'), count('other')]
+  const pictures = items.reduce((sum, item) => sum + (item.pictures?.length ?? 0), 0)
   const parts = [
     read && tr(`read ${read}`, `阅读 ${read} 次`),
     edit && tr(`edited ${edit}`, `编辑 ${edit} 处`),
     run && tr(`ran ${run} ${run > 1 ? 'commands' : 'command'}`, `运行 ${run} 条命令`),
-    other && tr(`${other} other`, `其他 ${other} 步`)
+    other && tr(`${other} other`, `其他 ${other} 步`),
+    pictures && tr(`${pictures} ${pictures > 1 ? 'pictures' : 'picture'}`, `${pictures} 张图片`)
   ].filter(Boolean)
   const text = parts.join(' · ') || tr('thought', '思考过程')
   return text[0]!.toUpperCase() + text.slice(1)
@@ -120,6 +124,7 @@ function Detail({ source, item }: { source: Source; item: Item }) {
   }
   const command = detail.input?.command ?? detail.input?.cmd
   const input = typeof command === 'string' ? command : JSON.stringify(detail.input ?? {}, null, 2)
+  const result = (item.pictures && detail.said !== undefined ? detail.said : detail.result)?.trim()
   return (
     <>
       {detail.diffs?.length ? (
@@ -134,9 +139,7 @@ function Detail({ source, item }: { source: Source; item: Item }) {
       ) : (
         <Code text={input} most={200} />
       )}
-      {!!detail.result?.trim() && !detail.diffs?.length && (
-        <Code text={detail.result.trim().slice(0, 20_000)} most={280} />
-      )}
+      {!!result && !detail.diffs?.length && <Code text={result.slice(0, 20_000)} most={280} />}
     </>
   )
 }
@@ -172,6 +175,26 @@ function StepRow({ source, item }: { source: Source; item: Item }) {
   )
 }
 
+/** Steps below each other. The pictures of those that follow each other stand together, or five
+ * that were looked at would fill the screen. */
+function StepRows({ source, items }: { source: Source; items: Item[] }) {
+  const s = useStyles(make)
+  return items.map((item, at) => {
+    const pictures: Picture[] = []
+    if (item.pictures && !items[at + 1]?.pictures) {
+      for (let from = at; items[from]?.pictures; from--) {
+        pictures.unshift(...items[from]!.pictures!)
+      }
+    }
+    return (
+      <View key={item.id}>
+        <StepRow source={source} item={item} />
+        {pictures.length > 0 && <Thumbs album={{ ...source, pictures }} style={s.seen} />}
+      </View>
+    )
+  })
+}
+
 /** One quiet line for several steps, which unfolds into them. */
 function Folded({ items, start = false, children }: { items: Item[]; start?: boolean; children: ReactNode }) {
   const s = useStyles(make)
@@ -203,13 +226,11 @@ function Folded({ items, start = false, children }: { items: Item[]; start?: boo
 function Steps({ source, items }: { source: Source; items: Item[] }) {
   const { steps } = useSettings()
   if (items.length === 1) {
-    return <StepRow source={source} item={items[0]!} />
+    return <StepRows source={source} items={items} />
   }
   return (
     <Folded key={String(steps)} items={items} start={steps}>
-      {items.map((item) => (
-        <StepRow key={item.id} source={source} item={item} />
-      ))}
+      <StepRows source={source} items={items} />
     </Folded>
   )
 }
@@ -273,9 +294,16 @@ function Words({ text, few, long }: { text: string; few: number; long: boolean }
   )
 }
 
-function Images({ count }: { count: number }) {
+/** The pictures of a message, or how many there are if its computer doesn't give them. */
+function Images({ count, album }: { count: number; album?: Album }) {
   const s = useStyles(make)
   const theme = useTheme()
+  if (album?.pictures.length) {
+    return <Thumbs album={album} style={s.sent} />
+  }
+  if (!count) {
+    return null
+  }
   return (
     <View style={s.images}>
       <Icon name="Image" size={15} color={theme.textSecondary} />
@@ -284,16 +312,19 @@ function Images({ count }: { count: number }) {
   )
 }
 
-export function Bubble({ text: sent, images = 0, waiting, answers }: {
+export function Bubble({ text: sent, images = 0, album, waiting, answers }: {
   text: string
   images?: number
+  album?: Album
   waiting?: string
   /** The question it settles. */
   answers?: string
 }) {
   const s = useStyles(make)
   const theme = useTheme()
-  const { files, text } = written(sent)
+  const { files: all, text: words } = written(sent)
+  const files = all.filter((name) => !album?.pictures.some((picture) => picture.src?.endsWith(`/${name}`)))
+  const text = album?.pictures.length ? withoutMarks(words) : words
   return (
     <View style={s.mine}>
       <View style={[s.bubble, !!waiting && s.faint]}>
@@ -302,7 +333,7 @@ export function Bubble({ text: sent, images = 0, waiting, answers }: {
             {answers}
           </Text>
         )}
-        {images > 0 && <Images count={images} />}
+        <Images count={images} album={album} />
         {files.map((name, at) => (
           <View key={at} style={s.images}>
             <Icon name="Paperclip" size={15} color={theme.textSecondary} />
@@ -343,12 +374,14 @@ function Letter({ face, title, onOpen, children }: {
 }
 
 /** What a bot or another session told this one. */
-function SessionMessage({ sender, text, images, computer }: {
+function SessionMessage({ sender, text: sent, images, album, computer }: {
   sender: Sender
   text: string
   images: number
+  album?: Album
   computer: Computer
 }) {
+  const text = album?.pictures.length ? withoutMarks(sent) : sent
   const s = useStyles(make)
   const theme = useTheme()
   const { name, bot, agent, session } = sender
@@ -372,7 +405,7 @@ function SessionMessage({ sender, text, images, computer }: {
       onOpen={session ? () => go('Chat', { computer: computer.id, session }) : undefined}
     >
       <View style={s.letterBody}>
-        {images > 0 && <Images count={images} />}
+        <Images count={images} album={album} />
         {/* One line more than it would show isn't worth folding. */}
         {!!text && <Words text={text} few={4} long={rows(text, theme.text) > 5} />}
       </View>
@@ -439,6 +472,9 @@ const stepsOf = (blocks: Block[]): Item[] =>
 
 export const BlockView = memo(function BlockView({ block, source }: { block: Block; source: Source }) {
   const s = useStyles(make)
+  const pictures = block.kind === 'item' ? block.item.pictures : undefined
+  const { computer, session } = source
+  const album = useMemo(() => pictures && { computer, session, pictures }, [computer, session, pictures])
   if (block.kind === 'steps') {
     return <Steps source={source} items={block.items} />
   }
@@ -447,7 +483,7 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
       <Folded items={stepsOf(block.blocks)}>
         {block.blocks.map((inner) =>
           inner.kind === 'steps' ? (
-            inner.items.map((item) => <StepRow key={item.id} source={source} item={item} />)
+            <StepRows key={inner.id} source={source} items={inner.items} />
           ) : (
             <BlockView key={inner.id} block={inner} source={source} />
           )
@@ -464,20 +500,22 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
         case 'topic':
           return <TopicCall call={by.call} computer={source.computer} />
         case 'session':
-          return <SessionMessage sender={by.sender} text={text} images={images} computer={source.computer} />
+          return <SessionMessage sender={by.sender} text={text} images={images} album={album} computer={source.computer} />
         case 'user':
-          return <Bubble text={text} images={images} />
+          return <Bubble text={text} images={images} album={album} />
       }
     }
     case 'assistant':
       return (
         <View style={s.answer}>
-          <Written
-            id={`${source.session}/${item.id}`}
-            text={item.text}
-            fresh={!source.known.has(item.id)}
-            foot={block.last && <Foot text={item.text} time={item.time} />}
-          />
+          <AlbumContext value={album}>
+            <Written
+              id={`${source.session}/${item.id}`}
+              text={item.text}
+              fresh={!source.known.has(item.id)}
+              foot={block.last && <Foot text={item.text} time={item.time} />}
+            />
+          </AlbumContext>
         </View>
       )
     case 'notice':
@@ -559,6 +597,8 @@ const make = (t: Theme) =>
     stepWhat: { color: t.textMuted },
     small: { fontSize: 12.5, lineHeight: 17, color: t.textMuted, fontVariant: ['tabular-nums'] },
     agent: { flex: 1, fontSize: 14 * t.text, fontWeight: '500', color: t.textPrimary },
+    seen: { marginLeft: 23, marginBottom: 8 },
+    sent: { marginVertical: 4 },
     inside: { marginLeft: 7, paddingLeft: 14, borderLeftWidth: 1, borderLeftColor: t.separator },
     loading: { padding: 12 },
     quiet: { paddingVertical: 8, fontSize: 13 * t.text, color: t.textMuted },

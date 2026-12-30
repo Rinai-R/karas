@@ -1,8 +1,10 @@
 pub mod activity;
 pub mod asks;
+pub mod blobs;
 pub mod briefing;
 pub mod config;
 pub mod core_setup;
+pub mod embed;
 pub mod far;
 pub mod herdr;
 mod hooks;

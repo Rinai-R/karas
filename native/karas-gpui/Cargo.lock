@@ -3096,6 +3096,7 @@ dependencies = [
  "libc",
  "log",
  "parking_lot",
+ "pulldown-cmark",
  "regex",
  "rusqlite",
  "serde",
