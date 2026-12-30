@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
     Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
-    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, StyledText, div, hsla,
-    img, prelude::*, px, relative,
+    ImageSource, MouseButton, ObjectFit, RenderImage, ScrollDelta, SharedString, StyledText, div,
+    hsla, img, prelude::*, px, relative,
 };
 use karas_core::briefing::{MISSING, MISSING_ZH, STALE, STALE_ZH};
 use karas_core::config::KarasConfig;
@@ -1048,6 +1048,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             render_markdown_message(text, &mctx)
                         },
                         on_set_open: p.cb.on_set_open.clone(),
+                        on_open_lightbox: p.cb.on_open_lightbox.clone(),
                     };
                     // Steps belong to what was said before them.
                     if said_before && let Some(gap) = gaps.last_mut() {
@@ -2967,6 +2968,31 @@ fn render_user_message(
         .into_any_element()
 }
 
+/// A small picture that opens when it is clicked.
+pub(crate) fn picture_thumb(
+    key: String,
+    render: Arc<RenderImage>,
+    (width, height): (f32, f32),
+    fit: ObjectFit,
+    th: KarasTheme,
+    on_open: impl Fn() + 'static,
+) -> AnyElement {
+    div()
+        .key(SharedString::from(key))
+        .w(px(width))
+        .h(px(height))
+        .rounded(px(9.0))
+        .overflow_hidden()
+        .border_1()
+        .border_color(with_alpha(th.border, 0.85))
+        .bg(th.code_bg)
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.border_color(th.primary))
+        .on_click(move |_, _, _| on_open())
+        .child(img(ImageSource::Render(render)).size_full().rounded(px(8.0)).object_fit(fit))
+        .into_any_element()
+}
+
 /// The pictures of a message (blob:sha256, data:image, or local paths) as thumbnails, and whether
 /// any of them could be read.
 fn render_message_images(
@@ -2997,34 +3023,17 @@ fn render_message_images(
             let cw = cached.width;
             let ch = cached.height;
             let title_lb = format!("{} #{} ({cw}×{ch})", tr(lang, "Image", "图片"), idx + 1);
-            img_els.push(
-                div()
-                    .key(SharedString::from(format!("usr-img-{msg_id}-{idx}")))
-                    .w(px(thumb_w))
-                    .h(px(thumb_h))
-                    .rounded(px(9.0))
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(with_alpha(th.border, 0.85))
-                    .bg(th.code_bg)
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.border_color(th.primary))
-                    .on_click(move |_, _, _| {
-                        lb(LightboxItem {
-                            title: title_lb.clone(),
-                            render: render_for_lb.clone(),
-                            width: cw,
-                            height: ch,
-                            source_path: None,
-                        });
-                    })
-                    .child(
-                        img(ImageSource::Render(cached.render))
-                            .size_full()
-                            .object_fit(ObjectFit::Cover),
-                    )
-                    .into_any_element(),
-            );
+            let key = format!("usr-img-{msg_id}-{idx}");
+            let thumb = picture_thumb(key, cached.render, (thumb_w, thumb_h), ObjectFit::Cover, th, move || {
+                lb(LightboxItem {
+                    title: title_lb.clone(),
+                    render: render_for_lb.clone(),
+                    width: cw,
+                    height: ch,
+                    source_path: None,
+                });
+            });
+            img_els.push(thumb);
         } else {
             // Clean compact fallback badge — never dump raw 70-character sha256 blob hashes!
             img_els.push(

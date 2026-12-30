@@ -25,9 +25,9 @@ use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
 use crate::mark::Key;
-use crate::chat_selection::{SelectableText, selectable_block};
+use crate::chat_selection::{SelectableText, selectable_block, selectable_plain_text};
 use crate::components::svg_icon;
-use crate::image_cache::load_local_file_image;
+use crate::image_cache::{load_data_url_image, load_local_file_image};
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
 use crate::rich_media::{
@@ -359,10 +359,61 @@ fn render_openui_segment(
 // Markdown AST parsing via pulldown-cmark 0.13
 // ---------------------------------------------------------------------------
 
-#[derive(Clone)]
+#[derive(Default, Clone)]
 struct InlineImage {
     dest_url: String,
     alt: String,
+    /// As an `<img>` asks for.
+    width: Option<Extent>,
+    height: Option<Extent>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Extent {
+    Px(f32),
+    /// Of the letters' size.
+    Em(f32),
+    /// Of the most a picture may take.
+    Share(f32),
+}
+
+impl Extent {
+    fn read(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let digits = text.trim_end_matches(|c: char| !c.is_ascii_digit() && c != '.');
+        let value = digits.parse::<f32>().ok().filter(|value| *value > 0.0)?;
+        match &text[digits.len()..] {
+            "" | "px" => Some(Self::Px(value)),
+            "%" | "vw" | "vh" => Some(Self::Share(value / 100.0)),
+            "em" | "rem" => Some(Self::Em(value)),
+            "ch" => Some(Self::Em(value / 2.0)),
+            _ => None,
+        }
+    }
+
+    fn px(self, most: f32, font_size: f32) -> f32 {
+        match self {
+            Self::Px(value) => value,
+            Self::Em(value) => value * font_size,
+            Self::Share(share) => share * most,
+        }
+    }
+}
+
+/// How big a picture of this size shows.
+fn shown_size(image: &InlineImage, (width, height): (f32, f32), font_size: f32) -> (f32, f32) {
+    const MAX_W: f32 = 560.0;
+    const MAX_H: f32 = 420.0;
+    let asked_w = image.width.map(|w| w.px(MAX_W, font_size));
+    let asked_h = image.height.map(|h| h.px(MAX_H, font_size));
+    let (w, h) = match (asked_w, asked_h) {
+        (Some(w), Some(h)) => (w, h),
+        (Some(w), None) => (w, w * height / width),
+        (None, Some(h)) => (h * width / height, h),
+        (None, None) => (width, height),
+    };
+    let scale = (MAX_W / w).min(MAX_H / h).min(1.0);
+    ((w * scale).max(24.0), (h * scale).max(24.0))
 }
 
 #[derive(Default, Clone)]
@@ -669,18 +720,177 @@ fn is_line_break_tag(html: &str) -> bool {
         .is_some_and(|t| t.trim_end_matches('/').trim().eq_ignore_ascii_case("br"))
 }
 
+/// What a tag of HTML puts into a message.
+enum Embed {
+    Image(InlineImage),
+    /// An `<iframe>`, which is only linked.
+    Page { url: String, title: String },
+}
+
+enum TagRead {
+    /// With how long the tag is.
+    Embed(Embed, usize),
+    /// The text ends within it.
+    Unfinished,
+    Other,
+}
+
+/// Reads the `<img>` or `<iframe>` that `html` starts with.
+fn read_embed(html: &str) -> TagRead {
+    let Some(inner) = html.strip_prefix('<') else { return TagRead::Other };
+    let name = &inner[..inner.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(inner.len())];
+    let is = |tag: &str| name.eq_ignore_ascii_case(tag);
+    if !is("img") && !is("iframe") {
+        let begun = !name.is_empty() && name.len() == inner.len();
+        let begins = |tag: &str| tag.starts_with(&name.to_ascii_lowercase());
+        return if begun && (begins("img") || begins("iframe")) { TagRead::Unfinished } else { TagRead::Other };
+    }
+    let mut rest = &inner[name.len()..];
+    if !rest.is_empty() && !rest.starts_with(|c: char| c.is_whitespace() || "/>".contains(c)) {
+        return TagRead::Other;
+    }
+    let mut said: HashMap<String, String> = HashMap::new();
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
+        if rest.is_empty() {
+            return TagRead::Unfinished;
+        }
+        if let Some(after) = rest.strip_prefix('>') {
+            let mut take = |key: &str| said.remove(key).unwrap_or_default();
+            let (src, title) = (take("src").trim().to_string(), take("title"));
+            let embed = if is("img") {
+                let alt = Some(take("alt")).filter(|alt| !alt.is_empty()).unwrap_or(title);
+                let [width, height] = ["width", "height"].map(|key| Extent::read(&take(key)));
+                Embed::Image(InlineImage { dest_url: src, alt, width, height })
+            } else {
+                let title = Some(title).filter(|title| !title.trim().is_empty());
+                Embed::Page { title: title.unwrap_or_else(|| src.clone()), url: src }
+            };
+            return TagRead::Embed(embed, html.len() - after.len());
+        }
+        let in_key = |c: char| c.is_ascii_alphanumeric() || "-_:.@".contains(c);
+        let (key, after) = rest.split_at(rest.find(|c| !in_key(c)).unwrap_or(rest.len()));
+        if key.is_empty() {
+            return TagRead::Other;
+        }
+        rest = after;
+        let mut value = "";
+        if let Some(after) = rest.trim_start().strip_prefix('=') {
+            let after = after.trim_start();
+            let quote = after.chars().next().filter(|c| "\"'".contains(*c));
+            let end = match quote {
+                Some(quote) => after[1..].find(quote).map(|at| at + 1),
+                None => after.find(|c: char| c.is_whitespace() || c == '>'),
+            };
+            let Some(end) = end else { return TagRead::Unfinished };
+            let skip = usize::from(quote.is_some());
+            (value, rest) = (&after[skip..end], &after[end + skip..]);
+        }
+        said.entry(key.to_ascii_lowercase()).or_insert_with(|| plain_html(value));
+    }
+}
+
+/// An attribute's value without entities.
+fn plain_html(value: &str) -> String {
+    let marks = [("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")];
+    marks.iter().fold(value.to_string(), |text, (entity, mark)| text.replace(entity, mark))
+}
+
+enum HtmlPart {
+    Words(String),
+    Embed(Embed),
+}
+
+/// What a block of HTML shows, without its other tags. `None` if it embeds nothing.
+fn read_html_block(html: &str) -> Option<Vec<HtmlPart>> {
+    let (mut parts, mut words, mut rest) = (Vec::new(), String::new(), html);
+    let mut embeds = false;
+    while let Some(at) = rest.find('<') {
+        words.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if rest.starts_with("<!--") {
+            rest = rest.split_once("-->").map_or("", |(_, after)| after);
+            continue;
+        }
+        match read_embed(rest) {
+            TagRead::Embed(embed, len) => {
+                embeds = true;
+                parts.push(HtmlPart::Words(std::mem::take(&mut words)));
+                parts.push(HtmlPart::Embed(embed));
+                rest = &rest[len..];
+            }
+            TagRead::Unfinished => rest = "",
+            TagRead::Other => {
+                let is_tag = rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/');
+                let end = rest.find('>').filter(|_| is_tag).map_or(1, |end| end + 1);
+                match &rest[..end] {
+                    "<" => words.push('<'),
+                    tag if is_line_break_tag(tag) => words.push_str("  \n"),
+                    _ => {}
+                }
+                rest = &rest[end..];
+            }
+        }
+    }
+    words.push_str(rest);
+    parts.push(HtmlPart::Words(words));
+    embeds.then_some(parts)
+}
+
+/// Where the text ends within a tag that would embed something, as it does while it is written.
+fn unfinished_embed(input: &str, opts: Options) -> Option<usize> {
+    let mut at = input.rfind("\n\n").map_or(0, |at| at + 2);
+    while let Some(next) = input[at..].find('<') {
+        let start = at + next;
+        at = match read_embed(&input[start..]) {
+            TagRead::Embed(_, len) => start + len,
+            TagRead::Unfinished if !is_code(input, start, opts) => return Some(start),
+            _ => start + 1,
+        };
+    }
+    None
+}
+
+fn is_code(input: &str, at: usize, opts: Options) -> bool {
+    Parser::new_ext(input, opts).into_offset_iter().any(|(event, range)| {
+        matches!(event, Event::Code(_) | Event::Start(Tag::CodeBlock(_))) && range.contains(&at)
+    })
+}
+
+fn push_embed(buf: &mut InlineBuf, embed: Embed, th: KarasTheme) {
+    match embed {
+        Embed::Image(image) => buf.images.push(image),
+        Embed::Page { url, title } => {
+            let link = InlineState { links: vec![url], ..Default::default() };
+            buf.push_styled(&title, link.current_highlight(th, false), false, link.current_link());
+        }
+    }
+}
+
 fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
     let opts = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_MATH;
     let input = space_cjk_emphasis(input);
-    let parser = Parser::new_ext(&input, opts);
+    let unfinished = unfinished_embed(&input, opts).unwrap_or(usize::MAX);
 
     let mut stack: Vec<Container> = vec![Container::Root(Vec::new())];
     let mut inline = InlineState::default();
+    let mut html = String::new();
 
-    for event in parser {
+    for (mut event, range) in Parser::new_ext(&input, opts).into_offset_iter() {
+        if range.end > unfinished && !matches!(stack.last(), Some(Container::CodeBlock { .. })) {
+            match &mut event {
+                Event::Text(text) => {
+                    let kept = text.get(..unfinished.saturating_sub(range.start)).unwrap_or_default();
+                    *text = kept.to_string().into();
+                }
+                Event::Start(_) | Event::End(_) | Event::Html(_) => {}
+                _ if range.start >= unfinished => continue,
+                _ => {}
+            }
+        }
         match event {
             Event::Start(tag) => match tag {
                 Tag::Paragraph => stack.push(Container::Paragraph(InlineBuf::default())),
@@ -752,6 +962,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 Tag::Image { dest_url, .. } => {
                     inline.image = Some((dest_url.into_string(), String::new()));
                 }
+                Tag::HtmlBlock => html.clear(),
                 _ => {}
             },
             Event::End(tag_end) => match tag_end {
@@ -844,9 +1055,34 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                     if let Some((dest_url, alt)) = inline.image.take()
                         && let Some(buf) = current_inline_mut(&mut stack)
                     {
-                        buf.images.push(InlineImage { dest_url, alt });
+                        buf.images.push(InlineImage { dest_url, alt, ..Default::default() });
                     }
                 }
+                TagEnd::HtmlBlock => match read_html_block(&html) {
+                    Some(parts) => {
+                        for part in parts {
+                            match part {
+                                // Meant as Markdown, though right below a tag it is none.
+                                HtmlPart::Words(words) => {
+                                    for block in parse_markdown_blocks(words.trim(), th) {
+                                        push_block(&mut stack, block);
+                                    }
+                                }
+                                HtmlPart::Embed(embed) => {
+                                    let mut buf = InlineBuf::default();
+                                    push_embed(&mut buf, embed, th);
+                                    push_block(&mut stack, Block::Paragraph(buf));
+                                }
+                            }
+                        }
+                    }
+                    None if range.end > unfinished => {}
+                    None => {
+                        if let Some(buf) = current_inline_mut(&mut stack) {
+                            buf.push_styled(&html, None, false, None);
+                        }
+                    }
+                },
                 _ => {}
             },
             Event::Text(text) => {
@@ -922,10 +1158,15 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                     *task = Some(checked);
                 }
             }
-            Event::InlineHtml(html) | Event::Html(html) => {
+            Event::Html(line) => html.push_str(&line),
+            Event::InlineHtml(html) => {
                 if let Some(buf) = current_inline_mut(&mut stack) {
-                    let text = if is_line_break_tag(&html) { "\n" } else { &html };
-                    buf.push_styled(text, None, false, None);
+                    match read_embed(&html) {
+                        TagRead::Embed(embed, _) => push_embed(buf, embed, th),
+                        _ if html.eq_ignore_ascii_case("</iframe>") => {}
+                        _ if is_line_break_tag(&html) => buf.push_styled("\n", None, false, None),
+                        _ => buf.push_styled(&html, None, false, None),
+                    }
                 }
             }
             _ => {}
@@ -972,7 +1213,8 @@ fn render_inline(
         parts.push(render_inline_image(image, mctx, id_counter));
     }
 
-    if parts.len() == 1 {
+    // A picture on its own would be stretched to the whole width.
+    if parts.len() == 1 && buf.images.is_empty() {
         parts.pop().unwrap()
     } else {
         div()
@@ -995,24 +1237,27 @@ fn render_inline_image(
     let idx = *id_counter;
     *id_counter += 1;
 
-    if let Some(path) = resolve_image_path(&image.dest_url, mctx.cwd) {
-        let open_target = path.to_string_lossy().into_owned();
+    let lower = image.dest_url.get(..8).unwrap_or(&image.dest_url).to_ascii_lowercase();
+    if !lower.starts_with("http://") && !lower.starts_with("https://") {
+        let path = resolve_image_path(&image.dest_url, mctx.cwd);
+        let open_target = path.as_ref().map(|path| path.to_string_lossy().into_owned());
         let file_name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| open_target.clone());
+            .as_ref()
+            .and_then(|path| path.file_name()?.to_str())
+            .unwrap_or(tr(mctx.lang, "Image", "图片"))
+            .to_string();
+        let cached = match &path {
+            Some(path) => load_local_file_image(path),
+            None => load_data_url_image(&image.dest_url),
+        };
 
-        if let Some(cached) = load_local_file_image(&path) {
-            const MAX_W: f32 = 560.0;
-            const MAX_H: f32 = 420.0;
-            let orig_w = cached.width as f32;
-            let orig_h = cached.height as f32;
-            let scale = (MAX_W / orig_w).min(MAX_H / orig_h).min(1.0);
-            let disp_w = (orig_w * scale).max(24.0);
-            let disp_h = (orig_h * scale).max(24.0);
+        if let Some(cached) = cached {
+            let (disp_w, disp_h) =
+                shown_size(image, (cached.width as f32, cached.height as f32), mctx.font_size);
 
-            let caption = if !image.alt.trim().is_empty() && image.alt.trim() != file_name {
+            let caption = if path.is_none() && !image.alt.trim().is_empty() {
+                image.alt.trim().to_string()
+            } else if !image.alt.trim().is_empty() && image.alt.trim() != file_name {
                 format!("{} · {}", file_name, image.alt.trim())
             } else {
                 file_name.clone()
@@ -1022,7 +1267,7 @@ fn render_inline_image(
                 render: cached.render.clone(),
                 width: cached.width,
                 height: cached.height,
-                source_path: Some(open_target),
+                source_path: open_target,
             };
             let on_lb = mctx.on_open_lightbox.clone();
 
@@ -1032,7 +1277,7 @@ fn render_inline_image(
                     mctx.message_id, idx
                 )))
                 .self_start()
-                .max_w(px(MAX_W + 16.0))
+                .max_w_full()
                 .flex()
                 .flex_col()
                 .gap(px(5.0))
@@ -1076,12 +1321,14 @@ fn render_inline_image(
                 .into_any_element();
         }
 
-        // Resolved local path but image could not be decoded / found: render clickable chip.
-        let label = if !image.alt.trim().is_empty() {
-            format!("{} ({})", image.alt.trim(), file_name)
-        } else {
-            file_name
+        // Could not be decoded or found: render a chip that says so.
+        let name = match image.alt.trim() {
+            "" => file_name,
+            alt if path.is_none() || alt == file_name => alt.to_string(),
+            alt => format!("{alt} ({file_name})"),
         };
+        let label = format!("{name} · {}", tr(mctx.lang, "can't be shown", "图片无法显示"));
+        let label = selectable_plain_text(format!("md-sel-{}-{idx}", mctx.message_id), label, th);
         return div()
             .key(SharedString::from(format!(
                 "md-img-missing-{}-{}",
@@ -1100,11 +1347,10 @@ fn render_inline_image(
             .border_color(th.border)
             .text_size(px(12.0))
             .text_color(th.muted_fg)
-            .cursor_pointer()
-            .on_click(move |_ev, _win, _cx| {
-                open_external_path(&open_target);
+            .when_some(open_target, |d, path| {
+                d.cursor_pointer().on_click(move |_ev, _win, _cx| open_external_path(&path))
             })
-            .child(svg_icon("icons/file-text.svg", 12.0, th.muted_fg))
+            .child(svg_icon("icons/image.svg", 12.0, th.muted_fg))
             .child(label)
             .into_any_element();
     }
@@ -1770,6 +2016,70 @@ mod tests {
         }
         // Code is never rewritten.
         assert!(first_paragraph("运行`a**“b”**c`即可").text.contains("a**“b”**c"));
+    }
+
+    /// The words and pictures of a message, without its code.
+    fn shown(md: &str) -> (String, Vec<String>) {
+        fn look(blocks: &[Block], words: &mut Vec<String>, pictures: &mut Vec<String>) {
+            for block in blocks {
+                match block {
+                    Block::Paragraph(buf) | Block::Heading { content: buf, .. } => {
+                        words.push(buf.text.trim().to_string());
+                        pictures.extend(buf.images.iter().map(|image| image.dest_url.clone()));
+                    }
+                    Block::BlockQuote(inner) => look(inner, words, pictures),
+                    Block::List { items, .. } => {
+                        items.iter().for_each(|item| look(&item.blocks, words, pictures));
+                    }
+                    Block::CodeBlock { code, .. } => words.push(format!("code:{}", code.trim())),
+                    _ => {}
+                }
+            }
+        }
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        let (mut words, mut pictures) = (Vec::new(), Vec::new());
+        look(&parse_markdown_blocks(md, th), &mut words, &mut pictures);
+        words.retain(|w| !w.is_empty());
+        (words.join("|"), pictures)
+    }
+
+    #[test]
+    fn a_picture_never_shows_its_source_while_it_is_written() {
+        for (before, tag) in [
+            ("Look:\n\n", "<img src=\"a b.png\" alt='x > y' width=\"50%\">"),
+            ("Look: ", "<img src=\"a.png\" alt=\"*a* <b `c`\" />"),
+            ("- Look:\n\n  ", "<iframe\n  src=\"https://example.com\" title=\"Demo\">"),
+            ("<p align=\"center\">Look:\n", "<img src=a.png>"),
+        ] {
+            let whole = format!("{before}{tag}");
+            for end in before.len() + 2..whole.len() {
+                let (words, pictures) = shown(&whole[..end]);
+                assert!(["Look:", ""].contains(&words.as_str()), "{words:?} of {:?}", &whole[..end]);
+                assert!(pictures.is_empty());
+            }
+            let (words, pictures) = shown(&whole);
+            assert!(!words.contains('<') && (pictures.len() == 1 || words.contains("Demo")), "{words}");
+        }
+    }
+
+    #[test]
+    fn only_pictures_are_taken_for_pictures() {
+        let words = |md: &str| shown(md).0.replace('\u{202F}', "");
+        for md in [
+            "Use `<img src=\"` for that.",
+            "An <img tag, then. More of it.",
+            "a <image> b",
+            "1 < 2 and <i",
+        ] {
+            let expected = md.replace('`', "").replace(" and <i", " and");
+            assert_eq!(words(md), expected);
+        }
+        let code = "<img src=\"a.png\">";
+        assert_eq!(shown(&format!("```html\n{code}\n```")), (format!("code:{code}"), vec![]));
+        assert_eq!(shown("```html\n<img src=\"a").0, "code:<img src=\"a");
+        assert_eq!(shown(&format!("<!-- {code} -->")), (String::new(), vec![]));
+        assert_eq!(shown(&format!("{code}\n**Below** it")), ("Below it".into(), vec!["a.png".into()]));
+        assert_eq!(shown("| a |\n| --- |\n| b |\n\n<img alt=\"x\">").1, [""]);
     }
 
     #[test]

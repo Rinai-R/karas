@@ -372,11 +372,15 @@ fn tool_call(part: &mut Value, at: i64) -> ToolCall {
         diff.text = said.collect::<Vec<_>>().join("\n");
     }
     let (diff_added, diff_removed) = compute_tool_diff(&name, &input, Some(details));
+    let files = state["attachments"].as_array().into_iter().flatten();
+    let pictures = files.filter(|file| file["mime"].as_str().is_some_and(|m| m.starts_with("image/")));
+    let images = pictures.map(|file| file["url"].as_str().unwrap_or_default().into()).collect();
     let mut call = ToolCall {
         id,
         summary: summarize_tool(&name, &input, diff_added, diff_removed),
         name,
         input,
+        images,
         is_error: failed || exit.is_some(),
         done,
         diff_added,
@@ -495,6 +499,10 @@ mod tests {
                 "input": { "filePath": "/work/a.rs" },
                 "output": "<content>\n1: old();\n</content>",
                 "metadata": { "display": { "type": "file", "text": "old();" } },
+                "attachments": [
+                    { "type": "file", "mime": "application/pdf", "url": "data:application/pdf;base64,AA" },
+                    { "type": "file", "mime": "image/png", "url": "data:image/png;base64,AA" },
+                ],
                 "time": { "start": 1500, "end": 1700 },
             })),
             tool("bash", json!({
@@ -543,6 +551,7 @@ mod tests {
         let result = |name: &str| (call(name).result.as_deref(), call(name).is_error);
         assert_eq!(result("Read"), (Some("old();"), false));
         assert_eq!(call("Read").elapsed_ms(0), Some(200));
+        assert_eq!(call("Read").images, ["data:image/png;base64,AA".into()]);
         assert_eq!(result("Bash"), (Some("hi\n\nCommand exited with code 3"), true));
         assert_eq!(result("Task"), (Some("Found it."), false));
         assert_eq!(result("Glob"), (Some("no such folder"), true));
