@@ -151,12 +151,14 @@ export class Computer {
     }
   }
 
-  /** Asks once. `on` hears what comes before the last answer, and `more` follows the request. */
+  /** Asks once. `on` hears what comes before the last answer, and `more` follows the request.
+   * `onBytes` gets the bytes that follow an answer. */
   ask<T = unknown>(
     method: string,
     params: object = {},
     on?: (value: T) => void,
-    more: Uint8Array[] = []
+    more: Uint8Array[] = [],
+    onBytes?: (piece: Uint8Array) => void
   ): Promise<T> {
     return new Promise((resolve, reject) => {
       let stream: RemoteStream | undefined
@@ -170,7 +172,10 @@ export class Computer {
       }
       let last: Answer | undefined
       stream.onData = (data) => {
-        last = JSON.parse(data as string) as Answer
+        if (typeof data !== 'string') {
+          return onBytes?.(data)
+        }
+        last = JSON.parse(data) as Answer
         if (last.ok !== undefined) {
           on?.(last.ok as T)
         }

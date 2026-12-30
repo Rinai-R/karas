@@ -1,18 +1,61 @@
 import * as Clipboard from 'expo-clipboard'
 import MarkdownIt from 'markdown-it'
 import cjk from 'markdown-it-cjk-friendly'
-import { memo, useMemo, useState, type ReactNode } from 'react'
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
+import { Linking, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import { keyOf, readEmbed } from '../desk/embed'
+import type { Picture } from '../desk/types'
 import { tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Press } from './basics'
 import { Icon } from './icon'
+import { Shown, openPicture, type Album } from './picture'
 import { toast } from './sheet'
 
 type Token = ReturnType<MarkdownIt['parse']>[number]
 type Node = { token: Token; children: Node[] }
 
 const markdown = new MarkdownIt({ linkify: true, breaks: true }).use(cjk)
+
+// Files are named by their paths, as `![](file:///tmp/a.png)`.
+const isValid = markdown.validateLink
+markdown.validateLink = (url) => /^file:\/\//i.test(url) || isValid(url)
+
+/** `<img>` is a picture as `![]()` is, and `<iframe>` a link. Other HTML stays as it is written. */
+markdown.inline.ruler.before('autolink', 'embed', (state, silent) => {
+  if (state.src[state.pos] !== '<') {
+    return false
+  }
+  const closing = /^<\/iframe\s*>/i.exec(state.src.slice(state.pos, state.pos + 16))
+  const read = closing ? undefined : readEmbed(state.src, state.pos)
+  if (!closing && !read) {
+    return false
+  }
+  if (!silent && read?.embed.kind === 'image') {
+    const token = state.push('image', 'img', 0)
+    token.content = read.embed.alt
+    token.attrs = [['src', read.embed.src], ['width', read.embed.width]]
+  } else if (!silent && read?.embed.kind === 'page') {
+    state.push('link_open', 'a', 1).attrs = [['href', read.embed.url]]
+    state.push('text', '', 0).content = read.embed.title
+    state.push('link_close', 'a', -1)
+  }
+  state.pos = closing ? state.pos + closing[0].length : read!.end
+  return true
+})
+
+/** The pictures of the message that is drawn, and where they are fetched from. */
+export const AlbumContext = createContext<Album | undefined>(undefined)
+
+/** What the computer told of the picture a token stands for. It tells of none on the web, and an
+ * older one of none at all. */
+function told(token: Token, album: Album | undefined): Picture | undefined {
+  if (token.type !== 'image' || !album?.pictures.length) {
+    return undefined
+  }
+  const key = keyOf(token.attrGet('src') ?? '', markdown.normalizeLink)
+  return album.pictures.find((picture) => picture.src && keyOf(picture.src, markdown.normalizeLink) === key)
+}
 
 /** Tells names that are called with an `@` from other text. They are given as `names`. */
 markdown.core.ruler.push('mentions', (state) => {
@@ -116,17 +159,61 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
           </Text>
         )
       }
-      case 'image': {
-        const url = token.attrGet('src') ?? ''
-        return (
-          <Text key={key} style={s.link} onPress={() => openLink(url)}>
-            {token.content || url}
-          </Text>
-        )
-      }
+      case 'image':
+        return <Named key={key} token={token} s={s} />
       default:
         return token.content
     }
+  })
+}
+
+/** A picture by its name, where none can be shown. */
+function Named({ token, s }: { token: Token; s: Styles }) {
+  const album = useContext(AlbumContext)
+  const picture = told(token, album)
+  const url = token.attrGet('src') ?? ''
+  const name = token.content || (/^data:/i.test(url) ? tr('Image', '图片') : url)
+  return (
+    <Text style={s.link} onPress={() => (picture ? openPicture(album!, picture, token.content) : openLink(url))}>
+      {name}
+    </Text>
+  )
+}
+
+const isGap = ({ token }: Node): boolean =>
+  token.type === 'softbreak' || token.type === 'hardbreak' || (token.type === 'text' && !token.content.trim())
+
+/** Words, and the pictures between them, which each stand on a line of their own. */
+function Flow({ nodes, s, style }: { nodes: Node[]; s: Styles; style: StyleProp<TextStyle> }) {
+  const album = useContext(AlbumContext)
+  const lines = (part: Node[], key?: number): ReactNode => (
+    <Text key={key} style={style} selectable>
+      {inline(part, s)}
+    </Text>
+  )
+  if (!nodes.some((node) => told(node.token, album))) {
+    return lines(nodes)
+  }
+  const parts: (Node[] | Node)[] = []
+  for (const node of nodes) {
+    const last = parts.at(-1)
+    if (told(node.token, album)) {
+      parts.push(node)
+    } else if (Array.isArray(last)) {
+      last.push(node)
+    } else if (!isGap(node)) {
+      parts.push([node])
+    }
+  }
+  return parts.map((part, key) => {
+    if (!Array.isArray(part)) {
+      const { token } = part
+      return <Shown key={key} album={album!} picture={told(token, album)!} alt={token.content} width={token.attrGet('width') ?? ''} />
+    }
+    while (isGap(part.at(-1)!)) {
+      part.pop()
+    }
+    return lines(part, key)
   })
 }
 
@@ -223,11 +310,7 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
     children.map((child, at) => <Block key={at} node={child} s={s} tight={close} />)
   switch (token.type) {
     case 'paragraph_open':
-      return (
-        <Text style={[s.text, !tight && s.apart]} selectable>
-          {inline(inlineOf(children[0]), s)}
-        </Text>
-      )
+      return <Flow nodes={inlineOf(children[0])} s={s} style={[s.text, !tight && s.apart]} />
     case 'heading_open':
       return (
         <Text style={[s.text, s.heading, token.tag === 'h1' && s.h1, token.tag === 'h2' && s.h2]} selectable>
@@ -266,11 +349,7 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
     case 'hr':
       return <View style={s.rule} />
     case 'inline':
-      return (
-        <Text style={s.text} selectable>
-          {inline(inlineOf(node), s)}
-        </Text>
-      )
+      return <Flow nodes={inlineOf(node)} s={s} style={s.text} />
     default:
       return children.length ? <>{blocks()}</> : <Text style={s.text}>{token.content}</Text>
   }

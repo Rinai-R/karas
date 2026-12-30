@@ -90,7 +90,18 @@ export type Subagent = {
   ended: number | null
 }
 
-export type Item = { id: string; time: string } & (
+/** A picture of a conversation, which its computer gives for the id. */
+export type Picture = {
+  id: string
+  /** What stands for it in the text, if something does. */
+  src: string | null
+  /** Unknown if it can't be read. */
+  width: number | null
+  height: number | null
+}
+
+/** An older computer tells of no `pictures`. */
+export type Item = { id: string; time: string; pictures?: Picture[] } & (
   | { kind: 'user'; text: string; images: number; sender: string }
   | { kind: 'assistant' | 'notice' | 'error'; text: string }
   | { kind: 'thinking' }
@@ -115,6 +126,8 @@ export type StepDetail = {
   text?: string
   input?: Record<string, unknown>
   result?: string
+  /** The same without what stands for its pictures. An older computer doesn't tell it. */
+  said?: string | null
   diffs?: { path: string; text: string }[]
 }
 

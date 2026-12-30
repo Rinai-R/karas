@@ -14,6 +14,9 @@ use gpui::{
     SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle, div, img,
     prelude::*, px, relative,
 };
+use karas_core::embed::{
+    Embed, Extent, HtmlPart, TagRead, is_line_break_tag, is_web, read_embed, read_html_block,
+};
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
     FileCardRef, OpenUiNode, extract_file_cards, parse_openui, resolve_image_path,
@@ -368,38 +371,6 @@ struct InlineImage {
     height: Option<Extent>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Extent {
-    Px(f32),
-    /// Of the letters' size.
-    Em(f32),
-    /// Of the most a picture may take.
-    Share(f32),
-}
-
-impl Extent {
-    fn read(text: &str) -> Option<Self> {
-        let text = text.trim();
-        let digits = text.trim_end_matches(|c: char| !c.is_ascii_digit() && c != '.');
-        let value = digits.parse::<f32>().ok().filter(|value| *value > 0.0)?;
-        match &text[digits.len()..] {
-            "" | "px" => Some(Self::Px(value)),
-            "%" | "vw" | "vh" => Some(Self::Share(value / 100.0)),
-            "em" | "rem" => Some(Self::Em(value)),
-            "ch" => Some(Self::Em(value / 2.0)),
-            _ => None,
-        }
-    }
-
-    fn px(self, most: f32, font_size: f32) -> f32 {
-        match self {
-            Self::Px(value) => value,
-            Self::Em(value) => value * font_size,
-            Self::Share(share) => share * most,
-        }
-    }
-}
-
 /// How big a picture of this size shows.
 fn shown_size(image: &InlineImage, (width, height): (f32, f32), font_size: f32) -> (f32, f32) {
     const MAX_W: f32 = 560.0;
@@ -713,130 +684,6 @@ fn space_cjk_emphasis(input: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-fn is_line_break_tag(html: &str) -> bool {
-    html.trim()
-        .strip_prefix('<')
-        .and_then(|t| t.strip_suffix('>'))
-        .is_some_and(|t| t.trim_end_matches('/').trim().eq_ignore_ascii_case("br"))
-}
-
-/// What a tag of HTML puts into a message.
-enum Embed {
-    Image(InlineImage),
-    /// An `<iframe>`, which is only linked.
-    Page { url: String, title: String },
-}
-
-enum TagRead {
-    /// With how long the tag is.
-    Embed(Embed, usize),
-    /// The text ends within it.
-    Unfinished,
-    Other,
-}
-
-/// Reads the `<img>` or `<iframe>` that `html` starts with.
-fn read_embed(html: &str) -> TagRead {
-    let Some(inner) = html.strip_prefix('<') else { return TagRead::Other };
-    let name = &inner[..inner.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(inner.len())];
-    let is = |tag: &str| name.eq_ignore_ascii_case(tag);
-    if !is("img") && !is("iframe") {
-        let begun = !name.is_empty() && name.len() == inner.len();
-        let begins = |tag: &str| tag.starts_with(&name.to_ascii_lowercase());
-        return if begun && (begins("img") || begins("iframe")) { TagRead::Unfinished } else { TagRead::Other };
-    }
-    let mut rest = &inner[name.len()..];
-    if !rest.is_empty() && !rest.starts_with(|c: char| c.is_whitespace() || "/>".contains(c)) {
-        return TagRead::Other;
-    }
-    let mut said: HashMap<String, String> = HashMap::new();
-    loop {
-        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
-        if rest.is_empty() {
-            return TagRead::Unfinished;
-        }
-        if let Some(after) = rest.strip_prefix('>') {
-            let mut take = |key: &str| said.remove(key).unwrap_or_default();
-            let (src, title) = (take("src").trim().to_string(), take("title"));
-            let embed = if is("img") {
-                let alt = Some(take("alt")).filter(|alt| !alt.is_empty()).unwrap_or(title);
-                let [width, height] = ["width", "height"].map(|key| Extent::read(&take(key)));
-                Embed::Image(InlineImage { dest_url: src, alt, width, height })
-            } else {
-                let title = Some(title).filter(|title| !title.trim().is_empty());
-                Embed::Page { title: title.unwrap_or_else(|| src.clone()), url: src }
-            };
-            return TagRead::Embed(embed, html.len() - after.len());
-        }
-        let in_key = |c: char| c.is_ascii_alphanumeric() || "-_:.@".contains(c);
-        let (key, after) = rest.split_at(rest.find(|c| !in_key(c)).unwrap_or(rest.len()));
-        if key.is_empty() {
-            return TagRead::Other;
-        }
-        rest = after;
-        let mut value = "";
-        if let Some(after) = rest.trim_start().strip_prefix('=') {
-            let after = after.trim_start();
-            let quote = after.chars().next().filter(|c| "\"'".contains(*c));
-            let end = match quote {
-                Some(quote) => after[1..].find(quote).map(|at| at + 1),
-                None => after.find(|c: char| c.is_whitespace() || c == '>'),
-            };
-            let Some(end) = end else { return TagRead::Unfinished };
-            let skip = usize::from(quote.is_some());
-            (value, rest) = (&after[skip..end], &after[end + skip..]);
-        }
-        said.entry(key.to_ascii_lowercase()).or_insert_with(|| plain_html(value));
-    }
-}
-
-/// An attribute's value without entities.
-fn plain_html(value: &str) -> String {
-    let marks = [("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")];
-    marks.iter().fold(value.to_string(), |text, (entity, mark)| text.replace(entity, mark))
-}
-
-enum HtmlPart {
-    Words(String),
-    Embed(Embed),
-}
-
-/// What a block of HTML shows, without its other tags. `None` if it embeds nothing.
-fn read_html_block(html: &str) -> Option<Vec<HtmlPart>> {
-    let (mut parts, mut words, mut rest) = (Vec::new(), String::new(), html);
-    let mut embeds = false;
-    while let Some(at) = rest.find('<') {
-        words.push_str(&rest[..at]);
-        rest = &rest[at..];
-        if rest.starts_with("<!--") {
-            rest = rest.split_once("-->").map_or("", |(_, after)| after);
-            continue;
-        }
-        match read_embed(rest) {
-            TagRead::Embed(embed, len) => {
-                embeds = true;
-                parts.push(HtmlPart::Words(std::mem::take(&mut words)));
-                parts.push(HtmlPart::Embed(embed));
-                rest = &rest[len..];
-            }
-            TagRead::Unfinished => rest = "",
-            TagRead::Other => {
-                let is_tag = rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/');
-                let end = rest.find('>').filter(|_| is_tag).map_or(1, |end| end + 1);
-                match &rest[..end] {
-                    "<" => words.push('<'),
-                    tag if is_line_break_tag(tag) => words.push_str("  \n"),
-                    _ => {}
-                }
-                rest = &rest[end..];
-            }
-        }
-    }
-    words.push_str(rest);
-    parts.push(HtmlPart::Words(words));
-    embeds.then_some(parts)
-}
-
 /// Where the text ends within a tag that would embed something, as it does while it is written.
 fn unfinished_embed(input: &str, opts: Options) -> Option<usize> {
     let mut at = input.rfind("\n\n").map_or(0, |at| at + 2);
@@ -859,7 +706,9 @@ fn is_code(input: &str, at: usize, opts: Options) -> bool {
 
 fn push_embed(buf: &mut InlineBuf, embed: Embed, th: KarasTheme) {
     match embed {
-        Embed::Image(image) => buf.images.push(image),
+        Embed::Image { src, alt, width, height } => {
+            buf.images.push(InlineImage { dest_url: src, alt, width, height });
+        }
         Embed::Page { url, title } => {
             let link = InlineState { links: vec![url], ..Default::default() };
             buf.push_styled(&title, link.current_highlight(th, false), false, link.current_link());
@@ -1237,8 +1086,7 @@ fn render_inline_image(
     let idx = *id_counter;
     *id_counter += 1;
 
-    let lower = image.dest_url.get(..8).unwrap_or(&image.dest_url).to_ascii_lowercase();
-    if !lower.starts_with("http://") && !lower.starts_with("https://") {
+    if !is_web(&image.dest_url) {
         let path = resolve_image_path(&image.dest_url, mctx.cwd);
         let open_target = path.as_ref().map(|path| path.to_string_lossy().into_owned());
         let file_name = path

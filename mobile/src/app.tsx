@@ -21,6 +21,7 @@ import { RootPage } from './screens/root'
 import { TopicPage } from './screens/topic'
 import { useSettings, type TextSize } from './settings'
 import { ThemeContext, themes } from './theme'
+import { Viewer } from './ui/picture'
 import { Overlays } from './ui/sheet'
 
 void SplashScreen.preventAutoHideAsync()
@@ -75,6 +76,7 @@ export function App() {
                 />
               </Stack.Navigator>
             </NavigationContainer>
+            <Viewer />
             <Overlays />
           </ThemeContext.Provider>
         </KeyboardProvider>

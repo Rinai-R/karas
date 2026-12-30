@@ -1,7 +1,6 @@
 //! What an agent did between two messages, the way a terminal would show it: a line for each step,
 //! and under it, along a thin rule, what the step changed or printed.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
@@ -251,24 +250,6 @@ fn trim_output(text: &str) -> (&str, Option<i32>) {
         code = rest.lines().take(4).find_map(code_in);
     }
     (rest, code)
-}
-
-/// What a call answered, without what tells the model about pictures that are shown.
-fn said(tc: &ToolCall) -> Option<Cow<'_, str>> {
-    let text = tc.result.as_deref()?;
-    if tc.images.is_empty() {
-        return Some(text.into());
-    }
-    let notes = [
-        "Read image file [",
-        "Read SVG file [",
-        "Read image attachment ",
-        "[Image: original ",
-        "Image read successfully",
-    ];
-    let lines = text.lines().filter(|line| !notes.iter().any(|note| line.starts_with(note)));
-    let text = lines.collect::<Vec<_>>().join("\n");
-    (!text.trim().is_empty()).then(|| text.into())
 }
 
 /// Whether a line of output says that something went well or wrong, if it does.
@@ -804,7 +785,7 @@ impl Steps<'_> {
             meta: meta.into_iter().collect(),
         };
         let body = mounted.then(|| {
-            let only_pictures = |tc: &ToolCall| !tc.images.is_empty() && said(tc).is_none();
+            let only_pictures = |tc: &ToolCall| !tc.images.is_empty() && tc.said().is_none();
             let parts = reads.chunk_by(|a, b| only_pictures(a) && only_pictures(b));
             let parts = parts.map(|part| match part {
                 [one] if !only_pictures(one) => self.tool(one, now_ms),
@@ -819,7 +800,7 @@ impl Steps<'_> {
         let th = self.theme;
         let is_command = tc.kind() == ToolKind::Bash;
         let changes = changes_of(tc, th.dark).filter(|c| !c.rows.is_empty());
-        let said = said(tc);
+        let said = tc.said();
         let (output, exit_code) = match said.as_deref() {
             Some(text) if is_command => trim_output(text),
             Some(text) => (text.trim_end(), None),
