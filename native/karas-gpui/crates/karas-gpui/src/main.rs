@@ -5,6 +5,7 @@ mod background;
 mod browser;
 mod chat_selection;
 mod chat_view;
+mod coloring;
 mod column;
 mod command;
 mod components;

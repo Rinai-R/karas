@@ -20,12 +20,15 @@ use karas_core::openui::{
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use syntect::easy::HighlightLines;
-use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
-use syntect::parsing::SyntaxSet;
+use syntect::highlighting::{
+    Color, FontStyle as SynFontStyle, ScopeSelectors, StyleModifier, ThemeItem, ThemeSet,
+};
+use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 
 use crate::mark::Key;
 use crate::chat_selection::{SelectableText, selectable_block, selectable_plain_text};
+use crate::coloring::{colors_of, look_again};
 use crate::components::svg_icon;
 use crate::fade::FadingText;
 use crate::image_cache::{load_data_url_image, load_local_file_image};
@@ -42,12 +45,47 @@ const MAX_DOC_CACHE_ENTRIES: usize = 512;
 const MAX_SYNTECT_CACHE_ENTRIES: usize = 1024;
 
 static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
+/// From `assets/syntaxes`, by `build.rs`.
+static OWN_SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(|| {
+    let data = include_bytes!(concat!(env!("OUT_DIR"), "/syntaxes.packdump"));
+    syntect::dumps::from_uncompressed_data(data).expect("build.rs made it")
+});
+
+const DARK_THEME: &str = "base16-ocean.dark";
+const LIGHT_THEME: &str = "InspiredGitHub";
+/// What names a type. The bundled themes give some of them the colour of text, numbers or strings.
+const TYPES: [&str; 6] = [
+    "support.type",
+    "support.class",
+    "entity.name.type",
+    "entity.name.type.class",
+    "entity.name.class",
+    "entity.other.inherited-class",
+];
+
 static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(|| {
     let mut set = ThemeSet::load_defaults();
     // Or whole lists in Markdown would be as red as a variable.
-    let list = syntect::parsing::Scope::new("markup.list").ok();
+    let replaced: Vec<_> = ["markup.list"]
+        .iter()
+        .chain(&TYPES)
+        .filter_map(|scope| syntect::parsing::Scope::new(scope).ok())
+        .collect();
     for item in set.themes.values_mut().flat_map(|theme| &mut theme.scopes) {
-        item.scope.selectors.retain(|s| list.is_none() || s.path.scopes.last().copied() != list);
+        item.scope.selectors.retain(|s| !matches!(s.path.scopes[..], [one] if replaced.contains(&one)));
+    }
+    // Neither the properties of CSS nor `module` in JavaScript are types.
+    let selectors = TYPES.map(|scope| match scope {
+        "support.type" => format!("{scope} - support.type.property-name - support.type.object"),
+        _ => scope.to_string(),
+    });
+    let scope: ScopeSelectors = selectors.join(",").parse().expect("the scopes are valid");
+    for (name, (r, g, b)) in [(DARK_THEME, (0xeb, 0xcb, 0x8b)), (LIGHT_THEME, (0x9a, 0x67, 0x00))] {
+        if let Some(theme) = set.themes.get_mut(name) {
+            let foreground = Some(Color { r, g, b, a: 0xff });
+            let style = StyleModifier { foreground, ..Default::default() };
+            theme.scopes.push(ThemeItem { scope: scope.clone(), style });
+        }
     }
     set
 });
@@ -2043,14 +2081,21 @@ fn render_table(
     table.into_any_element()
 }
 
-/// The language whose colours stand in for one that syntect doesn't know.
-pub(crate) fn known_syntax(lang: &str) -> &str {
-    match lang {
-        "ts" | "tsx" | "jsx" | "mjs" | "cjs" | "mts" | "cts" | "typescript" => "js",
+/// The grammar for a language or the ending of a file. What has none is plain text.
+fn grammar(lang: &str) -> (&'static SyntaxSet, &'static SyntaxReference) {
+    let lang = match lang {
+        "mts" | "cts" | "typescript" => "ts",
+        // syntect's own JavaScript is from before `await` and knows no tags.
+        "js" | "jsx" | "mjs" | "cjs" | "javascript" => "tsx",
         "jsonc" => "json",
         "zsh" => "sh",
         _ => lang,
+    };
+    if let Some(syntax) = OWN_SYNTAX_SET.find_syntax_by_extension(lang) {
+        return (&OWN_SYNTAX_SET, syntax);
     }
+    let known = SYNTAX_SET.find_syntax_by_token(lang).filter(|_| !lang.is_empty());
+    (&SYNTAX_SET, known.unwrap_or_else(|| SYNTAX_SET.find_syntax_plain_text()))
 }
 
 pub(crate) fn highlight_code_syntect(
@@ -2062,21 +2107,9 @@ pub(crate) fn highlight_code_syntect(
         return Vec::new();
     }
 
-    let ss = &*SYNTAX_SET;
+    let (ss, syntax) = grammar(&lang.to_ascii_lowercase());
     let ts = &*THEME_SET;
-    let syntax = if lang.is_empty() {
-        ss.find_syntax_plain_text()
-    } else {
-        ss.find_syntax_by_token(lang)
-            .or_else(|| ss.find_syntax_by_extension(lang))
-            .unwrap_or_else(|| ss.find_syntax_plain_text())
-    };
-
-    let theme_name = if dark {
-        "base16-ocean.dark"
-    } else {
-        "InspiredGitHub"
-    };
+    let theme_name = if dark { DARK_THEME } else { LIGHT_THEME };
     let Some(syn_theme) = ts.themes.get(theme_name).or_else(|| ts.themes.values().next()) else {
         return Vec::new();
     };
@@ -2283,8 +2316,8 @@ fn render_code_block(
                 .child(tr(mctx.lang, "Copy", "复制")),
         );
 
-    let highlights = highlight_code_syntect_cached(&display_code, known_syntax(&lang_low), th.dark);
     let display_code = SharedString::from(display_code);
+    let (highlights, unfinished) = colors_of(&id_key, &display_code, &lang_low, th.dark);
     let mut styled_code = StyledText::new(display_code.clone());
     if !highlights.is_empty() {
         styled_code = styled_code.with_highlights((*highlights).clone());
@@ -2317,6 +2350,7 @@ fn render_code_block(
                     th,
                 )),
         )
+        .when(unfinished, |d| d.child(look_again()))
         .into_any_element()
 }
 
@@ -2438,6 +2472,59 @@ mod tests {
         let l1 = highlight_code_syntect_cached(code, "rust", false);
         assert!(!Arc::ptr_eq(&d1, &l1), "light polarity must have distinct cache entry");
         assert!(!l1.is_empty());
+    }
+
+    /// The colour of every `word` in the code.
+    fn colors(code: &str, lang: &str, dark: bool, word: &str) -> Vec<Hsla> {
+        let marks = highlight_code_syntect(code, lang, dark);
+        let color = |at: usize| {
+            let mark = marks.iter().find(|(range, _)| range.contains(&at));
+            mark.and_then(|(_, style)| style.color).unwrap_or_else(|| panic!("{word} has no colour"))
+        };
+        code.match_indices(word).map(|(at, _)| color(at)).collect()
+    }
+
+    #[test]
+    fn each_kind_of_word_in_typescript_has_a_colour_of_its_own() {
+        let code = "// note\nexport interface Stop<T extends string = string> { day: number }\n\
+                    export async function load(path: string, more: { a: string } = { a: 'text' }) {\n\
+                    \x20 const stops = (await read(path)) as Stop[]\n  return 720\n}\n";
+        for dark in [true, false] {
+            for lang in ["ts", "tsx"] {
+                let one = |words: &[&str]| {
+                    let all: Vec<_> = words.iter().flat_map(|w| colors(code, lang, dark, w)).collect();
+                    assert!(all.iter().all(|color| *color == all[0]), "{lang} {dark} {words:?}: {all:?}");
+                    all[0]
+                };
+                let kinds = [
+                    one(&["export", "interface", "extends", "async", "function", "const", "await", " as ", "return"]
+                        .map(str::trim)),
+                    one(&["string", "number", "Stop"]),
+                    one(&["text"]),
+                    one(&["720"]),
+                    one(&["note"]),
+                    one(&["{"]),
+                ];
+                for (n, kind) in kinds.iter().enumerate() {
+                    assert!(!kinds[..n].contains(kind), "{lang} {dark} {n}: {kinds:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn javascript_is_read_with_its_newer_words_and_tags() {
+        let code = "const a = await b\nconst el = <p className=\"x\">it's</p>\nconst c = /[`'\"]/.test(`a ${b} c`)\nconst d = 1\n";
+        for lang in ["js", "jsx", "JavaScript"] {
+            let words = colors(code, lang, true, "const");
+            assert!(words.iter().chain(&colors(code, lang, true, "await")).all(|c| *c == words[0]), "{lang}");
+        }
+    }
+
+    #[test]
+    fn code_in_a_language_without_a_grammar_stays_plain() {
+        let marks = highlight_code_syntect("let a: String = \"b\" // c\n", "swift", true);
+        assert_eq!(marks.len(), 1, "{marks:?}");
     }
 
     #[test]

@@ -14,6 +14,7 @@ use karas_core::transcript::ToolCall;
 use parking_lot::Mutex;
 
 use crate::chat_selection::{LineNumber, PartLine};
+use crate::coloring::at_once;
 use crate::files_panel::{CodeRow, Marks, RowKind, highlight_rows};
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -603,7 +604,8 @@ pub fn shown(
     if let Some(hit) = SHOWN.lock().get(&key) {
         return hit.clone();
     }
-    let made = show(text, printed, limit, from_end, whole, FIRST_BYTES, th).map(Arc::new);
+    let first = |most| show(text, printed, limit, from_end, whole, most, th);
+    let made = at_once(|| first(FIRST_BYTES)).unwrap_or_else(|| first(0)).map(Arc::new);
     keep(key, made.clone());
     if made.as_ref().is_some_and(|shown| shown.unfinished) {
         let (text, printed) = (text.to_string(), printed.to_owned());

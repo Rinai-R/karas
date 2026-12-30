@@ -25,6 +25,7 @@ use crate::chat_selection::{
     NUMBER_GAP, Part, SelectableText, digit_width, selectable_parts, selectable_plain_text,
 };
 use crate::chat_view::{OpenState, picture_thumb, resolve_open};
+use crate::coloring::{at_once, colors_of, look_again};
 use crate::components::svg_icon;
 use crate::files_panel::{
     CodeRow, RowKind, code_rows, counts, edited_files, highlight_rows, render_code_row,
@@ -33,7 +34,7 @@ use crate::image_cache::{
     THUMB_ASPECTS, THUMB_HEIGHT, Thumb, ask_for_thumb, load_any_image_ref, thumb,
 };
 use crate::mark::Key;
-use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
+use crate::markdown::MONO_FONT;
 use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron, spinning_svg};
 use crate::rich_media::LightboxItem;
 use crate::step_text::{
@@ -292,6 +293,9 @@ struct Changes {
     files: Vec<(usize, String)>,
     /// They were read off the output, which then need not be shown again.
     is_result: bool,
+    /// There was no time to colour even those, which then are here once that is done.
+    is_plain: bool,
+    first: OnceLock<Vec<CodeRow>>,
     /// All rows coloured, once that is done. For a big file it takes longer than a frame.
     coloured: OnceLock<Vec<CodeRow>>,
     asked: AtomicBool,
@@ -307,7 +311,10 @@ impl Changes {
     fn shown(self: &Arc<Self>, all: bool, dark: bool) -> (&[CodeRow], bool) {
         let hidden = self.hidden();
         if !all || hidden == 0 {
-            return (&self.rows[..self.rows.len() - hidden], false);
+            return match self.first.get() {
+                Some(rows) => (rows, false),
+                None => (&self.rows[..self.rows.len() - hidden], self.is_plain),
+            };
         }
         if let Some(rows) = self.coloured.get() {
             return (rows, false);
@@ -322,11 +329,6 @@ impl Changes {
         }
         (&self.rows, true)
     }
-}
-
-/// Has the next frame drawn, for colours that are on the way.
-fn look_again() -> impl IntoElement {
-    canvas(|_, window, _| window.request_animation_frame(), |_, _, _, _| {})
 }
 
 fn colour(rows: &mut [CodeRow], files: &[(usize, String)], dark: bool) {
@@ -362,6 +364,14 @@ fn changes_of(tc: &ToolCall, dark: bool) -> Option<Arc<Changes>> {
         return Some(hit);
     }
     let changes = Arc::new(read_changes(tc, from_result, dark));
+    if changes.is_plain {
+        let changes = changes.clone();
+        std::thread::spawn(move || {
+            let mut rows = changes.rows[..changes.rows.len() - changes.hidden()].to_vec();
+            colour(&mut rows, &changes.files, dark);
+            changes.first.set(rows)
+        });
+    }
     let mut cache = CHANGES.lock();
     if cache.len() >= MAX_CACHED_DIFFS {
         cache.clear();
@@ -397,10 +407,17 @@ fn read_changes(tc: &ToolCall, from_result: Option<&str>, dark: bool) -> Changes
         files.push((rows.len(), if path.is_empty() { named.to_string() } else { path }));
         rows.append(&mut part);
     }
-    let mut changes =
-        Changes { rows, files, is_result, coloured: OnceLock::new(), asked: AtomicBool::new(false) };
+    let mut changes = Changes {
+        rows,
+        files,
+        is_result,
+        is_plain: false,
+        first: OnceLock::new(),
+        coloured: OnceLock::new(),
+        asked: AtomicBool::new(false),
+    };
     let shown = changes.rows.len() - changes.hidden();
-    colour(&mut changes.rows[..shown], &changes.files, dark);
+    changes.is_plain = at_once(|| colour(&mut changes.rows[..shown], &changes.files, dark)).is_none();
     changes
 }
 
@@ -1323,12 +1340,14 @@ impl Steps<'_> {
         let fits = |style: &HighlightStyle| {
             syntax != "bash" || style.color.is_none_or(|c| (0.06..0.94).contains(&c.h))
         };
-        let colors = highlight_code_syntect_cached(&part.text, syntax, th.dark);
+        let Excerpt { text, hidden, is_cut, .. } = part;
+        let text = SharedString::from(text);
+        let (colors, unfinished) = colors_of(id, &text, syntax, th.dark);
         let mut marks = colors.iter().filter(|(_, style)| fits(style)).cloned().collect();
         calm(&mut marks);
-        let Excerpt { text, hidden, is_cut, .. } = part;
-        let body = self.selectable(id, text.into(), marks);
-        self.with_more(id, self.mono(th.fg_secondary).pl(px(8.0)).child(body), hidden, is_cut, false)
+        let body = self.mono(th.fg_secondary).pl(px(8.0)).child(self.selectable(id, text, marks));
+        let body = body.when(unfinished, |d| d.child(look_again()));
+        self.with_more(id, body, hidden, is_cut, false)
     }
 
     /// An output: a few lines, and the others when asked for. `from_end` keeps the last.
