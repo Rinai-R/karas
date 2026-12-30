@@ -41,7 +41,15 @@ const MAX_DOC_CACHE_ENTRIES: usize = 512;
 const MAX_SYNTECT_CACHE_ENTRIES: usize = 1024;
 
 static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
-static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(ThemeSet::load_defaults);
+static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(|| {
+    let mut set = ThemeSet::load_defaults();
+    // Or whole lists in Markdown would be as red as a variable.
+    let list = syntect::parsing::Scope::new("markup.list").ok();
+    for item in set.themes.values_mut().flat_map(|theme| &mut theme.scopes) {
+        item.scope.selectors.retain(|s| list.is_none() || s.path.scopes.last().copied() != list);
+    }
+    set
+});
 
 #[derive(Clone)]
 enum ParsedSegment {
@@ -1383,13 +1391,15 @@ pub(crate) fn highlight_code_syntect(
                     }
 
                     let c = style.foreground;
-                    let color: Hsla = Rgba {
+                    let mut color: Hsla = Rgba {
                         r: c.r as f32 / 255.0,
                         g: c.g as f32 / 255.0,
                         b: c.b as f32 / 255.0,
                         a: c.a as f32 / 255.0,
                     }
                     .into();
+                    // The bundled themes' comments are too faint, above all over a picture.
+                    color.l = if dark { color.l.max(0.56) } else { color.l.min(0.46) };
 
                     let hl = HighlightStyle {
                         color: Some(color),

@@ -25,6 +25,7 @@ mod rich_media;
 mod settings_modal;
 mod side_chat;
 mod sidebar;
+mod step_text;
 mod steps;
 mod terminal_links;
 mod terminal_view;
