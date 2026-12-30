@@ -19,6 +19,7 @@ use crate::assets::{KarasAssets, bundled_fonts};
 use crate::mark::PLACES;
 use core::FakeCore;
 
+mod agent_messages;
 mod chat;
 mod column;
 mod core;

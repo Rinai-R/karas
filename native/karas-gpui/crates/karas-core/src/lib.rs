@@ -13,6 +13,7 @@ pub mod openui;
 mod open_session;
 pub mod prompt;
 pub mod remote;
+pub mod sender;
 pub mod sessions;
 pub mod skills;
 pub mod topic;

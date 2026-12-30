@@ -440,6 +440,7 @@ pub struct SelectableText {
     highlight: Hsla,
     links: Vec<(Range<usize>, String)>,
     cwd: SharedString,
+    clipped: bool,
 }
 
 impl SelectableText {
@@ -457,7 +458,14 @@ impl SelectableText {
             highlight: highlight_color(th),
             links: Vec::new(),
             cwd: SharedString::default(),
+            clipped: false,
         }
+    }
+
+    /// Something around it may cut it off. What is hidden then doesn't lie over what is below.
+    pub fn clipped(mut self) -> Self {
+        self.clipped = true;
+        self
     }
 
     pub fn links(mut self, links: &[(Range<usize>, String)], cwd: &str) -> Self {
@@ -616,12 +624,13 @@ impl Element for SelectableText {
             window.set_cursor_style(cursor, hitbox);
         }
 
+        let shown = if self.clipped { bounds.intersect(&window.content_mask().bounds) } else { bounds };
         let range = with_selection(|s| {
             s.paint_run(Run {
                 surface: s.painting,
                 key: self.key.clone(),
                 text: self.text.clone(),
-                bounds,
+                bounds: shown,
                 body: Some(RunBody {
                     hitbox: hitbox.clone(),
                     layout: layout.clone(),

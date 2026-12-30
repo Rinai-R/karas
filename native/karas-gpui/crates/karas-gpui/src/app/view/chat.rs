@@ -156,6 +156,12 @@ impl KarasApp {
                             a.close_ended(&id, cx);
                         }
                     }),
+                    on_open_session: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |id| {
+                            defer_app(&acx, &e, move |a, cx| a.select_pane(id, cx));
+                        })
+                    },
                     on_dictate: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |on| {
@@ -478,6 +484,8 @@ impl KarasApp {
                     core: self.core_notice().filter(|_| !self.sessions.snapshot().online),
                     pane: active_pane.as_ref(),
                     bot: active_bot.as_ref(),
+                    sessions: self.sessions.snapshot(),
+                    workspace: &self.workspace,
                     transcript: &self.feed.snapshot,
                     sent: self.sent_message().or(starting.map(String::as_str)),
                     transcript_loading: self.feed.loading(),

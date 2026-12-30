@@ -1,4 +1,4 @@
-import type { ChatNews, Item } from './types'
+import type { ChatNews, Item, Sender } from './types'
 
 /** The part of a conversation the phone has: its items from number `start` on. */
 export type Items = { start: number; items: Item[] }
@@ -108,6 +108,41 @@ export function called(text: string): Called | undefined {
     })
   }
   return { title, topic: / topic post (\S+) "<text>"/.exec(text)?.[1], posts }
+}
+
+/** Who a message is from that stands where the user's do: a topic, another session, or else the
+ * user. */
+export type Voice = { from: 'topic'; call: Called } | { from: 'session'; sender: Sender } | { from: 'user' }
+
+export function voice(
+  { text, sender }: Pick<Extract<Item, { kind: 'user' }>, 'text' | 'sender'>,
+  senders: Record<string, Sender>
+): Voice {
+  const call = called(text)
+  if (call) {
+    return { from: 'topic', call }
+  }
+  if (!sender) {
+    return { from: 'user' }
+  }
+  // `t7 review` is the terminal and what it is called, if it has a name.
+  const [terminal, ...name] = sender.split(' ')
+  const unknown: Sender = { name: name.join(' ') || terminal!, bot: null, agent: null, session: null }
+  return { from: 'session', sender: senders[sender] ?? unknown }
+}
+
+/** Chinese, Japanese and Korean letters and emoji, which are twice as wide as others. */
+const WIDE =
+  /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/gu
+
+/** About how many lines a text takes in a conversation on a narrow phone, with letters this much
+ * larger than normal. */
+export function rows(text: string, scale = 1): number {
+  const room = 36 / scale
+  return text.split('\n').reduce((sum, line) => {
+    const width = line.length + (line.match(WIDE)?.length ?? 0)
+    return sum + Math.max(1, Math.ceil(width / room))
+  }, 0)
 }
 
 /** A message as the user wrote it: files that went with it stand before it, each as `@` and its

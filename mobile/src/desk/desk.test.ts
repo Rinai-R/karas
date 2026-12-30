@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { encodeBase64Url } from '../link/pairing-encoding'
 import { readInvite } from './invite'
-import { blocks, called, merge, turns, written } from './items'
-import type { Item } from './types'
+import { blocks, called, merge, rows, turns, voice, written } from './items'
+import type { Item, Sender } from './types'
 
 const say = (id: string, text = id): Item => ({ id, time: '', kind: 'assistant', text })
 const ids = (list: Item[]): string => list.map((item) => item.id).join('')
@@ -79,6 +79,35 @@ it('reads what a topic told a session', () => {
     ]
   })
   expect(called('About [Topic "x"]')).toBeUndefined()
+})
+
+it('tells what another session sent from what the user wrote', () => {
+  const ann: Sender = {
+    name: 'Ann',
+    bot: { id: 'ann', name: 'Ann', mascot: 'J1', color: '', photo: false, glyph: 'A' },
+    agent: 'omp',
+    session: 't2'
+  }
+  const shop: Sender = { name: 'Shop checkout', bot: null, agent: 'claude', session: 't3' }
+  const from = (sender: string, text = 'Do it') => voice({ text, sender }, { t2: ann, 't3 shop': shop })
+  expect(from('')).toEqual({ from: 'user' })
+  expect(from('t2')).toEqual({ from: 'session', sender: ann })
+  expect(from('t3 shop')).toEqual({ from: 'session', sender: shop })
+  // Nobody knows it anymore, or the computer is too old to tell.
+  const gone = { bot: null, agent: null, session: null }
+  expect(from('t9')).toEqual({ from: 'session', sender: { name: 't9', ...gone } })
+  expect(from('t9 my review')).toEqual({ from: 'session', sender: { name: 'my review', ...gone } })
+  expect(from('t2', '[Topic "Trip"] New').from).toBe('topic')
+})
+
+it('estimates how many lines a message takes', () => {
+  expect(rows('One\n\nthree')).toBe(3)
+  expect(rows('a'.repeat(36))).toBe(1)
+  expect(rows('a'.repeat(37))).toBe(2)
+  // Chinese letters are twice as wide.
+  expect(rows('行'.repeat(18))).toBe(1)
+  expect(rows('行'.repeat(19))).toBe(2)
+  expect(rows('a'.repeat(36), 1.25)).toBe(2)
 })
 
 it('only takes a code that is an invitation', () => {

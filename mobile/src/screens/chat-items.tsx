@@ -2,12 +2,13 @@ import * as Clipboard from 'expo-clipboard'
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
-import { called, isSame, written, type Block, type Called } from '../desk/items'
-import type { Item, Step, StepDetail, Subagent } from '../desk/types'
+import { isSame, rows, voice, written, type Block, type Called } from '../desk/items'
+import type { Item, Sender, Step, StepDetail, Subagent } from '../desk/types'
 import { clock, lasted, tr } from '../i18n'
 import { go } from '../nav'
 import { useSettings } from '../settings'
 import { faint, useStyles, useTheme, type Theme } from '../theme'
+import { AgentIcon, BotFace } from '../ui/avatar'
 import { Press } from '../ui/basics'
 import { Icon, type IconName } from '../ui/icon'
 import { Code } from '../ui/markdown'
@@ -16,8 +17,13 @@ import { said, toast } from '../ui/sheet'
 import { Written } from '../ui/written'
 
 /** Where the steps of a conversation can be looked into. `known` are the items that were there when
- * it was opened, by their ids. */
-export type Source = { computer: Computer; session: string; known: ReadonlySet<string> }
+ * it was opened, by their ids, and `senders` the others that wrote to it. */
+export type Source = {
+  computer: Computer
+  session: string
+  known: ReadonlySet<string>
+  senders: Record<string, Sender>
+}
 
 const ICONS: Record<Step['does'], IconName> = {
   read: 'FileSearch',
@@ -237,10 +243,38 @@ function Agents({ agents }: { agents: Subagent[] }) {
   )
 }
 
-export function Bubble({ text: sent, images = 0, from, waiting, answers }: {
+/** The words of a message, of which only the first `few` lines show at first if it is `long`. */
+function Words({ text, few, long }: { text: string; few: number; long: boolean }) {
+  const s = useStyles(make)
+  const [whole, setWhole] = useState(false)
+  return (
+    <>
+      <Text style={s.words} selectable numberOfLines={long && !whole ? few : undefined}>
+        {text}
+      </Text>
+      {long && (
+        <Press style={s.more} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
+          <Text style={s.moreText}>{whole ? tr('Show less', '收起') : tr('Show all', '展开全部')}</Text>
+        </Press>
+      )}
+    </>
+  )
+}
+
+function Images({ count }: { count: number }) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  return (
+    <View style={s.images}>
+      <Icon name="Image" size={15} color={theme.textSecondary} />
+      <Text style={s.small}>{tr(`${count} attached`, `${count} 张图片`)}</Text>
+    </View>
+  )
+}
+
+export function Bubble({ text: sent, images = 0, waiting, answers }: {
   text: string
   images?: number
-  from?: string
   waiting?: string
   /** The question it settles. */
   answers?: string
@@ -248,23 +282,15 @@ export function Bubble({ text: sent, images = 0, from, waiting, answers }: {
   const s = useStyles(make)
   const theme = useTheme()
   const { files, text } = written(sent)
-  const long = text.length > 700 || text.split('\n').length > 14
-  const [whole, setWhole] = useState(false)
   return (
     <View style={s.mine}>
-      {!!from && <Text style={s.from}>{from}</Text>}
       <View style={[s.bubble, !!waiting && s.faint]}>
         {!!answers && (
           <Text style={s.answers} numberOfLines={2}>
             {answers}
           </Text>
         )}
-        {images > 0 && (
-          <View style={s.images}>
-            <Icon name="Image" size={15} color={theme.textSecondary} />
-            <Text style={s.small}>{tr(`${images} attached`, `${images} 张图片`)}</Text>
-          </View>
-        )}
+        {images > 0 && <Images count={images} />}
         {files.map((name, at) => (
           <View key={at} style={s.images}>
             <Icon name="Paperclip" size={15} color={theme.textSecondary} />
@@ -273,23 +299,75 @@ export function Bubble({ text: sent, images = 0, from, waiting, answers }: {
             </Text>
           </View>
         ))}
-        {!!text && (
-          <Text style={s.bubbleText} selectable numberOfLines={long && !whole ? 8 : undefined}>
-            {text}
-          </Text>
-        )}
-        {long && (
-          <Press style={s.more} onPress={() => setWhole(!whole)}>
-            <Text style={s.moreText}>{whole ? tr('Show less', '收起') : tr('Show all', '展开全部')}</Text>
-          </Press>
-        )}
+        {!!text && <Words text={text} few={8} long={text.length > 700 || text.split('\n').length > 14} />}
       </View>
-      {!!waiting && <Text style={s.from}>{waiting}</Text>}
+      {!!waiting && <Text style={s.waiting}>{waiting}</Text>}
     </View>
   )
 }
 
-/** What a topic told this session. The user didn't write it, so it is no bubble. */
+/** What came from elsewhere. The user didn't write it, so it is no bubble. */
+function Letter({ face, title, onOpen, children }: {
+  face: ReactNode
+  title: ReactNode
+  /** Goes to where it came from. */
+  onOpen?: () => void
+  children: ReactNode
+}) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  return (
+    <View style={s.letter}>
+      <Press style={s.letterHead} onPress={onOpen}>
+        {face}
+        <Text style={s.letterTitle} numberOfLines={1}>
+          {title}
+        </Text>
+        {!!onOpen && <Icon name="ChevronRight" size={14} color={theme.textMuted} />}
+      </Press>
+      {children}
+    </View>
+  )
+}
+
+/** What a bot or another session told this one. */
+function SessionMessage({ sender, text, images, computer }: {
+  sender: Sender
+  text: string
+  images: number
+  computer: Computer
+}) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  const { name, bot, agent, session } = sender
+  return (
+    <Letter
+      face={
+        bot ? (
+          <BotFace computer={computer} bot={bot} size={22} />
+        ) : agent ? (
+          <AgentIcon agent={agent} size={17} />
+        ) : (
+          <Icon name="Terminal" size={16} color={theme.textMuted} />
+        )
+      }
+      title={
+        <>
+          <Text style={s.sender}>{name}</Text>
+          {tr(' sent a message', ' 发来消息')}
+        </>
+      }
+      onOpen={session ? () => go('Chat', { computer: computer.id, session }) : undefined}
+    >
+      <View style={s.letterBody}>
+        {images > 0 && <Images count={images} />}
+        {/* One line more than it would show isn't worth folding. */}
+        {!!text && <Words text={text} few={4} long={rows(text, theme.text) > 5} />}
+      </View>
+    </Letter>
+  )
+}
+
 function TopicCall({ call, computer }: { call: Called; computer: Computer }) {
   const s = useStyles(make)
   const theme = useTheme()
@@ -297,17 +375,11 @@ function TopicCall({ call, computer }: { call: Called; computer: Computer }) {
   const { topic } = call
   const there = !!topic && !!computer.home?.topics.some((t) => t.id === topic)
   return (
-    <View style={s.call}>
-      <Press
-        style={s.callHead}
-        onPress={there ? () => go('Topic', { computer: computer.id, topic }) : undefined}
-      >
-        <Icon name="MessageSquare" size={15} color={theme.textMuted} />
-        <Text style={s.callTitle} numberOfLines={1}>
-          {tr(`Topic: ${call.title}`, `话题「${call.title}」`)}
-        </Text>
-        {there && <Icon name="ChevronRight" size={14} color={theme.textMuted} />}
-      </Press>
+    <Letter
+      face={<Icon name="MessageSquare" size={15} color={theme.textMuted} />}
+      title={tr(`Topic: ${call.title}`, `话题「${call.title}」`)}
+      onOpen={there ? () => go('Topic', { computer: computer.id, topic }) : undefined}
+    >
       {call.posts.length > 0 && (
         <Press style={s.callPosts} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
           {call.posts.map((post) => (
@@ -322,7 +394,7 @@ function TopicCall({ call, computer }: { call: Called; computer: Computer }) {
           ))}
         </Press>
       )}
-    </View>
+    </Letter>
   )
 }
 
@@ -374,12 +446,16 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
   const { item } = block
   switch (item.kind) {
     case 'user': {
-      const call = called(item.text)
-      return call ? (
-        <TopicCall call={call} computer={source.computer} />
-      ) : (
-        <Bubble text={item.text} images={item.images} from={item.sender} />
-      )
+      const by = voice(item, source.senders)
+      const { text, images } = item
+      switch (by.from) {
+        case 'topic':
+          return <TopicCall call={by.call} computer={source.computer} />
+        case 'session':
+          return <SessionMessage sender={by.sender} text={text} images={images} computer={source.computer} />
+        case 'user':
+          return <Bubble text={text} images={images} />
+      }
     }
     case 'assistant':
       return (
@@ -422,7 +498,7 @@ export function Working() {
 const make = (t: Theme) =>
   StyleSheet.create({
     mine: { alignItems: 'flex-end', marginTop: 18, marginBottom: 14 },
-    from: { marginVertical: 4, marginRight: 6, fontSize: 12, lineHeight: 16, color: t.textMuted },
+    waiting: { marginVertical: 4, marginRight: 6, fontSize: 12, lineHeight: 16, color: t.textMuted },
     bubble: {
       maxWidth: '84%',
       paddingHorizontal: 16,
@@ -431,7 +507,7 @@ const make = (t: Theme) =>
       backgroundColor: t.chatUserSurface
     },
     faint: { opacity: 0.6 },
-    bubbleText: { fontSize: 16 * t.text, lineHeight: 24 * t.text, color: t.textPrimary },
+    words: { fontSize: 16 * t.text, lineHeight: 24 * t.text, color: t.textPrimary },
     answers: {
       marginBottom: 6,
       paddingLeft: 9,
@@ -448,15 +524,17 @@ const make = (t: Theme) =>
     answer: { marginVertical: 4 },
     foot: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 6 },
     copy: { width: 30, height: 30, marginLeft: -7, alignItems: 'center', justifyContent: 'center' },
-    call: {
+    letter: {
       marginTop: 18,
       marginBottom: 12,
       borderRadius: 16,
       borderWidth: 1,
       borderColor: t.borderSubtle
     },
-    callHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, paddingHorizontal: 14 },
-    callTitle: { flex: 1, fontSize: 13.5 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
+    letterHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, paddingHorizontal: 14 },
+    letterTitle: { flex: 1, fontSize: 13.5 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
+    letterBody: { gap: 6, paddingHorizontal: 14, paddingBottom: 12 },
+    sender: { fontWeight: '600', color: t.textPrimary },
     callPosts: { gap: 6, paddingHorizontal: 14, paddingBottom: 12 },
     callText: { fontSize: 14.5 * t.text, lineHeight: 21 * t.text, color: t.textPrimary },
     callName: { fontWeight: '600' },

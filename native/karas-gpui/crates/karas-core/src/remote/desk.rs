@@ -4,7 +4,7 @@
 //! if that is known in Chinese. `home`, `chat` and `topic` go on: they answer again whenever
 //! something they show has changed, until the phone ends them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,6 +26,7 @@ use crate::i18n::Trouble;
 use crate::live::{self, Update};
 use crate::models::{effort_switch_command, load_agent_models_cached, model_switch_command};
 use crate::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
+use crate::sender::Sender;
 use crate::topic::{Draft, Member, Post, Topic, Topics, open_questions};
 use crate::topic_cli::{Runner, find_member};
 use crate::transcript::{
@@ -370,6 +371,7 @@ impl Shared {
         let mut known: Option<(PathBuf, u64)> = None;
         let mut sent = Sent::default();
         let mut shown = Value::Null;
+        let mut others: BTreeSet<String> = BTreeSet::new();
         loop {
             let (pane, client) = {
                 let now = now.borrow_and_update();
@@ -401,6 +403,7 @@ impl Shared {
                 }
                 TranscriptLoad::Missing => {
                     known = None;
+                    others.clear();
                     items = sent.update(0, Vec::new(), None);
                 }
                 TranscriptLoad::Loaded(snapshot) => {
@@ -408,10 +411,12 @@ impl Shared {
                     about["settings"] = settings(&snapshot);
                     about["todos"] = todos(&snapshot);
                     let start = snapshot.total_items - snapshot.items.len();
+                    others = snapshot.items.iter().filter_map(from_other).collect();
                     let read = snapshot.items.iter().map(item).collect();
                     items = sent.update(start, read, writing);
                 }
             }
+            about["senders"] = senders(&others, &pane, &self.now.borrow());
             if about != shown || !items.is_null() {
                 let mut news = about.clone();
                 news["items"] = items;
@@ -897,6 +902,40 @@ fn session(pane: &HerdrPane) -> Value {
     })
 }
 
+/// What a phone draws a bot from.
+fn bot_json(bot: &KarasBot) -> Value {
+    json!({
+        "id": bot.id,
+        "name": bot.name,
+        "mascot": bot.mascot,
+        "color": bot.color,
+        "photo": bot.photo().is_some(),
+        "glyph": bot.glyph(),
+    })
+}
+
+fn from_other(item: &ChatItem) -> Option<String> {
+    match &item.kind {
+        ChatItemKind::User { sender, .. } => sender.clone(),
+        _ => None,
+    }
+}
+
+/// Who the others are that wrote to the session `pane`, by what their messages say.
+fn senders(others: &BTreeSet<String>, pane: &HerdrPane, now: &Now) -> Value {
+    let about = |from: &String| {
+        let sender = Sender::find(from, pane.machine(), &now.sessions, &now.workspace);
+        let told = json!({
+            "name": sender.name,
+            "bot": sender.bot.map(bot_json),
+            "agent": sender.pane.map(HerdrPane::display_agent),
+            "session": sender.pane.map(|p| &p.address),
+        });
+        (from.clone(), told)
+    };
+    Value::Object(others.iter().map(about).collect())
+}
+
 fn home(now: &Now) -> Value {
     // A side chat belongs to the session it is beside, and a plain terminal is no conversation.
     let shown = |pane: &&HerdrPane| pane.side_of.is_empty() && pane.has_agent();
@@ -919,18 +958,14 @@ fn home(now: &Now) -> Value {
         "online": now.client.is_some() && now.sessions.online,
         "agents": now.sessions.installed_agents.iter().filter(|a| *a != "shell").collect::<Vec<_>>(),
         "folders": folders,
-        "bots": now.workspace.bots.iter().map(|bot| json!({
-            "id": bot.id,
-            "name": bot.name,
-            "mascot": bot.mascot,
-            "color": bot.color,
-            "photo": bot.photo().is_some(),
-            "glyph": bot.glyph(),
-            "prompt": bot.base_prompt,
-            "home": bots.home_pane_by_bot.get(&bot.id)
-                .and_then(|id| panes.iter().find(|p| p.id == *id))
-                .map(|p| &p.address),
-        })).collect::<Vec<_>>(),
+        "bots": now.workspace.bots.iter().map(|bot| {
+            let main = bots.home_pane_by_bot.get(&bot.id);
+            let main = main.and_then(|id| panes.iter().find(|p| p.id == *id));
+            let mut row = bot_json(bot);
+            row["prompt"] = json!(bot.base_prompt);
+            row["home"] = json!(main.map(|p| &p.address));
+            row
+        }).collect::<Vec<_>>(),
         "sessions": panes.iter().map(|pane| {
             let mut row = session(pane);
             row["bot"] = json!(owner(pane));
@@ -1094,6 +1129,41 @@ mod tests {
         assert_eq!(update(4, &["e", "f!", "g", "h"]), told(4, 4, &["e", "f!", "g", "h"]));
         // Taken back, as when the user goes back in the conversation.
         assert_eq!(update(4, &["e"]), told(4, 5, &[]));
+    }
+
+    #[test]
+    fn a_phone_is_told_who_sent_a_message() {
+        let pane = |address: &str| HerdrPane {
+            address: address.into(),
+            agent: "omp".into(),
+            title: format!("Title of {address}"),
+            ..Default::default()
+        };
+        let bot = KarasBot { id: "ann".into(), name: "Ann".into(), mascot: "J1".into(), ..Default::default() };
+        let now = Now {
+            sessions: HerdrSnapshot { panes: vec![pane("t1"), pane("t2"), pane("t3")], ..Default::default() },
+            workspace: KarasWorkspaceFile {
+                sessions: vec![KarasProfileSession::of_bot("ann", "", true, "t2")],
+                bots: vec![bot],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let message = |from: Option<&str>| ChatItem {
+            id: String::new(),
+            time: String::new(),
+            kind: ChatItemKind::User { text: "Hi".into(), images: vec![], sender: from.map(str::to_string) },
+        };
+        let items = [message(None), message(Some("t2")), message(Some("t3")), message(Some("t9"))];
+        let others = items.iter().filter_map(from_other).collect();
+        assert_eq!(senders(&others, &pane("t1"), &now), json!({
+            "t2": {
+                "name": "Ann", "agent": "omp", "session": "t2",
+                "bot": { "id": "ann", "name": "Ann", "mascot": "J1", "color": "", "photo": false, "glyph": "A" },
+            },
+            "t3": { "name": "Title of t3", "agent": "omp", "session": "t3", "bot": null },
+            "t9": { "name": "t9", "agent": null, "session": null, "bot": null },
+        }));
     }
 
     #[test]

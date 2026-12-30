@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, SvgXml } from 'react-native-svg'
 import type { Computer } from '../desk/computer'
-import type { Bot } from '../desk/types'
+import type { BotLook } from '../desk/types'
 import { useTheme } from '../theme'
 import { AGENTS } from './drawings'
 import { Icon } from './icon'
@@ -75,7 +75,7 @@ export function AgentFace({ agent, mark, round }: { agent: string; mark?: Mark; 
 /** Pictures of bots, by computer and bot, once they were asked for. */
 const photos = new Map<string, Promise<string | undefined>>()
 
-function usePhoto(computer: Computer, bot: Bot): string | undefined {
+function usePhoto(computer: Computer, bot: BotLook): string | undefined {
   const [photo, setPhoto] = useState<string>()
   const online = computer.reach === 'online'
   useEffect(() => {
@@ -114,7 +114,7 @@ export function BotFace({
   mark
 }: {
   computer: Computer
-  bot: Bot
+  bot: BotLook
   size?: number
   mark?: Mark
 }) {

@@ -263,7 +263,12 @@ struct RevealState {
     /// It was seen folded, or was folded since: from now on it moves. What is open from the start
     /// is simply there.
     moves: bool,
+    /// It was folded when it first came up.
+    began_folded: bool,
 }
+
+/// What a line that unfolds the rest takes.
+const MORE_ROOM: f32 = 24.0;
 
 /// Unfolds and folds `content` by its natural height on `HDS_SPRING`, pushing what is below along.
 /// Pass the content while it is open and for `REVEAL_CLOSE` after, and render it in both states so
@@ -273,6 +278,7 @@ pub struct Reveal {
     id: ElementId,
     open: bool,
     content: Option<AnyElement>,
+    peek: Option<(f32, AnyElement)>,
 }
 
 impl Reveal {
@@ -281,7 +287,15 @@ impl Reveal {
             id: id.into(),
             open,
             content,
+            peek: None,
         }
+    }
+
+    /// Folded, it still shows this much of its content, which is then always needed. `more` stands
+    /// below, unless folding would save no more room than that takes.
+    pub fn peek(mut self, height: f32, more: AnyElement) -> Self {
+        self.peek = Some((height, more));
+        self
     }
 }
 
@@ -291,6 +305,7 @@ impl RenderOnce for Reveal {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| RevealState {
             height: None,
             moves: !open,
+            began_folded: !open,
         });
         if !open && !state.read(cx).moves {
             state.update(cx, |s, _| s.moves = true);
@@ -298,17 +313,18 @@ impl RenderOnce for Reveal {
         let Some(content) = self.content else {
             return div().into_any_element();
         };
-        let (height, moves) = {
+        let (height, moves, began_folded) = {
             let s = state.read(cx);
-            (s.height, s.moves)
+            (s.height, s.moves, s.began_folded)
         };
+        let peeks = self.peek.is_some();
         let measure = canvas(
             move |bounds, _, cx| {
                 let h = f32::from(bounds.size.height);
                 state.update(cx, |s, cx| {
                     if s.height.is_none_or(|old| (old - h).abs() > 0.5) {
                         s.height = Some(h);
-                        if s.moves {
+                        if s.moves || peeks {
                             cx.notify();
                         }
                     }
@@ -324,28 +340,39 @@ impl RenderOnce for Reveal {
             .flex_col()
             .overflow_hidden()
             .child(div().relative().w_full().flex_shrink_0().child(content).child(measure));
-        if !moves {
+        let full = height.unwrap_or(0.0);
+        let (least, more) = self.peek.map_or((0.0, None), |(least, more)| (least, Some(more)));
+        if peeks && height.is_none() && !open {
+            // Not measured yet, so there is nothing to move from.
+            return body.max_h(px(least)).into_any_element();
+        }
+        let more = more.filter(|_| full > least + MORE_ROOM);
+        if peeks && more.is_none() {
             return body.into_any_element();
         }
-        let full = height.unwrap_or(0.0);
-        let target = if open { full } else { 0.0 };
-        body.with_spring(
-            self.id,
-            SpringAnimation::new(HDS_SPRING)
+        let folded = least.min(full);
+        let target = if open { full } else { folded };
+        let body = if moves {
+            let spring = SpringAnimation::new(HDS_SPRING)
                 .to(target)
-                .from(if open { 0.0 } else { full })
-                .with_epsilon(0.5),
-            move |el, h| {
+                .from(if open || (peeks && began_folded) { folded } else { full })
+                .with_epsilon(0.5);
+            body.with_spring(self.id, spring, move |el, h| {
                 // At rest it takes its own height, so content that grows is never cut off.
                 if open && height.is_some() && (h - target).abs() < 0.5 {
-                    el
-                } else {
-                    el.h(px(h.max(0.0)))
-                        .opacity((h / full.max(1.0)).clamp(0.0, 1.0))
+                    return el;
                 }
-            },
-        )
-        .into_any_element()
+                let el = el.h(px(h.max(0.0)));
+                if peeks { el } else { el.opacity((h / full.max(1.0)).clamp(0.0, 1.0)) }
+            })
+            .into_any_element()
+        } else {
+            body.into_any_element()
+        };
+        match more {
+            Some(more) => div().w_full().flex().flex_col().child(body).child(more).into_any_element(),
+            None => body,
+        }
     }
 }
 
