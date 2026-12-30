@@ -4,8 +4,8 @@ import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { tr } from '../i18n'
-import { useStyles, type Theme } from '../theme'
-import { GlassButton } from './basics'
+import { useStyles, useTheme, type Theme } from '../theme'
+import { Fade, GlassButton } from './basics'
 import { Appear } from './motion'
 
 /** A page to talk on: what was said, which stays at its end unless one scrolls up, and below it
@@ -33,6 +33,7 @@ export function Conversation<T>({
   children: ReactNode
 }) {
   const s = useStyles(make)
+  const theme = useTheme()
   const insets = useSafeAreaInsets()
   const keyboard = useReanimatedKeyboardAnimation()
   const list = useRef<FlatList<T>>(null)
@@ -75,6 +76,8 @@ export function Conversation<T>({
         ) : (
           <View style={s.empty}>{empty}</View>
         )}
+        <Fade top height={20} color={theme.chatCanvas} />
+        <Fade height={20} color={theme.chatCanvas} />
         {away && (
           <Appear from="small" style={s.down}>
             <GlassButton
@@ -94,7 +97,7 @@ const make = (t: Theme) =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: t.chatCanvas },
     grow: { flex: 1 },
-    list: { paddingHorizontal: 16, paddingVertical: 10 },
+    list: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 18 },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
     down: {
       position: 'absolute',

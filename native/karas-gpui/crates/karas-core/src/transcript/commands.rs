@@ -191,18 +191,22 @@ fn read_unit(script: &str, start: usize, unit: &Value) -> Option<Vec<(usize, Com
     Some(found)
 }
 
-/// Where omp's extension tells of commands that run.
+/// Where omp's extension tells of what goes on.
 pub(crate) fn live_dir() -> PathBuf {
     karas_config_dir().join("live")
+}
+
+/// What the extension calls the file about this.
+pub(super) fn file_name(id: &str) -> String {
+    let safe = |c: char| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' };
+    format!("{}.json", id.chars().map(safe).collect::<String>())
 }
 
 /// How far these shell calls are, for those that omp's extension tells of.
 pub fn running_commands(calls: &[String]) -> HashMap<String, Commands> {
     let dir = live_dir();
     let read = |call: &String| {
-        let safe = |c: char| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' };
-        let name: String = call.chars().map(safe).collect();
-        let text = fs::read(dir.join(format!("{name}.json"))).ok()?;
+        let text = fs::read(dir.join(file_name(call))).ok()?;
         let commands = Commands::read(&serde_json::from_slice(&text).ok()?);
         (!commands.list.is_empty()).then(|| (call.clone(), commands))
     };

@@ -15,9 +15,11 @@ use crate::herdr::HerdrPane;
 
 mod commands;
 mod opencode;
+mod writing;
 
 pub(crate) use commands::live_dir;
 pub use commands::{Command, CommandState, Commands, running_commands};
+pub use writing::{Writing, writing, writing_file};
 
 #[derive(Debug, Clone, Default)]
 pub struct ToolCall {

@@ -17,10 +17,17 @@ use crate::mark::Key;
 use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::components::{KarasTextInput, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
+use crate::mascot::corner;
 use crate::motion::{render_overlay_scrollbar, spinning_svg, tooltip_view};
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
 use crate::theme::{KarasTheme, font_family, with_alpha};
+
+/// Between posts, and between those one member writes in a row.
+const GAP: f32 = 20.0;
+const GAP_WITHIN: f32 = 8.0;
+/// Posts further apart than this don't count as in a row.
+const WITHIN_MS: i64 = 600_000;
 
 const COLUMN_W: f32 = 720.0;
 const PANEL_W: f32 = 236.0;
@@ -113,7 +120,7 @@ fn avatar(bot: Option<&KarasBot>, agent: &str, size: f32, th: KarasTheme) -> Any
         Some(bot) => render_bot_avatar(bot, size, th),
         None => div()
             .size(px(size))
-            .rounded_full()
+            .rounded(px(corner(size)))
             .flex()
             .flex_shrink_0()
             .items_center()
@@ -197,7 +204,15 @@ pub fn render_topic_header(
         })
 }
 
-fn name_line(name: &str, at: i64, tag: Option<String>, th: KarasTheme) -> gpui::Div {
+/// It goes on with what the same member just said.
+fn follows(post: &Post, before: &Post) -> bool {
+    !post.from.is_empty()
+        && post.from == before.from
+        && post.kind == PostKind::Note
+        && post.at - before.at < WITHIN_MS
+}
+
+fn name_line(name: &str, at: i64, tag: Option<(&str, gpui::Hsla)>, th: KarasTheme) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -209,16 +224,16 @@ fn name_line(name: &str, at: i64, tag: Option<String>, th: KarasTheme) -> gpui::
                 .text_color(th.fg)
                 .child(name.to_string()),
         )
-        .when_some(tag, |d, tag| {
+        .when_some(tag, |d, (tag, color)| {
             d.child(
                 div()
                     .px(px(6.0))
                     .py(px(1.0))
                     .rounded(px(5.0))
-                    .bg(with_alpha(th.primary, 0.13))
+                    .bg(with_alpha(color, 0.13))
                     .text_size(px(10.5))
-                    .text_color(th.primary)
-                    .child(tag),
+                    .text_color(color)
+                    .child(tag.to_string()),
             )
         })
         .child(
@@ -226,7 +241,7 @@ fn name_line(name: &str, at: i64, tag: Option<String>, th: KarasTheme) -> gpui::
         )
 }
 
-fn file_rows(post: &Post, th: KarasTheme, on: &OnTopic) -> Vec<AnyElement> {
+fn file_rows(post: &Post, th: KarasTheme, on: &OnTopic) -> Option<gpui::Div> {
     let row = |(idx, path): (usize, &String)| {
         let name = path.rsplit('/').next().unwrap_or(path).to_string();
         div()
@@ -248,10 +263,11 @@ fn file_rows(post: &Post, th: KarasTheme, on: &OnTopic) -> Vec<AnyElement> {
             .child(div().min_w_0().truncate().text_size(px(12.0)).text_color(th.fg).child(name))
             .into_any_element()
     };
-    post.files.iter().enumerate().map(row).collect()
+    let rows = div().flex().flex_wrap().gap(px(6.0));
+    (!post.files.is_empty()).then(|| rows.children(post.files.iter().enumerate().map(row)))
 }
 
-fn post_row(p: &TopicPageProps<'_>, post: &Post, open: &HashSet<u64>) -> AnyElement {
+fn post_row(p: &TopicPageProps<'_>, post: &Post, open: &HashSet<u64>, more: bool) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
     let font = p.chat.font_size as f32;
     let key = format!("topic-{}-{}", p.topic.id, post.number);
@@ -311,13 +327,14 @@ fn post_row(p: &TopicPageProps<'_>, post: &Post, open: &HashSet<u64>) -> AnyElem
 
     let is_open = open.contains(&post.number);
     let tag = match post.kind {
-        PostKind::Question if is_open => Some(tr(lang, "Question", "提问").to_string()),
-        PostKind::Question => Some(tr(lang, "Settled", "已解决").to_string()),
-        PostKind::Decision => Some(tr(lang, "Decision", "决定").to_string()),
+        PostKind::Question if is_open => Some((tr(lang, "Question", "提问"), th.warning)),
+        PostKind::Question => Some((tr(lang, "Settled", "已解决"), th.muted_fg)),
+        PostKind::Decision => Some((tr(lang, "Decision", "决定"), th.primary)),
         _ => None,
     };
     let ctx = markdown_ctx(p, &key, post);
     let face = match p.topic.member(&post.from) {
+        _ if more => div().w(px(24.0)).flex_shrink_0().into_any_element(),
         Some(member) => member_avatar(member, p.bots, 24.0, th),
         None => avatar(None, "", 24.0, th),
     };
@@ -332,11 +349,11 @@ fn post_row(p: &TopicPageProps<'_>, post: &Post, open: &HashSet<u64>) -> AnyElem
             div()
                 .flex_1()
                 .min_w_0()
-                .pt(px(3.0))
+                .when(!more, |d| d.pt(px(3.0)))
                 .flex()
                 .flex_col()
                 .gap(px(5.0))
-                .child(name_line(&post.name, post.at, tag, th))
+                .when(!more, |d| d.child(name_line(&post.name, post.at, tag, th)))
                 .children(settled)
                 .child(render_markdown_message(&post.text, &ctx))
                 .children(file_rows(post, th, on))
@@ -752,8 +769,12 @@ fn panel(p: &TopicPageProps<'_>) -> AnyElement {
 pub fn render_topic_page(p: TopicPageProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
     let open: HashSet<u64> = open_questions(p.posts).iter().map(|q| q.number).collect();
-    let mut rows: Vec<AnyElement> =
-        p.posts.iter().map(|post| column(post_row(&p, post, &open))).collect();
+    let mut rows: Vec<AnyElement> = Vec::new();
+    for (at, post) in p.posts.iter().enumerate() {
+        let more = at > 0 && follows(post, &p.posts[at - 1]);
+        let gap = if at == 0 { 0.0 } else if more { GAP_WITHIN } else { GAP };
+        rows.push(column(div().pt(px(gap)).child(post_row(&p, post, &open, more))));
+    }
     if rows.is_empty() && !p.loading {
         let lead = p.topic.leader().map(|m| m.name.as_str()).unwrap_or_default();
         let hint = match lang {
@@ -773,7 +794,7 @@ pub fn render_topic_page(p: TopicPageProps<'_>) -> AnyElement {
                 .child(div().text_size(px(12.5)).text_color(th.muted_fg).child(hint)),
         ));
     }
-    rows.extend(activity(&p).into_iter().map(column));
+    rows.extend(activity(&p).into_iter().map(|row| column(div().pt(px(GAP_WITHIN * 1.5)).child(row))));
 
     div()
         .flex_1()
@@ -806,7 +827,6 @@ pub fn render_topic_page(p: TopicPageProps<'_>) -> AnyElement {
                                 .pb(px(28.0))
                                 .flex()
                                 .flex_col()
-                                .gap(px(18.0))
                                 .when(!p.chat.font.trim().is_empty(), |d| {
                                     d.font_family(font_family(&p.chat.font))
                                 })

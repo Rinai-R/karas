@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
 import { useComputer } from '../desk/desks'
 import type { Home, Member, Post, Topic, TopicNews } from '../desk/types'
-import { agentName, tr } from '../i18n'
+import { agentName, clock, tr } from '../i18n'
 import { go, nav, type PageProps } from '../nav'
 import { setDraft } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
@@ -81,6 +81,47 @@ function Members({ computer, home, topic }: { computer: Computer; home: Home; to
 /** The name that is being typed after an `@`, at the end of the text. */
 const calling = (text: string): string | undefined => /(?:^|\s)@([^\s@]*)$/.exec(text)?.[1]
 
+const TOGETHER = 10 * 60_000
+
+/** It goes on with what the same member just said. */
+const follows = (post: Post, before: Post | undefined): boolean =>
+  !!before && !!post.from && post.from === before.from && post.kind === 'note' && post.at - before.at < TOGETHER
+
+const headline = (text: string): string => text.split('\n').find((line) => line.trim())?.trim() ?? ''
+
+/** Members at work, and those that need the user. */
+function Activity({ computer, home, topic }: { computer: Computer; home: Home; topic: Topic }) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  return topic.members.map((member) => {
+    const state = home.sessions.find((session) => session.id === member.session)?.state
+    if (state !== 'working' && state !== 'asks' && state !== 'failed') {
+      return null
+    }
+    return (
+      <Press
+        key={member.id}
+        style={s.active}
+        onPress={() => go('Chat', { computer: computer.id, session: member.session })}
+      >
+        {state === 'working' ? (
+          <Spinner size={14} />
+        ) : (
+          <Icon name="CircleAlert" size={14} color={state === 'asks' ? theme.agentQuestion : theme.statusRed} />
+        )}
+        <Text style={s.activeText}>
+          {state === 'working'
+            ? tr(`${member.name} is working`, `${member.name} 正在处理`)
+            : state === 'asks'
+              ? tr(`${member.name} asks something in its session`, `${member.name} 在它的会话里等你确认`)
+              : tr(`${member.name} stopped with an error`, `${member.name} 因出错停止`)}
+        </Text>
+        <Icon name="ChevronRight" size={14} color={theme.textMuted} />
+      </Press>
+    )
+  })
+}
+
 export function TopicPage({ route }: PageProps<'Topic'>) {
   const s = useStyles(make)
   const theme = useTheme()
@@ -116,6 +157,10 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
       computer.ask('topic.read', { topic: id, number: latest }).catch(() => {})
     }
   }, [computer, computer?.reach, id, latest, topic?.read])
+  // As text, so that posts aren't read anew whenever the topic changes.
+  const members = topic?.members.map((member) => member.name).join('\n')
+  const names = useMemo(() => ['all', '所有人', ...(members?.split('\n') ?? [])].filter(Boolean), [members])
+  const rows = useMemo(() => posts.map((post, at) => ({ post, more: follows(post, posts[at - 1]) })), [posts])
 
   if (!computer || !home || !topic) {
     return (
@@ -146,8 +191,71 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
     }
     setBusy(false)
   }
-  const tag = (post: Post): string | undefined =>
-    post.kind === 'question' ? tr('Question', '问题') : post.kind === 'decision' ? tr('Decision', '决定') : undefined
+  const isOpen = (post: Post): boolean => !!news?.open.includes(post.number)
+  const draw = ({ post, more }: { post: Post; more: boolean }) => {
+    const settled = posts.find((other) => other.number === post.settles)
+    const answers = settled && `${settled.name}${tr(': ', '：')}${headline(settled.text)}`
+    if (post.kind === 'summary') {
+      return (
+        <View style={s.summary}>
+          <View style={s.byline}>
+            <Text style={s.by}>{tr('Topic archived', '话题已归档')}</Text>
+            <Text style={s.time}>{clock(post.at)}</Text>
+          </View>
+          {!!post.text && <Markdown text={post.text} />}
+        </View>
+      )
+    }
+    if (!post.from) {
+      return <Bubble text={post.text} answers={answers} />
+    }
+    const asks = isOpen(post)
+    const label =
+      post.kind === 'question'
+        ? asks ? tr('Question', '提问') : tr('Settled', '已解决')
+        : post.kind === 'decision' ? tr('Decision', '决定') : undefined
+    return (
+      <View style={[s.post, more && s.goesOn]}>
+        {more ? (
+          <View style={s.noFace} />
+        ) : (
+          <Face computer={computer} home={home} member={topic.members.find((m) => m.id === post.from)} size={30} />
+        )}
+        <View style={s.grow}>
+          {!more && (
+            <View style={s.byline}>
+              <Text style={s.by}>{post.name}</Text>
+              {label && <Text style={[s.tag, asks && s.asks]}>{label}</Text>}
+              <Text style={s.time}>{clock(post.at)}</Text>
+            </View>
+          )}
+          {!!answers && (
+            <Text style={s.answers} numberOfLines={2}>
+              {answers}
+            </Text>
+          )}
+          <Markdown text={post.text} names={names} />
+          {!!post.files?.length && (
+            <View style={s.files}>
+              {post.files.map((path) => (
+                <View key={path} style={s.file}>
+                  <Icon name="FileText" size={14} color={theme.textSecondary} />
+                  <Text style={s.fileName} numberOfLines={1}>
+                    {path.slice(path.lastIndexOf('/') + 1)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+          {asks && !topic.archived && post.number !== answering && (
+            <Press style={s.answer} onPress={() => setAnswering(post.number)}>
+              <Text style={s.go}>{tr('Answer', '回答')}</Text>
+            </Press>
+          )}
+        </View>
+      </View>
+    )
+  }
 
   return (
     <Conversation
@@ -180,30 +288,10 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
           </Appear>
         )
       }
-      items={posts}
-      keyOf={(post) => String(post.number)}
-      draw={(post) => {
-        if (!post.from) {
-          return <Bubble text={post.text} />
-        }
-        const label = tag(post)
-        return (
-          <View style={s.post}>
-            <Face computer={computer} home={home} member={topic.members.find((m) => m.id === post.from)} size={30} />
-            <View style={s.grow}>
-              <View style={s.byline}>
-                <Text style={s.by}>{post.name}</Text>
-                {label && (
-                  <View style={s.tag}>
-                    <Text style={s.tagText}>{label}</Text>
-                  </View>
-                )}
-              </View>
-              <Markdown text={post.text} />
-            </View>
-          </View>
-        )
-      }}
+      items={rows}
+      keyOf={({ post }) => String(post.number)}
+      draw={draw}
+      tail={topic.archived ? undefined : <Activity computer={computer} home={home} topic={topic} />}
       empty={over ? <Text style={s.note}>{over}</Text> : news ? <Text style={s.note}>{tr('No posts yet', '还没有人发言')}</Text> : <Spinner size={24} />}
     >
       {called.length > 0 && (
@@ -280,11 +368,63 @@ const make = (t: Theme) =>
     pinTitle: { fontSize: 14, lineHeight: 19, fontWeight: '600', color: t.textPrimary },
     pinText: { fontSize: 14, lineHeight: 19, color: t.textSecondary },
     go: { fontSize: 14, fontWeight: '600', color: t.actionText },
-    post: { flexDirection: 'row', gap: 10, marginVertical: 9 },
-    byline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    by: { fontSize: 13, lineHeight: 17, color: t.textMuted },
-    tag: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9, backgroundColor: t.agentQuestionTint },
-    tagText: { fontSize: 12, lineHeight: 16, color: t.agentQuestionText },
+    post: { flexDirection: 'row', gap: 10, marginTop: 20 },
+    goesOn: { marginTop: 6 },
+    noFace: { width: 30 },
+    byline: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 20 },
+    by: { fontSize: 14, lineHeight: 19, fontWeight: '600', color: t.textPrimary },
+    time: { fontSize: 12, lineHeight: 17, color: t.textMuted, fontVariant: ['tabular-nums'] },
+    tag: {
+      paddingHorizontal: 7,
+      borderRadius: 9,
+      overflow: 'hidden',
+      fontSize: 11.5,
+      lineHeight: 18,
+      color: t.textSecondary,
+      backgroundColor: t.iconWellFill
+    },
+    asks: { color: t.agentQuestionText, backgroundColor: t.agentQuestionTint },
+    answers: {
+      marginVertical: 4,
+      paddingLeft: 9,
+      borderLeftWidth: 2,
+      borderLeftColor: t.floatingCardBorder,
+      fontSize: 13 * t.text,
+      lineHeight: 18 * t.text,
+      color: t.textSecondary
+    },
+    files: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4, marginBottom: 2 },
+    file: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      maxWidth: '100%',
+      height: 32,
+      paddingHorizontal: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: t.borderSubtle
+    },
+    fileName: { flexShrink: 1, fontSize: 13, color: t.textPrimary },
+    answer: {
+      alignSelf: 'flex-start',
+      height: 34,
+      justifyContent: 'center',
+      marginTop: 6,
+      paddingHorizontal: 16,
+      borderRadius: 17,
+      backgroundColor: t.composerControl
+    },
+    summary: {
+      marginTop: 20,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: t.borderSubtle
+    },
+    active: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, marginTop: 8, marginLeft: 40 },
+    activeText: { flexShrink: 1, fontSize: 13.5, lineHeight: 19, color: t.textSecondary },
     called: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginHorizontal: 16, marginBottom: 4 },
     call: {
       flexDirection: 'row',

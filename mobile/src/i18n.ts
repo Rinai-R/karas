@@ -46,6 +46,17 @@ export function ago(at: number, now = Date.now()): string {
   return tr(`${date.getMonth() + 1}/${date.getDate()}`, `${date.getMonth() + 1}月${date.getDate()}日`)
 }
 
+/** The time of day, with the date if it isn't today's. */
+export function clock(at: number | string): string {
+  const date = new Date(at)
+  if (!at || Number.isNaN(date.getTime())) {
+    return ''
+  }
+  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`
+  const day = `${date.getMonth() + 1}/${date.getDate()}`
+  return date.toDateString() === new Date().toDateString() ? time : `${day} ${time}`
+}
+
 /** How long something took. */
 export function lasted(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000))
