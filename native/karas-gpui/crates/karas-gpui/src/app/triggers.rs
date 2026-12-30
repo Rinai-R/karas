@@ -350,11 +350,22 @@ impl KarasApp {
         }
     }
 
+    /// Those of the bot in the editor.
+    pub(super) fn bot_triggers(&self) -> Vec<Trigger> {
+        let own = |t: &&Trigger| t.setup.bot == self.bot_draft.id;
+        self.triggers.list.iter().filter(own).cloned().collect()
+    }
+
+    /// The saved one that the form is about.
+    pub(super) fn form_trigger(&self) -> Option<Trigger> {
+        let id = self.triggers.form.as_ref()?.id.as_ref()?;
+        self.triggers.list.iter().find(|t| t.id == *id).cloned()
+    }
+
     /// The list in the editor of a bot that is saved.
     pub(super) fn view_bot_triggers(&self, cx: &Context<Self>) -> AnyElement {
-        let own = |t: &&Trigger| t.setup.bot == self.bot_draft.id;
-        let own: Vec<_> = self.triggers.list.iter().filter(own).collect();
-        render_triggers(&own, &self.shown_triggers(cx))
+        let own = self.exits.bot_triggers.shown().map_or(&[][..], |(own, _)| own);
+        render_triggers(own, &self.shown_triggers(cx))
     }
 
     pub(super) fn view_trigger_form(&self, height: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
@@ -364,7 +375,7 @@ impl KarasApp {
             form,
             fields: &self.triggers.fields,
             setup: form.setup(&self.triggers.fields, cx),
-            trigger: form.id.as_ref().and_then(|id| self.triggers.list.iter().find(|t| t.id == *id)),
+            trigger: self.exits.form_trigger.shown().and_then(|(trigger, _)| trigger.as_ref()),
             bots: bots.collect(),
             sessions: self.sessions.snapshot().panes.iter().map(|p| p.address.clone()).collect(),
             most_height: height - px(AROUND_BODY),

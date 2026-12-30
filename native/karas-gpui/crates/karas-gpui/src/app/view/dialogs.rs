@@ -24,23 +24,26 @@ use crate::settings_modal::{
 use crate::sidebar::pane_is_working;
 
 impl KarasApp {
-    /// The open dialog, above those on their way out.
+    /// The open dialog, above those on their way out but for the one that was opened over it.
     pub(super) fn view_dialogs(
         &self,
         wh: AnyWindowHandle,
         height: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let mut layers = Vec::new();
-        for gone in [true, false] {
-            for (at, modal) in ActiveModal::ALL.into_iter().enumerate() {
-                if self.exits.modals[at].shown() == Some((&(), gone)) {
-                    let dialog = self.view_dialog(modal, wh, height, cx);
-                    layers.extend(dialog.map(|el| leaving(("modal-leaving", at), gone, el)));
-                }
-            }
-        }
-        layers
+        let back = self.active_modal == ActiveModal::BotEditor;
+        let mut layers: Vec<_> =
+            self.exits.modals.iter().map(|(modal, exit)| (*modal, exit.is_leaving())).collect();
+        layers.sort_by_key(|(modal, gone)| match gone {
+            true if back && *modal == ActiveModal::Trigger => 2,
+            true => 0,
+            false => 1,
+        });
+        let layer = |(modal, gone)| {
+            let dialog = self.view_dialog(modal, wh, height, cx)?;
+            Some(leaving(("modal-leaving", modal as usize), gone, dialog))
+        };
+        layers.into_iter().filter_map(layer).collect()
     }
 
     fn view_dialog(

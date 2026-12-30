@@ -97,17 +97,6 @@ enum ActiveModal {
     RenameSession,
 }
 
-impl ActiveModal {
-    const ALL: [Self; 6] = [
-        Self::Settings,
-        Self::BotEditor,
-        Self::NewChat,
-        Self::CommandPalette,
-        Self::CloseSession,
-        Self::RenameSession,
-    ];
-}
-
 pub struct KarasApp {
     focus_handle: FocusHandle,
     lang: Lang,

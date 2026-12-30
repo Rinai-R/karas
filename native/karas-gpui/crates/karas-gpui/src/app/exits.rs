@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use gpui::Context;
 use karas_core::prompt::PendingPrompt;
 use karas_core::topic::Member;
+use karas_core::triggers::Trigger;
 
 use super::{ActiveModal, KarasApp};
 use crate::chat_selection::Surface;
@@ -25,8 +26,11 @@ pub struct Exits {
     pub bot_rows: HashMap<String, Exit>,
     pub config_error: Exit<String>,
     pub lightbox: Exit<(LightboxItem, f32)>,
-    /// By the place of each in `ActiveModal::ALL`.
-    pub modals: [Exit; ActiveModal::ALL.len()],
+    /// The open dialog and those on their way out.
+    pub(super) modals: Vec<(ActiveModal, Exit)>,
+    /// The triggers in the editor of a bot, and the one in the form. They may be deleted there.
+    pub bot_triggers: Exit<Vec<Trigger>>,
+    pub form_trigger: Exit<Option<Trigger>>,
     pub versions: Exit,
     pub here: Here,
 }
@@ -77,9 +81,18 @@ impl KarasApp {
         exits.config_error.follow(self.external_cfg_error.clone(), LEAVE, cx);
         let picture = self.lightbox_item.clone().map(|item| (item, self.lightbox_zoom));
         exits.lightbox.follow(picture, LEAVE, cx);
-        for (modal, exit) in ActiveModal::ALL.into_iter().zip(&mut exits.modals) {
-            exit.follow((self.active_modal == modal).then_some(()), LEAVE, cx);
+        let open = self.active_modal;
+        if open != ActiveModal::None && exits.modals.iter().all(|(modal, _)| *modal != open) {
+            exits.modals.push((open, Exit::default()));
         }
+        exits.modals.retain_mut(|(modal, exit)| {
+            exit.follow((*modal == open).then_some(()), LEAVE, cx);
+            exit.shown().is_some()
+        });
+        let triggers = (open == ActiveModal::BotEditor).then(|| self.bot_triggers());
+        exits.bot_triggers.follow(triggers, LEAVE, cx);
+        let trigger = (open == ActiveModal::Trigger).then(|| self.form_trigger());
+        exits.form_trigger.follow(trigger, LEAVE, cx);
         exits.versions.follow(self.settings_versions_open.then_some(()), FOLD, cx);
 
         let here = &mut exits.here;
