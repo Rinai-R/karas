@@ -26,6 +26,9 @@ impl KarasApp {
         // What was put away for a change isn't sent either.
         let edits = self.queue_edits.keys().filter(|id| self.active_pane_id.as_ref() != Some(id));
         draft_set.extend(edits.cloned());
+        // Nor is what only waits for a word.
+        let held = self.outbox.waiting().into_iter().filter(|(_, held)| *held);
+        draft_set.extend(held.map(|(address, _)| format!("hc:{address}")));
         let topic_shown = self.topics.is_shown();
         let search_q = self.search_input.read(cx).text().to_string();
         let cb = SidebarCallbacks {

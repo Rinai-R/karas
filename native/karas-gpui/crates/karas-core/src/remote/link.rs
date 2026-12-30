@@ -435,7 +435,7 @@ impl Connection {
         // Also when this is given up, as the phone was removed.
         let _end = OnDrop(move || ended.direct(false));
         if let Err(err) = self.carry(line).await {
-            log::info!("a phone that was connected directly is gone: {err:#}");
+            log::info!("a phone that was connected directly is gone: {}", why_gone(&err));
         }
     }
 
@@ -659,6 +659,15 @@ impl Connection {
     }
 }
 
+/// Why a connection without the relay ended. What it broke with is told as if that were the relay's.
+fn why_gone(err: &anyhow::Error) -> String {
+    match (err.downcast_ref::<Refusal>(), err.source()) {
+        (Some(Refusal::Lost), Some(cause)) => cause.to_string(),
+        (Some(Refusal::Lost), None) => "it hung up, or was silent for too long".to_string(),
+        _ => format!("{err:#}"),
+    }
+}
+
 struct OnDrop<F: FnMut()>(F);
 
 impl<F: FnMut()> Drop for OnDrop<F> {
@@ -686,4 +695,17 @@ fn answer(
     };
     requests.remove(&id);
     streams.close(id).into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_relay_is_not_blamed_for_a_connection_without_it() {
+        let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "Connection reset");
+        assert_eq!(why_gone(&anyhow::Error::new(reset).context(Refusal::Lost)), "Connection reset");
+        assert!(!why_gone(&Refusal::Lost.into()).contains("relay"));
+        assert_eq!(why_gone(&anyhow::anyhow!("a packet is out of turn")), "a packet is out of turn");
+    }
 }

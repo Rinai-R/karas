@@ -22,6 +22,7 @@ use karas_core::i18n::{Lang, detect_lang, resolve_lang};
 use karas_core::live;
 use karas_core::models::{AgentLaunch, load_agent_models_cached, refresh_agent_models};
 use karas_core::openui::OpenUiNode;
+use karas_core::outbox::{Attachment, Events, Outbox};
 use karas_core::sessions::{Field, Sessions};
 use karas_core::transcript::{ChatItemKind, TranscriptStore};
 use karas_core::watch;
@@ -52,7 +53,7 @@ use composer::DictationRun;
 use core_host::CoreHost;
 use feed::{Feed, FeedSlot, SidePending};
 use queue_edit::QueueEdit;
-use sends::{Asked, Origin, Sends};
+use sends::{Asked, Origin};
 use phones::PhonesState;
 use topics::{TopicsState, bot_key};
 use triggers::TriggersState;
@@ -60,12 +61,12 @@ use triggers::TriggersState;
 use crate::browser::BrowserPane;
 use crate::chat_selection::clear_selection;
 use crate::chat_view::{
-    ActiveSurface, OpenState, PendingAttachment, chat_find_match_scroll_index, resolve_open,
+    ActiveSurface, OpenState, chat_find_match_scroll_index, resolve_open,
     todos_key,
 };
 use crate::column::ColumnDrag;
 use crate::components::{InputEvent, KarasTextInput};
-use crate::composer_extras::{ComposerDraft, ComposerMemory, QueuedPrompt};
+use crate::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, Review};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
@@ -174,10 +175,10 @@ pub struct KarasApp {
     chat_find_idx: usize,
     palette_idx: usize,
     copied_msg_id: Option<String>,
-    queued_prompts: HashMap<String, Vec<QueuedPrompt>>,
+    /// The messages that wait for their sessions, which phones change, too.
+    outbox: Outbox,
     /// Which of them is being changed, by pane id. Lasts while another session is open.
     queue_edits: HashMap<String, QueueEdit>,
-    sends: Sends,
     /// Messages on their way into a transcript, by pane id.
     sent: HashMap<String, feed::Sent>,
     inspector_open: bool,
@@ -206,7 +207,7 @@ pub struct KarasApp {
 
     model_menu_open: bool,
     effort_menu_open: bool,
-    attachments: Vec<PendingAttachment>,
+    attachments: Vec<Attachment>,
     status_banner: Option<String>,
     active_modal: ActiveModal,
     /// What the last frame showed, to notice when it goes.
@@ -545,6 +546,7 @@ impl KarasApp {
         .detach();
         let phones = PhonesState::new(&theme, window, cx);
         let triggers = TriggersState::new(&theme, cx);
+        let (outbox, outbox_events) = Outbox::open();
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -612,9 +614,8 @@ impl KarasApp {
             chat_find_idx: 0,
             palette_idx: 0,
             copied_msg_id: None,
-            queued_prompts: HashMap::new(),
+            outbox,
             queue_edits: HashMap::new(),
-            sends: Sends::default(),
             sent: HashMap::new(),
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,
@@ -710,7 +711,7 @@ impl KarasApp {
         });
         app._bg_tasks.push(watch_task);
 
-        app.start_watching(cx);
+        app.start_watching(outbox_events, cx);
         app.follow_triggers(cx);
         app.keep_up_to_date(cx);
         app.reach_paired_phones(cx);
@@ -721,7 +722,11 @@ impl KarasApp {
     }
 
     /// Follows herdr-core, the topics and the drafts for as long as the app is open.
-    fn start_watching(&mut self, cx: &mut Context<Self>) {
+    fn start_watching(
+        &mut self,
+        mut outbox: Events,
+        cx: &mut Context<Self>,
+    ) {
         self.saved_drafts = load_state(DRAFTS_FILE);
         self.composer_mem = ComposerMemory::with_drafts(self.saved_drafts.clone());
         let drafts_task = cx.spawn(async move |this, cx| {
@@ -741,8 +746,25 @@ impl KarasApp {
         })
         .detach();
 
+        let outbox_task = cx.spawn(async move |this, cx| {
+            while let Some(event) = outbox.recv().await {
+                if this.update(cx, |app, cx| app.heed_outbox(event, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        self._bg_tasks.push(outbox_task);
+        if let Some(why) = self.outbox.trouble() {
+            self.status_banner = Some(why.in_lang(self.lang).to_string());
+        }
+
         let (tell, mut told) = futures::channel::mpsc::unbounded();
-        if let Err(err) = live::follow(move |update| tell.unbounded_send(update).is_ok()) {
+        let queue = self.outbox.clone();
+        let hear = move |update| {
+            queue.take(&update);
+            tell.unbounded_send(update).is_ok()
+        };
+        if let Err(err) = live::follow(hear) {
             log::error!("{err:#}");
             return;
         }
@@ -1076,7 +1098,6 @@ impl KarasApp {
         self.leave_gone_session(cx);
         // An agent started or left in the open terminal changes what is shown.
         self.sync_terminal(cx);
-        self.send_queued(cx);
     }
 
     /// Opens another session if the open one isn't there anymore.
@@ -1482,13 +1503,13 @@ impl KarasApp {
         let (Some(client), Some(pane)) = (self.herdr.clone(), &self.closing_pane) else {
             return;
         };
-        let address = pane.address.clone();
+        let (outbox, address) = (self.outbox.clone(), pane.address.clone());
         cx.spawn(async move |this, cx| {
-            let killed = cx
+            let closed = cx
                 .background_executor()
-                .spawn(async move { client.kill_terminal(&address) })
+                .spawn(async move { outbox.close(&client, &address) })
                 .await;
-            if let Err(err) = killed {
+            if let Err(err) = closed {
                 let _ = this.update(cx, |app, cx| app.flash_error(err, cx));
             }
         })
@@ -1564,6 +1585,11 @@ impl Focusable for KarasApp {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
+}
+
+/// The address of the session whose pane has this id.
+fn address_in(pane_id: &str) -> &str {
+    pane_id.strip_prefix("hc:").unwrap_or(pane_id)
 }
 
 fn defer_app(

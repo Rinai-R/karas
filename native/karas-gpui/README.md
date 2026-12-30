@@ -21,7 +21,7 @@ cargo test -p karas-core -p karas-gpui      # test
 ./package-macos.sh dev                      # build dist/Karas Dev.app
 ```
 
-Every build except the packaged Karas is Karas Dev. It keeps its settings, bots, workspaces and drafts in `~/.config/karas-dev`, so both can be open at once. They show the same sessions. To give Karas Dev a `herdr-core` of its own, start it with `HC_SESSION=dev` and without `HC_TERMINAL_SOCKET`, which is set in Herdr's terminals.
+Every build except the packaged Karas is Karas Dev. It keeps its settings, bots, workspaces, drafts and waiting messages in `~/.config/karas-dev`, so both can be open at once. They show the same sessions. To give Karas Dev a `herdr-core` of its own, start it with `HC_SESSION=dev` and without `HC_TERMINAL_SOCKET`, which is set in Herdr's terminals.
 
 The app is not notarized. Built like this it is ad-hoc signed as well, and doesn't update itself: run `install` again and reopen Karas.
 

@@ -276,7 +276,6 @@ impl KarasApp {
             || unread(&self.side_feed)
             || !self.sent.is_empty()
             || !self.side_pending.is_empty()
-            || self.queued_prompts.values().any(|queue| !queue.is_empty())
             || (self.inspector_open && self.inspector_stale)
     }
 
@@ -296,7 +295,7 @@ impl KarasApp {
         let sent = self.sent.get(&open.id)?;
         // Some of what is sent, like a command, never gets there.
         let recent = sent.at.elapsed() < Duration::from_secs(20);
-        (recent || self.sends.is_under_way(&open.address)).then_some(sent.text.as_str())
+        (recent || self.outbox.is_under_way(&open.address)).then_some(sent.text.as_str())
     }
 
     fn show_feed(&mut self, slot: FeedSlot, pane_id: Option<String>) {

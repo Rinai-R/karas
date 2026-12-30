@@ -35,7 +35,8 @@ export type RemoteStream = {
   send(data: RemotePacket): void
   close(): void
   onData: (data: RemotePacket) => void
-  onClose: () => void
+  /** `cut`: not because an end closed it, but because the connection is gone. */
+  onClose: (cut?: boolean) => void
 }
 export type RemoteLink = {
   /** Through the relay, or beside it on the same network. */
