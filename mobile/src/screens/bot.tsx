@@ -115,17 +115,20 @@ export function BotSettingsPage({ route }: PageProps<'BotSettings'>) {
   }
   const { computer, bot } = found
   const level = levelOf(bot, notify, notifyBots)
-  const edit = (): void => go('BotForm', { computer: at, bot: id })
   return (
     <Page title={tr(`${bot.name}'s settings`, `${bot.name} 的设置`)}>
       <View style={s.gap} />
       <Card lines>
-        <Item icon="Smile" title={tr('Name and face', '名字和头像')} onPress={edit} />
+        <Item
+          icon="Smile"
+          title={tr('Name and face', '名字和头像')}
+          onPress={() => go('BotName', { computer: at, bot: id })}
+        />
         <Item
           icon="FileText"
           title={tr('Instructions', '基础提示词')}
           detail={bot.prompt.trim().split('\n')[0] || tr('None', '未设置')}
-          onPress={edit}
+          onPress={() => go('BotPrompt', { computer: at, bot: id })}
         />
         {canStay && (
           <Item
