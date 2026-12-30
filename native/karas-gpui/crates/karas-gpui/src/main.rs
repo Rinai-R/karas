@@ -31,6 +31,7 @@ mod terminal_links;
 mod terminal_view;
 mod theme;
 mod topic_view;
+mod trigger_form;
 
 use futures::StreamExt;
 use gpui::{

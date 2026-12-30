@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gpui::{AnyElement, AnyWindowHandle, Context, div, prelude::*, px};
+use gpui::{AnyElement, AnyWindowHandle, Context, Pixels, div, prelude::*, px};
 use karas_core::config::{
     KarasConfig, inspect_config, load_version_history, save_config_struct, save_config_text,
 };
@@ -11,7 +11,7 @@ use karas_core::workspace::encode_avatar_file;
 
 use crate::app::core_host::CoreJob;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
-use crate::dialog::{dialog, form_footer, input_field};
+use crate::dialog::{AROUND_BODY, dialog, form_footer, input_field};
 use crate::macos_chrome::open_external_path;
 use crate::rich_media::render_lightbox_modal;
 use crate::settings_modal::{
@@ -27,6 +27,7 @@ impl KarasApp {
     pub(super) fn view_dialog(
         &self,
         wh: AnyWindowHandle,
+        height: Pixels,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let (th, lang) = (self.theme.plain(&self.cfg), self.lang);
@@ -211,7 +212,9 @@ impl KarasApp {
                     Arc::new(move || {
                         let id = del_id.clone();
                         defer_app(&acx, &e, move |a, cx| {
-                            a.change_workspace(cx, |wf| wf.remove_bot(&id));
+                            if a.change_workspace(cx, |wf| wf.remove_bot(&id)) {
+                                a.forget_triggers_of(&id, cx);
+                            }
                             if a.active_bot().is_none() {
                                 a.active_bot_id = None;
                             }
@@ -226,6 +229,8 @@ impl KarasApp {
                     ready: !self.bot_name_input.read(cx).text().trim().is_empty(),
                     name_input: self.bot_name_input.clone(),
                     prompt_input: self.bot_prompt_input.clone(),
+                    most_height: height - px(AROUND_BODY),
+                    triggers: (!self.bot_is_new).then(|| self.view_bot_triggers(cx)),
                     theme: th,
                     lang,
                     on_close: cb_app(|a, cx| {
@@ -294,6 +299,7 @@ impl KarasApp {
                     on_delete,
                 }))
             }
+            ActiveModal::Trigger => self.view_trigger_form(height, cx),
             ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
                 agents: &launchable_agents(&self.sessions.snapshot().installed_agents),
                 selected: self.new_chat_sel,

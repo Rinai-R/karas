@@ -7,7 +7,9 @@ use karas_core::i18n::tr;
 use karas_core::memory::Memory;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
+use crate::app::launch::Starter;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
+use crate::composer_extras::ComposerDraft;
 use crate::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, render_files_panel};
 use crate::macos_chrome::open_external_path;
 use crate::settings_modal::SettingsPage;
@@ -106,8 +108,8 @@ impl KarasApp {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |bid| {
                     defer_app(&acx, &e, move |a, cx| {
-                        let (task, back) = Default::default();
-                        a.launch_bot_session(bid, false, task, back, cx);
+                        let starter = Starter::User(ComposerDraft::default());
+                        a.launch_bot_session(bid, false, String::new(), starter, cx);
                     });
                 })
             },
@@ -230,6 +232,7 @@ impl KarasApp {
             core: self.core_notice(),
             update: Some(&self.update).filter(|update| update.is_news()),
             bots: &self.workspace.bots,
+            trigger_notes: &self.triggers.notes,
             partition: &self.partition,
             active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
             active_bot_id: self.active_bot_id.as_deref().filter(|_| !topic_shown),
