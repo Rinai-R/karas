@@ -10,6 +10,7 @@ pub mod logging;
 pub mod message;
 pub mod models;
 pub mod openui;
+mod open_session;
 pub mod prompt;
 pub mod remote;
 pub mod sessions;

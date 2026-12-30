@@ -42,6 +42,69 @@ fn a_session_started_in_a_terminal_shows_up_and_can_be_talked_to() {
     });
 }
 
+/// A program that has a file open, as omp has that of its session.
+struct Holder(std::process::Child);
+
+impl Holder {
+    fn of(file: &std::path::Path) -> Self {
+        use std::io::Read;
+        // It ends with the pipe it reads from, so also when the test's process is ended.
+        let mut program = std::process::Command::new("/bin/sh")
+            .args(["-c", "exec 3>>\"$1\" && echo open && read _", "sh"])
+            .arg(file)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdout = program.stdout.take().unwrap();
+        let this = Self(program);
+        stdout.read_exact(&mut [0; 5]).expect("it opens the file");
+        this
+    }
+}
+
+impl Drop for Holder {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn a_session_with_an_outdated_label_shows_the_conversation_its_agent_is_in() {
+    e2e(|_| {}, |t| {
+        let folder = t.home.join(".omp/agent/sessions/-work");
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |time: &str, id: &str, question: &str, answer: &str| {
+            let head = json!({ "type": "session", "version": 3, "id": id, "cwd": t.home.join("work") });
+            let message = |id: &str, role: &str, text: &str| {
+                let content = json!([{ "type": "text", "text": text }]);
+                json!({ "type": "message", "id": id, "timestamp": time, "message": { "role": role, "content": content } })
+            };
+            let lines = [head, message("m1", "user", question), message("m2", "assistant", answer)];
+            let file = folder.join(format!("{}_{id}.jsonl", time.replace([':', '.'], "-")));
+            std::fs::write(&file, lines.map(|line| format!("{line}\n")).concat()).unwrap();
+            file
+        };
+        let before = "01a2b29d-cb13-7540-8cf3-000000000001";
+        write("2026-12-26T13:50:15.315Z", before, "Plan the trip", "Three days by the sea.");
+        let now = "01a2ac40-da0a-72cc-adcc-000000000002";
+        let file = write("2026-12-27T08:11:01.002Z", now, "What is a tide?", "The sea rising and falling.");
+        let omp = Holder::of(&file);
+
+        let address = t.core.add_session("omp", "work");
+        t.core.set(&address, "labels", json!({ "alma.session": format!("omp:id:{before}") }));
+        t.core.set(&address, "foreground", json!({ "name": "omp", "argv": ["omp"], "pid": omp.0.id() }));
+        t.core.set(&address, "turn", json!(2));
+        t.core.set(&address, "status", json!({ "state": "done" }));
+        t.open_session(&address);
+        t.until_text("The sea rising and falling.");
+        assert!(t.text().contains("What is a tide?"));
+        assert!(!t.text().contains("Three days by the sea."), "the earlier session shows");
+        t.shot("current");
+    });
+}
+
 #[test]
 fn a_session_on_another_computer_shows_its_conversation() {
     fn one_here_one_there(core: &FakeCore) {

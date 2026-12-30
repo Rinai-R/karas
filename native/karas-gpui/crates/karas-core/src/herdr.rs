@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::config::load_config;
 use crate::core_setup::CoreFit;
 use crate::skills::agent_note;
-use crate::hooks;
+use crate::{hooks, open_session};
 use crate::workspace::load_workspace;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
@@ -1319,6 +1319,15 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
             }
         }
     }
+    // The file it has open tells better than the label, which may be of a session it was in before.
+    let pid = fg.and_then(|f| f.get("pid")).and_then(Value::as_i64);
+    if matches!(agent.as_str(), "omp" | "pi")
+        && !address.contains('/')
+        && let Some(open) = pid.and_then(|pid| open_session::of_process(i32::try_from(pid).ok()?))
+    {
+        session_id = open;
+        session_agent = agent.clone();
+    }
 
     let (status, blocked_kind, status_title) = parse_status_fields(obj, &agent);
 
@@ -2153,6 +2162,31 @@ mod tests {
         assert_eq!(pane.cols, 108);
         assert_eq!(pane.rows, 34);
         assert_eq!(pane.last_active_ms, 1798383975603);
+    }
+
+    #[test]
+    fn the_session_an_agent_has_open_counts_more_than_its_label() {
+        let root = std::env::temp_dir().join(format!("karas-open-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("agent/sessions/-project");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (before, now) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
+        let session = |address: &str| {
+            let raw = json!({
+                "address": address,
+                "foreground": { "name": "omp", "argv": ["omp"], "pid": std::process::id() },
+                "labels": { "alma.session": format!("omp:id:{before}") }
+            });
+            parse_terminal_pane(&raw, None).unwrap().session_id
+        };
+        let name = format!("2026-12-30T06-00-00-000Z_{now}.jsonl");
+        let _subagent = std::fs::File::create(dir.join("0-Look_around.jsonl")).unwrap();
+        let _elsewhere = std::fs::File::create(root.join(&name)).unwrap();
+        assert_eq!(session("t1"), before, "no session is open that could be found by its id");
+
+        let _open = std::fs::File::create(dir.join(&name)).unwrap();
+        assert_eq!(session("t1"), now);
+        assert_eq!(session("far/t1"), before, "the process is another machine's");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
