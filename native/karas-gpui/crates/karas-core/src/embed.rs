@@ -124,6 +124,45 @@ pub enum HtmlPart {
     Embed(Embed),
 }
 
+/// How long the tags are that `text` starts with, if they embed something and nothing else is on
+/// their lines. Among words, a tag in what another session sends is part of what it says or of a
+/// log.
+pub fn embeds_alone(text: &str) -> Option<usize> {
+    let mut rest = text;
+    while !rest.is_empty() && !rest.starts_with(['\n', '\r']) {
+        let TagRead::Embed(embed, len) = read_embed(rest) else { return None };
+        rest = &rest[len..];
+        let url = match embed {
+            Embed::Image { src, .. } => src,
+            Embed::Page { url, .. } => {
+                rest = rest.strip_prefix("</iframe>").unwrap_or(rest);
+                url
+            }
+        };
+        if url.is_empty() {
+            return None;
+        }
+        rest = rest.trim_start_matches([' ', '\t']);
+    }
+    Some(text.len() - rest.len()).filter(|len| *len > 0)
+}
+
+/// The part of a line after the marks of the list items it begins.
+pub fn after_list_marks(mut line: &str) -> &str {
+    loop {
+        let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
+        let rest = if digits.len() < line.len() {
+            digits.strip_prefix(['.', ')'])
+        } else {
+            line.strip_prefix(['-', '*', '+'])
+        };
+        match rest.filter(|rest| rest.starts_with([' ', '\t'])) {
+            Some(rest) => line = rest.trim_start(),
+            None => return line,
+        }
+    }
+}
+
 /// What a block of HTML shows, without its other tags. `None` if it embeds nothing.
 pub fn read_html_block(html: &str) -> Option<Vec<HtmlPart>> {
     let (mut parts, mut words, mut rest) = (Vec::new(), String::new(), html);
@@ -201,6 +240,29 @@ pub fn pictures_in(text: &str) -> Vec<String> {
     found
 }
 
+/// The same for what another session sent, where only tags that stand alone show something.
+pub fn pictures_in_letter(text: &str) -> Vec<String> {
+    let mut shown = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let line = &rest[..rest.find('\n').map_or(rest.len(), |at| at + 1)];
+        let start = line.len() - after_list_marks(line.trim_start_matches([' ', '\t', '>'])).len();
+        let alone = embeds_alone(&rest[start..]).filter(|_| !line.starts_with([' ', '\t']));
+        let len = match alone {
+            Some(len) => {
+                shown.push_str(&rest[..start + len]);
+                start + len
+            }
+            None => {
+                shown.push_str(&line.replace('<', "("));
+                line.len()
+            }
+        };
+        rest = &rest[len..];
+    }
+    pictures_in(&shown)
+}
+
 pub fn is_web(src: &str) -> bool {
     let begins = |with: &str| src.get(..with.len()).is_some_and(|s| s.eq_ignore_ascii_case(with));
     begins("http://") || begins("https://")
@@ -216,5 +278,13 @@ mod tests {
             - x <IMG src=\"~/e.png\" />\n\n`![f](f.png)` `<img src=\"g.png\">`\n\n```\n![h](h.png)\n<img src=\"i.png\">\n```\n\n\
             <!-- <img src=\"j.png\"> -->\n\n![a again](/a.png) [k](k.png) <img src=\"l.png\"";
         assert_eq!(pictures_in(text), ["/a.png", "c d.png", "d.png", "~/e.png"]);
+    }
+
+    #[test]
+    fn a_letter_only_shows_tags_that_stand_alone() {
+        let text = "<foo>\n![a](/a.png)\n<img src=\"b.png\"> <img src=\"c.png\">\nLook:\n<img\n  src=\"d.png\"\n/>\n\
+            - <img src=\"e.png\">\n\nwarn: <img src=\"f.png\"> has no alt\n  <img src=\"g.png\">\n12 <img src=\"l.png\">\n\
+            <p><img src=\"h.png\"></p>\n\n```\n<img src=\"i.png\">\n```\n<img src=\"https://x.dev/j.png\">\n<img src=\"k.png";
+        assert_eq!(pictures_in_letter(text), ["/a.png", "b.png", "c.png", "d.png", "e.png"]);
     }
 }

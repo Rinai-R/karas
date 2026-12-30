@@ -145,6 +145,16 @@ export function rows(text: string, scale = 1): number {
   }, 0)
 }
 
+/** How a message starts, as a quotation to answer below. The desktop quotes as much of it. */
+export const quotation = (text: string): string =>
+  text
+    .split(/\r?\n/, 4)
+    .join('\n')
+    .trim()
+    .split('\n')
+    .map((line) => `> ${line}`.trimEnd())
+    .join('\n')
+
 /** A message as the user wrote it: files that went with it stand before it, each as `@` and its
  * path on the computer, of which only the name says something. */
 export function written(text: string): { files: string[]; text: string } {

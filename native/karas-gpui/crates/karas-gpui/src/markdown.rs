@@ -15,7 +15,8 @@ use gpui::{
     prelude::*, px, relative,
 };
 use karas_core::embed::{
-    Embed, Extent, HtmlPart, TagRead, is_line_break_tag, is_web, read_embed, read_html_block,
+    Embed, Extent, HtmlPart, TagRead, after_list_marks, embeds_alone, is_line_break_tag, is_web,
+    read_embed, read_html_block,
 };
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
@@ -915,22 +916,6 @@ impl Stars {
     }
 }
 
-/// The part of a line after the marks of the list items it begins.
-fn after_list_marks(mut line: &str) -> &str {
-    loop {
-        let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
-        let rest = if digits.len() < line.len() {
-            digits.strip_prefix(['.', ')'])
-        } else {
-            line.strip_prefix(['-', '*', '+'])
-        };
-        match rest.filter(|rest| rest.starts_with([' ', '\t'])) {
-            Some(rest) => line = rest.trim_start(),
-            None => return line,
-        }
-    }
-}
-
 /// Moves what only looks like Markdown out of its way, to be put back by [`written`]: tags,
 /// backslashes, `_` as in `__init__.py`, `*` as in `a/*.ts`, definitions of links, and lines below a
 /// text that would make it a title.
@@ -1084,28 +1069,6 @@ fn keep_literal(input: &str) -> String {
     }
     out.push_str(&input[from..]);
     out
-}
-
-/// How long the tags are that `text` starts with, if they embed something and nothing else is on
-/// their lines. Among words, a tag in a letter is part of what it says or of a log.
-fn embeds_alone(text: &str) -> Option<usize> {
-    let mut rest = text;
-    while !rest.is_empty() && !rest.starts_with(['\n', '\r']) {
-        let TagRead::Embed(embed, len) = read_embed(rest) else { return None };
-        rest = &rest[len..];
-        let url = match embed {
-            Embed::Image { src, .. } => src,
-            Embed::Page { url, .. } => {
-                rest = rest.strip_prefix("</iframe>").unwrap_or(rest);
-                url
-            }
-        };
-        if url.is_empty() {
-            return None;
-        }
-        rest = rest.trim_start_matches([' ', '\t']);
-    }
-    Some(text.len() - rest.len()).filter(|len| *len > 0)
 }
 
 /// Where the text ends within a tag that would embed something, as it does while it is written.

@@ -54,6 +54,25 @@ export function readEmbed(text: string, from = 0): { embed: Embed; end: number }
   return { embed, end }
 }
 
+/** The tags that `text` starts with, if nothing else is on their lines, and where they end. As
+ * `embeds_alone` in karas-core. */
+export function embedsAlone(text: string): { embeds: Embed[]; end: number } | undefined {
+  const embeds: Embed[] = []
+  let at = 0
+  while (at < text.length && text[at] !== '\n' && text[at] !== '\r') {
+    const read = readEmbed(text, at)
+    if (!read || !(read.embed.kind === 'image' ? read.embed.src : read.embed.url)) {
+      return undefined
+    }
+    embeds.push(read.embed)
+    const gap = read.embed.kind === 'page' ? /(?:<\/iframe>)?[ \t]*/y : /[ \t]*/y
+    gap.lastIndex = read.end
+    gap.exec(text)
+    at = gap.lastIndex
+  }
+  return embeds.length ? { embeds, end: at } : undefined
+}
+
 /** Where a text breaks off within such a tag, or -1. */
 export function brokenEmbed(text: string): number {
   for (let at = text.indexOf('<'); at >= 0; at = text.indexOf('<', at + 1)) {

@@ -1,7 +1,8 @@
 import MarkdownIt from 'markdown-it'
 import cjk from 'markdown-it-cjk-friendly'
-import { readEmbed } from '../desk/embed'
+import { embedsAlone, keyOf, readEmbed, type Embed } from '../desk/embed'
 import { rows } from '../desk/items'
+import type { Picture } from '../desk/types'
 
 export type Token = ReturnType<MarkdownIt['parse']>[number]
 /** `most` is how many of its lines show, if not all. */
@@ -14,7 +15,20 @@ export const normalizeLink = answers.normalizeLink
 const isValid = answers.validateLink
 answers.validateLink = (url) => /^file:\/\//i.test(url) || isValid(url)
 
-/** `<img>` is a picture as `![]()` is, and `<iframe>` a link. Other HTML stays as it is written. */
+/** `<img>` is a picture as `![]()` is, and `<iframe>` a link. */
+function putEmbed(embed: Embed, push: (type: string, tag: string, nesting: -1 | 0 | 1) => Token): void {
+  if (embed.kind === 'image') {
+    const token = push('image', 'img', 0)
+    token.content = embed.alt
+    token.attrs = [['src', embed.src], ['width', embed.width]]
+  } else {
+    push('link_open', 'a', 1).attrs = [['href', embed.url]]
+    push('text', '', 0).content = embed.title
+    push('link_close', 'a', -1)
+  }
+}
+
+// Other HTML stays as it is written.
 answers.inline.ruler.before('autolink', 'embed', (state, silent) => {
   if (state.src[state.pos] !== '<') {
     return false
@@ -24,14 +38,8 @@ answers.inline.ruler.before('autolink', 'embed', (state, silent) => {
   if (!closing && !read) {
     return false
   }
-  if (!silent && read?.embed.kind === 'image') {
-    const token = state.push('image', 'img', 0)
-    token.content = read.embed.alt
-    token.attrs = [['src', read.embed.src], ['width', read.embed.width]]
-  } else if (!silent && read?.embed.kind === 'page') {
-    state.push('link_open', 'a', 1).attrs = [['href', read.embed.url]]
-    state.push('text', '', 0).content = read.embed.title
-    state.push('link_close', 'a', -1)
+  if (!silent && read) {
+    putEmbed(read.embed, (...token) => state.push(...token))
   }
   state.pos = closing ? state.pos + closing[0].length : read!.end
   return true
@@ -67,6 +75,38 @@ const letters = new MarkdownIt({ linkify: true, breaks: true })
 // Or `main.rs` would be a page in Serbia.
 letters.linkify.set({ fuzzyLink: false, fuzzyEmail: false })
 letters.normalizeLinkText = (url) => url
+letters.validateLink = answers.validateLink
+
+// Among words or indented, a tag is part of what is said or of a log.
+letters.block.ruler.before(
+  'paragraph',
+  'embed',
+  (state, from, to, silent) => {
+    const start = state.bMarks[from]! + state.tShift[from]!
+    const line = state.src.lastIndexOf('\n', start - 1) + 1
+    if (state.src[start] !== '<' || /[ \t]/.test(state.src[line]!)) {
+      return false
+    }
+    const text = state.src.slice(start, state.eMarks[to - 1])
+    const read = embedsAlone(text)
+    if (!read) {
+      return false
+    }
+    if (!silent) {
+      state.line = from + text.slice(0, read.end).split('\n').length
+      state.push('paragraph_open', 'p', 1)
+      const inline = state.push('inline', '', 0)
+      const children: Token[] = []
+      for (const embed of read.embeds) {
+        putEmbed(embed, (...of) => children[children.push(new state.Token(...of)) - 1]!)
+      }
+      inline.children = children
+      state.push('paragraph_close', 'p', -1)
+    }
+    return true
+  },
+  { alt: ['paragraph'] }
+)
 
 letters.inline.State = class extends letters.inline.State {
   /** `__init__.py`, `a/**` and `2*3*4` emphasize nothing. The desktop has the same rules in
@@ -157,6 +197,64 @@ export const isPlain = (nodes: Node[]): boolean =>
       !!children[0]?.token.children?.every((part) => part.type === 'text' || isBreak(part))
   )
 
+const imagesIn = (nodes: Node[]): Token[] =>
+  nodes.flatMap((node) =>
+    node.token.type === 'image' ? [node.token] : imagesIn(node.token.type === 'inline' ? inlineOf(node) : node.children)
+  )
+
+/** The pictures that came with a letter, and how many stand in its text. */
+export function picturesOf(nodes: Node[], told: Picture[]): { within: number; beside: Picture[] } {
+  const images = imagesIn(nodes)
+  const keys = new Set(images.map((token) => keyOf(token.attrGet('src') ?? '', normalizeLink)))
+  return {
+    within: images.length,
+    beside: told.filter(({ src }) => src === null || !keys.has(keyOf(src, normalizeLink)))
+  }
+}
+
+const linesIn = (nodes: Node[]): string =>
+  nodes
+    .map(({ token, children }) => (isBreak(token) ? '\n' : token.type === 'image' ? '' : token.content + linesIn(children)))
+    .join('')
+
+/** What stands for a letter that is folded: its first line without marks, after the title if it
+ * begins with one. The desktop has the same rules in `markdown.rs`. */
+export function letterStart(nodes: Node[]): string {
+  let title: string | undefined
+  let line: string | undefined
+  // Something without words, or that needs more room, for when there is nothing else.
+  let other: string | undefined
+  const note = (lines: string[]): void => {
+    other ??= lines.map((text) => text.trim()).find(Boolean)
+  }
+  const read = (list: Node[]): void => {
+    for (const { token, children } of list) {
+      if (line !== undefined) {
+        return
+      }
+      if (token.type === 'fence') {
+        note(token.content.split('\n'))
+      } else if (token.type === 'table_open') {
+        note(children[0]?.children[0]?.children.map((cell) => words(inlineOf(cell.children[0]))) ?? [])
+      } else if (token.type === 'heading_open' && title === undefined && other === undefined) {
+        title = linesIn(inlineOf(children[0])).trim() || undefined
+      } else if (token.type === 'inline') {
+        const inside = inlineOf({ token, children })
+        note(imagesIn(inside).map((image) => image.content))
+        const lines = linesIn(inside).split('\n')
+        line = lines.find((text) => /[\p{L}\p{N}]/u.test(text))?.trim()
+        note(lines)
+      } else {
+        read(children)
+      }
+    }
+  }
+  read(nodes)
+  const start = title && line ? `${title} · ${line}` : (title ?? line ?? other ?? '')
+  // No phone shows more in one line.
+  return start.slice(0, 200)
+}
+
 /** About how many lines it takes on a narrow phone, see `rows`. */
 export function linesOf(nodes: Node[], scale = 1): number {
   return nodes.reduce((sum, { token, children }) => {
@@ -191,6 +289,10 @@ export function firstLines(nodes: Node[], most: number, scale = 1): Node[] {
       first.push({ ...node, most })
     }
     most -= lines
+  }
+  // A title without what it is about says nothing.
+  while (first.length > 1 && first.length < nodes.length && first.at(-1)!.token.type === 'heading_open') {
+    first.pop()
   }
   return first
 }
