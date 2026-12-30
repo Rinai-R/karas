@@ -30,13 +30,13 @@ impl KarasApp {
         let held = self.outbox.waiting().into_iter().filter(|(_, held)| *held);
         draft_set.extend(held.map(|(address, _)| format!("hc:{address}")));
         let topic_shown = self.topics.is_shown();
-        let search_q = self.search_input.read(cx).text().to_string();
+        let search_q = match self.search_open {
+            true => self.search_input.read(cx).text().to_string(),
+            false => String::new(),
+        };
         let cb = SidebarCallbacks {
             on_toggle_search: cb_app(|a, cx| {
-                a.search_open = !a.search_open;
-                if !a.search_open {
-                    a.search_input.update(cx, |i, cx| i.clear(cx));
-                }
+                a.toggle_search(cx);
                 cx.notify();
             }),
             on_select_workspace: {
@@ -248,10 +248,7 @@ impl KarasApp {
             search_input: self.search_input.clone(),
             group_by_workspace: self.activity.group_by_workspace(),
             cmd_held: self.cmd_held,
-            context_menu: self
-                .sidebar_context_menu
-                .as_ref()
-                .map(|(id, x, y)| (id.as_str(), *x, *y)),
+            exits: &self.exits,
             pinned_panes: &pinned_set,
             dialog_open: self.active_modal != ActiveModal::None,
             muted_panes: self.activity.muted_set(),

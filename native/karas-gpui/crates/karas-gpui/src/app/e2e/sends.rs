@@ -249,6 +249,134 @@ fn a_message_never_answers_a_question_only_the_screen_shows() {
     });
 }
 
+/// Two sessions that ask something and report nothing.
+fn two_silent_questions(core: &FakeCore) {
+    for _ in 0..2 {
+        let address = core.add_session("codex", "work");
+        core.set(&address, "status", json!(null));
+        core.set(&address, "screen", json!(APPROVAL));
+    }
+}
+
+/// Sends the first of them a message, which comes upon its question.
+fn come_upon_the_question(t: &mut E2e) {
+    t.open_session("t1");
+    t.send("hello");
+    t.until("it to come back", |t| written(t) == "hello");
+}
+
+/// Has the app look at its sessions `times` times, and shows what came of it.
+fn look(t: &mut E2e, times: usize) {
+    for _ in 0..times {
+        let title = uuid::Uuid::new_v4().to_string();
+        t.core.set("t2", "title", json!(title));
+        t.until("a look at the sessions", |t| {
+            t.app(|app, _| app.sessions.snapshot().panes.iter().any(|p| p.title == title))
+        });
+    }
+    t.run(400);
+}
+
+#[test]
+fn a_question_only_the_screen_shows_stays_until_it_is_answered() {
+    e2e(two_silent_questions, |t| {
+        come_upon_the_question(t);
+        for _ in 0..3 {
+            look(t, 1);
+            assert!(t.sees("prompt-opt-1"), "it still asks");
+        }
+        t.shot("stays");
+        t.click("prompt-opt-1");
+        t.until("the answer", |t| t.core.calls("terminal.keys").len() == 1);
+        assert_eq!(t.core.calls("terminal.keys")[0]["keys"], json!(["2"]));
+        // It asks the next thing.
+        t.core.set("t1", "screen", json!(APPROVAL.replace("touch a", "touch b")));
+        t.until("the next question", |t| {
+            let asked = t.app(|app, _| app.asked().map(|a| format!("{:?}", a.prompt)));
+            asked.is_some_and(|asked| asked.contains("touch b"))
+        });
+        t.click("prompt-opt-0");
+        t.until("the other answer", |t| t.core.calls("terminal.keys").len() == 2);
+        // What it says about a question is none.
+        t.core.set("t1", "screen", json!(TALK));
+        t.until("it to go", |t| !t.sees("prompt-opt-1"));
+        look(t, 2);
+        assert!(!t.sees("prompt-opt-1"));
+    });
+}
+
+#[test]
+fn a_question_only_the_screen_shows_goes_with_it_and_with_its_session() {
+    e2e(two_silent_questions, |t| {
+        come_upon_the_question(t);
+        t.bounds("prompt-opt-1");
+        // One look that fails says nothing.
+        t.core.fail_next("terminal.read", "busy");
+        let reads = t.core.reads("t1");
+        t.until("the look", |t| t.core.reads("t1") > reads);
+        t.run(300);
+        assert!(t.sees("prompt-opt-1"), "it still asks");
+
+        // The other session asks something, too, but nobody has tried to tell it anything.
+        t.open_session("t2");
+        assert!(!t.sees("prompt-opt-1"));
+        let reads = t.core.reads("t1");
+        look(t, 3);
+        assert!(!t.sees("prompt-opt-1"));
+        assert_eq!((t.core.reads("t1"), t.core.reads("t2")), (reads, 0), "read for nothing");
+
+        t.open_session("t1");
+        t.bounds("prompt-opt-1");
+        // Someone answers in the terminal.
+        t.core.set("t1", "screen", json!(TALK));
+        t.until("it to go", |t| !t.sees("prompt-opt-1"));
+        let reads = t.core.reads("t1");
+        look(t, 3);
+        assert_eq!(t.core.reads("t1"), reads, "read for nothing");
+        t.click("cmp-send-btn");
+        t.until("the message", |t| sent(t) == ["hello"]);
+    });
+}
+
+#[test]
+fn a_question_that_a_waiting_message_came_upon_stays_as_well() {
+    e2e(two_silent_questions, |t| {
+        t.open_session("t1");
+        t.app(|app, _| app.outbox.post("t1", Queued::new("later".into(), Vec::new())).unwrap());
+        t.until("it to be held", |t| t.sees("queue-resume") && queued(t) == 1);
+        t.bounds("prompt-opt-1");
+        look(t, 3);
+        assert!(t.sees("prompt-opt-1"), "it still asks");
+        assert!(sent(t).is_empty());
+        t.click("prompt-opt-1");
+        t.until("the answer", |t| t.core.calls("terminal.keys").len() == 1);
+        t.core.set("t1", "screen", json!(TALK));
+        t.until("it to go", |t| !t.sees("prompt-opt-1"));
+        t.click("queue-resume");
+        t.until("the message", |t| sent(t) == ["later"]);
+    });
+}
+
+#[test]
+fn a_look_that_began_before_a_question_was_found_or_answered_changes_nothing() {
+    e2e(two_silent_questions, |t| {
+        come_upon_the_question(t);
+        t.bounds("prompt-opt-1");
+        let stays = t.app(|app, _| {
+            app.take_asked(None, None, None);
+            app.asked().is_some()
+        });
+        assert!(stays, "it was found meanwhile");
+        let back = t.app(|app, cx| {
+            let knew = app.asked.clone();
+            app.answer(Answer::Option(1), cx);
+            app.take_asked(knew.clone(), knew, None);
+            app.asked().is_some()
+        });
+        assert!(!back, "it was answered meanwhile");
+    });
+}
+
 #[test]
 fn a_bot_that_was_put_to_sleep_wakes_up_for_a_message() {
     let asleep = |core: &FakeCore| {

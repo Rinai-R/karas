@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::*;
 
-fn one_session(core: &FakeCore) {
+pub(super) fn one_session(core: &FakeCore) {
     let address = core.add_session("omp", "work");
     core.reply(&address, "Hello.");
 }
@@ -19,7 +19,7 @@ fn topic(t: &E2e) -> Topic {
 }
 
 /// The bot Bea starts a topic, with these members besides her, and it is opened. Returns Bea's id.
-fn start_topic(t: &mut E2e, title: &str, members: &[&str]) -> String {
+pub(super) fn start_topic(t: &mut E2e, title: &str, members: &[&str]) -> String {
     t.click("sb-new-bot-btn");
     t.type_text("Bea");
     t.keys("enter");

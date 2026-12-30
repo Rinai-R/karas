@@ -200,6 +200,19 @@ impl Shared {
         all
     }
 
+    /// Shows the questions that are known by now, whoever found them.
+    fn show_questions(&self) {
+        let asked = self.asked.lock();
+        self.now.send_if_modified(|now| put_questions(&asked, &mut now.sessions.panes));
+    }
+
+    fn show_sessions(&self, mut sessions: HerdrSnapshot) {
+        let asked = self.asked.lock();
+        // One may have been drawn since these were looked at.
+        put_questions(&asked, &mut sessions.panes);
+        self.now.send_modify(|now| now.sessions = sessions);
+    }
+
     /// Looks for questions that weren't drawn yet when their sessions began to wait: nobody tells
     /// when they are.
     fn look_for_questions(self: &Arc<Self>) {
@@ -213,23 +226,7 @@ impl Shared {
                 let Some(shared) = shared.upgrade() else { return };
                 let mut panes = shared.now.borrow().sessions.panes.clone();
                 let all = shared.note_questions(&mut panes);
-                shared.now.send_if_modified(|now| {
-                    let mut new = false;
-                    for pane in &mut now.sessions.panes {
-                        // Unless it went on meanwhile.
-                        let same = |p: &&HerdrPane| {
-                            p.address == pane.address && p.last_active_ms == pane.last_active_ms
-                        };
-                        if let Some(read) = panes.iter().find(same)
-                            && asks(pane)
-                            && read.say != pane.say
-                        {
-                            pane.say.clone_from(&read.say);
-                            new = true;
-                        }
-                    }
-                    new
-                });
+                shared.show_questions();
                 if all {
                     break;
                 }
@@ -247,7 +244,7 @@ impl Shared {
             Update::Sessions(mut sessions) => {
                 self.transcripts.mark_last_turns(&mut sessions.panes);
                 let all = self.note_questions(&mut sessions.panes);
-                self.now.send_modify(|now| now.sessions = sessions);
+                self.show_sessions(sessions);
                 if !all {
                     self.look_for_questions();
                 }
@@ -363,6 +360,22 @@ async fn blocking<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -
 /// It asks something, so a message would be taken for the answer.
 fn asks(pane: &HerdrPane) -> bool {
     pane.needs_attention() && pane.error.is_empty()
+}
+
+/// Puts what is known to be asked in place of what was said last. True if that is news.
+fn put_questions(asked: &HashMap<String, (i64, String)>, panes: &mut [HerdrPane]) -> bool {
+    let mut new = false;
+    for pane in panes.iter_mut().filter(|pane| asks(pane)) {
+        // Unless it went on meanwhile.
+        if let Some((at, question)) = asked.get(&pane.address)
+            && *at == pane.last_active_ms
+            && *question != pane.say
+        {
+            pane.say.clone_from(question);
+            new = true;
+        }
+    }
+    new
 }
 
 /// Names a question, so that an answer can't be taken for the next one's.
@@ -1376,6 +1389,40 @@ mod tests {
             pictures: Pictures::default(),
             drawing: Semaphore::new(DRAWN_AT_ONCE),
         })
+    }
+
+    /// Two threads look at the screens, and either may be done first.
+    #[test]
+    fn a_question_is_not_lost_to_a_look_from_before_it_was_drawn() {
+        let drawn = Arc::new(AtomicBool::new(false));
+        let (client, _typed) = crate::asks::tests::holding("late", drawn.clone(), Value::Null);
+        let pane = HerdrPane {
+            address: "t1".into(),
+            agent: "codex".into(),
+            status: "blocked".into(),
+            blocked_kind: "question".into(),
+            last_active_ms: 1,
+            say: "On it.".into(),
+            ..Default::default()
+        };
+        let sessions = HerdrSnapshot { panes: vec![pane], ..Default::default() };
+        let shared = desk(client, sessions.clone(), Fake::new().open());
+        let said = || shared.now.borrow().sessions.panes[0].say.clone();
+
+        // The one that looks again and again was early, and comes after the one that has it.
+        let (mut early, mut late) = (sessions.clone(), sessions.clone());
+        assert!(!shared.note_questions(&mut early.panes));
+        drawn.store(true, Ordering::Relaxed);
+        assert!(shared.note_questions(&mut late.panes));
+        shared.show_sessions(late);
+        let question = said();
+        assert!(question.contains("echo hi"), "{question}");
+        shared.show_questions();
+        assert_eq!(said(), question);
+
+        // The other way around.
+        shared.show_sessions(early);
+        assert_eq!(said(), question);
     }
 
     #[tokio::test]

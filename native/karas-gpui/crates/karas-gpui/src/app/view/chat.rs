@@ -9,10 +9,9 @@ use gpui::{
     AnyElement, AnyWindowHandle, ClipboardItem, Context, Div, Focusable, MouseButton, Window, div,
     prelude::*,
 };
-use karas_core::i18n::{Trouble, tr};
+use karas_core::i18n::tr;
 use karas_core::models::{effort_switch_command, model_switch_command};
 use karas_core::openui::build_openui_submit_payload;
-use karas_core::outbox::Slow;
 
 use crate::app::sends::{Answer, Origin};
 use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
@@ -22,6 +21,7 @@ use crate::chat_view::{
     render_chat_body, render_chat_header,
 };
 use crate::mark::Key;
+use crate::motion::FOLD;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
 use crate::side_chat::quote_block;
 
@@ -141,6 +141,10 @@ impl KarasApp {
                 } else {
                     Vec::new()
                 };
+                let commands = (!slash_matches.is_empty()).then(|| (slash_matches, self.slash_idx));
+                self.exits.here.commands.follow(commands, FOLD, cx);
+                let files = (!file_mentions.is_empty()).then(|| (file_mentions, self.file_mention_idx));
+                self.exits.here.files.follow(files, FOLD, cx);
                 let cb = ChatBodyCallbacks {
                     on_set_open: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -328,7 +332,6 @@ impl KarasApp {
                     }),
                     on_find_close: cb_app(|a, cx| {
                         a.chat_find_open = false;
-                        a.chat_find_input.update(cx, |i, cx| i.clear(cx));
                         cx.notify();
                     }),
                     on_copy_message: {
@@ -465,7 +468,6 @@ impl KarasApp {
                     .filter(|_| self.active_pane_id.is_none())
                     .and_then(|id| self.starting_bots.get(id));
                 let queue = self.queue_view();
-                let slow = queue.slow.map(Slow::why).map(|Trouble(en, zh)| tr(lang, en, zh));
                 let composer_has_text = !self.composer_input.read(cx).text().trim().is_empty();
                 let composer_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window);
                 let working_elapsed_secs = active_pane.as_ref().and_then(|pn| {
@@ -516,6 +518,7 @@ impl KarasApp {
                     column_dragged: self.column_drag.is_some(),
                     visible_limit: self.chat_visible_limit,
                     pending_prompt: self.asked().map(|asked| &asked.prompt),
+                    exits: &self.exits,
                     open_state: &self.open_state,
                     agent_steps: &self.feed.agent_steps,
                     running_commands: &self.feed.running,
@@ -531,8 +534,6 @@ impl KarasApp {
                     model_search_query: &m_query,
                     model_menu_open: self.model_menu_open,
                     effort_menu_open: self.effort_menu_open,
-                    slash_matches: &slash_matches,
-                    slash_selected_idx: self.slash_idx,
                     find_open: self.chat_find_open,
                     find_input: self.chat_find_input.clone(),
                     find_query: &find_q,
@@ -544,10 +545,7 @@ impl KarasApp {
                         .as_ref()
                         .filter(|p| p.ended.is_some())
                         .map(|p| self.unsent(&p.id, cx)),
-                    file_mentions: &file_mentions,
-                    file_mention_idx: self.file_mention_idx,
                     attachments: &self.attachments,
-                    status_banner: self.status_banner.as_deref().or(slow),
                     cb,
                 });
                 // There the composer isn't shown, but has the focus, which shortcuts go by.

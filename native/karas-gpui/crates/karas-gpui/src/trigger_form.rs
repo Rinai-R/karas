@@ -486,7 +486,7 @@ impl Shown {
 }
 
 /// The triggers of the bot that is edited.
-pub fn render_triggers(triggers: &[&Trigger], p: &Shown) -> AnyElement {
+pub fn render_triggers(triggers: &[Trigger], p: &Shown) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
     let on_new = p.does(TriggerAct::New);
     let head = div()

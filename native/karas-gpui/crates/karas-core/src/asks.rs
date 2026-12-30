@@ -48,7 +48,7 @@ pub(crate) fn title_asks(title: &str) -> bool {
 /// Whether a question has the keyboard. It takes the place of the agent's input, so nothing is below
 /// the keys it names. What an agent says, or someone is writing, has at least the input or a status
 /// line below it.
-fn screen_asks(screen: &str) -> bool {
+pub fn screen_asks(screen: &str) -> bool {
     let clean = strip_ansi(screen);
     let lines: Vec<String> = clean.lines().map(|line| line.trim_end().to_string()).collect();
     let lines = blank_hc_notes(&lines);

@@ -31,6 +31,8 @@ struct State {
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
     screens: HashMap<String, Screen>,
+    /// How often the screen of each terminal was read.
+    reads: HashMap<String, usize>,
     records: u64,
     /// The last record of each transcript, which the next one follows.
     last_records: HashMap<PathBuf, String>,
@@ -313,6 +315,11 @@ impl FakeCore {
         state.calls.iter().filter(|(m, _)| m == method).map(|(_, p)| p.clone()).collect()
     }
 
+    /// How often the screen of the terminal was read so far.
+    pub fn reads(&self, address: &str) -> usize {
+        self.0.lock().reads.get(address).copied().unwrap_or_default()
+    }
+
     /// Makes the next call of `method` fail.
     pub fn fail_next(&self, method: &str, message: &str) {
         self.0.lock().failures.insert(method.to_string(), message.to_string());
@@ -491,6 +498,10 @@ impl FakeCore {
         );
         if !reads {
             self.0.lock().calls.push((method.to_string(), params.clone()));
+        }
+        if method == "terminal.read" {
+            let address = params["terminal"].as_str().unwrap().to_string();
+            *self.0.lock().reads.entry(address).or_default() += 1;
         }
         if let Some(message) = self.0.lock().failures.remove(method) {
             return error("failed", &message);

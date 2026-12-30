@@ -32,7 +32,7 @@ use crate::components::{KarasTextInput, svg_icon};
 use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled, scrolled};
 use crate::mascot::corner;
 use crate::motion::{
-    SegmentedItem, modal_backdrop_fade, modal_card_glide,
+    Reveal, SegmentedItem, modal_backdrop_fade, modal_card_glide,
     segmented_pill_control, slide_page_entrance, spring_width, toggle_switch, tooltip_view,
 };
 use crate::phones_page::render_phones_page;
@@ -165,6 +165,8 @@ pub struct SettingsModalProps<'a> {
     pub page_seq: u64,
     pub page_dir: f32,
     pub versions_open: bool,
+    /// They are open, or still folding away.
+    pub versions_shown: bool,
     pub jsonc_input: Entity<KarasTextInput>,
     pub jsonc_error: Option<&'a str>,
     pub jsonc_saved_flash: bool,
@@ -1954,10 +1956,8 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
                 }),
         );
 
-    let mut page = page_container().child(toolbar);
-
     // Collapsible Version History list with 1-click Restore
-    if p.versions_open {
+    let versions = p.versions_shown.then(|| {
         let mut ver_group = settings_group(th);
         if p.history.is_empty() {
             ver_group = ver_group.child(
@@ -2014,8 +2014,10 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
                 );
             }
         }
-        page = page.child(ver_group);
-    }
+        div().pt(px(12.0)).child(ver_group).into_any_element()
+    });
+    let versions = Reveal::new("set-versions", p.versions_open, versions).quick();
+    let mut page = page_container().child(div().w_full().child(toolbar).child(versions));
 
     // Inline error / saved notice
     if let Some(err) = p.jsonc_error {

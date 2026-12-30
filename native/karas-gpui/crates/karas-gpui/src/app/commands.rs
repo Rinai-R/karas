@@ -47,12 +47,10 @@ impl KarasApp {
             Command::Sidebar => self.sidebar_open = !self.sidebar_open,
             Command::Search => {
                 self.sidebar_open = true;
-                self.search_open = !self.search_open;
+                self.toggle_search(cx);
                 if self.search_open {
                     let search = self.search_input.read(cx).focus_handle(cx);
                     window.focus(&search, cx);
-                } else {
-                    self.search_input.update(cx, |i, cx| i.clear(cx));
                 }
             }
             Command::Find => self.open_find(window, cx),
@@ -112,6 +110,14 @@ impl KarasApp {
         }
     }
 
+    pub(super) fn toggle_search(&mut self, cx: &mut Context<Self>) {
+        self.search_open = !self.search_open;
+        // Not when it closes, where one would see it go empty.
+        if self.search_open {
+            self.search_input.update(cx, |i, cx| i.clear(cx));
+        }
+    }
+
     fn toggle_surface(
         &mut self,
         surface: ActiveSurface,
@@ -128,6 +134,9 @@ impl KarasApp {
         if shown == ActiveSurface::Terminal || (shown == ActiveSurface::Split && in_terminal) {
             self.terminal_view.update(cx, |tv, cx| tv.open_find(window, cx));
             return;
+        }
+        if !self.chat_find_open {
+            self.chat_find_input.update(cx, |i, cx| i.clear(cx));
         }
         self.chat_find_open = true;
         self.chat_find_idx = 0;
@@ -224,7 +233,6 @@ impl KarasApp {
             self.terminal_view.update(cx, |tv, cx| tv.close_find(window, cx));
         } else if self.chat_find_open {
             self.chat_find_open = false;
-            self.chat_find_input.update(cx, |i, cx| i.clear(cx));
         } else if self.model_menu_open
             || self.effort_menu_open
             || self.sidebar_context_menu.is_some()
