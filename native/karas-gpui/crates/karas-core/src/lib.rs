@@ -10,6 +10,7 @@ pub mod herdr;
 mod hooks;
 pub mod i18n;
 pub mod live;
+mod lock;
 pub mod logging;
 pub mod memory;
 pub mod memory_cli;
