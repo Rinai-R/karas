@@ -448,6 +448,70 @@ fn a_failed_turn_needs_attention_and_a_working_one_is_shown_working() {
 }
 
 #[test]
+fn what_a_bot_is_doing_shows_at_the_end_of_its_row_as_for_a_session() {
+    use karas_core::workspace::{KarasBot, KarasProfileSession};
+
+    const LONG: &str = "A name much longer than the sidebar is wide";
+    // The first four are the bots' own. The next two work for the last two bots.
+    let seven = |core: &FakeCore| {
+        for n in 0..7 {
+            let address = core.add_session("omp", "work");
+            let state = if (4..6).contains(&n) { "done" } else { "working" };
+            core.set(&address, "status", json!({ "state": state }));
+        }
+    };
+    e2e(seven, |t| {
+        let bots = [("a", "Ann"), ("b", LONG), ("c", "Cleo"), ("d", LONG)];
+        t.app(|app, cx| {
+            app.change_workspace(cx, |wf| {
+                for (n, (id, name)) in bots.into_iter().enumerate() {
+                    wf.bots.push(KarasBot { id: id.into(), name: name.into(), ..Default::default() });
+                    wf.sessions.push(KarasProfileSession::of_bot(id, "", true, &format!("t{}", n + 1)));
+                    if n >= 2 {
+                        let worker = format!("t{}", n + 3);
+                        wf.sessions.push(KarasProfileSession::of_bot(id, "", false, &worker));
+                    }
+                }
+            });
+        });
+        t.until("the bots at work", |t| t.all("sb-bot-status-").len() == 4 && t.sees("sb-work-hc:t7"));
+        t.run(1200);
+        t.shot("resting");
+        let end = t.bounds("sb-pane-trailing-hc:t7").right();
+        let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.6);
+        for (bot, _) in bots {
+            let status = t.bounds(&format!("sb-bot-status-{bot}"));
+            let count = t.find(&format!("sb-bot-exp-{bot}"));
+            assert_eq!(count.is_some(), ["c", "d"].contains(&bot));
+            match count {
+                None => assert!(near(status.right(), end), "{bot}: {status:?} doesn't end at {end:?}"),
+                Some(count) => {
+                    let gap = count.left() - status.right();
+                    assert!(gap >= px(0.0) && gap <= px(4.0), "{bot}: {gap:?} before the number");
+                    assert!(near(count.right(), end));
+                }
+            }
+        }
+
+        for (bot, _) in bots {
+            let status = t.bounds(&format!("sb-bot-status-{bot}"));
+            t.hover(&format!("sb-bot-{bot}"));
+            t.run(300);
+            t.shot(&format!("hovered-{bot}"));
+            let row = t.bounds(&format!("sb-bot-{bot}"));
+            let [new, edit] = ["neww", "edit"].map(|a| t.bounds(&format!("sb-bot-{a}-{bot}")));
+            assert!(new.right() <= edit.left() && edit.right() <= row.right(), "{new:?} {edit:?}");
+            if let Some(count) = t.find(&format!("sb-bot-exp-{bot}")) {
+                assert!(edit.right() <= count.left(), "{edit:?} {count:?}");
+            }
+            // The name ends before them, and nothing jumps.
+            assert!(t.bounds(&format!("sb-bot-trailing-{bot}")).left() <= new.left());
+            assert_eq!(t.bounds(&format!("sb-bot-status-{bot}")), status);
+        }
+    });
+}
+
+#[test]
 fn the_sidebar_folds_away_smoothly_and_comes_back() {
     e2e(two_sessions, |t| {
         t.open_session("t1");

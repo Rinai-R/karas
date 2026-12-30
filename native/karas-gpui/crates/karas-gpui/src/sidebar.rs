@@ -755,6 +755,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 let grp_name = SharedString::from(format!("sb-bot-grp-{}", bot.id));
                 let grp_worker = grp_name.clone();
                 let grp_edit = grp_name.clone();
+                let grp_trailing = grp_name.clone();
+                let grp_status = grp_name.clone();
                 let is_active = data.active_bot_id == Some(bot.id.as_str());
                 let workers = data
                     .partition
@@ -786,7 +788,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         })
                     } else if own.iter().any(|p| pane_is_working(p)) {
                         let spinner =
-                            spinning_svg("icons/loader.svg", 11.5, with_alpha(th.muted_fg, 0.72));
+                            spinning_svg("icons/loader.svg", 12.5, with_alpha(th.muted_fg, 0.72));
                         Some((tr(lang, "Working", "运行中"), spinner))
                     } else if own.iter().any(|p| data.unread_panes.contains(&p.id)) {
                         Some((tr(lang, "Finished", "已完成"), status_dot(th.primary, 6.0).into_any_element()))
@@ -795,6 +797,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     } else {
                         None
                     };
+                let status_label = status.as_ref().map(|(label, _)| SharedString::from(*label));
                 let on_sel_bot = data.cb.on_select_bot.clone();
                 let on_edit_bot = data.cb.on_edit_bot.clone();
                 let on_exp_bot = data.cb.on_toggle_bot_expand.clone();
@@ -841,6 +844,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         .children(anchor)
                         .active(|s| s.opacity(0.74))
                         .on_click(move |_, _, _| on_sel_bot(bot_id.clone()))
+                        .tooltip(detail_tooltip_view(bot.name.clone().into(), status_label, th))
                         .child(
                             div()
                                 .w(px(20.0))
@@ -870,85 +874,109 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 .whitespace_nowrap()
                                 .child(bot.name.clone()),
                         )
-                        .when_some(status, |d, (label, mark)| {
-                            d.child(
-                                div()
-                                    .key(SharedString::from(format!("sb-bot-status-{}", bot.id)))
-                                    .size(px(12.0))
-                                    .flex_shrink_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .tooltip(tooltip_view(label, None, th))
-                                    .child(mark),
-                            )
-                        })
                         .child(
                             div()
-                                .key(SharedString::from(format!("sb-bot-neww-{}", bot.id)))
-                                .size(px(20.0))
-                                .rounded(px(5.0))
+                                .flex_shrink_0()
                                 .flex()
                                 .items_center()
-                                .justify_center()
-                                .opacity(0.0)
-                                .group_hover(grp_worker, |s| s.opacity(0.78))
-                                .hover(move |s| s.opacity(1.0).bg(th.hover))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    on_new_worker(bot_id_worker.clone());
-                                })
-                                .child(svg_icon("icons/plus.svg", 11.5, th.muted_fg)),
-                        )
-                        .child(
-                            div()
-                                .key(SharedString::from(format!("sb-bot-edit-{}", bot.id)))
-                                .size(px(20.0))
-                                .rounded(px(5.0))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .opacity(0.0)
-                                .group_hover(grp_edit, |s| s.opacity(0.78))
-                                .hover(move |s| s.opacity(1.0).bg(th.hover))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    on_edit_bot(bot_id_edit.clone());
-                                })
-                                .child(svg_icon("icons/pencil.svg", 11.5, th.muted_fg)),
-                        )
-                        .when(count > 0, |d| {
-                            d.child(
-                                div()
-                                    .key(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
-                                    .pl(px(5.0))
-                                    .pr(px(0.0))
-                                    .h(px(20.0))
-                                    .rounded(px(5.0))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(3.0))
-                                    .hover(move |s| s.bg(th.hover))
-                                    .active(|s| s.opacity(0.70))
-                                    .on_click(move |_, _, cx| {
-                                        cx.stop_propagation();
-                                        on_exp_bot(bot_id_exp.clone());
-                                    })
-                                    .child(
+                                .gap(px(2.0))
+                                .child(
+                                    div()
+                                        .key(SharedString::from(format!("sb-bot-trailing-{}", bot.id)))
+                                        .relative()
+                                        .h(px(20.0))
+                                        .flex()
+                                        .items_center()
+                                        .justify_end()
+                                        // As wide as the actions that take the status's place, so
+                                        // the name ends before them.
+                                        .group_hover(grp_trailing, |s| s.min_w(px(41.0)))
+                                        .when_some(status, |d, (_, mark)| {
+                                            d.child(
+                                                div()
+                                                    .key(SharedString::from(format!("sb-bot-status-{}", bot.id)))
+                                                    .flex_shrink_0()
+                                                    .group_hover(grp_status, |s| s.opacity(0.0))
+                                                    .child(mark),
+                                            )
+                                        })
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                // At the end of the row, their icons line up with
+                                                // what ends the others.
+                                                .right(px(if count > 0 { 0.0 } else { -4.0 }))
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(1.0))
+                                                .child(
+                                                    div()
+                                                        .key(SharedString::from(format!("sb-bot-neww-{}", bot.id)))
+                                                        .size(px(20.0))
+                                                        .rounded(px(5.0))
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .opacity(0.0)
+                                                        .group_hover(grp_worker, |s| s.opacity(0.78))
+                                                        .hover(move |s| s.opacity(1.0).bg(th.hover))
+                                                        .on_click(move |_, _, cx| {
+                                                            cx.stop_propagation();
+                                                            on_new_worker(bot_id_worker.clone());
+                                                        })
+                                                        .child(svg_icon("icons/plus.svg", 11.5, th.muted_fg)),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .key(SharedString::from(format!("sb-bot-edit-{}", bot.id)))
+                                                        .size(px(20.0))
+                                                        .rounded(px(5.0))
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .opacity(0.0)
+                                                        .group_hover(grp_edit, |s| s.opacity(0.78))
+                                                        .hover(move |s| s.opacity(1.0).bg(th.hover))
+                                                        .on_click(move |_, _, cx| {
+                                                            cx.stop_propagation();
+                                                            on_edit_bot(bot_id_edit.clone());
+                                                        })
+                                                        .child(svg_icon("icons/pencil.svg", 11.5, th.muted_fg)),
+                                                ),
+                                        ),
+                                )
+                                .when(count > 0, |d| {
+                                    d.child(
                                         div()
-                                            .text_size(px(10.5))
-                                            .font_family("JetBrainsMono Nerd Font Mono")
-                                            .text_color(with_alpha(th.muted_fg, 0.65))
-                                            .child(format!("{count}")),
+                                            .key(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
+                                            .pl(px(5.0))
+                                            .h(px(20.0))
+                                            .rounded(px(5.0))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(3.0))
+                                            .hover(move |s| s.bg(th.hover))
+                                            .active(|s| s.opacity(0.70))
+                                            .on_click(move |_, _, cx| {
+                                                cx.stop_propagation();
+                                                on_exp_bot(bot_id_exp.clone());
+                                            })
+                                            .child(
+                                                div()
+                                                    .text_size(px(10.5))
+                                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                                    .text_color(with_alpha(th.muted_fg, 0.65))
+                                                    .child(format!("{count}")),
+                                            )
+                                            .child(rotating_chevron(
+                                                SharedString::from(format!("sb-bot-chev-{}", bot.id)),
+                                                expanded,
+                                                10.5,
+                                                with_alpha(th.muted_fg, 0.65),
+                                            )),
                                     )
-                                    .child(rotating_chevron(
-                                        SharedString::from(format!("sb-bot-chev-{}", bot.id)),
-                                        expanded,
-                                        10.5,
-                                        with_alpha(th.muted_fg, 0.65),
-                                    )),
-                            )
-                        })
+                                }),
+                        )
                         .into_any_element(),
                 );
 
