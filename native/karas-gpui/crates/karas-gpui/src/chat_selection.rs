@@ -20,6 +20,7 @@ use gpui::{
 use karas_core::openui::resolve_image_path;
 
 use crate::components::word_range_at;
+use crate::fade::faded;
 use crate::macos_chrome::open_external_path;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -634,10 +635,11 @@ pub fn selectable_plain_text(
 
 /// A message that something around it may cut off. What is hidden doesn't lie over what is below,
 /// and once all of it is selected it is copied as `source`. `measured` is told how much of it to
-/// show if only `few` lines of this height are wanted, or infinity if hiding the rest isn't worth it.
+/// show if there is only `room` for some of its lines, which are about as high as `line`, or infinity
+/// if hiding the rest isn't worth it.
 pub fn selectable_message(
     source: impl Into<SharedString>,
-    few: usize,
+    room: f32,
     line: f32,
     measured: impl Fn(f32) + 'static,
     content: AnyElement,
@@ -656,7 +658,7 @@ pub fn selectable_message(
             let lines = lines.iter().map(|l| {
                 (f32::from(l.top - bounds.top()), f32::from(l.bottom - bounds.top()), l.piece)
             });
-            measured(first_lines(lines.collect(), few, line));
+            measured(first_lines(lines.collect(), room, line));
         },
         |_, _, _, _| with_selection(|s| s.message = None),
     );
@@ -670,10 +672,10 @@ pub fn selectable_message(
         .into_any_element()
 }
 
-/// How high the first `few` of these lines are, each given by its top, its bottom and whether it is
-/// a piece that is no text, which counts for as many lines as it is high. One line more isn't worth
-/// hiding.
-fn first_lines(mut lines: Vec<(f32, f32, bool)>, few: usize, line: f32) -> f32 {
+/// How high those of these lines are that there is `room` for, each given by its top, its bottom and
+/// whether it is a piece that is no text, with some of the gap below. About one `line` more isn't
+/// worth hiding.
+fn first_lines(mut lines: Vec<(f32, f32, bool)>, room: f32, line: f32) -> f32 {
     lines.sort_by(|a, b| a.0.total_cmp(&b.0));
     // Those of table cells are side by side.
     lines.dedup_by(|next, last| {
@@ -683,18 +685,20 @@ fn first_lines(mut lines: Vec<(f32, f32, bool)>, few: usize, line: f32) -> f32 {
         }
         beside
     });
-    let (mut count, mut shown) = (0, None);
-    for (top, bottom, piece) in lines {
-        count += if piece { ((bottom - top) / line).ceil() as usize } else { 1 };
-        if count <= few {
-            shown = Some(bottom);
-        } else if shown.is_none() {
-            // A small picture is shown whole, of a large one only the top.
-            let most = few as f32 * line;
-            shown = Some(if bottom <= most * 2.5 { bottom } else { most });
+    let Some(&(_, first, _)) = lines.first() else { return f32::INFINITY };
+    let end = lines.iter().fold(0.0, |end: f32, l| end.max(l.1));
+    if end <= room + line * 1.5 {
+        return f32::INFINITY;
+    }
+    match lines.iter().take_while(|l| l.1 <= room).count() {
+        // A small picture is shown whole, of a large one only the top.
+        0 if first <= room * 2.5 => first,
+        0 => room,
+        n => {
+            let next = lines.get(n).map_or(room, |l| l.0);
+            next.min(room).min(lines[n - 1].1 + line * 0.65)
         }
     }
-    shown.filter(|_| count > few + 1).unwrap_or(f32::INFINITY)
 }
 
 /// Tells where the lines of a block are that has no selectable text.
@@ -714,8 +718,23 @@ pub fn selectable_block(
     th: KarasTheme,
     block: AnyElement,
 ) -> AnyElement {
+    gpui::div()
+        .relative()
+        .w_full()
+        .min_w_0()
+        .child(block)
+        .child(selectable_cover(key, source, th))
+        .into_any_element()
+}
+
+/// Has what it lies over, its parent, selected as a whole, like a [`selectable_block`].
+pub fn selectable_cover(
+    key: impl Into<SharedString>,
+    source: impl Into<SharedString>,
+    th: KarasTheme,
+) -> impl IntoElement {
     let (key, text) = (key.into(), source.into());
-    let cover = canvas(
+    canvas(
         |bounds, _, _| {
             with_selection(|s| {
                 let Some(lines) = &mut s.lines else { return };
@@ -734,14 +753,7 @@ pub fn selectable_block(
     )
     .absolute()
     // Without this it would be below the block.
-    .inset_0();
-    gpui::div()
-        .relative()
-        .w_full()
-        .min_w_0()
-        .child(block)
-        .child(cover)
-        .into_any_element()
+    .inset_0()
 }
 
 /// One run whose lines are laid out in `parts` of `block`, with their numbers beside them. What of
@@ -870,7 +882,8 @@ fn paint_highlight(
 
 impl Element for SelectableText {
     type RequestLayoutState = ();
-    type PrepaintState = Hitbox;
+    /// And the text in strips, where it fades out.
+    type PrepaintState = (Hitbox, Vec<AnyElement>);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -898,7 +911,7 @@ impl Element for SelectableText {
         _request_layout: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Hitbox {
+    ) -> Self::PrepaintState {
         self.styled.prepaint(None, None, bounds, &mut (), window, cx);
         with_selection(|s| {
             let Some(lines) = &mut s.lines else { return };
@@ -912,7 +925,8 @@ impl Element for SelectableText {
                 }
             }
         });
-        window.insert_hitbox(bounds, HitboxBehavior::Normal)
+        let strips = faded(self.styled.layout(), bounds, window, cx);
+        (window.insert_hitbox(bounds, HitboxBehavior::Normal), strips)
     }
 
     fn paint(
@@ -921,7 +935,7 @@ impl Element for SelectableText {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _request_layout: &mut (),
-        hitbox: &mut Hitbox,
+        (hitbox, strips): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -953,8 +967,12 @@ impl Element for SelectableText {
             s.paint_run(self.key.clone(), self.text.clone(), bounds, Some(body))
         });
         paint_highlight(&layout, range, bounds, self.highlight, window);
-        self.styled
-            .paint(None, None, bounds, &mut (), &mut (), window, cx);
+        if strips.is_empty() {
+            self.styled.paint(None, None, bounds, &mut (), &mut (), window, cx);
+        }
+        for strip in strips {
+            strip.paint(window, cx);
+        }
     }
 }
 
@@ -987,19 +1005,18 @@ mod tests {
     #[test]
     fn only_whole_lines_show_of_what_is_folded() {
         let texts = |n: usize, high: f32| (0..n).map(move |i| (i as f32 * high, (i + 1) as f32 * high, false));
-        assert_eq!(first_lines(texts(6, 20.0).collect(), 4, 20.0), 80.0);
-        assert_eq!(first_lines(texts(5, 20.0).collect(), 4, 20.0), f32::INFINITY);
+        assert_eq!(first_lines(texts(6, 20.0).collect(), 85.0, 20.0), 80.0);
+        assert_eq!(first_lines(texts(5, 20.0).collect(), 80.0, 20.0), f32::INFINITY);
         // Rows of a table, the first with two lines in one of its cells.
         let cells = [(7.0, 27.0), (7.0, 27.0), (27.0, 47.0), (61.0, 81.0), (61.0, 81.0), (95.0, 115.0)];
         let mut rows: Vec<_> = cells.map(|(top, bottom)| (top, bottom, false)).into();
-        assert_eq!(first_lines(rows.clone(), 4, 20.0), f32::INFINITY);
+        assert_eq!(first_lines(rows.clone(), 90.0, 20.0), f32::INFINITY);
         rows.extend([(129.0, 149.0, false), (163.0, 183.0, false)]);
-        assert_eq!(first_lines(rows, 4, 20.0), 115.0);
-        // Pictures are as many lines as they are high.
+        assert_eq!(first_lines(rows, 90.0, 20.0), 90.0);
         let picture = |high: f32| vec![(0.0, high, true), (high, high + 20.0, false)];
-        assert_eq!(first_lines(picture(60.0), 4, 20.0), f32::INFINITY);
-        assert_eq!(first_lines(picture(180.0), 4, 20.0), 180.0);
-        assert_eq!(first_lines(picture(400.0), 4, 20.0), 80.0);
+        assert_eq!(first_lines(picture(60.0), 80.0, 20.0), f32::INFINITY);
+        assert_eq!(first_lines(picture(180.0), 80.0, 20.0), 180.0);
+        assert_eq!(first_lines(picture(400.0), 80.0, 20.0), 80.0);
     }
 
     #[test]

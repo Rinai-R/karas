@@ -916,7 +916,7 @@ fn bot_json(bot: &KarasBot) -> Value {
 
 fn from_other(item: &ChatItem) -> Option<String> {
     match &item.kind {
-        ChatItemKind::User { sender, .. } => sender.clone(),
+        ChatItemKind::User { sender, .. } => sender.as_ref().map(|by| by.terminal.clone()),
         _ => None,
     }
 }
@@ -1040,6 +1040,7 @@ fn todos(snapshot: &TranscriptSnapshot) -> Value {
 fn item(item: &ChatItem) -> Value {
     let mut told = match &item.kind {
         ChatItemKind::User { text, images, sender } => {
+            let sender = sender.as_ref().map(|by| &by.terminal);
             json!({ "kind": "user", "text": text, "images": images.len(), "sender": sender })
         }
         ChatItemKind::Assistant { text } => json!({ "kind": "assistant", "text": text }),
@@ -1171,7 +1172,11 @@ mod tests {
         let message = |from: Option<&str>| ChatItem {
             id: String::new(),
             time: String::new(),
-            kind: ChatItemKind::User { text: "Hi".into(), images: vec![], sender: from.map(str::to_string) },
+            kind: ChatItemKind::User {
+                text: "Hi".into(),
+                images: vec![],
+                sender: from.map(|t| crate::transcript::SentBy { terminal: t.to_string(), is_task: false }),
+            },
         };
         let items = [message(None), message(Some("t2")), message(Some("t3")), message(Some("t9"))];
         let others = items.iter().filter_map(from_other).collect();

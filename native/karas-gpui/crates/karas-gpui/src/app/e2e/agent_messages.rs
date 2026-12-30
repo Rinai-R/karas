@@ -56,6 +56,12 @@ fn cards(t: &E2e) -> Vec<(String, Bounds<Pixels>)> {
     cards
 }
 
+/// Unfolds or folds the message on a card by its line.
+fn toggle(t: &mut E2e, card: &str) {
+    t.click(&card.replace("hc-card-", "hc-row-"));
+    t.run(800);
+}
+
 /// What stands before the name on a card.
 fn face(t: &mut E2e, card: &str) -> image::RgbaImage {
     let from = t.bounds(&card.replace("hc-card-", "hc-from-"));
@@ -96,46 +102,90 @@ fn a_message_from_a_bot_or_a_session_does_not_look_like_the_users() {
         // Only what the user wrote can be sent again.
         assert_eq!(t.all("msg-resend-").len(), 1);
         for (id, _) in &all {
-            assert!(t.all("msg-copy-").contains(&id.replace("hc-card-", "msg-copy-")));
+            t.hover(id);
+            assert!(t.sees(&id.replace("hc-card-", "msg-copy-")), "{id}");
+            assert!(t.sees(&id.replace("hc-card-", "msg-quote-")), "{id}");
         }
     });
 }
 
 #[test]
-fn a_long_message_from_another_session_is_folded_until_asked() {
+fn a_message_from_another_session_is_a_line_that_unfolds() {
     e2e(a_busy_session, |t| {
         t.open_session("t1");
         t.until_text("好的，马上用上。");
         t.until("four cards", |t| cards(t).len() == 4);
         t.run(500);
-        let height = |t: &E2e| cards(t)[0].1.size.height;
-        let folded = height(t);
-        // Four lines, with room around a title.
-        assert!(folded < px(200.0), "{folded:?}");
-        // Short ones have nothing to unfold.
-        let more = t.all("more-hc-");
-        assert_eq!(more.len(), 1, "{more:?}");
+        let height = |t: &E2e, card: &str| t.find(card).map_or(0.0, |at| f32::from(at.size.height));
+        let all = cards(t);
+        for (id, at) in &all {
+            assert!(at.size.height < px(30.0), "{id}: {at:?}");
+        }
+        // One after the other they stand close together.
+        assert!(all[2].1.top() - all[1].1.bottom() < px(8.0), "{all:?}");
+        assert!(all[3].1.top() - all[2].1.bottom() < px(8.0), "{all:?}");
 
         // Its text is copied whole.
-        let (card, _) = cards(t)[0].clone();
+        let card = all[0].0.clone();
         t.hover(&card);
         t.click(&card.replace("hc-card-", "msg-copy-"));
         assert_eq!(t.clipboard(), TASK);
+        assert!(height(t, &card) < 30.0, "copying doesn't unfold it");
 
-        t.click(&more[0]);
-        t.until("all of it", |t| {
-            t.find(&card).is_none_or(|at| at.size.height > folded * 2.0)
-        });
-        t.run(600);
+        // Short ones have nothing to unfold.
+        toggle(t, &all[1].0);
+        assert_eq!(height(t, &all[1].0), f32::from(all[1].1.size.height));
+        assert!(t.all("hc-ground-").is_empty());
+
+        toggle(t, &card);
+        let some = height(t, &card);
+        assert!((100.0..200.0).contains(&some), "{some}");
+        t.shot("some");
+        let more = card.replace("hc-card-", "more-hc-");
+        t.click(&more);
+        t.run(800);
+        assert!(height(t, &card) > some * 1.5, "{}", height(t, &card));
         t.shot("whole");
-        t.wheel(-4000.0);
+
+        // Folded and unfolded again, it starts out short.
+        toggle(t, &card);
+        assert!(height(t, &card) < 30.0);
+        toggle(t, &card);
+        assert!((height(t, &card) - some).abs() < 1.0, "{}", height(t, &card));
+    });
+}
+
+/// GPUI's own ellipsis ends up outside after Chinese punctuation.
+#[test]
+fn a_line_that_is_too_long_ends_in_an_ellipsis_and_unfolds() {
+    let long = "测试，都，通过，了，".repeat(12);
+    let sent = move |core: &FakeCore| {
+        a_busy_session(core);
+        told(core, &format!("<hc from=\"t3\">{long}</hc>"));
+        core.reply("t1", "看到了。");
+    };
+    e2e(sent, |t| {
+        t.open_session("t1");
+        t.until_text("看到了。");
+        t.run(500);
+        t.move_to(point(px(150.0), px(650.0)), None);
         t.run(300);
-        // The user has it folded again.
-        t.until("its last line", |t| t.sees(&more[0]) || { t.wheel(120.0); false });
-        t.click(&more[0]);
-        t.until("it folded", |t| {
-            t.find(&card).is_some_and(|at| (at.size.height - folded).abs() < px(1.0))
-        });
+        let (card, at) = cards(t).pop().unwrap();
+        // The line ends within a letter's width of the room for the chevron.
+        let end = at.right() - px(20.0 + 8.0);
+        let part = t.picture_of(Bounds::new(point(end - px(24.0), at.top()), size(px(24.0), at.size.height)));
+        let ground = *part.get_pixel(0, 0);
+        let ink = |x: u32, rows: std::ops::Range<u32>| {
+            rows.into_iter().any(|y| part.get_pixel(x, y).0[0].abs_diff(ground.0[0]) > 24)
+        };
+        let (width, height) = part.dimensions();
+        let last = (0..width).rev().find(|x| ink(*x, 0..height)).expect("the line is empty at its end");
+        // The dots are low, so there is nothing above them.
+        let dots = 8 * width / 24;
+        assert!(last >= dots && !(last - dots..=last).any(|x| ink(x, 0..height / 2)), "no ellipsis");
+        t.shot("cut");
+        toggle(t, &card);
+        assert!(t.sees(&card.replace("hc-card-", "hc-ground-")));
     });
 }
 
@@ -151,45 +201,35 @@ fn text_in_a_message_from_another_session_is_selected_and_copied() {
             t.keys("cmd-c");
             t.clipboard()
         };
-        // Within what shows of a folded one.
-        let second = "给旅行网站加一个行程页，按天列出要去的地方。";
-        let words = t.text_bounds(second);
-        let (left, right) = (words.left() + px(1.0), words.right() - px(2.0));
-        let y = words.center().y;
-        assert_eq!(copied(t, point(left, y), point(right, y)), second);
-        t.until("what is offered for it", |t| t.sees("selection-bar"));
-        t.shot("folded");
-
-        // Below the card is the answer, not the hidden rest. From before the card to there, all of
-        // it is taken along, as it was sent.
-        t.wheel(4000.0);
-        t.run(300);
-        let answer = t.text_bounds("收到，我先写数据");
-        assert!(answer.top() > t.text_bounds(second).bottom());
+        let whole = |at: Bounds<Pixels>| {
+            (point(at.left() + px(1.0), at.center().y), point(at.right() - px(1.0), at.center().y))
+        };
+        // A folded one is taken along whole, as it was sent.
         let own = t.text_bounds("先看看这个项目");
-        let all = copied(
-            t,
-            point(own.left() + px(1.0), own.center().y),
-            point(answer.right() - px(1.0), answer.bottom() - px(4.0)),
-        );
+        let answer = t.text_bounds("收到，我先写数据");
+        let all = copied(t, whole(own).0, whole(answer).1);
         assert!(all.contains(TASK), "{all}");
         assert!(all.starts_with("先看看") && all.ends_with("再写页面。"), "{all}");
-        let answer_alone = copied(
-            t,
-            point(answer.left() + px(1.0), answer.center().y),
-            point(answer.right() - px(1.0), answer.center().y),
-        );
-        assert_eq!(answer_alone, "收到，我先写数据，再写页面。");
+        // One that is only a line has text like any other.
+        let short = t.text_bounds("日期组件我改好了");
+        assert_eq!(copied(t, whole(short).0, whole(short).1), "日期组件我改好了，你可以直接用。");
+        t.until("what is offered for it", |t| t.sees("selection-bar"));
 
-        t.click_at(point(answer.right() - px(4.0), answer.bottom() + px(6.0)));
-        let more = t.all("more-hc-").remove(0);
-        t.click(&more);
+        let (card, _) = cards(t)[0].clone();
+        toggle(t, &card);
+        let second = t.text_bounds("给旅行网站加一个行程页");
+        assert_eq!(copied(t, whole(second).0, whole(second).1), "给旅行网站加一个行程页，按天列出要去的地方。");
+        // Below it is the answer, not the hidden rest.
+        let answer = t.text_bounds("收到，我先写数据");
+        assert_eq!(copied(t, whole(answer).0, whole(answer).1), "收到，我先写数据，再写页面。");
+
+        // What is offered for the selection lies over the button.
+        t.click_at(point(px(850.0), px(700.0)));
+        t.click(&card.replace("hc-card-", "more-hc-"));
         t.run(800);
-        t.wheel(4000.0);
-        t.run(300);
         let from = t.text_bounds("要求");
         let to = t.text_bounds("手机上一列");
-        let some = copied(t, point(from.left() + px(1.0), from.center().y), point(right, to.center().y));
+        let some = copied(t, whole(from).0, whole(to).1);
         assert_eq!(some, "要求\n每天一张卡片，写清时间、地点和怎么去。\n手机上一列，电脑上两列。");
         t.shot("open");
     });
@@ -279,17 +319,14 @@ fn markdown_from_another_session_is_drawn_and_plain_text_stays_as_it_is() {
         t.open_session("t1");
         t.until_text("都看到了。");
         t.run(500);
-        for appearance in ["light", "dark"] {
-            use_settings(t, appearance);
-            t.shot(&format!("folded-{appearance}"));
-        }
+        let mut last = cards(t).into_iter().rev().map(|(id, _)| id);
+        let (log, plan) = (last.next().unwrap(), last.next().unwrap());
+        toggle(t, &log);
         assert!(t.text().contains(LOG), "{}", t.text());
-
-        let (plan, _) = cards(t).into_iter().rev().nth(1).unwrap();
+        toggle(t, &log);
+        toggle(t, &plan);
         t.click(&plan.replace("hc-card-", "more-hc-"));
         t.run(800);
-        t.wheel(-4000.0);
-        t.run(300);
         for appearance in ["light", "dark"] {
             use_settings(t, appearance);
             t.shot(&format!("whole-{appearance}"));
@@ -301,7 +338,10 @@ fn markdown_from_another_session_is_drawn_and_plain_text_stays_as_it_is() {
         }
 
         // It is quoted as it was sent.
-        t.hover(&plan);
+        t.wheel(4000.0);
+        let row = plan.replace("hc-card-", "hc-row-");
+        t.until("its line", |t| t.sees(&row) || { t.wheel(-60.0); false });
+        t.hover(&row);
         t.click(&plan.replace("hc-card-", "msg-quote-"));
         t.until("the quote", |t| {
             let written = t.app(|app, cx| app.composer_input.read(cx).text().to_string());
@@ -332,13 +372,13 @@ fn a_form_from_another_session_is_only_code() {
 }
 
 #[test]
-fn a_message_from_another_session_is_folded_between_its_lines() {
+fn an_unfolded_message_is_cut_between_its_lines() {
     let code = "```sh\ncd trip\nbun install\nbun run lint\nbun run test\nbun run build\nbun run start\n```";
     let diff = "```diff\n-a\n+b\n c\n-d\n+e\n f\n g\n```";
     let table = "| 页面 | 状态 |\n| --- | --- |\n| 首页 | 好了 |\n| 搜索 | 好了 |\n| 行程 | 在做 |\n| 结算 | 没做 |\n| 设置 | 没做 |";
-    let long = [code, diff, table, "## 结果\n- 一\n- 二\n\n## 还缺\n- 三\n- 四\n- 五"];
-    // Four lines with room between them, and code with as many lines as fit.
-    let short = ["# 结果\n都通过了。\n\n# 下一步\n等你确认。", "```\n1\n2\n3\n4\n5\n```"];
+    let long = [code, diff, table, "# 结果\n都通过了。\n\n# 下一步\n等你确认。"];
+    // Lines with room between them, and code with as many lines as fit.
+    let short = ["# 结果\n都通过了。\n\n等你确认。", "```\n1\n2\n```"];
     let sent = move |core: &FakeCore| {
         a_busy_session(core);
         for text in long.iter().chain(&short) {
@@ -349,66 +389,29 @@ fn a_message_from_another_session_is_folded_between_its_lines() {
     e2e(sent, |t| {
         t.open_session("t1");
         t.until_text("都看到了。");
-        t.run(800);
-        t.shot("short");
-        // A title is no larger than what the agent says.
-        let title = t.text_bounds("下一步").size.height;
-        assert!(title <= t.text_bounds("都看到了。").size.height, "{title:?}");
-        let mut unfolds = 0;
-        for _ in 0..3 {
-            let on_screen = cards(t);
-            for (id, card) in &on_screen {
-                if card.top() < px(60.0) || card.bottom() > px(740.0) {
+        t.run(500);
+        let all: Vec<_> = cards(t).into_iter().map(|(id, _)| id).skip(4).collect();
+        for (n, id) in all.iter().enumerate() {
+            toggle(t, id);
+            t.shot(&format!("{n}"));
+            let more = t.find(&id.replace("hc-card-", "more-hc-"));
+            assert_eq!(more.is_some(), n < long.len(), "{n}");
+            let Some(more) = more else {
+                toggle(t, id);
+                continue;
+            };
+            let card = t.bounds(id);
+            assert!(card.size.height < px(260.0), "{n}: {card:?}");
+            for (text, at) in crate::chat_selection::painted() {
+                let is_code = text.contains("bun install") || text.contains("+b");
+                if at.top() < card.top() || at.top() >= more.top() || at.size.height < px(1.0) || is_code {
                     continue;
                 }
-                let more = id.replace("hc-card-", "more-hc-");
-                if !t.sees(&more) {
-                    continue;
-                }
-                let end = t.bounds(&more).top();
-                assert!(card.size.height < px(240.0), "{id}: {card:?}");
-                let mut shown = px(0.0);
-                for (text, at) in crate::chat_selection::painted() {
-                    if at.top() < card.top() || at.top() >= end || at.size.height < px(1.0)  {
-                        continue;
-                    }
-                    // Of code, only some of the lines may show.
-                    if text.contains("+b") {
-                        shown = shown.max(end - card.top());
-                        continue;
-                    }
-                    let line = if text.contains("bun") { 13.0 * 0.885 * 1.48 } else { f32::from(at.size.height) };
-                    let lines = f32::from(at.size.height) / line;
-                    assert!(at.size.height > px(15.0), "{text} is cut: {at:?}");
-                    assert!((lines - lines.round()).abs() < 0.12, "{text} is cut: {at:?}");
-                    assert!(at.bottom() <= end, "{text}: {at:?}, {end:?}");
-                    shown = shown.max(at.bottom() - card.top());
-                }
-                // Below the name there are about four lines.
-                assert!(shown > px(95.0), "{id} shows {shown:?}");
-                unfolds += 1;
+                assert!(at.size.height > px(15.0) && at.bottom() <= more.top(), "{text} is cut: {at:?}");
             }
-            t.shot(&format!("long-{unfolds}"));
-            t.move_to(point(px(850.0), px(400.0)), None);
-            t.wheel(420.0);
-            t.run(200);
+            toggle(t, id);
         }
-        assert!(unfolds >= 4, "{unfolds}");
-        // Only the long ones, and the plan above them, unfold.
-        assert_eq!(all_that_unfold(t), 5);
     });
-}
-
-/// How many messages from others are folded in all of the conversation.
-fn all_that_unfold(t: &mut E2e) -> usize {
-    let mut found = std::collections::BTreeSet::new();
-    t.wheel(-8000.0);
-    for _ in 0..12 {
-        t.run(60);
-        found.extend(t.all("more-hc-"));
-        t.wheel(300.0);
-    }
-    found.len()
 }
 
 #[test]
@@ -425,6 +428,11 @@ fn what_is_searched_for_unfolds_the_message_it_is_in() {
         t.until("all of it", |t| height(t) > folded * 2.0);
         t.run(500);
         t.shot("found");
+        // It can't be folded away while it is what was found.
+        let found = cards(t).into_iter().find(|(_, at)| at.size.height > px(100.0)).unwrap().0;
+        t.click(&found.replace("hc-card-", "hc-row-"));
+        t.run(500);
+        assert!(height(t) > folded * 2.0);
         t.click("chat-find-close-btn");
         t.until("it folded", |t| (height(t) - folded).abs() < 1.0);
     });

@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
-    Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
-    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, div, hsla,
-    img, prelude::*, px, relative,
+    Animation, AnimationExt, AnyElement, App, CursorStyle, Div, ElementId, Entity, ExternalPaths,
+    FontWeight, ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, Window, canvas, div,
+    hsla, img, prelude::*, px, relative,
 };
 use karas_core::config::KarasConfig;
 use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
@@ -33,10 +33,12 @@ use crate::composer_extras::{
     render_prompt_queue_strip, render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
-use crate::chat_selection::{Surface, selectable_message, selectable_plain_text, selection_surface};
-use crate::markdown::{LETTER_LINE, MarkdownRenderCtx, render_markdown_message};
+use crate::chat_selection::{
+    Surface, selectable_cover, selectable_message, selectable_plain_text, selection_surface,
+};
+use crate::markdown::{LETTER_LINE, MarkdownRenderCtx, letter_start, render_markdown_message};
 use crate::motion::{
-    REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
+    HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
     tooltip_view, with_fold,
 };
@@ -683,6 +685,9 @@ fn markdown_ctx<'a>(
 /// Between messages there is room for the actions of the upper one.
 const FEED_GAP: f32 = 22.0;
 
+/// Between a message from another session and what the agent says or does.
+const LETTER_GAP: f32 = 12.0;
+
 /// Puts a frame around what the search found.
 fn found_frame(d: Div, found: FindMatchState, th: KarasTheme) -> Div {
     let (border, ground) = match found {
@@ -847,6 +852,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let mut feed_els: Vec<AnyElement> = Vec::new();
     // The room below each of them, where it isn't the usual.
     let mut gaps: Vec<f32> = Vec::new();
+    // What was drawn last is from another session.
+    let mut is_letter = false;
     if older_count > 0 {
         let on_earlier = p.cb.on_load_earlier.clone();
         let label = if lang == Lang::Zh {
@@ -961,7 +968,14 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         );
     } else {
         let mut said_before = false;
+        let mut after_steps = false;
         for (block_idx, block) in blocks.into_iter().enumerate() {
+            let below_steps = std::mem::take(&mut after_steps);
+            let after_letter = is_letter;
+            is_letter = matches!(
+                &block,
+                FeedBlock::Single(ChatItem { kind: ChatItemKind::User { sender: Some(_), .. }, .. })
+            );
             let find_state = if active_block_idx == Some(block_idx) {
                 FindMatchState::Active
             } else if matched_block_set.contains(&block_idx) {
@@ -997,6 +1011,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     }
                     gaps.resize(feed_els.len(), FEED_GAP);
                     gaps.push(8.0);
+                    after_steps = true;
                     feed_els.push(
                         found_frame(div().w_full(), find_state, th)
                             .child(steps.render())
@@ -1005,12 +1020,21 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     said_before = false;
                 }
                 FeedBlock::Single(item) => match &item.kind {
-                    ChatItemKind::User { text, images, sender: Some(from) } => {
-                        let sender = Sender::find(from, pane.machine(), p.sessions, p.workspace);
-                        let message = SessionMessage { item, text, images, sender: &sender };
+                    ChatItemKind::User { text, images, sender: Some(by) } => {
+                        let sender = Sender::find(&by.terminal, pane.machine(), p.sessions, p.workspace);
+                        let is_task = by.is_task;
+                        let message = SessionMessage { item, text, images, sender: &sender, is_task };
+                        gaps.resize(feed_els.len(), FEED_GAP);
+                        if (after_letter || below_steps) && let Some(gap) = gaps.last_mut() {
+                            *gap = if after_letter { 6.0 } else { LETTER_GAP };
+                        }
+                        gaps.push(LETTER_GAP);
                         feed_els.push(message.render(&p, cwd, chat_font, find_state));
                     }
                     ChatItemKind::User { text, images, sender: None } => {
+                        if after_letter && let Some(gap) = gaps.last_mut() {
+                            *gap = FEED_GAP;
+                        }
                         let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         feed_els.push(render_user_message(
                             &item.id,
@@ -1042,7 +1066,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 th,
                             )
                             .child(render_markdown_message(text, &mctx))
-                            .child(render_msg_hover_bar(
+                            .child(below_message(render_msg_actions(
                                 &item.id,
                                 &item.time,
                                 text,
@@ -1053,7 +1077,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 p.cb.on_copy_message.clone(),
                                 p.cb.on_quote_message.clone(),
                                 None,
-                            ))
+                            )))
                             .into_any_element(),
                         );
                     }
@@ -1134,6 +1158,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         }
     }
     if let Some(text) = p.sent {
+        if is_letter && let Some(gap) = gaps.last_mut() {
+            *gap = FEED_GAP;
+        }
         let bubble = render_user_message(
             "sent",
             "",
@@ -2534,8 +2561,20 @@ where
     Some(at.with_timezone(zone).format("%H:%M").to_string())
 }
 
+/// When a message was sent, with its day if that is over.
+fn full_msg_time(raw: &str, lang: Lang) -> Option<String> {
+    let at = DateTime::parse_from_rfc3339(raw.trim()).ok()?.with_timezone(&Local);
+    let form = match (Local::now().date_naive() - at.date_naive()).num_days() {
+        0 => "%H:%M",
+        1 => tr(lang, "Yesterday %H:%M", "昨天 %H:%M"),
+        _ => tr(lang, "%b %-d, %Y, %H:%M", "%Y年%-m月%-d日 %H:%M"),
+    };
+    Some(at.format(form).to_string())
+}
+
+/// Its time, and what can be done with a message, while the pointer is over `grp_name`.
 #[allow(clippy::too_many_arguments)]
-fn render_msg_hover_bar(
+fn render_msg_actions(
     msg_id: &str,
     time: &str,
     raw_text: &str,
@@ -2546,7 +2585,7 @@ fn render_msg_hover_bar(
     on_copy: Arc<dyn Fn(String, String) + 'static>,
     on_quote: Arc<dyn Fn(String) + 'static>,
     on_resend: Option<Arc<dyn Fn(String) + 'static>>,
-) -> AnyElement {
+) -> gpui::Stateful<Div> {
     let time_label = format_msg_time(time, &Local);
     let copy_id = msg_id.to_string();
     let copy_text = raw_text.to_string();
@@ -2555,9 +2594,7 @@ fn render_msg_hover_bar(
     div()
         // group_hover needs an id to redraw when the pointer enters the message.
         .key(SharedString::from(format!("msg-bar-{msg_id}")))
-        .absolute()
-        .top(relative(1.0))
-        .right(px(0.0))
+        .flex_shrink_0()
         .px(px(2.0))
         .py(px(1.0))
         .flex()
@@ -2658,102 +2695,239 @@ fn render_msg_hover_bar(
                     d.child(svg_icon("icons/copy.svg", 11.5, th.muted_fg))
                 }),
         )
-        .into_any_element()
 }
 
-/// How many lines show of what another session sent, until it is unfolded.
-const SESSION_MESSAGE_LINES: usize = 4;
+/// The actions of a message that has no room for them itself.
+fn below_message(actions: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
+    actions.absolute().top(relative(1.0)).right(px(0.0))
+}
 
-/// What a bot or another session sent with `hc send`. The user didn't write it, so it is no bubble.
+/// How many lines there is room for in what another session sent once it is unfolded, until all is
+/// asked for. That is three with gaps between them, or a title and a line.
+const LETTER_LINES: f32 = 3.5;
+
+/// How wide the icon of a step is, and how far the words are from it.
+const STEP_ICON: f32 = 14.0;
+const STEP_GAP: f32 = 8.0;
+
+/// What a bot or another session sent with `hc send`. The user didn't write it, so it is no bubble,
+/// but a line among the steps, which unfolds below.
 struct SessionMessage<'a> {
     item: &'a ChatItem,
     text: &'a str,
     images: &'a [String],
     sender: &'a Sender<'a>,
+    is_task: bool,
 }
 
 impl SessionMessage<'_> {
     fn render(self, p: &ChatBodyProps<'_>, cwd: &str, font: f32, found: FindMatchState) -> AnyElement {
-        let (th, lang, id) = (p.theme, p.lang, &self.item.id);
-        let grp = SharedString::from(format!("hc-grp-{id}"));
-        let (thumbs, decoded_any) = render_message_images(id, self.images, cwd, th, lang, &p.cb.on_open_lightbox);
-        let text = clean_image_placeholder_lines(self.text, decoded_any);
-        let border = match found {
-            FindMatchState::Active => with_alpha(th.primary, 0.82),
-            FindMatchState::Matched => with_alpha(th.primary, 0.45),
-            FindMatchState::None => th.border,
-        };
-        div()
-            .key(SharedString::from(format!("hc-card-{id}")))
-            .relative()
-            .group(grp.clone())
-            .w_full()
-            .min_w_0()
-            .px(px(13.0))
-            .pt(px(7.0))
-            .pb(px(10.0))
-            .rounded(px(12.0))
-            .border_1()
-            .border_color(border)
-            .flex()
-            .flex_col()
-            .gap(px(5.0))
-            .child(self.head(p))
-            .when(!thumbs.is_empty(), |d| {
-                d.child(div().flex().flex_wrap().gap(px(8.0)).children(thumbs))
-            })
-            .when(!text.is_empty(), |d| d.child(self.words(text, p, cwd, font, found)))
-            .child(render_msg_hover_bar(
+        let id = &self.item.id;
+        let (th, size) = (p.theme, font);
+        let text = clean_image_placeholder_lines(self.text, !self.images.is_empty());
+        let start = letter_start(&text, cwd, th);
+        let is_found = found != FindMatchState::None;
+        let (open, mounted) = resolve_open(p.open_state, &letter_key(id), false);
+        // What the search found may be further down.
+        let (open, mounted) = (open || is_found, mounted || is_found);
+
+        let line = SharedString::from(start.line);
+        let room = || div().flex_1().min_w_0().relative().overflow_hidden();
+        let fits = !start.more && self.images.is_empty();
+        let whole = fits.then(|| {
+            let words = selectable_plain_text(format!("hc-line-{id}"), line.clone(), th);
+            let words = selectable_message(self.text.to_string(), size, size, |_| {}, words);
+            (self.row(p, size, None), room().whitespace_nowrap().child(words))
+        });
+        // Unfolded, it would only be there twice.
+        let begin = room().when(!open, |d| {
+            let cover = selectable_cover(format!("hc-line-{id}"), self.text.to_string(), th);
+            d.child(cut_line(line.clone(), size)).child(cover)
+        });
+        let letter = LetterRow {
+            id: id.clone().into(),
+            whole,
+            cut: (self.row(p, size, Some((open, is_found))), begin),
+            line,
+            size,
+            open,
+            actions: render_msg_actions(
                 id,
-                &self.item.time,
+                // Unfolded, it is told there.
+                if open { "" } else { &self.item.time },
                 self.text,
-                grp,
+                self.group(),
                 p.copied_msg_id == Some(id.as_str()),
-                th,
-                lang,
+                p.theme,
+                p.lang,
                 p.cb.on_copy_message.clone(),
                 p.cb.on_quote_message.clone(),
                 None,
-            ))
-            .into_any_element()
+            ),
+            copied: p.copied_msg_id == Some(id.as_str()),
+            chevron: rotating_chevron(
+                SharedString::from(format!("hc-chev-{id}")),
+                open,
+                CHEVRON,
+                p.theme.muted_fg,
+            ),
+        };
+        let body = mounted.then(|| self.body(p, cwd, size, is_found));
+        let card = div()
+            .key(SharedString::from(format!("hc-card-{id}")))
+            .group(self.group())
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(letter)
+            .child(Reveal::new(SharedString::from(format!("hc-body-{id}")), open, body));
+        found_frame(div().w_full(), found, p.theme).child(card).into_any_element()
+    }
+
+    fn group(&self) -> SharedString {
+        SharedString::from(format!("hc-grp-{}", self.item.id))
+    }
+
+    /// Who it is from. `opens` tells whether the rest is unfolded, if there is any, and whether that
+    /// is for a search, which then keeps it so.
+    fn row(
+        &self,
+        p: &ChatBodyProps<'_>,
+        size: f32,
+        opens: Option<(bool, bool)>,
+    ) -> gpui::Stateful<Div> {
+        let (th, id) = (p.theme, &self.item.id);
+        let pictures = (!self.images.is_empty()).then(|| {
+            div()
+                .key(SharedString::from(format!("hc-pictures-{id}")))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(3.0))
+                .child(svg_icon("icons/image.svg", 12.0, th.muted_fg))
+                .when(self.images.len() > 1, |d| d.child(self.images.len().to_string()))
+        });
+        div()
+            .key(SharedString::from(format!("hc-row-{id}")))
+            .relative()
+            .w_full()
+            .min_w_0()
+            .min_h(px(size + 15.0))
+            .flex()
+            .items_center()
+            .gap(px(STEP_GAP))
+            .text_size(px(size))
+            .line_height(relative(1.45))
+            .text_color(th.muted_fg)
+            .when_some(opens.filter(|(_, is_found)| !is_found), |d, (open, _)| {
+                let (key, on_set_open) = (letter_key(id), p.cb.on_set_open.clone());
+                let ground = HoverFade::new(
+                    SharedString::from(format!("hc-hover-{id}")),
+                    with_alpha(th.fg, 0.04),
+                    8.0,
+                );
+                d.cursor(CursorStyle::PointingHand)
+                    .on_click(move |_, _, _| {
+                        if !open {
+                            // It starts out short again.
+                            on_set_open(format!("{key}:all"), false);
+                        }
+                        on_set_open(key.clone(), !open);
+                    })
+                    .child(div().absolute().inset_0().left(px(-6.0)).right(px(-6.0)).child(ground))
+            })
+            .child(self.from(p))
+            .children(pictures)
     }
 
     /// Who it is from. A click goes there.
-    fn head(&self, p: &ChatBodyProps<'_>) -> Div {
+    fn from(&self, p: &ChatBodyProps<'_>) -> impl IntoElement {
         let (th, lang) = (p.theme, p.lang);
         let face = match (self.sender.bot, self.sender.pane) {
-            (Some(bot), _) => render_bot_avatar(bot, 20.0, th),
-            (None, Some(pane)) => render_agent_mark(pane.display_agent(), true, 16.0, th),
-            (None, None) => svg_icon("icons/terminal.svg", 14.0, th.muted_fg).into_any_element(),
+            (Some(bot), _) => render_bot_avatar(bot, STEP_ICON, th),
+            (None, Some(pane)) => render_agent_mark(pane.display_agent(), true, STEP_ICON, th),
+            // On a ground of its own, or it would look like a command that was run.
+            (None, None) => div()
+                .size_full()
+                .rounded(px(4.0))
+                .bg(with_alpha(th.fg, 0.1))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg_icon("icons/terminal.svg", 10.0, th.muted_fg))
+                .into_any_element(),
         };
         let name = div()
             .key(SharedString::from(format!("hc-name-{}", self.sender.name)))
             .min_w_0()
             .truncate()
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(th.fg)
+            .font_weight(FontWeight::MEDIUM)
             .child(self.sender.name.clone());
-        let from = div()
+        let task = self.is_task.then(|| {
+            let task = div().flex_shrink_0().text_color(th.muted_fg);
+            task.child(tr(lang, "Task", "任务"))
+        });
+        div()
             .key(SharedString::from(format!("hc-from-{}", self.item.id)))
-            .min_w_0()
-            .h(px(26.0))
+            .flex_shrink_0()
+            .max_w(relative(0.4))
             .flex()
             .items_center()
-            .gap(px(7.0))
-            .text_size(px(12.5))
-            .text_color(th.muted_fg)
-            .child(face)
-            .child(name)
-            .child(div().flex_shrink_0().child(tr(lang, "sent a message", "发来消息")))
+            .gap(px(STEP_GAP))
+            // A step under what the agent says.
+            .text_color(with_alpha(th.fg, 0.82))
+            .child(div().size(px(STEP_ICON)).flex_shrink_0().child(face))
+            .child(div().min_w_0().flex().items_center().gap(px(6.0)).children(task).child(name))
             .when_some(self.sender.pane, |d, pane| {
                 let (id, on_open) = (pane.id.clone(), p.cb.on_open_session.clone());
                 d.cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.text_color(th.fg))
+                    .hover(move |s| s.text_color(th.primary))
                     .tooltip(tooltip_view(tr(lang, "Open its session", "打开它的会话"), None, th))
-                    .on_click(move |_, _, _| on_open(id.clone()))
-                    .child(svg_icon("icons/chevron-right.svg", 12.0, th.muted_fg))
-            });
-        div().flex().child(from)
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        on_open(id.clone());
+                    })
+            })
+    }
+
+    /// All of it, on a quiet ground below its line.
+    fn body(
+        &self,
+        p: &ChatBodyProps<'_>,
+        cwd: &str,
+        size: f32,
+        is_found: bool,
+    ) -> AnyElement {
+        let (th, id) = (p.theme, &self.item.id);
+        let (thumbs, decoded_any) =
+            render_message_images(id, self.images, cwd, th, p.lang, &p.cb.on_open_lightbox);
+        let text = clean_image_placeholder_lines(self.text, decoded_any);
+        let time = full_msg_time(&self.item.time, p.lang).map(|time| {
+            div()
+                .text_size(px(size - 1.0))
+                .line_height(px(size + 3.0))
+                .text_color(th.muted_fg)
+                .child(time)
+        });
+        let ground = div()
+            .key(SharedString::from(format!("hc-ground-{id}")))
+            // Its edge and its text are as far to the left and right of where the name begins.
+            .ml(px(STEP_ICON + STEP_GAP - 4.0))
+            .px(px(8.0))
+            .pt(px(6.0))
+            .pb(px(8.0))
+            .rounded(px(10.0))
+            .bg(with_alpha(th.fg, if th.dark { 0.045 } else { 0.035 }))
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .children(time)
+            .when(!thumbs.is_empty(), |d| {
+                d.child(div().flex().flex_wrap().gap(px(8.0)).children(thumbs))
+            })
+            .when(!text.is_empty(), |d| d.child(self.words(text, p, cwd, size, is_found)));
+        div().pt(px(2.0)).pb(px(4.0)).child(ground).into_any_element()
     }
 
     fn words(
@@ -2761,41 +2935,150 @@ impl SessionMessage<'_> {
         text: String,
         p: &ChatBodyProps<'_>,
         cwd: &str,
-        font: f32,
-        found: FindMatchState,
+        size: f32,
+        is_found: bool,
     ) -> Reveal {
-        let (th, lang) = (p.theme, p.lang);
-        let line = font * LETTER_LINE;
-        let key = format!("hc-{}", self.item.id);
-        // What the search found may be further down.
-        let open = resolve_open(p.open_state, &key, found != FindMatchState::None).0;
-        let label = if open { tr(lang, "Show less", "收起") } else { tr(lang, "Show all", "展开全部") };
+        let th = p.theme;
+        let line = size * LETTER_LINE;
+        let key = format!("{}:all", letter_key(&self.item.id));
+        let open = resolve_open(p.open_state, &key, false).0 || is_found;
+        let label = match open {
+            true => tr(p.lang, "Show less", "收起"),
+            false => tr(p.lang, "Show more", "展开"),
+        };
         let on_set_open = p.cb.on_set_open.clone();
-        let toggled = key.clone();
-        let more = div().flex().child(
-            div()
-                .key(SharedString::from(format!("more-{key}")))
-                .pt(px(5.0))
-                .text_size(px(12.0))
-                .text_color(th.muted_fg)
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.text_color(th.primary))
-                .on_click(move |_, _, _| on_set_open(toggled.clone(), !open))
-                .child(label),
-        );
-        let ctx = MarkdownRenderCtx { letter: true, ..markdown_ctx(p, cwd, &self.item.id, th, font) };
+        let button = div()
+            .key(SharedString::from(format!("more-hc-{}", self.item.id)))
+            .pt(px(6.0))
+            .text_size(px(size - 1.0))
+            .line_height(px(size + 3.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(with_alpha(th.fg, 0.88))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.text_color(th.primary))
+            .on_click({
+                let key = key.clone();
+                move |_, _, _| on_set_open(key.clone(), !open)
+            })
+            .child(label);
+        let more = div().flex().when(!is_found, |d| d.child(button));
+        let ctx = MarkdownRenderCtx { letter: true, ..markdown_ctx(p, cwd, &self.item.id, th, size) };
         let words = render_markdown_message(&text, &ctx);
         let exact = Rc::new(Cell::new(None));
         let measured = exact.clone();
         let words = selectable_message(
-            text,
-            SESSION_MESSAGE_LINES,
+            self.text.to_string(),
+            line * LETTER_LINES,
             line,
             move |height| measured.set(Some(height)),
             words,
         );
         Reveal::new(SharedString::from(key), open, Some(words))
-            .peek(line * SESSION_MESSAGE_LINES as f32, exact, more.into_any_element())
+            .peek(line * LETTER_LINES, exact, more.into_any_element())
+    }
+}
+
+/// What tells whether a message from another session is unfolded.
+fn letter_key(id: &str) -> String {
+    format!("hc-{id}")
+}
+
+/// A line that ends in an ellipsis where the room does. GPUI's own is cut off after Chinese
+/// punctuation, which it takes for narrower than it is within a line.
+fn cut_line(line: SharedString, size: f32) -> impl IntoElement {
+    let height = px(size * 1.45);
+    canvas(
+        move |room, window, _| {
+            let width = room.size.width;
+            let run = window.text_style().to_run(0);
+            let shape = |text: SharedString| {
+                let runs = [gpui::TextRun { len: text.len(), ..run.clone() }];
+                window.text_system().shape_line(text, px(size), &runs, None)
+            };
+            let whole = shape(line.clone());
+            if whole.width <= width {
+                return whole;
+            }
+            let mut end = whole.closest_index_for_x(width);
+            loop {
+                let cut = shape(format!("{}…", line[..end].trim_end()).into());
+                let Some(last) = line[..end].chars().next_back().filter(|_| cut.width > width) else {
+                    return cut;
+                };
+                end -= last.len_utf8();
+            }
+        },
+        move |room, line, window, cx| {
+            // What can't be drawn has been logged where it was shaped.
+            let _ = line.paint(room.origin, height, gpui::TextAlign::Left, None, window, cx);
+        },
+    )
+    .w_full()
+    .h(height)
+}
+
+const CHEVRON: f32 = 14.0;
+
+/// It stands in the middle of this much room at the end of the line.
+const CHEVRON_ROOM: f32 = 20.0;
+
+/// What the actions of a message in one line take: its time and two buttons.
+const ACTIONS: f32 = 92.0;
+
+/// The line of a message from another session. Its actions only take room while the pointer is over
+/// it, and it only unfolds if it doesn't fit beside them.
+#[derive(IntoElement)]
+struct LetterRow {
+    id: ElementId,
+    /// Who it is from and what it says, if this line is all there is.
+    whole: Option<(gpui::Stateful<Div>, Div)>,
+    cut: (gpui::Stateful<Div>, Div),
+    line: SharedString,
+    size: f32,
+    open: bool,
+    actions: gpui::Stateful<Div>,
+    copied: bool,
+    chevron: AnyElement,
+}
+
+impl RenderOnce for LetterRow {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| (false, false));
+        let (is_over, is_cut) = *state.read(cx);
+        let acts = is_over || self.copied;
+        let end = div().size(px(CHEVRON_ROOM)).flex_shrink_0().flex().items_center().justify_center();
+        let ((row, words), end) = match self.whole {
+            Some(whole) if !is_cut && !self.open => (whole, end),
+            _ => {
+                let shown = if is_over || self.open { 0.75 } else { 0.0 };
+                (self.cut, end.child(div().opacity(shown).child(self.chevron)))
+            }
+        };
+        let measured = state.clone();
+        let measure = canvas(
+            move |room, window, cx| {
+                let size = px(self.size);
+                let run = window.text_style().to_run(self.line.len());
+                let width = window.text_system().shape_line(self.line, size, &[run], None).width;
+                let room = room.size.width - px(if acts { 0.0 } else { ACTIONS + STEP_GAP });
+                measured.update(cx, |state, cx| {
+                    if state.1 != (width > room) {
+                        state.1 = width > room;
+                        cx.notify();
+                    }
+                });
+            },
+            |_, (), _, _| {},
+        );
+        row.on_hover(move |over, _, cx| {
+            state.update(cx, |state, cx| {
+                state.0 = *over;
+                cx.notify();
+            })
+        })
+        .child(words.child(measure.absolute().inset_0()))
+        .when(acts, |d| d.child(self.actions.min_w(px(ACTIONS)).justify_end()))
+        .child(end)
     }
 }
 
@@ -2882,7 +3165,7 @@ fn render_user_message(
                     .when(!kv_chips.is_empty(), |d| {
                         d.child(div().flex().flex_wrap().gap(px(5.0)).children(kv_chips))
                     })
-                    .child(render_msg_hover_bar(
+                    .child(below_message(render_msg_actions(
                         msg_id,
                         time,
                         text,
@@ -2893,7 +3176,7 @@ fn render_user_message(
                         on_copy_message,
                         on_quote_message,
                         Some(on_resend_message),
-                    )),
+                    ))),
             )
             .into_any_element();
     }
@@ -2942,7 +3225,7 @@ fn render_user_message(
                             )),
                     )
                 })
-                .child(render_msg_hover_bar(
+                .child(below_message(render_msg_actions(
                     msg_id,
                     time,
                     text,
@@ -2953,7 +3236,7 @@ fn render_user_message(
                     on_copy_message,
                     on_quote_message,
                     Some(on_resend_message),
-                )),
+                ))),
         )
         .into_any_element()
 }

@@ -11,6 +11,7 @@ mod components;
 mod composer_extras;
 mod dialog;
 mod dictation;
+mod fade;
 mod files_panel;
 mod glide;
 mod image_cache;

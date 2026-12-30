@@ -12,6 +12,7 @@ use gpui::{
     prelude::*, px, relative, svg,
 };
 
+use crate::fade::set_fade;
 use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -301,9 +302,9 @@ impl Reveal {
         }
     }
 
-    /// Folded, it still shows this much of its content, which is then always needed. While it is
-    /// laid out, the content sets in `exact` where it can be cut off. `more` stands below, unless
-    /// folding would save no more room than that takes.
+    /// Folded, it still shows this much of its content, which is then always needed, with text that
+    /// fades out over the lower part. While it is laid out, the content sets in `exact` where it can
+    /// be cut off. `more` stands below, unless folding would save no more room than that takes.
     pub fn peek(mut self, height: f32, exact: Rc<Cell<Option<f32>>>, more: AnyElement) -> Self {
         self.peek = Some(Peek { height, exact, more });
         self
@@ -349,13 +350,33 @@ impl RenderOnce for Reveal {
         )
         .absolute()
         .size_full();
+        let full = height.unwrap_or(0.0);
+        let fade_from = peeks.then(|| {
+            canvas(
+                move |shown, _, _| {
+                    let hidden = px(full) - shown.size.height;
+                    let end = shown.bottom();
+                    // Shorter as the rest comes into view, so it doesn't end at once.
+                    let start = end - hidden.min(shown.size.height * 0.7);
+                    // The last line can still be read.
+                    let end = end + hidden.min(px(10.0));
+                    set_fade((hidden > px(0.5)).then_some(start..end));
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .inset_0()
+        });
+        let fade_to = peeks.then(|| canvas(|_, _, _| set_fade(None), |_, (), _, _| {}).absolute());
         let body = div()
+            .relative()
             .w_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(div().relative().w_full().flex_shrink_0().child(content).child(measure));
-        let full = height.unwrap_or(0.0);
+            .children(fade_from)
+            .child(div().relative().w_full().flex_shrink_0().child(content).child(measure))
+            .children(fade_to);
         let (least, more) =
             self.peek.map_or((0.0, None), |peek| (least.unwrap_or(peek.height), Some(peek.more)));
         if peeks && height.is_none() && !open {

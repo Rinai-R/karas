@@ -27,6 +27,7 @@ use syntect::util::LinesWithEndings;
 use crate::mark::Key;
 use crate::chat_selection::{SelectableText, selectable_block};
 use crate::components::svg_icon;
+use crate::fade::FadingText;
 use crate::image_cache::load_local_file_image;
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
@@ -129,14 +130,111 @@ fn parse_letter(text: &str, th: KarasTheme) -> CachedMarkdownDoc {
     CachedMarkdownDoc { segments: vec![ParsedSegment::Blocks(blocks)], file_cards: Vec::new() }
 }
 
+/// What stands for a letter that is folded.
+pub struct LetterStart {
+    /// Its first line without marks, after the title if it begins with one.
+    pub line: String,
+    /// There is more to see than that.
+    pub more: bool,
+}
+
+const LETTER_START_CHARS: usize = 200;
+
+/// `th` has to be the theme the letter is drawn with.
+pub fn letter_start(text: &str, cwd: &str, th: KarasTheme) -> LetterStart {
+    let doc = get_or_parse_doc(text, cwd, th, true);
+    let mut start = Start::default();
+    for segment in &doc.segments {
+        if let ParsedSegment::Blocks(blocks) = segment {
+            start.read(blocks);
+        }
+    }
+    let whole = match (start.title, start.line) {
+        (Some(title), Some(line)) => {
+            start.more = true;
+            format!("{title} · {line}")
+        }
+        (title, line) => title.or(line).or(start.other).unwrap_or_default().to_string(),
+    };
+    // What is before and after code only makes room within a line.
+    let whole = whole.replace('\u{202F}', "");
+    let line: String = whole.chars().take(LETTER_START_CHARS).collect();
+    LetterStart { more: start.more || line.len() < whole.len(), line }
+}
+
+#[derive(Default)]
+struct Start<'a> {
+    title: Option<&'a str>,
+    line: Option<&'a str>,
+    /// Something without words, or that needs more room, for when there is nothing else.
+    other: Option<&'a str>,
+    more: bool,
+}
+
+impl<'a> Start<'a> {
+    fn read(&mut self, blocks: &'a [Block]) {
+        for block in blocks {
+            if self.line.is_some() {
+                self.more = true;
+                return;
+            }
+            match block {
+                Block::Heading { content, .. } if self.title.is_none() && self.other.is_none() => {
+                    self.more |= !content.links.is_empty() || !content.images.is_empty();
+                    self.title = Some(content.text.trim()).filter(|title| !title.is_empty());
+                }
+                Block::Heading { content, .. } | Block::Paragraph(content) => self.read_text(content),
+                Block::BlockQuote(blocks) => self.read(blocks),
+                Block::List { items, .. } => {
+                    for item in items {
+                        self.more |= self.line.is_some();
+                        self.read(&item.blocks);
+                    }
+                }
+                Block::CodeBlock { code, .. } => {
+                    self.more = true;
+                    self.note(code.lines().map(str::trim).find(|line| !line.is_empty()));
+                }
+                Block::Table { headers, .. } => {
+                    self.more = true;
+                    self.note(headers.iter().map(|cell| cell.text.trim()).find(|cell| !cell.is_empty()));
+                }
+                Block::Rule => {}
+            }
+        }
+    }
+
+    fn read_text(&mut self, content: &'a InlineBuf) {
+        // Only the letter itself has its links and pictures.
+        self.more |= !content.links.is_empty() || !content.images.is_empty();
+        self.note(content.images.first().map(|image| image.alt.trim()));
+        for line in content.text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            if self.line.is_some() {
+                self.more = true;
+                return;
+            }
+            self.more |= self.other.is_some();
+            if line.contains(char::is_alphanumeric) {
+                self.line = Some(line);
+            } else {
+                self.note(Some(line));
+            }
+        }
+    }
+
+    fn note(&mut self, other: Option<&'a str>) {
+        self.other = self.other.or(other);
+    }
+}
+
 /// How high the lines of a letter are, by its font size.
-pub const LETTER_LINE: f32 = 1.52;
+pub const LETTER_LINE: f32 = 1.54;
 
 pub struct MarkdownRenderCtx<'a> {
     pub message_id: &'a str,
     pub cwd: &'a str,
     /// It is what another session sent, in a card. That may as well be a log or be full of paths, so
-    /// what only looks like Markdown stays as it was written, and titles are no larger than text.
+    /// what only looks like Markdown stays as it was written.
     pub letter: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
@@ -207,7 +305,7 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
         .min_w_0()
         .flex()
         .flex_col()
-        .gap(px(8.0))
+        .gap(px(if mctx.letter { 10.0 } else { 8.0 }))
         .text_size(px(mctx.font_size))
         .text_color(mctx.theme.fg)
         .children(children)
@@ -1424,19 +1522,27 @@ fn render_block(
     match block {
         Block::Heading { level, content } => {
             let (scale, weight) = match level {
-                _ if mctx.letter => (1.0, FontWeight::SEMIBOLD),
+                1 if mctx.letter => (1.286, FontWeight::SEMIBOLD),
+                2 if mctx.letter => (1.143, FontWeight::SEMIBOLD),
                 1 => (1.32, FontWeight::BOLD),
                 2 => (1.18, FontWeight::SEMIBOLD),
                 3 => (1.06, FontWeight::SEMIBOLD),
                 _ => (1.0, FontWeight::SEMIBOLD),
             };
+            let above = match level {
+                // Nothing is above it yet.
+                _ if mctx.letter && *id_counter == 0 => 0.0,
+                _ if mctx.letter => 10.0,
+                1 | 2 => 4.0,
+                _ => 2.0,
+            };
             div()
                 .w_full()
                 .min_w_0()
-                .mt(px(if *level <= 2 { 4.0 } else { 2.0 }))
+                .mt(px(above))
                 .text_size(px(mctx.font_size * scale))
                 .font_weight(weight)
-                .line_height(if mctx.letter { mctx.line_height() } else { relative(1.32) })
+                .line_height(relative(if mctx.letter { 1.25 } else { 1.32 }))
                 .text_color(if mctx.letter { with_alpha(th.fg, 0.88) } else { th.fg })
                 .child(render_inline(content, mctx, id_counter))
                 .into_any_element()
@@ -1448,8 +1554,6 @@ fn render_block(
             .line_height(mctx.line_height())
             .text_color(if in_blockquote {
                 th.muted_fg
-            } else if mctx.letter {
-                th.fg
             } else {
                 with_alpha(th.fg, 0.88)
             })
@@ -1526,7 +1630,7 @@ fn render_block(
                                 } else {
                                     marker_color
                                 })
-                                .child(marker),
+                                .child(FadingText(StyledText::new(marker))),
                         )
                         .child(item_body)
                 );
@@ -2059,6 +2163,34 @@ mod tests {
             }
             blocks => panic!("{} blocks: {text}", blocks.len()),
         }
+    }
+
+    #[test]
+    fn a_folded_letter_is_told_by_its_first_line() {
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        for (text, line, more) in [
+            ("Tests pass.", "Tests pass.", false),
+            ("**Done**, see `src/__init__.py` and *.js", "Done, see src/__init__.py and *.js", false),
+            ("👍", "👍", false),
+            ("ok\nall 12 pass", "ok", true),
+            ("# Goal\nAdd a **page**.\n\n- one", "Goal · Add a page.", true),
+            ("# Goal", "Goal", false),
+            ("- [ ] one\n- two", "one", true),
+            ("- one", "one", false),
+            ("> quoted", "quoted", false),
+            ("See [the plan](https://a.b/c).", "See the plan.", true),
+            ("```sh\n\ncd trip\n```", "cd trip", true),
+            ("```sh\ncd trip\n```\nRun it.", "Run it.", true),
+            ("| Page | State |\n| --- | --- |\n| a | b |", "Page", true),
+            ("=====\nbuild ok", "build ok", true),
+            ("", "", false),
+        ] {
+            let start = letter_start(text, "/", th);
+            assert_eq!((start.line.as_str(), start.more), (line, more), "{text}");
+        }
+        let long = "字".repeat(LETTER_START_CHARS + 1);
+        let start = letter_start(&long, "/", th);
+        assert!(start.more && start.line.chars().count() == LETTER_START_CHARS);
     }
 
     // The phone's tests have the same cases, in `desk.test.ts`.
