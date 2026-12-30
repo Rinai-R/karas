@@ -132,13 +132,21 @@ impl ToolCall {
     }
 }
 
+/// The terminal that sent a message, such as `t7` or `t7 review`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentBy {
+    pub terminal: String,
+    /// It started this session with it.
+    pub is_task: bool,
+}
+
 #[derive(Debug, Clone)]
 pub enum ChatItemKind {
     User {
         text: String,
         images: Vec<String>,
-        /// The terminal that sent it, if a person didn't type it.
-        sender: Option<String>,
+        /// Set if a person didn't type it.
+        sender: Option<SentBy>,
     },
     Assistant { text: String },
     Thinking { text: String },
@@ -234,7 +242,7 @@ static RE_SYSTEM_ENVELOPES: LazyLock<Regex> = LazyLock::new(|| {
 /// What another terminal sent with `hc send`, and what is around it. An `<hc>` without a sender is
 /// a status note.
 static RE_TERMINAL_MESSAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?is)^(.*?)<hc\s+from="([^"]*)"[^>]*>(.*)</hc>(.*)$"#).expect("valid regex")
+    Regex::new(r#"(?is)^(.*?)<hc\s+from="([^"]*)"([^>]*)>(.*)</hc>(.*)$"#).expect("valid regex")
 });
 
 static RE_TERMINAL_TAG: LazyLock<Regex> =
@@ -260,14 +268,19 @@ pub fn strip_system_envelopes(raw: &str) -> String {
     collapsed.trim().to_string()
 }
 
-/// The text of a user turn, and the terminal it came from if a person didn't type it.
-fn user_message(raw: &str) -> (String, Option<String>) {
+/// The text of a user turn, and who sent it if a person didn't type it.
+fn user_message(raw: &str) -> (String, Option<SentBy>) {
     // With words around it, someone quotes such a message.
     let sent = RE_TERMINAL_MESSAGE.captures(raw).filter(|c| {
-        strip_system_envelopes(&c[1]).is_empty() && strip_system_envelopes(&c[4]).is_empty()
+        strip_system_envelopes(&c[1]).is_empty() && strip_system_envelopes(&c[5]).is_empty()
     });
     match sent {
-        Some(c) => (strip_system_envelopes(&c[3]), Some(c[2].to_string())),
+        Some(c) => {
+            // `herdr-core` only tells how to answer in what a session is started with.
+            let is_task = c[3].to_ascii_lowercase().contains("reach=");
+            let by = SentBy { terminal: c[2].to_string(), is_task };
+            (strip_system_envelopes(&c[4]), Some(by))
+        }
         None => (strip_system_envelopes(raw), None),
     }
 }
@@ -3711,9 +3724,14 @@ mod tests {
 
     #[test]
     fn user_message_keeps_what_another_terminal_sent() {
+        let by = |terminal: &str, is_task| Some(SentBy { terminal: terminal.to_string(), is_task });
         assert_eq!(
             user_message("<hc from=\"t10 karas-ui\">Please\nreview</hc>"),
-            ("Please\nreview".to_string(), Some("t10 karas-ui".to_string()))
+            ("Please\nreview".to_string(), by("t10 karas-ui", false))
+        );
+        assert_eq!(
+            user_message("<hc from=\"t3 lead\" reach=\"hc send t3 when done or stuck\">Review x.rs</hc>"),
+            ("Review x.rs".to_string(), by("t3 lead", true))
         );
         assert_eq!(
             user_message("<hc>t10 exited (exit 1)</hc>\ncontinue"),
@@ -3721,14 +3739,14 @@ mod tests {
         );
         assert_eq!(
             user_message("<system-reminder>x</system-reminder>\n<hc from=\"t1\">Hi</hc>\n"),
-            ("Hi".to_string(), Some("t1".to_string()))
+            ("Hi".to_string(), by("t1", false))
         );
         // Who writes about such a message is still the one who wrote it.
         let about = "It says <hc from=\"t1\">…</hc> there";
         assert_eq!(user_message(about), (about.to_string(), None));
         assert_eq!(
             user_message(&format!("<hc from=\"t2\">{about}</hc>")),
-            (about.to_string(), Some("t2".to_string()))
+            (about.to_string(), by("t2", false))
         );
     }
 

@@ -527,3 +527,38 @@ fn the_panel_shows_what_changed_and_the_files() {
         assert!(t.bounds("hdr-mode-term").right() < toggle.left());
     });
 }
+
+/// A long piece of code takes longer to colour than a frame may.
+#[test]
+fn long_code_shows_at_once_and_is_coloured_where_it_stands() {
+    let sent = |core: &FakeCore| {
+        let line = "export const stop: string = 'harbour' // by bus\n";
+        core.reply(&core.add_session("omp", "work"), &format!("```ts\n{}```\n\nDone.", line.repeat(300)));
+    };
+    e2e(sent, |t| {
+        t.open_session("t1");
+        t.until("its code", |t| t.text().contains("Done.") && t.below() < 1.0);
+        let done = t.text_bounds("Done.");
+        let end = Bounds::new(point(done.left(), done.top() - px(150.0)), size(px(400.0), px(120.0)));
+        let plain = t.picture_of(end);
+        assert!(!has_color(&plain), "it is coloured before it shows");
+        t.shot("plain");
+        t.until("its colours", |t| has_color(&t.picture_of(end)));
+        t.shot("coloured");
+        assert_eq!(t.text_bounds("Done."), done);
+        // The letters are where they were.
+        let ink = |picture: &image::RgbaImage| {
+            let ground = *picture.get_pixel(0, 0);
+            let is_ink = |p: &image::Rgba<u8>| p.0.iter().zip(ground.0).any(|(a, b)| a.abs_diff(b) > 60);
+            picture.pixels().map(is_ink).collect::<Vec<_>>()
+        };
+        let moved = ink(&plain).iter().zip(ink(&t.picture_of(end))).filter(|(a, b)| **a != *b).count();
+        assert!(moved * 50 < plain.pixels().len(), "{moved} pixels are elsewhere");
+    });
+}
+
+/// Whether many of its pixels are clearly no grey.
+fn has_color(picture: &image::RgbaImage) -> bool {
+    let vivid = |p: &&image::Rgba<u8>| p.0[..3].iter().max().unwrap() - p.0[..3].iter().min().unwrap() > 60;
+    picture.pixels().filter(vivid).count() > 200
+}

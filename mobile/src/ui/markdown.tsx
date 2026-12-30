@@ -1,48 +1,15 @@
 import * as Clipboard from 'expo-clipboard'
-import MarkdownIt from 'markdown-it'
-import cjk from 'markdown-it-cjk-friendly'
 import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
-import { keyOf, readEmbed } from '../desk/embed'
+import { keyOf } from '../desk/embed'
 import type { Picture } from '../desk/types'
 import { tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Press } from './basics'
 import { Icon } from './icon'
+import { inlineOf, normalizeLink, readAnswer, words, type Node, type Token } from './marks'
 import { Shown, openPicture, type Album } from './picture'
 import { toast } from './sheet'
-
-type Token = ReturnType<MarkdownIt['parse']>[number]
-type Node = { token: Token; children: Node[] }
-
-const markdown = new MarkdownIt({ linkify: true, breaks: true }).use(cjk)
-
-// Files are named by their paths, as `![](file:///tmp/a.png)`.
-const isValid = markdown.validateLink
-markdown.validateLink = (url) => /^file:\/\//i.test(url) || isValid(url)
-
-/** `<img>` is a picture as `![]()` is, and `<iframe>` a link. Other HTML stays as it is written. */
-markdown.inline.ruler.before('autolink', 'embed', (state, silent) => {
-  if (state.src[state.pos] !== '<') {
-    return false
-  }
-  const closing = /^<\/iframe\s*>/i.exec(state.src.slice(state.pos, state.pos + 16))
-  const read = closing ? undefined : readEmbed(state.src, state.pos)
-  if (!closing && !read) {
-    return false
-  }
-  if (!silent && read?.embed.kind === 'image') {
-    const token = state.push('image', 'img', 0)
-    token.content = read.embed.alt
-    token.attrs = [['src', read.embed.src], ['width', read.embed.width]]
-  } else if (!silent && read?.embed.kind === 'page') {
-    state.push('link_open', 'a', 1).attrs = [['href', read.embed.url]]
-    state.push('text', '', 0).content = read.embed.title
-    state.push('link_close', 'a', -1)
-  }
-  state.pos = closing ? state.pos + closing[0].length : read!.end
-  return true
-})
 
 /** The pictures of the message that is drawn, and where they are fetched from. */
 export const AlbumContext = createContext<Album | undefined>(undefined)
@@ -53,54 +20,11 @@ function told(token: Token, album: Album | undefined): Picture | undefined {
   if (token.type !== 'image' || !album?.pictures.length) {
     return undefined
   }
-  const key = keyOf(token.attrGet('src') ?? '', markdown.normalizeLink)
-  return album.pictures.find((picture) => picture.src && keyOf(picture.src, markdown.normalizeLink) === key)
+  const key = keyOf(token.attrGet('src') ?? '', normalizeLink)
+  return album.pictures.find((picture) => picture.src && keyOf(picture.src, normalizeLink) === key)
 }
-
-/** Tells names that are called with an `@` from other text. They are given as `names`. */
-markdown.core.ruler.push('mentions', (state) => {
-  const { names }: { names?: string[] } = state.env
-  if (!names?.length) {
-    return
-  }
-  const all = [...names].sort((a, b) => b.length - a.length)
-  const called = new RegExp(`(@(?:${all.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'i')
-  for (const block of state.tokens) {
-    block.children = block.children?.flatMap((token) => {
-      if (token.type !== 'text' || !called.test(token.content)) {
-        return [token]
-      }
-      return token.content.split(called).map((content, at) => {
-        const part = new state.Token(at % 2 ? 'mention' : 'text', '', 0)
-        part.content = content
-        return part
-      })
-    }) ?? null
-  }
-})
 
 export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' })
-
-/** Puts what lies between an opening and a closing token inside the first. */
-function nest(tokens: Token[]): Node[] {
-  const root: Node[] = []
-  const open: Node[][] = [root]
-  for (const token of tokens) {
-    if (token.nesting < 0) {
-      open.pop()
-      continue
-    }
-    const node: Node = { token, children: [] }
-    open.at(-1)?.push(node)
-    if (token.nesting > 0) {
-      open.push(node.children)
-    }
-  }
-  return root
-}
-
-const words = (nodes: Node[]): string =>
-  nodes.map((node) => node.token.content + words(node.children)).join('')
 
 function openLink(url: string): void {
   if (/^(https?|mailto):/i.test(url)) {
@@ -184,10 +108,10 @@ const isGap = ({ token }: Node): boolean =>
   token.type === 'softbreak' || token.type === 'hardbreak' || (token.type === 'text' && !token.content.trim())
 
 /** Words, and the pictures between them, which each stand on a line of their own. */
-function Flow({ nodes, s, style }: { nodes: Node[]; s: Styles; style: StyleProp<TextStyle> }) {
+function Flow({ nodes, s, style, most }: { nodes: Node[]; s: Styles; style: StyleProp<TextStyle>; most?: number }) {
   const album = useContext(AlbumContext)
   const lines = (part: Node[], key?: number): ReactNode => (
-    <Text key={key} style={style} selectable>
+    <Text key={key} style={style} selectable numberOfLines={most}>
       {inline(part, s)}
     </Text>
   )
@@ -217,13 +141,18 @@ function Flow({ nodes, s, style }: { nodes: Node[]; s: Styles; style: StyleProp<
   })
 }
 
-const inlineOf = (node: Node | undefined): Node[] => nest(node?.token.children ?? [])
-
-/** Code that can be copied, and scrolls sideways if it is wide. */
-export function Code({ text, language, most }: { text: string; language?: string; most?: number }) {
+/** Code that can be copied, and scrolls sideways if it is wide. `most` is how high it gets, and
+ * `lines` how many of its lines show. */
+export function Code({ text, language, most, lines }: {
+  text: string
+  language?: string
+  most?: number
+  lines?: number
+}) {
   const s = useStyles(make)
   const theme = useTheme()
   const diff = language === 'diff'
+  const shown = text.split('\n', lines)
   const copy = (): void => {
     void Clipboard.setStringAsync(text)
     toast(tr('Copied', '已复制'))
@@ -239,7 +168,7 @@ export function Code({ text, language, most }: { text: string; language?: string
         <ScrollView style={!!most && { maxHeight: most }} nestedScrollEnabled scrollEnabled={!!most}>
           <Text style={s.mono} selectable>
             {diff
-              ? text.split('\n').map((line, at) => (
+              ? shown.map((line, at) => (
                   <Text
                     key={at}
                     style={
@@ -253,7 +182,7 @@ export function Code({ text, language, most }: { text: string; language?: string
                     {line + '\n'}
                   </Text>
                 ))
-              : text}
+              : shown.join('\n')}
           </Text>
         </ScrollView>
       </ScrollView>
@@ -286,7 +215,7 @@ function Table({ node, s }: { node: Node; s: Styles }) {
       onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
     >
       <View>
-        {rows.map((row, at) => (
+        {rows.slice(0, node.most).map((row, at) => (
           <View key={at} style={[s.tableRow, at > 0 && s.tableLine]}>
             {row.children.map((cell, column) => (
               <Text
@@ -304,30 +233,41 @@ function Table({ node, s }: { node: Node; s: Styles }) {
   )
 }
 
-function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): ReactNode {
+function Block({ node, s, tight, first }: { node: Node; s: Styles; tight?: boolean; first?: boolean }): ReactNode {
   const { token, children } = node
   const blocks = (close?: boolean) =>
     children.map((child, at) => <Block key={at} node={child} s={s} tight={close} />)
   switch (token.type) {
     case 'paragraph_open':
-      return <Flow nodes={inlineOf(children[0])} s={s} style={[s.text, !tight && s.apart]} />
+      return (
+        <Flow
+          nodes={inlineOf(children[0])}
+          s={s}
+          style={[s.text, !tight && s.apart, first && s.first]}
+          most={node.most}
+        />
+      )
     case 'heading_open':
       return (
-        <Text style={[s.text, s.heading, token.tag === 'h1' && s.h1, token.tag === 'h2' && s.h2]} selectable>
+        <Text
+          style={[s.text, s.heading, token.tag === 'h1' && s.h1, token.tag === 'h2' && s.h2, first && s.first]}
+          selectable
+          numberOfLines={node.most}
+        >
           {inline(inlineOf(children[0]), s)}
         </Text>
       )
     case 'bullet_list_open':
     case 'ordered_list_open': {
-      const first = Number(token.attrGet('start') ?? 1)
+      const start = Number(token.attrGet('start') ?? 1)
       return (
-        <View style={!tight && s.apart}>
+        <View style={[!tight && s.apart, first && s.first]}>
           {children.map((item, at) => (
             <View key={at} style={s.listItem}>
               {token.type === 'bullet_list_open' ? (
                 <View style={s.dot} />
               ) : (
-                <Text style={s.number}>{`${first + at}.`}</Text>
+                <Text style={s.number}>{item.token.meta ?? `${start + at}.`}</Text>
               )}
               <View style={s.grow}>
                 {item.children.map((child, k) => (
@@ -343,7 +283,9 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
       return <View style={s.quote}>{blocks()}</View>
     case 'fence':
     case 'code_block':
-      return <Code text={token.content.replace(/\n$/, '')} language={token.info.trim().split(/\s/)[0]} />
+      return (
+        <Code text={token.content.replace(/\n$/, '')} language={token.info.trim().split(/\s/)[0]} lines={node.most} />
+      )
     case 'table_open':
       return <Table node={node} s={s} />
     case 'hr':
@@ -357,7 +299,7 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
 
 export const Markdown = memo(function Markdown({ text, names }: { text: string; names?: string[] }) {
   const s = useStyles(make)
-  const nodes = useMemo(() => nest(markdown.parse(text, { names })), [text, names])
+  const nodes = useMemo(() => readAnswer(text, names), [text, names])
   return (
     <>
       {nodes.map((node, at) => (
@@ -367,11 +309,24 @@ export const Markdown = memo(function Markdown({ text, names }: { text: string; 
   )
 })
 
+/** What another session sent, in its card. */
+export function LetterText({ nodes }: { nodes: Node[] }) {
+  const s = useStyles(makeQuiet)
+  return (
+    <View>
+      {nodes.map((node, at) => (
+        <Block key={at} node={node} s={s} first={!at} />
+      ))}
+    </View>
+  )
+}
+
 const make = (t: Theme) =>
   StyleSheet.create({
     grow: { flex: 1, minWidth: 0 },
     text: { fontSize: 16 * t.text, lineHeight: 26 * t.text, color: t.textPrimary },
     apart: { marginVertical: 5 },
+    first: { marginTop: 0 },
     heading: { marginTop: 16, marginBottom: 4, fontWeight: '600', fontSize: 16.5 * t.text },
     h1: { fontSize: 20 * t.text, lineHeight: 29 * t.text },
     h2: { fontSize: 18 * t.text, lineHeight: 27 * t.text },
@@ -421,3 +376,18 @@ const make = (t: Theme) =>
     cell: { paddingRight: 14, paddingVertical: 9, fontSize: 14.5 * t.text, lineHeight: 20 * t.text, color: t.textPrimary },
     cellHead: { fontSize: 13 * t.text, color: t.textSecondary }
   })
+
+/** For what stands in a card: as close as plain text, and with titles no larger than it. */
+const makeQuiet = (t: Theme): Styles => {
+  const text = { fontSize: 16 * t.text, lineHeight: 24 * t.text }
+  const s = make(t)
+  return {
+    ...s,
+    text: { ...s.text, ...text },
+    number: { ...s.number, ...text },
+    dot: { ...s.dot, marginTop: 9.5 * t.text },
+    heading: { ...s.heading, ...text, marginTop: 10, marginBottom: 0 },
+    h1: text,
+    h2: text
+  }
+}

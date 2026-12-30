@@ -24,6 +24,8 @@ rm -rf "$app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
 cp "${CARGO_TARGET_DIR:-target}/release/Karas" "$app/Contents/MacOS/Karas"
 cp assets/app-icon/Karas.icns "$app/Contents/Resources/Karas.icns"
+mkdir "$app/Contents/Resources/syntaxes"
+cp assets/syntaxes/{README.md,LICENSE-TypeScript.txt} "$app/Contents/Resources/syntaxes/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">

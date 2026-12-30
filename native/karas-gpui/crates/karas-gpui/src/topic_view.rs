@@ -387,6 +387,7 @@ fn markdown_ctx<'a>(p: &'a TopicPageProps<'a>, key: &'a str, post: &Post) -> Mar
     MarkdownRenderCtx {
         message_id: key,
         cwd: &p.topic.folder,
+        letter: false,
         theme: p.theme,
         lang: p.lang,
         font_size: p.chat.font_size as f32,

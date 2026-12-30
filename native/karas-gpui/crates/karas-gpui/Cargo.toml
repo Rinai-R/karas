@@ -34,6 +34,9 @@ smallvec.workspace = true
 syntect.workspace = true
 uuid.workspace = true
 
+[build-dependencies]
+syntect.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"

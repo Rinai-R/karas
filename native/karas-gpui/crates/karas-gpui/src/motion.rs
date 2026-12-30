@@ -1,5 +1,7 @@
 //! Reusable 120fps GPUI 0.3 motion primitives matching Alma's HDS & HDC spring/easing physics.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,6 +12,7 @@ use gpui::{
     prelude::*, px, relative, svg,
 };
 
+use crate::fade::set_fade;
 use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -260,6 +263,8 @@ pub fn leaving(id: &'static str, gone: bool, overlay: AnyElement) -> AnyElement 
 struct RevealState {
     /// Natural height of the content, once laid out.
     height: Option<f32>,
+    /// How much of it shows while it is folded, if the content knows better than who asked for it.
+    least: Option<f32>,
     /// It was seen folded, or was folded since: from now on it moves. What is open from the start
     /// is simply there.
     moves: bool,
@@ -278,7 +283,13 @@ pub struct Reveal {
     id: ElementId,
     open: bool,
     content: Option<AnyElement>,
-    peek: Option<(f32, AnyElement)>,
+    peek: Option<Peek>,
+}
+
+struct Peek {
+    height: f32,
+    exact: Rc<Cell<Option<f32>>>,
+    more: AnyElement,
 }
 
 impl Reveal {
@@ -291,10 +302,11 @@ impl Reveal {
         }
     }
 
-    /// Folded, it still shows this much of its content, which is then always needed. `more` stands
-    /// below, unless folding would save no more room than that takes.
-    pub fn peek(mut self, height: f32, more: AnyElement) -> Self {
-        self.peek = Some((height, more));
+    /// Folded, it still shows this much of its content, which is then always needed, with text that
+    /// fades out over the lower part. While it is laid out, the content sets in `exact` where it can
+    /// be cut off. `more` stands below, unless folding would save no more room than that takes.
+    pub fn peek(mut self, height: f32, exact: Rc<Cell<Option<f32>>>, more: AnyElement) -> Self {
+        self.peek = Some(Peek { height, exact, more });
         self
     }
 }
@@ -304,6 +316,7 @@ impl RenderOnce for Reveal {
         let open = self.open;
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| RevealState {
             height: None,
+            least: None,
             moves: !open,
             began_folded: !open,
         });
@@ -313,17 +326,20 @@ impl RenderOnce for Reveal {
         let Some(content) = self.content else {
             return div().into_any_element();
         };
-        let (height, moves, began_folded) = {
+        let (height, least, moves, began_folded) = {
             let s = state.read(cx);
-            (s.height, s.moves, s.began_folded)
+            (s.height, s.least, s.moves, s.began_folded)
         };
         let peeks = self.peek.is_some();
+        let exact = self.peek.as_ref().map(|peek| peek.exact.clone());
         let measure = canvas(
             move |bounds, _, cx| {
                 let h = f32::from(bounds.size.height);
+                let least = exact.as_ref().and_then(|exact| exact.get());
                 state.update(cx, |s, cx| {
-                    if s.height.is_none_or(|old| (old - h).abs() > 0.5) {
+                    if s.least != least || s.height.is_none_or(|old| (old - h).abs() > 0.5) {
                         s.height = Some(h);
+                        s.least = least;
                         if s.moves || peeks {
                             cx.notify();
                         }
@@ -334,14 +350,35 @@ impl RenderOnce for Reveal {
         )
         .absolute()
         .size_full();
+        let full = height.unwrap_or(0.0);
+        let fade_from = peeks.then(|| {
+            canvas(
+                move |shown, _, _| {
+                    let hidden = px(full) - shown.size.height;
+                    let end = shown.bottom();
+                    // Shorter as the rest comes into view, so it doesn't end at once.
+                    let start = end - hidden.min(shown.size.height * 0.7);
+                    // The last line can still be read.
+                    let end = end + hidden.min(px(10.0));
+                    set_fade((hidden > px(0.5)).then_some(start..end));
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .inset_0()
+        });
+        let fade_to = peeks.then(|| canvas(|_, _, _| set_fade(None), |_, (), _, _| {}).absolute());
         let body = div()
+            .relative()
             .w_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(div().relative().w_full().flex_shrink_0().child(content).child(measure));
-        let full = height.unwrap_or(0.0);
-        let (least, more) = self.peek.map_or((0.0, None), |(least, more)| (least, Some(more)));
+            .children(fade_from)
+            .child(div().relative().w_full().flex_shrink_0().child(content).child(measure))
+            .children(fade_to);
+        let (least, more) =
+            self.peek.map_or((0.0, None), |peek| (least.unwrap_or(peek.height), Some(peek.more)));
         if peeks && height.is_none() && !open {
             // Not measured yet, so there is nothing to move from.
             return body.max_h(px(least)).into_any_element();

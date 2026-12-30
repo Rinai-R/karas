@@ -21,7 +21,7 @@ use crate::browser::BrowserPane;
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
 use crate::macos_chrome::open_external_path;
-use crate::markdown::{MONO_FONT, highlight_code_syntect};
+use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
 use crate::motion::{
     Reveal, SegmentedItem, rotating_chevron, segmented_pill_control, slide_page_entrance,
     tooltip_view,
@@ -318,23 +318,17 @@ fn read_text(path: &Path) -> Option<String> {
 
 fn syntax_of(path: &Path) -> String {
     // Some files, such as a Makefile, are known by their whole name.
-    let ext = path
-        .extension()
+    path.extension()
         .or(path.file_name())
         .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    match ext.as_str() {
-        "ts" | "tsx" | "jsx" | "mjs" | "cjs" | "mts" | "cts" => "js".to_string(),
-        "jsonc" => "json".to_string(),
-        "zsh" => "sh".to_string(),
-        _ => ext,
-    }
+        .unwrap_or_default()
 }
 
 /// Whether the code begins within a comment, going by a line that only ends one.
 fn begins_in_comment(code: &str, syntax: &str) -> bool {
     let has_blocks = [
-        "rs", "js", "go", "c", "h", "cc", "cpp", "hpp", "m", "mm", "cs", "java", "scala", "php", "css",
+        "rs", "js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "go", "c", "h", "cc", "cpp", "hpp",
+        "m", "mm", "cs", "java", "scala", "php", "css",
     ];
     has_blocks.contains(&syntax)
         && code
@@ -367,14 +361,15 @@ fn highlight_hunk(rows: &mut [CodeRow], syntax: &str, dark: bool) {
         starts.iter_mut().for_each(|start| *start += OPENING.len());
     }
     let mut at = 0;
-    for (range, style) in highlight_code_syntect(&code, syntax, dark) {
+    // An open file is read again every few seconds, mostly without a change.
+    for (range, style) in highlight_code_syntect_cached(&code, syntax, dark).iter() {
         // One that goes on over several lines colours each of them.
         while at < starts.len() && starts[at] < range.end {
             let (row, from) = (&mut rows[at], starts[at]);
             let start = range.start.max(from) - from;
             let end = (range.end - from).min(row.text.len());
             if start < end {
-                row.marks.push((start..end, style));
+                row.marks.push((start..end, *style));
             }
             if range.end <= from + row.text.len() {
                 break;

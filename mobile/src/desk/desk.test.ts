@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { encodeBase64Url } from '../link/pairing-encoding'
+import { firstLines, inlineOf, isPlain, linesOf, readLetter, type Node } from '../ui/marks'
 import { readInvite } from './invite'
 import { blocks, called, merge, rows, turns, voice, written } from './items'
 import type { Item, Sender } from './types'
@@ -108,6 +109,77 @@ it('estimates how many lines a message takes', () => {
   expect(rows('行'.repeat(18))).toBe(1)
   expect(rows('行'.repeat(19))).toBe(2)
   expect(rows('a'.repeat(36), 1.25)).toBe(2)
+})
+
+/** What a letter shows, with marks for how: `<strong>` and so on. */
+function shown(nodes: Node[]): string {
+  return nodes
+    .map((node) => {
+      const { type, content, info, meta } = node.token
+      if (type === 'inline') {
+        return shown(inlineOf(node))
+      }
+      const own = type === 'softbreak' ? '\n' : type === 'fence' ? content.split('\n').slice(0, node.most).join('\n') : content
+      const name = type.replace(/_open$/, '')
+      const inside = own + shown(node.children.slice(0, type === 'tbody_open' ? node.most : undefined))
+      return ['text', 'softbreak'].includes(type) ? inside : `<${name}${meta ?? info ?? ''}>${inside}</${name}>`
+    })
+    .join('')
+}
+
+it('shows what only looks like a mark in a letter as it was written', () => {
+  for (const text of [
+    'one\n  two\n    at three (a.js:1)\n\ttab',
+    'src/__init__.py _tmp_ /var/_cache_/x __name__',
+    'src/**/foo/**/*.ts a/*.ts,b/*.ts *.js|*.ts|*.rs',
+    '2*3*4 .*a.* count(*), sum(*) "*" or "*" f(*args, **kwargs)',
+    'C:\\_new\\*.log \\[x\\] grep "a\\|b" \\\\host',
+    'make \\\n  --release',
+    '<foo>\n<bar attr="1">x</bar> Vec<std::string> <br> &lt; &amp; &nbsp;',
+    'PATH=~/bin:~/x $A/$B',
+    'Results\n=======\nok\n--\nbye',
+    '[error]: timeout\n[INFO]: started',
+    'see main.rs, README.md and a@b.co'
+  ]) {
+    expect(shown(readLetter(text)), text).toBe(`<paragraph>${text}</paragraph>`)
+    expect(isPlain(readLetter(text)), text).toBe(true)
+  }
+  // Indented after an empty line it is no code.
+  expect(isPlain(readLetter('failed:\n\n    at one\n    at two'))).toBe(true)
+  // A line below text is a line, not a title.
+  expect(shown(readLetter('a\n---\nb'))).toBe('<paragraph>a</paragraph><hr></hr><paragraph>b</paragraph>')
+  expect(shown(readLetter('2) a\n5) b'))).toMatch(/list_item2\)>.*list_item5\)>/)
+})
+
+it('shows the Markdown in a letter', () => {
+  const bold = (text: string): string => `<paragraph>${text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</paragraph>`
+  for (const text of ['**Do** it, **now**.', '加一个**“行程页”**，**不要**改', '**.env** and **/etc/hosts**', '(**a**)']) {
+    expect(shown(readLetter(text))).toBe(bold(text))
+    expect(isPlain(readLetter(text))).toBe(false)
+  }
+  for (const text of ['# Goal', '- a', '| a |\n| - |\n| b |', '`a_b`', '~~a~~', '*a*', '[a](b)', 'https://a.b/c', '```\na\n```']) {
+    expect(isPlain(readLetter(text)), text).toBe(false)
+  }
+  // Also right below a tag.
+  expect(shown(readLetter('<task>\n# Goal\n</task>'))).toContain('<heading>Goal</heading>')
+})
+
+it('shows only whole lines of a long letter', () => {
+  const first = (text: string): string => shown(firstLines(readLetter(text), 4))
+  const lines = (text: string): number => linesOf(readLetter(text))
+  // Four short ones, which aren't worth folding, however far apart they are.
+  expect(lines('# A\nb\n\n# C\nd')).toBe(4)
+  const code = '```sh\n1\n2\n3\n4\n5\n6\n```'
+  expect(lines(code)).toBe(6)
+  expect(first(`Run:\n${code}`)).toBe('<paragraph>Run:</paragraph><fencesh>1\n2\n3</fence>')
+  const table = `| h |\n| - |\n${'| x |\n'.repeat(6)}`
+  expect(lines(table)).toBe(7)
+  expect(firstLines(readLetter(table), 4)[0]!.most).toBe(4)
+  const list = first('# T\n- a\n- b\n  - c\n  - d\n- e')
+  expect(list).toContain('c')
+  expect(list).not.toMatch(/[de]</)
+  // The last paragraph is cut by the phone, which knows its lines.
+  expect(firstLines(readLetter(`# T\n${'a'.repeat(400)}`), 4)[1]!.most).toBe(3)
 })
 
 it('only takes a code that is an invitation', () => {
