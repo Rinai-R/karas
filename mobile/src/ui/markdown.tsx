@@ -309,7 +309,7 @@ export const Markdown = memo(function Markdown({ text, names }: { text: string; 
   )
 })
 
-/** What another session sent, in its card. */
+/** What another session sent. */
 export function LetterText({ nodes }: { nodes: Node[] }) {
   const s = useStyles(makeQuiet)
   return (
@@ -377,7 +377,7 @@ const make = (t: Theme) =>
     cellHead: { fontSize: 13 * t.text, color: t.textSecondary }
   })
 
-/** For what stands in a card: as close as plain text, and with titles no larger than it. */
+/** For what another session sent: its lines are as close as those of plain text. */
 const makeQuiet = (t: Theme): Styles => {
   const text = { fontSize: 16 * t.text, lineHeight: 24 * t.text }
   const s = make(t)
@@ -386,8 +386,6 @@ const makeQuiet = (t: Theme): Styles => {
     text: { ...s.text, ...text },
     number: { ...s.number, ...text },
     dot: { ...s.dot, marginTop: 9.5 * t.text },
-    heading: { ...s.heading, ...text, marginTop: 10, marginBottom: 0 },
-    h1: text,
-    h2: text
+    heading: { ...s.heading, marginTop: 10, marginBottom: 0 }
   }
 }

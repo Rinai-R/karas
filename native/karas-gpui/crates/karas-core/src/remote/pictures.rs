@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::blobs::resolve_blob_path;
-use crate::embed::{is_web, pictures_in};
+use crate::embed::{is_web, pictures_in, pictures_in_letter};
 use crate::i18n::Trouble;
 use crate::openui::resolve_image_path;
 use crate::transcript::{ChatItem, ChatItemKind};
@@ -149,18 +149,19 @@ fn id_of(parts: &[&str]) -> String {
 /// The pictures of an item, each with what stands for it in the text, if something does.
 fn refs_of(kind: &ChatItemKind) -> Vec<(Arc<str>, Option<String>)> {
     let not_on_the_web = |(image, _): &(Arc<str>, _)| !is_web(image);
+    let named = |src: String| (src.as_str().into(), Some(short(&src)));
     match kind {
-        ChatItemKind::User { text, images, .. } => {
+        ChatItemKind::User { text, images, sender } => {
             let images = images.iter().map(|image| (image.as_str().into(), None));
-            images.chain(attached(text)).filter(not_on_the_web).collect()
+            // What the user writes is shown as it is.
+            let within = if sender.is_some() { pictures_in_letter(text) } else { Vec::new() };
+            let within = within.into_iter().map(named);
+            images.chain(attached(text)).filter(not_on_the_web).chain(within).collect()
         }
         ChatItemKind::Tool(call) => {
             call.images.iter().map(|image| (image.clone(), None)).filter(not_on_the_web).collect()
         }
-        ChatItemKind::Assistant { text } => {
-            let named = |src: String| (src.as_str().into(), Some(short(&src)));
-            pictures_in(text).into_iter().map(named).collect()
-        }
+        ChatItemKind::Assistant { text } => pictures_in(text).into_iter().map(named).collect(),
         _ => Vec::new(),
     }
 }
@@ -298,7 +299,7 @@ fn on_white(clear: &RgbaImage) -> RgbImage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transcript::ToolCall;
+    use crate::transcript::{SentBy, ToolCall};
     use std::os::unix::fs::symlink;
 
     struct Folder(PathBuf);
@@ -376,6 +377,14 @@ mod tests {
         let sizes = |told: &[Value]| -> Vec<(u64, u64)> {
             told.iter().map(|t| (t["width"].as_u64().unwrap(), t["height"].as_u64().unwrap())).collect()
         };
+        let letter = |sender: Option<SentBy>| {
+            let text = "Look:\n<img src=\"wide.png\">\nwarn: <img src=\"b.png\">".to_string();
+            of(ChatItemKind::User { text, images: vec![], sender })
+        };
+        let from_other = letter(Some(SentBy { terminal: "t2".into(), is_task: false }));
+        assert_eq!((sizes(&from_other), &from_other[0]["src"]), (vec![(4000, 1000)], &json!("wide.png")));
+        assert_eq!(letter(None), Vec::<Value>::new());
+
         assert_eq!(sizes(&step), [(20, 10)]);
         assert_eq!(sizes(&user), [(20, 10), (40, 30)]);
         assert_eq!(user[1]["src"], sent.to_str().unwrap());

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { encodeBase64Url } from '../link/pairing-encoding'
-import { firstLines, inlineOf, isPlain, linesOf, readLetter, type Node } from '../ui/marks'
+import { firstLines, inlineOf, isPlain, letterStart, linesOf, picturesOf, readLetter, type Node } from '../ui/marks'
 import { readInvite } from './invite'
-import { blocks, called, merge, rows, turns, voice, written } from './items'
+import { blocks, called, merge, quotation, rows, turns, voice, written } from './items'
 import type { Item, Sender } from './types'
 
 const say = (id: string, text = id): Item => ({ id, time: '', kind: 'assistant', text })
@@ -178,8 +178,67 @@ it('shows only whole lines of a long letter', () => {
   const list = first('# T\n- a\n- b\n  - c\n  - d\n- e')
   expect(list).toContain('c')
   expect(list).not.toMatch(/[de]</)
+  expect(first('# T\na\nb\n\n## U\n- c\n- d')).toBe('<heading>T</heading><paragraph>a\nb</paragraph>')
   // The last paragraph is cut by the phone, which knows its lines.
   expect(firstLines(readLetter(`# T\n${'a'.repeat(400)}`), 4)[1]!.most).toBe(3)
+})
+
+// The desktop's tests have the same cases, in `markdown.rs`.
+it('tells a folded letter by its first line', () => {
+  for (const [text, line] of [
+    ['Tests pass.', 'Tests pass.'],
+    ['**Done**, see `src/__init__.py` and *.js', 'Done, see src/__init__.py and *.js'],
+    ['👍', '👍'],
+    ['ok\nall 12 pass', 'ok'],
+    ['# Goal\nAdd a **page**.\n\n- one', 'Goal · Add a page.'],
+    ['# Goal', 'Goal'],
+    ['- one', 'one'],
+    ['> quoted', 'quoted'],
+    ['See [the plan](https://a.b/c).', 'See the plan.'],
+    ['```sh\n\ncd trip\n```', 'cd trip'],
+    ['```sh\ncd trip\n```\nRun it.', 'Run it.'],
+    ['| Page | State |\n| --- | --- |\n| a | b |', 'Page'],
+    ['=====\nbuild ok', 'build ok'],
+    ['![the page](a.png)', 'the page'],
+    ['', '']
+  ] as const) {
+    expect(letterStart(readLetter(text)), text).toBe(line)
+  }
+})
+
+it('shows pictures that stand alone in a letter and keeps other tags', () => {
+  const tag = '<img src="a_b/*c*.png?x=1&amp;y=2" alt="_x_">'
+  const picture = (id: string, src: string | null) => ({ id, src, width: null, height: null })
+  const told = [picture('sent', null), picture('file', '/files/t1/a.png'), picture('text', 'a_b/*c*.png?x=1&y=2')]
+  const read = (text: string): [string, number, string] => {
+    const { within, beside } = picturesOf(readLetter(text), told)
+    return [shown(readLetter(text)), within, beside.map(({ id }) => id).join(' ')]
+  }
+  const image = '<paragraph><image>_x_</image></paragraph>'
+  expect(read(tag)).toEqual([image, 1, 'sent file'])
+  expect(read(`Look:\n${tag}\nIt is __new__.`)).toEqual([
+    `<paragraph>Look:</paragraph>${image}<paragraph>It is __new__.</paragraph>`,
+    1,
+    'sent file'
+  ])
+  expect(read(`${tag}\n<foo> __new__\n  ok`)[0]).toBe(`${image}<paragraph><foo> __new__\n  ok</paragraph>`)
+  expect(read(`- ${tag}`).slice(1)).toEqual([1, 'sent file'])
+  expect(read('Look:\n<img\n  src="a_b/*c*.png?x=1&y=2"\n/>').slice(1)).toEqual([1, 'sent file'])
+  expect(read('<iframe src="https://a.b" title="Demo"></iframe>')[0]).toBe('<paragraph><link>Demo</link></paragraph>')
+  for (const text of [
+    'warn: <img src="a.png"> has no alt',
+    'found:\n  <img src="a.png">\nin a.html',
+    '<img alt="x">',
+    '<img src="a.png',
+    '<p><img src="a.png"></p>'
+  ]) {
+    expect(read(text), text).toEqual([`<paragraph>${text}</paragraph>`, 0, 'sent file text'])
+  }
+  expect(read('```\n<img src="a.png">\n```')[1]).toBe(0)
+})
+
+it('quotes how a message starts', () => {
+  expect(quotation('# Goal\r\n\r\n- one\n- two\n- three')).toBe('> # Goal\n>\n> - one\n> - two')
 })
 
 it('only takes a code that is an invitation', () => {

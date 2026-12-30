@@ -1282,8 +1282,15 @@ fn todos(snapshot: &TranscriptSnapshot) -> Value {
 fn item(item: &ChatItem) -> Value {
     let mut told = match &item.kind {
         ChatItemKind::User { text, images, sender } => {
+            let is_task = sender.as_ref().is_some_and(|by| by.is_task);
             let sender = sender.as_ref().map(|by| &by.terminal);
-            json!({ "kind": "user", "text": text, "images": images.len(), "sender": sender })
+            json!({
+                "kind": "user",
+                "text": text,
+                "images": images.len(),
+                "sender": sender,
+                "task": is_task,
+            })
         }
         ChatItemKind::Assistant { text } => json!({ "kind": "assistant", "text": text }),
         // Unfolded only when asked for, like the rest of a step.
@@ -1679,6 +1686,20 @@ mod tests {
             "t3": { "name": "Title of t3", "agent": "omp", "session": "t3", "bot": null },
             "t9": { "name": "t9", "agent": null, "session": null, "bot": null },
         }));
+    }
+
+    #[test]
+    fn a_phone_is_told_which_message_a_session_was_started_with() {
+        let told = |sender: Option<(&str, bool)>| {
+            let sender = sender
+                .map(|(terminal, is_task)| crate::transcript::SentBy { terminal: terminal.into(), is_task });
+            let kind = ChatItemKind::User { text: "Hi".into(), images: vec![], sender };
+            let told = item(&ChatItem { id: String::new(), time: String::new(), kind });
+            (told["sender"].clone(), told["task"].clone())
+        };
+        assert_eq!(told(Some(("t3 lead", true))), (json!("t3 lead"), json!(true)));
+        assert_eq!(told(Some(("t3 lead", false))), (json!("t3 lead"), json!(false)));
+        assert_eq!(told(None), (Value::Null, json!(false)));
     }
 
     #[test]

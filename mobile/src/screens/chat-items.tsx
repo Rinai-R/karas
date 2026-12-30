@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
-import { isSame, rows, voice, written, type Block, type Called } from '../desk/items'
+import { isSame, quotation, rows, voice, written, type Block, type Called } from '../desk/items'
 import { withoutMarks } from '../desk/pictures'
 import type { Item, Picture, Sender, Step, StepDetail, Subagent } from '../desk/types'
 import { clock, lasted, tr } from '../i18n'
@@ -13,7 +13,7 @@ import { AgentIcon, BotFace } from '../ui/avatar'
 import { Press } from '../ui/basics'
 import { Icon, type IconName } from '../ui/icon'
 import { AlbumContext, Code, LetterText } from '../ui/markdown'
-import { firstLines, isPlain, linesOf, readLetter } from '../ui/marks'
+import { firstLines, isPlain, letterStart, linesOf, picturesOf, readLetter } from '../ui/marks'
 import { Appear, Chevron, Fold, Spinner } from '../ui/motion'
 import { Thumbs, type Album } from '../ui/picture'
 import { said, toast } from '../ui/sheet'
@@ -26,6 +26,8 @@ export type Source = {
   session: string
   known: ReadonlySet<string>
   senders: Record<string, Sender>
+  /** Puts a quotation into what is being written. */
+  quote: (text: string) => void
 }
 
 const ICONS: Record<Step['does'], IconName> = {
@@ -277,50 +279,21 @@ function Agents({ agents }: { agents: Subagent[] }) {
   )
 }
 
-/** Shows only a part of what is `long` until it is asked for the rest. */
-function Folding({ long, children }: { long: boolean; children: (folded: boolean) => ReactNode }) {
+/** The words of a message, of which only the first `few` lines show at first if it is `long`. */
+function Words({ text, few, long }: { text: string; few: number; long: boolean }) {
   const s = useStyles(make)
   const [whole, setWhole] = useState(false)
   return (
     <>
-      {children(long && !whole)}
+      <Text style={s.words} selectable numberOfLines={long && !whole ? few : undefined}>
+        {text}
+      </Text>
       {long && (
         <Press style={s.more} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
           <Text style={s.moreText}>{whole ? tr('Show less', '收起') : tr('Show all', '展开全部')}</Text>
         </Press>
       )}
     </>
-  )
-}
-
-/** The words of a message, of which only the first `few` lines show at first if it is `long`. */
-function Words({ text, few, long }: { text: string; few: number; long: boolean }) {
-  const s = useStyles(make)
-  return (
-    <Folding long={long}>
-      {(folded) => (
-        <Text style={s.words} selectable numberOfLines={folded ? few : undefined}>
-          {text}
-        </Text>
-      )}
-    </Folding>
-  )
-}
-
-const FEW = 4
-
-/** What another session wrote, as Markdown or not. One line more than it would show isn't worth
- * folding. */
-function Told({ text }: { text: string }) {
-  const { text: scale } = useTheme()
-  const nodes = useMemo(() => readLetter(text), [text])
-  if (isPlain(nodes)) {
-    return <Words text={text} few={FEW} long={rows(text, scale) > FEW + 1} />
-  }
-  return (
-    <Folding long={linesOf(nodes, scale) > FEW + 1}>
-      {(folded) => <LetterText nodes={folded ? firstLines(nodes, FEW, scale) : nodes} />}
-    </Folding>
   )
 }
 
@@ -379,7 +352,7 @@ export function Bubble({ text: sent, images = 0, album, waiting, answers }: {
   )
 }
 
-/** What came from elsewhere. The user didn't write it, so it is no bubble. */
+/** What came from a topic. The user didn't write it, so it is no bubble. */
 function Letter({ face, title, onOpen, children }: {
   face: ReactNode
   title: ReactNode
@@ -403,42 +376,137 @@ function Letter({ face, title, onOpen, children }: {
   )
 }
 
-/** What a bot or another session told this one. */
-function SessionMessage({ sender, text: sent, images, album, computer }: {
+function copy(text: string): void {
+  void Clipboard.setStringAsync(text)
+  toast(tr('Copied', '已复制'))
+}
+
+/** How many lines show of a message from another session once it is unfolded, until all is asked
+ * for. */
+const FEW = 4
+
+/** What a bot or another session told this one: a line among the steps, which unfolds below. A tap
+ * on who it is from goes there. */
+function SessionMessage({ sender, item, album, source }: {
   sender: Sender
-  text: string
-  images: number
+  item: Extract<Item, { kind: 'user' }>
   album?: Album
-  computer: Computer
+  source: Source
 }) {
-  const text = album?.pictures.length ? withoutMarks(sent) : sent
   const s = useStyles(make)
   const theme = useTheme()
+  const [open, setOpen] = useState(false)
+  const [whole, setWhole] = useState(false)
+  const { computer, quote } = source
   const { name, bot, agent, session } = sender
-  return (
-    <Letter
-      face={
-        bot ? (
-          <BotFace computer={computer} bot={bot} size={22} />
+
+  const pictures = album?.pictures
+  const { text, nodes, line, within, beside } = useMemo(() => {
+    const isMarked = item.images > 0 && !!pictures?.length
+    const text = isMarked ? withoutMarks(item.text) : item.text
+    const nodes = readLetter(text)
+    return { text, nodes, line: letterStart(nodes), ...picturesOf(nodes, pictures ?? []) }
+  }, [item, pictures])
+  const attached = pictures ? beside.length : item.images
+  const count = attached + within
+
+  const who = (
+    <>
+      <View style={s.face}>
+        {bot ? (
+          <BotFace computer={computer} bot={bot} size={17} />
         ) : agent ? (
-          <AgentIcon agent={agent} size={17} />
+          <AgentIcon agent={agent} size={15} />
         ) : (
-          <Icon name="Terminal" size={16} color={theme.textMuted} />
-        )
-      }
-      title={
-        <>
-          <Text style={s.sender}>{name}</Text>
-          {tr(' sent a message', ' 发来消息')}
-        </>
-      }
-      onOpen={session ? () => go('Chat', { computer: computer.id, session }) : undefined}
-    >
-      <View style={s.letterBody}>
-        <Images count={images} album={album} />
-        {!!text && <Told text={text} />}
+          <Icon name="Terminal" size={15} color={theme.textMuted} />
+        )}
       </View>
-    </Letter>
+      {item.task && <Text style={s.task}>{tr('Task', '任务')}</Text>}
+      <Text style={s.sender} numberOfLines={1}>
+        {name}
+      </Text>
+    </>
+  )
+  const from = [s.from, !open && s.fromShort]
+  const toggle = (): void => {
+    if (!open) {
+      // It starts out short again.
+      setWhole(false)
+    }
+    setOpen(!open)
+  }
+
+  const plain = isPlain(nodes)
+  // One line more than it would show isn't worth folding.
+  const long = (plain ? rows(text, theme.text) : linesOf(nodes, theme.text)) > FEW + 1
+  const cut = long && !whole
+  return (
+    <View>
+      <View style={s.told}>
+        {!!session && (
+          <Press
+            style={from}
+            onPress={() => go('Chat', { computer: computer.id, session })}
+            accessibilityRole="link"
+            accessibilityLabel={tr(`Open the session of ${name}`, `打开 ${name} 的会话`)}
+          >
+            {who}
+          </Press>
+        )}
+        <Press
+          style={s.begin}
+          onPress={toggle}
+          accessibilityLabel={[item.task && tr('Task', '任务'), name, line].filter(Boolean).join(' · ')}
+          accessibilityState={{ expanded: open }}
+        >
+          {!session && <View style={from}>{who}</View>}
+          {count > 0 && (
+            <View style={s.count}>
+              <Icon name="Image" size={13} color={theme.textMuted} />
+              {count > 1 && <Text style={s.small}>{count}</Text>}
+            </View>
+          )}
+          <Text style={s.start} numberOfLines={1}>
+            {/* Unfolded, it would only be there twice. */}
+            {open ? '' : line}
+          </Text>
+          <Chevron open={open} size={14} />
+        </Press>
+      </View>
+      <Fold open={open}>
+        <View style={s.letterBody}>
+          <Images count={attached} album={album && { ...album, pictures: beside }} />
+          {plain && !!text && (
+            <Text style={s.words} selectable numberOfLines={cut ? FEW : undefined}>
+              {text}
+            </Text>
+          )}
+          {!plain && (
+            <AlbumContext value={album}>
+              <LetterText nodes={cut ? firstLines(nodes, FEW, theme.text) : nodes} />
+            </AlbumContext>
+          )}
+          <View style={s.tools}>
+            {long && (
+              <Press style={s.all} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
+                <Text style={s.moreText}>{whole ? tr('Show less', '收起') : tr('Show all', '展开全部')}</Text>
+              </Press>
+            )}
+            <Text style={[s.small, s.when]}>{clock(item.time)}</Text>
+            {!!text && (
+              <>
+                <Press style={s.tool} accessibilityLabel={tr('Copy', '复制')} onPress={() => copy(item.text)}>
+                  <Icon name="Copy" size={16} color={theme.textMuted} />
+                </Press>
+                <Press style={s.tool} accessibilityLabel={tr('Quote', '引用')} onPress={() => quote(quotation(text))}>
+                  <Icon name="Quote" size={16} color={theme.textMuted} />
+                </Press>
+              </>
+            )}
+          </View>
+        </View>
+      </Fold>
+    </View>
   )
 }
 
@@ -482,10 +550,7 @@ function Foot({ text, time }: { text: string; time: string }) {
         style={s.copy}
         hitSlop={6}
         accessibilityLabel={tr('Copy', '复制')}
-        onPress={() => {
-          void Clipboard.setStringAsync(text)
-          toast(tr('Copied', '已复制'))
-        }}
+        onPress={() => copy(text)}
       >
         <Icon name="Copy" size={15} color={theme.textMuted} />
       </Press>
@@ -529,7 +594,7 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
         case 'topic':
           return <TopicCall call={by.call} computer={source.computer} />
         case 'session':
-          return <SessionMessage sender={by.sender} text={text} images={images} album={album} computer={source.computer} />
+          return <SessionMessage sender={by.sender} item={item} album={album} source={source} />
         case 'user':
           return <Bubble text={text} images={images} album={album} />
       }
@@ -612,8 +677,29 @@ const make = (t: Theme) =>
     },
     letterHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, paddingHorizontal: 14 },
     letterTitle: { flex: 1, fontSize: 13.5 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
-    letterBody: { gap: 6, paddingHorizontal: 14, paddingBottom: 12 },
-    sender: { fontWeight: '600', color: t.textPrimary },
+    // Its two parts are as high as a finger needs, and so are the buttons below it.
+    told: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+    from: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 44, minHeight: 44 },
+    fromShort: { maxWidth: '46%' },
+    // As wide as the icon of a step, so that the words of both begin at one line.
+    face: { width: 15, alignItems: 'center' },
+    task: { fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.textMuted },
+    sender: { flexShrink: 1, fontSize: 14 * t.text, lineHeight: 19 * t.text, fontWeight: '500', color: t.textPrimary },
+    begin: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 44, minHeight: 44 },
+    count: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+    start: { flex: 1, fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.textMuted },
+    letterBody: {
+      gap: 6,
+      marginBottom: 8,
+      paddingHorizontal: 14,
+      paddingTop: 11,
+      borderRadius: 14,
+      backgroundColor: faint(t.textPrimary, t.isDark ? 0.045 : 0.035)
+    },
+    tools: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginRight: -12 },
+    all: { justifyContent: 'center', minHeight: 44, paddingRight: 14 },
+    when: { flex: 1, textAlign: 'right', marginRight: 6 },
+    tool: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     callPosts: { gap: 6, paddingHorizontal: 14, paddingBottom: 12 },
     callText: { fontSize: 14.5 * t.text, lineHeight: 21 * t.text, color: t.textPrimary },
     callName: { fontWeight: '600' },

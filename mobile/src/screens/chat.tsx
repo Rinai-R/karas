@@ -244,9 +244,18 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const queue = news?.queue
   const [change, setChange] = useState<Change>()
   const left = useLeaving(at, id)
+  const written = change ? change.text : text
+  const write = change ? (words: string): void => setChange({ ...change, text: words }) : setText
+  const quoting = useRef<(words: string) => void>(undefined)
+  quoting.current = (words) => {
+    const had = written.trimEnd()
+    write(`${had}${had && '\n\n'}${words}\n\n`)
+  }
+  // The same each time, or all messages would be drawn anew with every letter that is typed.
+  const quote = useCallback((words: string) => quoting.current?.(words), [])
   const source = useMemo(
-    () => (computer ? { computer, session: id, known, senders } : undefined),
-    [computer, id, known, senders]
+    () => (computer ? { computer, session: id, known, senders, quote } : undefined),
+    [computer, id, known, senders, quote]
   )
   const { steps } = useSettings()
   // The turn is over once its answer is there, and only then makes way for it.
@@ -550,8 +559,8 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
         />
       </Fold>
       <Composer
-        text={change ? change.text : text}
-        onText={change ? (words) => setChange({ ...change, text: words }) : setText}
+        text={written}
+        onText={write}
         hint={tr('Message', '发送消息')}
         files={change ? change.files : files}
         onDropFile={(index) => {

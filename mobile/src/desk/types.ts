@@ -102,7 +102,14 @@ export type Picture = {
 
 /** An older computer tells of no `pictures`. */
 export type Item = { id: string; time: string; pictures?: Picture[] } & (
-  | { kind: 'user'; text: string; images: number; sender: string }
+  | {
+      kind: 'user'
+      text: string
+      images: number
+      sender: string
+      /** Its session was started with it. An older computer doesn't tell it. */
+      task?: boolean
+    }
   | { kind: 'assistant' | 'notice' | 'error'; text: string }
   | { kind: 'thinking' }
   | {
