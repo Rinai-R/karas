@@ -13,7 +13,7 @@ fn told(core: &FakeCore, text: &str) {
 
 /// The first session hears from the user, a bot, a session, one that is over, and that bot's
 /// earlier session, in this order.
-fn a_busy_session(core: &FakeCore) {
+pub(super) fn a_busy_session(core: &FakeCore) {
     for (folder, title) in [("trip", "旅行网站"), ("plans", "安排工作"), ("shop", "网店结算页")] {
         let address = core.add_session("omp", folder);
         core.set(&address, "title", json!(title));
@@ -49,7 +49,7 @@ fn use_settings(t: &mut E2e, appearance: &str) {
 }
 
 /// The cards on screen, from the top.
-fn cards(t: &E2e) -> Vec<(String, Bounds<Pixels>)> {
+pub(super) fn cards(t: &E2e) -> Vec<(String, Bounds<Pixels>)> {
     let ids = t.all("hc-card-").into_iter();
     let mut cards: Vec<_> = ids.filter_map(|id| t.find(&id).map(|at| (id, at))).collect();
     cards.sort_by(|a, b| f32::from(a.1.top()).total_cmp(&f32::from(b.1.top())));

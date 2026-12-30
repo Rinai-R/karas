@@ -3,6 +3,7 @@
 
 use serde_json::json;
 
+use super::agent_messages::{a_busy_session, cards};
 use super::sessions::{two_sessions, working_bot};
 use super::terminal::{print, show_terminal, with_screen};
 use super::topics::{one_session, start_topic};
@@ -455,6 +456,67 @@ fn what_is_told_or_offered_for_a_moment_fades_out() {
             });
             t.frame();
         });
+    });
+}
+
+#[test]
+fn a_message_from_another_session_folds_back_into_its_line() {
+    e2e(a_busy_session, |t| {
+        t.open_session("t1");
+        t.until("four cards", |t| cards(t).len() == 4);
+        let card = cards(t)[0].0.clone();
+        let [row, more] = ["hc-row-", "more-hc-"].map(|id| card.replace("hc-card-", id));
+        let tall = |t: &mut E2e| f32::from(t.bounds(&card).size.height);
+        let line = tall(t);
+        assert_moves(t, "a message that unfolds", tall, |t| poke_on(t, &row));
+        // How long what was folded is kept goes by the real time, which a slow machine runs out of.
+        let key = card.replace("hc-card-", "hc-");
+        let long = Duration::from_secs(60);
+        assert_moves(t, "a message that folds", tall, |t| {
+            poke_on(t, &row);
+            t.app(|app, _| app.open_state.get_mut(&key).unwrap().1 += long);
+        });
+        t.app(|app, _| app.open_state.get_mut(&key).unwrap().1 -= long);
+        t.run(700);
+        assert!(t.all("hc-ground-").is_empty() && tall(t) == line);
+
+        // On its way it takes no clicks.
+        poke_on(t, &row);
+        t.run(800);
+        let at = t.bounds(&more).center();
+        poke_on(t, &row);
+        step(t, STEP);
+        poke(t, at);
+        let all = format!("{key}:all");
+        assert!(!t.app(|app, _| app.open_state[&all].0), "it was asked for more");
+        t.run(800);
+        assert_eq!(tall(t), line);
+    });
+}
+
+#[test]
+fn a_message_the_search_unfolded_folds_when_that_is_over() {
+    e2e(a_busy_session, |t| {
+        t.open_session("t1");
+        t.until("four cards", |t| cards(t).len() == 4);
+        let card = cards(t)[0].0.clone();
+        let tall = |t: &mut E2e| f32::from(t.bounds(&card).size.height);
+        let line = tall(t);
+        let find = |t: &mut E2e| {
+            t.keys("cmd-f");
+            t.type_text("trip.json");
+            t.until("all of it", |t| cards(t)[0].1.size.height > px(line * 2.0));
+        };
+        find(t);
+        assert_moves(t, "what was found", tall, |t| tap(t, "escape"));
+        t.run(300);
+        assert!(t.all("hc-ground-").is_empty() && tall(t) == line);
+
+        // The same when it is no longer what is searched for.
+        find(t);
+        assert_moves(t, "what is not found any more", tall, |t| tap(t, "x"));
+        t.run(300);
+        assert!(t.all("hc-ground-").is_empty() && tall(t) == line);
     });
 }
 

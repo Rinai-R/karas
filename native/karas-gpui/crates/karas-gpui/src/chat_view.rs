@@ -2735,7 +2735,8 @@ impl SessionMessage<'_> {
         let is_found = found != FindMatchState::None;
         let (open, mounted) = resolve_open(p.open_state, &letter_key(id), false);
         // What the search found may be further down.
-        let (open, mounted) = (open || is_found, mounted || is_found);
+        let was_found = !open && p.exits.here.found.contains_key(id);
+        let (open, mounted) = (open || is_found, mounted || is_found || was_found);
 
         let line = SharedString::from(start.line);
         let pictures = self.images.len() + start.pictures;
@@ -2779,7 +2780,7 @@ impl SessionMessage<'_> {
                 p.theme.muted_fg,
             ),
         };
-        let body = mounted.then(|| self.body(p, cwd, size, is_found));
+        let body = mounted.then(|| self.body(p, cwd, size, is_found || was_found));
         let card = div()
             .key(SharedString::from(format!("hc-card-{id}")))
             .group(self.group())

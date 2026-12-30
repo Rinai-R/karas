@@ -1,11 +1,13 @@
 //! What was closed a moment ago and is still seen going. The rest of the app takes it for closed:
 //! only drawing asks here.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use gpui::Context;
 use karas_core::prompt::PendingPrompt;
 use karas_core::topic::Member;
+use karas_core::transcript::ChatItemKind;
 use karas_core::triggers::Trigger;
 
 use super::{ActiveModal, KarasApp};
@@ -54,12 +56,32 @@ pub struct Here {
     pub members: Exit<(Vec<Member>, usize)>,
     pub prompt: Exit<PendingPrompt>,
     pub find: Exit,
+    /// The messages from other sessions that are unfolded because of what is searched for.
+    pub found: HashMap<String, Exit>,
     pub jump: Exit,
     /// Where the bars beside a selection are.
     pub selection: Exit<(f32, f32)>,
     pub side_selection: Exit<(f32, f32)>,
     pub side: Exit,
     pub topic_panel: Exit,
+}
+
+/// Keeps an exit for each that is in `now`, or was a moment ago.
+fn follow_each(
+    exits: &mut HashMap<String, Exit>,
+    now: &HashSet<String>,
+    stay: Duration,
+    cx: &Context<KarasApp>,
+) {
+    for id in now {
+        if !exits.contains_key(id) {
+            exits.insert(id.clone(), Exit::default());
+        }
+    }
+    exits.retain(|id, exit| {
+        exit.follow(now.contains(id).then_some(()), stay, cx);
+        exit.shown().is_some()
+    });
 }
 
 impl KarasApp {
@@ -69,15 +91,7 @@ impl KarasApp {
         exits.search.follow(self.search_open.then_some(()), FOLD, cx);
         exits.pane_menu.follow(self.pane_menu(), LEAVE, cx);
         exits.bots.follow((!self.bots_collapsed).then_some(()), LEAVE, cx);
-        for bot in &self.expanded_bots {
-            if !exits.bot_rows.contains_key(bot) {
-                exits.bot_rows.insert(bot.clone(), Exit::default());
-            }
-        }
-        exits.bot_rows.retain(|bot, rows| {
-            rows.follow(self.expanded_bots.contains(bot).then_some(()), LEAVE, cx);
-            rows.shown().is_some()
-        });
+        follow_each(&mut exits.bot_rows, &self.expanded_bots, LEAVE, cx);
         exits.config_error.follow(self.external_cfg_error.clone(), LEAVE, cx);
         let picture = self.lightbox_item.clone().map(|item| (item, self.lightbox_zoom));
         exits.lightbox.follow(picture, LEAVE, cx);
@@ -126,6 +140,7 @@ impl KarasApp {
         here.members.follow(self.offered_members(cx), LEAVE, cx);
         here.prompt.follow(self.asked().map(|asked| asked.prompt.clone()), FOLD, cx);
         here.find.follow(self.chat_find_open.then_some(()), LEAVE, cx);
+        follow_each(&mut here.found, &self.found_letters(cx), REVEAL_CLOSE, cx);
         let away = !transcript.items.is_empty()
             && !self.chat_pinned_bottom
             && is_away_from_end(&self.chat_scroll_handle);
@@ -137,6 +152,23 @@ impl KarasApp {
         here.side.follow(self.side_open.then_some(()), REVEAL_CLOSE, cx);
         here.topic_panel.follow(self.is_topic_panel_open().then_some(()), REVEAL_CLOSE, cx);
         self.exits = exits;
+    }
+
+    /// The messages from other sessions that have what is searched for.
+    fn found_letters(&self, cx: &Context<Self>) -> HashSet<String> {
+        let needle = match self.chat_find_open {
+            true => self.chat_find_input.read(cx).text().trim().to_lowercase(),
+            false => String::new(),
+        };
+        if needle.is_empty() {
+            return HashSet::new();
+        }
+        let has_it = |kind: &ChatItemKind| match kind {
+            ChatItemKind::User { text, sender: Some(_), .. } => text.to_lowercase().contains(&needle),
+            _ => false,
+        };
+        let items = self.feed.snapshot.items.iter();
+        items.filter(|item| has_it(&item.kind)).map(|item| item.id.clone()).collect()
     }
 
     fn pane_menu(&self) -> Option<PaneMenu> {
