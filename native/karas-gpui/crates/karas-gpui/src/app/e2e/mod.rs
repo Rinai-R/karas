@@ -24,6 +24,7 @@ mod chat;
 mod column;
 mod core;
 mod core_host;
+mod memory;
 mod notices;
 mod phones;
 mod pictures;

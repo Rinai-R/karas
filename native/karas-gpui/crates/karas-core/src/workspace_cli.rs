@@ -8,7 +8,10 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
 
+use crate::config::karas_config_dir;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::memory::{domain_name, repository_of};
+use crate::memory_cli::from_memory;
 use crate::transcript::{TranscriptLoad, TranscriptStore};
 use crate::workspace::{
     KarasWorkspace, KarasWorkspaceFile, arrange_workspaces, load_workspace, partition_bot_panes,
@@ -33,6 +36,13 @@ Usage: Karas workspace <command>
       --model <id>, --effort <level>
                                     default: as in the session this runs in, if the agent is the
                                     same, else the agent's own
+      --domain <domain>             what the work is on, such as a repository. A bot's free worker
+                                    that has the domain gets the task, else a new one, which has it
+                                    from then on. A model or effort makes it a new one
+      --new                         a new one in any case
+
+A worker that a bot starts is also told what the bot's memory has on the domain, which is the
+folder's repository if none is given.
 
 <terminal> is an address such as t7, as `list` prints it. Quote names with spaces.
 
@@ -163,6 +173,7 @@ pub fn run(args: &[String]) -> Result<String> {
             let name = args.name()?;
             let (client, snapshot) = current()?;
             let mut cwd = find(&snapshot, &name)?;
+            let folder_given = args.folder.is_some();
             if let Some(folder) = args.folder.take() {
                 cwd = absolute(&folder)?;
             } else if cwd.is_empty() {
@@ -175,6 +186,7 @@ pub fn run(args: &[String]) -> Result<String> {
                 effort: args.effort.take().unwrap_or_default(),
                 workspace: name.clone(),
                 task: args.rest().join(" "),
+                domain: args.domain.take().map(|d| domain_name(&d)).transpose()?.unwrap_or_default(),
                 ..Default::default()
             };
             if start.task == "-" {
@@ -183,21 +195,56 @@ pub fn run(args: &[String]) -> Result<String> {
             let own = own_terminal();
             // A person at a shell isn't told what becomes of it.
             let caller = snapshot.panes.iter().find(|p| Some(&p.address) == own.as_ref() && p.has_agent());
+            let mut busy = String::new();
+            // Held until it is dropped: of two tasks given at once, the second has to see that the
+            // first keeps the worker busy.
+            let _dispatch;
             if let Some(caller) = caller {
-                start_from(caller, &mut start)?;
-                if load_workspace()?.0.bot_at(&caller.address).is_some() && !start.task.is_empty() {
-                    start.task += &format!(
-                        "\n\nWhen you are done or stuck, report with \
+                let file = load_workspace()?.0;
+                let bot = file.bot_at(&caller.address).filter(|_| !start.task.is_empty());
+                if let Some(bot) = bot {
+                    let domain = match start.domain.as_str() {
+                        "" => repository_of(Path::new(&start.cwd)).unwrap_or_default(),
+                        domain => domain.to_string(),
+                    };
+                    let told = format!(
+                        "{}\n\nWhen you are done or stuck, report with \
                          `hc send {} '<result or blocker>'`: what you did, what you checked and \
                          what is open.",
+                        from_memory(bot, &domain),
                         caller.address
                     );
+                    if !start.domain.is_empty() {
+                        let lock = std::fs::File::create(karas_config_dir().join("dispatch.lock"))?;
+                        lock.lock()?;
+                        _dispatch = lock;
+                        let now = current()?.1;
+                        let has_it = workers_on(&file, &now, &bot.id, &domain);
+                        let chosen = !start.model.is_empty() || !start.effort.is_empty();
+                        let fits = |p: &HerdrPane| start.agent.eq_ignore_ascii_case(p.display_agent());
+                        let free = has_it.iter().find(|(pane, free)| *free && fits(pane));
+                        if let Some((pane, _)) = free.filter(|_| !args.fresh && !chosen) {
+                            let elsewhere = folder_given && bare(&pane.cwd) != bare(&start.cwd);
+                            let place =
+                                if elsewhere { format!("Work in {}.\n\n", start.cwd) } else { String::new() };
+                            let text = format!("{place}{}{told}", start.task.trim());
+                            client.send_from(&caller.address, &pane.address, &text)?;
+                            return Ok(format!("gave it to {}, which has {domain}", pane.address));
+                        }
+                        let all: Vec<_> = has_it.iter().filter(|w| !w.1).map(|w| w.0.address.as_str()).collect();
+                        if !all.is_empty() {
+                            busy = format!("; {} has {domain} too and is busy", all.join(", "));
+                        }
+                    }
+                    start.task += &told;
                 }
+                start_from(caller, &mut start)?;
             }
             let address = client.run_agent(&start)?.address;
             let or_default = |set: &str| if set.is_empty() { "default" } else { set }.to_string();
+            let has = if start.domain.is_empty() { String::new() } else { format!(", has {}", start.domain) };
             Ok(format!(
-                "started {address} in {name:?}: {}, model {}, effort {}",
+                "started {address} in {name:?}: {}, model {}, effort {}{has}{busy}",
                 start.agent,
                 or_default(&start.model),
                 or_default(&start.effort)
@@ -207,8 +254,42 @@ pub fn run(args: &[String]) -> Result<String> {
     }
 }
 
+fn bare(folder: &str) -> &str {
+    folder.trim_end_matches('/')
+}
+
+/// The domain a session looks after: the one it was given, else the repository it is in.
+fn domain_of(pane: &HerdrPane) -> Option<String> {
+    if pane.domain.is_empty() {
+        return repository_of(Path::new(pane.local_folder()?));
+    }
+    Some(pane.domain.clone())
+}
+
+/// A bot's workers that look after `domain`, and whether each can take on something now. Those
+/// that were given it come first, then the one that was at work last.
+pub(crate) fn workers_on<'a>(
+    file: &KarasWorkspaceFile,
+    snapshot: &'a HerdrSnapshot,
+    bot: &str,
+    domain: &str,
+) -> Vec<(&'a HerdrPane, bool)> {
+    let owned = partition_bot_panes(file, &snapshot.panes).worker_panes_by_bot.remove(bot);
+    let owned = owned.unwrap_or_default();
+    let mut workers: Vec<_> = snapshot
+        .panes
+        .iter()
+        .filter(|p| owned.contains(&p.id) && p.has_agent() && p.side_of.is_empty())
+        .filter(|p| p.machine().is_none() && domain_of(p).is_some_and(|d| d == domain))
+        // One that hasn't said anything yet is only starting on what it was started for.
+        .map(|p| (p, !p.is_working() && !p.needs_attention() && p.turns > 0))
+        .collect();
+    workers.sort_by_key(|(p, _)| (p.domain.is_empty(), std::cmp::Reverse(p.last_active_ms)));
+    workers
+}
+
 /// The terminal this runs in.
-fn own_terminal() -> Option<String> {
+pub(crate) fn own_terminal() -> Option<String> {
     std::env::var("HC_TERMINAL_ID").ok().filter(|id| !id.is_empty())
 }
 
@@ -248,6 +329,8 @@ struct Args {
     agent: Option<String>,
     model: Option<String>,
     effort: Option<String>,
+    domain: Option<String>,
+    fresh: bool,
 }
 
 impl Args {
@@ -260,6 +343,11 @@ impl Args {
                 "--agent" => &mut parsed.agent,
                 "--model" => &mut parsed.model,
                 "--effort" => &mut parsed.effort,
+                "--domain" => &mut parsed.domain,
+                "--new" => {
+                    parsed.fresh = true;
+                    continue;
+                }
                 "--" => {
                     parsed.plain.extend(args.by_ref().cloned());
                     break;
@@ -292,7 +380,8 @@ impl Args {
         if let Some(extra) = self.plain.front() {
             bail!("unexpected {extra:?}; quote names with spaces");
         }
-        if [&self.folder, &self.agent, &self.model, &self.effort].iter().any(|o| o.is_some()) {
+        let options = [&self.folder, &self.agent, &self.model, &self.effort, &self.domain];
+        if self.fresh || options.iter().any(|o| o.is_some()) {
             bail!("this command takes no such option\n\n{HELP}");
         }
         Ok(())
@@ -300,7 +389,7 @@ impl Args {
 }
 
 /// What the sidebar shows right now.
-fn current() -> Result<(HerdrClient, HerdrSnapshot)> {
+pub(crate) fn current() -> Result<(HerdrClient, HerdrSnapshot)> {
     let client = HerdrClient::connect_default().context("herdr isn't running")?;
     let mut snapshot = client.fetch_snapshot()?;
     arrange_workspaces(&mut snapshot, &load_workspace()?.0.workspaces);
@@ -317,7 +406,7 @@ fn find(snapshot: &HerdrSnapshot, name: &str) -> Result<String> {
     Ok(found.folder.clone())
 }
 
-fn live<'a>(snapshot: &'a HerdrSnapshot, terminal: &str) -> Result<&'a str> {
+pub(crate) fn live<'a>(snapshot: &'a HerdrSnapshot, terminal: &str) -> Result<&'a str> {
     let pane = snapshot.panes.iter().find(|p| p.address == terminal || p.id == terminal);
     pane.map(|p| p.address.as_str()).with_context(|| format!("no running session {terminal:?}"))
 }
@@ -354,6 +443,7 @@ fn list(snapshot: &HerdrSnapshot, file: &KarasWorkspaceFile) -> Result<String> {
                         "status": p.status,
                         "folder": p.cwd,
                         "bot": bot_of(p),
+                        "domain": domain_of(p),
                     })
                 })
                 .collect();

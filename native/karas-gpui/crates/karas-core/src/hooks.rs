@@ -2,7 +2,7 @@
 //! own settings: a hook that asks `Karas topic news` before each of an agent's steps, and an
 //! extension for omp and pi that tells which session they are in, what there is of a message they
 //! write and how far omp's running commands are. Agents without the hook hear of news from the topic
-//! commands they run.
+//! commands they run. A bot's omp also gets one that puts its memory in the system prompt.
 
 use std::fs;
 
@@ -11,11 +11,13 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::config::{karas_config_dir, write_file_atomic};
+use crate::memory::Memory;
 use crate::transcript::live_dir;
 use crate::workspace_cli::own_command;
 
 const OMP_TOPICS: &str = include_str!("../hooks/omp-topics.js");
 const LIVE: &str = include_str!("../hooks/live.js");
+const MEMORY: &str = include_str!("../hooks/omp-memory.js");
 
 /// The arguments that have `agent` tell what it is doing while it does it. pi loads the same
 /// extensions as omp.
@@ -45,6 +47,25 @@ pub(crate) fn topic_args(agent: &str) -> Vec<String> {
     };
     args.unwrap_or_else(|err| {
         log::warn!("{agent} starts without news of its topics: {err:#}");
+        Vec::new()
+    })
+}
+
+/// The arguments that have the bot's omp know its memory as it is at each message. Only omp is a
+/// bot's.
+pub(crate) fn memory_args(agent: &str, bot: &str) -> Vec<String> {
+    if !agent.trim().eq_ignore_ascii_case("omp") {
+        return Vec::new();
+    }
+    let args = Memory::of(bot).and_then(|_| {
+        let karas = std::env::current_exe().context("this program can't be found")?;
+        let text = MEMORY
+            .replace("\"KARAS\"", &json!(karas.to_string_lossy()).to_string())
+            .replace("\"BOT\"", &json!(bot).to_string());
+        extension(&format!("omp-memory-{bot}.js"), &text)
+    });
+    args.unwrap_or_else(|err| {
+        log::warn!("a bot starts without its memory: {err:#}");
         Vec::new()
     })
 }

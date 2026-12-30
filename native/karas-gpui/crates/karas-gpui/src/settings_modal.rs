@@ -2240,6 +2240,8 @@ pub struct BotEditorProps<'a> {
     pub on_set_color: Arc<dyn Fn(String) + 'static>,
     pub on_save: Arc<dyn Fn() + 'static>,
     pub on_delete: Option<Arc<dyn Fn() + 'static>>,
+    /// If it has a memory.
+    pub on_open_memory: Option<Arc<dyn Fn() + 'static>>,
 }
 
 pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
@@ -2382,6 +2384,42 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
         )
         .into_any_element(),
     );
+    if let Some(open) = p.on_open_memory {
+        body.push(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(14.0))
+                .child(
+                    div().flex_1().min_w_0().child(label(tr(lang, "Memory", "记忆"), th)).child(
+                        div().mt(px(2.0)).text_size(px(11.5)).text_color(with_alpha(th.muted_fg, 0.8)).child(tr(
+                            lang,
+                            "Text files you can edit. Deleting the bot keeps them.",
+                            "都是可以直接改的文本文件，删除机器人后仍会保留。",
+                        )),
+                    ),
+                )
+                .child(
+                    div()
+                        .key("bot-memory-open")
+                        .flex_shrink_0()
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .rounded(px(7.0))
+                        .bg(th.muted)
+                        .border_1()
+                        .border_color(th.border)
+                        .cursor(CursorStyle::PointingHand)
+                        .text_size(px(12.0))
+                        .text_color(th.fg)
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(move |_, _, _| open())
+                        .child(tr(lang, "Open folder", "打开文件夹")),
+                )
+                .into_any_element(),
+        );
+    }
     let delete = p.on_delete.map(|del| {
         div()
             .key("bot-del-btn")

@@ -47,6 +47,7 @@ impl KarasApp {
         let base_prompt = instructions.clone();
         let key = bot_key(&bot_id);
         let bot = bot_id.clone();
+        let main_of = if home { bot_id.clone() } else { String::new() };
         let record = move |app: &mut Self, address: &str, cx: &mut Context<Self>| {
             let session = KarasProfileSession::of_bot(&bot, &base_prompt, home, address);
             app.change_workspace(cx, |wf| wf.sessions.push(session));
@@ -96,7 +97,7 @@ impl KarasApp {
             effort,
             instructions,
             task,
-            is_bot: home,
+            bot: main_of,
             ..Default::default()
         };
         self.launch_session(start, record, then, cx);

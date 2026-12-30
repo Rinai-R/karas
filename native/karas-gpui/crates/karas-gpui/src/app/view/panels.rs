@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use gpui::{ClipboardItem, Context, Div, Window};
 use karas_core::i18n::tr;
+use karas_core::memory::Memory;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
@@ -65,6 +66,8 @@ impl KarasApp {
                         if let Some(b) = a.workspace.bots.iter().find(|b| b.id == bid).cloned() {
                             a.bot_draft = b.clone();
                             a.bot_is_new = false;
+                            let memory = Memory::of(&b.id).map(|memory| memory.dir().to_path_buf());
+                            a.bot_memory = memory.ok().filter(|dir| dir.is_dir());
                             a.bot_name_input.update(cx, |i, cx| i.set_text(b.name, cx));
                             a.bot_prompt_input
                                 .update(cx, |i, cx| i.set_text(b.base_prompt, cx));
@@ -88,6 +91,7 @@ impl KarasApp {
                     ..Default::default()
                 };
                 a.bot_is_new = true;
+                a.bot_memory = None;
                 a.bot_name_input
                     .update(cx, |i, cx| i.set_text(String::new(), cx));
                 a.bot_prompt_input
