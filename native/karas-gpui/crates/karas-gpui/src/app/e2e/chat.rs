@@ -197,40 +197,120 @@ fn attachments_are_uploaded_removed_and_sent() {
     });
 }
 
+fn long(core: &FakeCore) {
+    let address = core.add_session("omp", "work");
+    for n in 0..40 {
+        core.say(&address, &format!("Line number {n}."));
+    }
+    core.reply(&address, "The end.");
+}
+
+/// Draws frame after frame, in each of which the text has to be where it was.
+#[track_caller]
+fn stays(t: &mut E2e, text: &str, at: Bounds<Pixels>) {
+    for frame in 0..40 {
+        t.run(16);
+        assert_eq!(t.text_bounds(text), at, "it moves in frame {frame}");
+    }
+}
+
+/// Between the text and what is below the feed, all of the line shows.
+#[track_caller]
+fn line_is_below(t: &mut E2e, text: &str) {
+    let (line, text) = (t.bounds("chat-working-line"), t.text_bounds(text));
+    let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+    assert!(line.top() >= text.bottom(), "{line:?} covers {text:?}");
+    assert!(line.size.height > px(20.0) && line.bottom() < feed.bottom(), "{line:?} in {feed:?}");
+    assert!(t.below().abs() < 1.0, "the end is {} away", t.below());
+}
+
 #[test]
-fn work_shows_above_the_composer_and_leaves_it_and_the_last_message_alone() {
-    let long = |core: &FakeCore| {
-        let address = core.add_session("omp", "work");
-        for n in 0..40 {
-            core.say(&address, &format!("Line number {n}."));
-        }
-        core.reply(&address, "The end.");
-    };
+fn work_shows_below_the_last_message_and_moves_nothing() {
     e2e(long, |t| {
         t.until_text("The end.");
         t.run(400);
         let (input, send) = (t.bounds("composer-input"), t.bounds("cmp-send-btn"));
-        let gap = |t: &mut E2e| {
-            let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
-            feed.bottom() - t.text_bounds("The end.").bottom()
-        };
-        let before = gap(t);
+        let end = t.text_bounds("The end.");
 
         t.core.set("t1", "status", json!({ "state": "working" }));
-        let line = t.bounds("chat-working-line");
-        t.run(900);
+        stays(t, "The end.", end);
+        line_is_below(t, "The end.");
+        assert_eq!(t.bounds("chat-working-line").left(), end.left());
+        assert!(t.sees("chat-working-label") && t.sees("chat-working-clock"));
         t.shot("working");
-        assert!((gap(t) - before).abs() < px(1.0), "{:?} was {before:?}", gap(t));
-        assert!(line.bottom() <= input.top());
         t.click("composer-input");
         t.type_text("next");
         assert_eq!((t.bounds("composer-input"), t.bounds("cmp-send-btn")), (input, send));
         assert!(t.bounds("cmp-stop-btn").right() <= send.left());
 
         t.core.set("t1", "status", json!({ "state": "done" }));
-        t.until("the line to go", |t| !t.sees("chat-working-line") && !t.sees("cmp-stop-btn"));
+        stays(t, "The end.", end);
+        assert!(!t.sees("chat-working-line") && !t.sees("cmp-stop-btn"));
+
+        // Whoever reads further up stays there.
+        t.move_to(end.center(), None);
+        t.wheel(400.0);
+        t.bounds("chat-jump-latest-btn");
         t.run(300);
-        assert!((gap(t) - before).abs() < px(1.0));
+        let read = t.text_bounds("Line number 30.");
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        stays(t, "Line number 30.", read);
+        assert!(t.sees("cmp-stop-btn") && !t.sees("chat-working-line"));
+        t.core.set("t1", "status", json!({ "state": "done" }));
+        stays(t, "Line number 30.", read);
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        t.click("chat-jump-latest-btn");
+        t.until("the end", |t| t.below().abs() < 1.0);
+        t.run(300);
+        line_is_below(t, "The end.");
+
+        t.click("hdr-mode-split");
+        t.run(900);
+        line_is_below(t, "The end.");
+        t.shot("split");
+    });
+}
+
+#[test]
+fn work_shows_above_waiting_messages_and_not_beside_a_question() {
+    e2e(long, |t| {
+        t.until_text("The end.");
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        t.bounds("chat-working-line");
+        for text in ["one", "two"] {
+            t.send(text);
+        }
+        t.until("both to wait", |t| t.all("queued-prompt-").len() == 2);
+        t.run(700);
+        line_is_below(t, "The end.");
+        t.shot("queued");
+
+        t.core.set("t1", "screen", json!("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel"));
+        t.core.set("t1", "status", json!({ "state": "blocked", "kind": "question" }));
+        t.bounds("prompt-opt-1");
+        t.run(700);
+        assert!(!t.sees("chat-working-line"));
+        let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+        assert!(t.text_bounds("The end.").bottom() < feed.bottom() && t.below().abs() < 1.0);
+        t.shot("asks");
+    });
+}
+
+#[test]
+fn work_shows_as_soon_as_a_message_is_sent() {
+    let new = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        // It takes the message, but never says that it works on it.
+        core.never_reports("t1");
+    };
+    e2e(new, |t| {
+        t.open_session("t1");
+        t.run(300);
+        assert!(!t.sees("chat-working-line"));
+        t.send("Go on.");
+        line_is_below(t, "Go on.");
+        t.shot("sent");
+        t.until("it to be given up", |t| !t.sees("chat-working-line"));
     });
 }
 
