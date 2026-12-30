@@ -253,6 +253,38 @@ fn a_message_can_not_be_saved_empty() {
 }
 
 #[test]
+fn an_earlier_message_does_not_take_the_place_of_the_one_being_changed() {
+    let talked = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        let said = json!([{ "type": "text", "text": "Paint the fence." }]);
+        core.record("t1", json!({ "role": "user", "content": said }));
+        core.reply("t1", "Painted.");
+    };
+    e2e(talked, |t| {
+        queue_up(t, &["one"]);
+        attach(t, "plan.txt");
+        t.send("two");
+        t.click("composer-input");
+        t.type_text("a draft");
+        t.click("queued-edit-1");
+        t.type_text(" more");
+        let resend = t.all("msg-resend-").pop().expect("the earlier message can be sent again");
+        t.click(&resend);
+        assert_eq!((written(t).as_str(), t.all("att-chip-").len()), ("two more", 1));
+        let said = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        assert!(said.contains("Save or cancel"), "{said:?}");
+        t.keys("enter");
+        assert_eq!((queue(t).join(", "), written(t)), ("one, two more".into(), "a draft".into()));
+        assert_eq!(files(t)[1], ["plan.txt"]);
+
+        // With nothing being changed it is there to be sent again.
+        t.click(&resend);
+        assert_eq!(written(t), "Paint the fence.");
+        assert!(sent(t).is_empty());
+    });
+}
+
+#[test]
 fn messages_are_changed_one_after_another_with_the_keyboard() {
     e2e(two_sessions, |t| {
         t.open_session("t1");
