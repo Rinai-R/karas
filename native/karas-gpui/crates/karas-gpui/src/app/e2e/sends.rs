@@ -1,9 +1,9 @@
 use karas_core::workspace::{KarasBot, KarasProfileSession, update_workspace};
+use karas_core::outbox::Queued;
 use serde_json::json;
 
 use super::*;
 use crate::app::sends::Answer;
-use crate::composer_extras::QueuedPrompt;
 
 const QUESTION: &str = "Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel";
 
@@ -126,10 +126,7 @@ fn what_waits_goes_one_at_a_time_and_stays_when_the_session_is_stopped() {
         t.shot("held");
 
         // The session looks free all the while the first is on its way.
-        t.app(|app, cx| {
-            app.resume_queue(cx);
-            app.send_queued(cx);
-        });
+        t.app(|app, cx| app.resume_queue(cx));
         t.until("it to work", |t| t.sees("cmp-stop-btn"));
         t.run(1200);
         assert_eq!(sent(t), ["one"]);
@@ -231,11 +228,7 @@ fn a_message_never_answers_a_question_only_the_screen_shows() {
         t.shot("back");
 
         // Nor does one that waited and goes by itself. It is first in line again.
-        t.app(|app, cx| {
-            let waits = QueuedPrompt { id: "q".into(), text: "later".into(), attachments: Vec::new() };
-            app.queued_prompts.insert("hc:t1".into(), vec![waits]);
-            app.send_queued(cx);
-        });
+        t.app(|app, _| app.outbox.post("t1", Queued::new("later".into(), Vec::new())).unwrap());
         t.until("it to be held", |t| t.sees("queue-resume") && queued(t) == 1);
         assert!(sent(t).is_empty());
         // What an agent says about a question is none.

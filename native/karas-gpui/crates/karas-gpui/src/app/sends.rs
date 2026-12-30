@@ -1,74 +1,29 @@
 //! What goes to sessions: messages, the ones that wait for their turn, and answers to questions.
 
-use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
-
 use gpui::Context;
 use karas_core::herdr::HerdrPane;
 use karas_core::asks::ASKS;
 use karas_core::i18n::tr;
 pub(super) use karas_core::prompt::Answer;
 use karas_core::message::{Message, is_media};
+use karas_core::outbox::{Attachment, Editor, Event, Queued, View};
 use karas_core::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
 use karas_core::triggers::Landed;
 
-use super::KarasApp;
 use super::launch::OFFLINE;
-use crate::chat_view::PendingAttachment;
-use crate::composer_extras::{ComposerDraft, QueuedPrompt};
+use super::{KarasApp, address_in};
+use crate::composer_extras::ComposerDraft;
 use crate::sidebar::pane_needs_attention;
-
-/// How long a session that was told something may take to be seen working on it.
-const SEEN_WITHIN: Duration = Duration::from_secs(3);
-/// A message that takes longer waits for what someone typed in the terminal and didn't send.
-const HELD_UP: Duration = Duration::from_secs(10);
 
 /// Where a message comes from, which is where it goes back to if it can't be sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Origin {
     Composer,
-    Queue,
     SideChat,
     /// A form in a reply, by its key.
     Form(String),
     /// A run of a trigger. It keeps what became of it itself.
     Trigger(String),
-}
-
-#[derive(Default)]
-pub(super) struct Sends {
-    /// How many messages are on their way to a session, by address.
-    under_way: HashMap<String, usize>,
-    /// The turn a session was in when it was last told something, and until when to wait for it
-    /// to be seen working.
-    told: HashMap<String, (u64, Instant)>,
-    /// Sessions that were stopped, or didn't take a message, while others waited. Those wait on
-    /// until someone says so. By pane id.
-    held: HashSet<String>,
-}
-
-impl Sends {
-    pub(super) fn is_under_way(&self, address: &str) -> bool {
-        self.under_way.contains_key(address)
-    }
-
-    /// The session has something to do that its status may not show yet.
-    fn is_told(&self, pane: &HerdrPane) -> bool {
-        self.is_under_way(&pane.address)
-            || self
-                .told
-                .get(&pane.address)
-                .is_some_and(|(turn, until)| pane.turns <= *turn && Instant::now() < *until)
-    }
-
-    fn landed(&mut self, address: &str) {
-        if let Some(count) = self.under_way.get_mut(address) {
-            *count -= 1;
-            if *count == 0 {
-                self.under_way.remove(address);
-            }
-        }
-    }
 }
 
 /// A question on the screen of a session.
@@ -102,7 +57,7 @@ impl KarasApp {
     pub(super) fn is_open_told(&self) -> bool {
         self.active_pane().is_some_and(|pane| {
             let starts = || pane.is_new_conversation() && self.sent_message().is_some();
-            !asks(pane) && (self.sends.is_told(pane) || starts())
+            !asks(pane) && (self.outbox.is_told(pane) || starts())
         })
     }
 
@@ -150,9 +105,7 @@ impl KarasApp {
     /// Sends what is in the composer, or saves it if it is a queued message that is being changed.
     pub(super) fn send_composer(&mut self, cx: &mut Context<Self>) {
         if self.edited().is_some() {
-            if self.save_edit(cx) {
-                self.send_queued(cx);
-            }
+            self.save_edit(cx);
             return;
         }
         let text = self.composer_input.read(cx).text().trim().to_string();
@@ -179,11 +132,12 @@ impl KarasApp {
         self.scroll_chat_to_bottom();
         cx.notify();
 
-        let others_first = !self.is_queue_held() && !self.queue().is_empty();
-        if pane.is_working() || asks(&pane) || self.sends.is_told(&pane) || others_first {
-            let id = format!("q-{}", uuid::Uuid::new_v4());
-            let queue = self.queued_prompts.entry(pane.id).or_default();
-            queue.push(QueuedPrompt { id, text, attachments });
+        let queue = self.outbox.view(&pane.address);
+        let others_first = !queue.held && !queue.waiting.is_empty();
+        if pane.is_working() || asks(&pane) || self.outbox.is_told(&pane) || others_first {
+            if let Err(err) = self.outbox.post(&pane.address, Queued::new(text, attachments)) {
+                self.flash_error(err, cx);
+            }
             return;
         }
         self.send_message(&pane.address, text, attachments, Origin::Composer, cx);
@@ -194,7 +148,7 @@ impl KarasApp {
         &mut self,
         address: &str,
         text: String,
-        mut attachments: Vec<PendingAttachment>,
+        mut attachments: Vec<Attachment>,
         origin: Origin,
         cx: &mut Context<Self>,
     ) {
@@ -214,15 +168,21 @@ impl KarasApp {
             self.flash_banner(offline, cx);
             return;
         };
+        let ride = match &origin {
+            // A phone may have been quicker since the trigger was found to be due.
+            Origin::Trigger(run) => match pane.and_then(|pane| self.outbox.ride_if_free(pane)) {
+                Some(ride) => ride,
+                None => return self.trigger_landed(run, Err(ASKS.into()), cx),
+            },
+            _ => self.outbox.ride(address),
+        };
         self.note_sent(address, &message.shown());
-        *self.sends.under_way.entry(address.to_string()).or_default() += 1;
-        self.tell_when_held_up(address.to_string(), cx);
-
-        let address = address.to_string();
+        let (mut ride, address) = (ride, address.to_string());
+        let to = address.clone();
         cx.spawn(async move |this, cx| {
-            let to = address.clone();
             let send = async move {
-                let (sent, pasted) = message.send(&client, &to);
+                let (sent, pasted) = ride.send(&client, &message);
+                drop(ride);
                 // The core doesn't tell of this question, or the message had waited for it.
                 let asks = sent.as_ref().is_err_and(|err| err.downcast_ref() == Some(&ASKS));
                 let screen = asks.then(|| client.read_screen(&to, 0).ok()).flatten();
@@ -230,13 +190,11 @@ impl KarasApp {
             };
             let (sent, pasted, screen) = cx.background_executor().spawn(send).await;
             let _ = this.update(cx, |app, cx| {
-                app.sends.landed(&address);
                 match sent {
                     Ok(turn) => {
                         if let Origin::Trigger(run) = &origin {
-                            app.trigger_landed(run, Ok(Landed { address: address.clone(), turn }), cx);
+                            app.trigger_landed(run, Ok(Landed { address, turn }), cx);
                         }
-                        app.sends.told.insert(address, (turn, Instant::now() + SEEN_WITHIN));
                         app.status_banner = None;
                     }
                     Err(err) if let Origin::Trigger(run) = &origin => {
@@ -267,19 +225,38 @@ impl KarasApp {
         .detach();
     }
 
-    /// herdr-core lets a person finish what they are typing in the terminal first.
-    fn tell_when_held_up(&self, address: String, cx: &mut Context<Self>) {
+    /// Something happened to what waits, here or because of a phone.
+    pub(super) fn heed_outbox(&mut self, event: Event, cx: &mut Context<Self>) {
+        cx.notify();
+        match event {
+            Event::Changed => {}
+            Event::Went { address, shown } => self.note_sent(&address, &shown),
+            Event::Arrived { .. } => self.status_banner = None,
+            Event::Back { address, err, unsure } => {
+                self.sent.remove(&format!("hc:{address}"));
+                let failed = if unsure {
+                    tr(self.lang, "It may not have arrived, and stays in the queue", "不确定有没有送达，内容留在队列里")
+                } else {
+                    tr(self.lang, "Not sent, it waits in the queue", "没有发出去，内容留在队列里")
+                };
+                self.show_error(failed, &err, cx);
+                if err.downcast_ref() == Some(&ASKS) {
+                    self.look_for_question(address, cx);
+                }
+            }
+        }
+    }
+
+    /// Shows what the session at `address` asks if it is open. The core doesn't tell of it.
+    fn look_for_question(&self, address: String, cx: &mut Context<Self>) {
+        let Some(client) = self.herdr.clone() else { return };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(HELD_UP).await;
+            let from = address.clone();
+            let read = cx.background_executor().spawn(async move { client.read_screen(&from, 0) });
+            let Ok(screen) = read.await else { return };
             let _ = this.update(cx, |app, cx| {
-                let open = app.active_pane().is_some_and(|p| p.address == address);
-                if open && app.sends.is_under_way(&address) {
-                    let waits = tr(
-                        app.lang,
-                        "Waiting for the text typed in the terminal to be sent or cleared",
-                        "终端里还有没发出的内容，等它发出或清空后再发送",
-                    );
-                    app.status_banner = Some(waits.to_string());
+                if let Some(pane) = app.active_pane().filter(|p| p.address == address) {
+                    app.asked = Asked::read(pane, &screen);
                     cx.notify();
                 }
             });
@@ -292,7 +269,7 @@ impl KarasApp {
         &mut self,
         pane_id: &str,
         text: String,
-        attachments: Vec<PendingAttachment>,
+        attachments: Vec<Attachment>,
         origin: Origin,
         cx: &mut Context<Self>,
     ) {
@@ -313,13 +290,6 @@ impl KarasApp {
                 draft.append(&later.text, &later.attachments);
                 self.composer_mem.save_draft(pane_id, draft.text, draft.attachments);
             }
-            Origin::Queue => {
-                let id = format!("q-{}", uuid::Uuid::new_v4());
-                let ComposerDraft { text, attachments } = draft;
-                let queue = self.queued_prompts.entry(pane_id.to_string()).or_default();
-                queue.insert(0, QueuedPrompt { id, text, attachments });
-                self.sends.held.insert(pane_id.to_string());
-            }
             Origin::SideChat => {
                 self.side_pending.retain(|_, p| p.address.as_deref() != pane_id.strip_prefix("hc:"));
                 draft.append(self.side_input.read(cx).text(), &[]);
@@ -333,33 +303,21 @@ impl KarasApp {
         }
     }
 
-    /// The messages that wait for the open session.
-    pub(super) fn queue(&self) -> &[QueuedPrompt] {
-        let id = self.active_pane_id.as_ref();
-        id.and_then(|id| self.queued_prompts.get(id)).map_or(&[], Vec::as_slice)
-    }
-
-    pub(super) fn is_queue_held(&self) -> bool {
-        self.active_pane_id.as_ref().is_some_and(|id| self.sends.held.contains(id))
-    }
-
-    fn take_queued(&mut self, pane_id: &str, id: &str) -> Option<QueuedPrompt> {
-        let queue = self.queued_prompts.get_mut(pane_id)?;
-        let taken = queue.iter().position(|q| q.id == id).map(|at| queue.remove(at));
-        if queue.is_empty() {
-            self.queued_prompts.remove(pane_id);
-            self.sends.held.remove(pane_id);
-        }
-        taken
+    /// The messages that wait for the open session, and how.
+    pub(super) fn queue_view(&self) -> View {
+        self.active_pane_id.as_deref().map(|id| self.outbox.view(address_in(id))).unwrap_or_default()
     }
 
     pub(super) fn remove_queued(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(pane_id) = self.active_pane_id.clone() else { return };
+        if let Err(err) = self.outbox.remove(address_in(&pane_id), id, Editor::Window) {
+            let failed = tr(self.lang, "It can't be removed", "没有删除");
+            self.show_error(failed, &err, cx);
+        }
+        // Not sooner, or it could still go.
         if self.edited() == Some(id) {
             self.leave_edit(cx);
         }
-        self.take_queued(&pane_id, id);
-        self.send_queued(cx);
         cx.notify();
     }
 
@@ -369,69 +327,31 @@ impl KarasApp {
         if self.edited() == Some(id) && !self.save_edit(cx) {
             return;
         }
-        if let Some(next) = self.take_queued(&pane.id, id) {
-            self.send_message(&pane.address, next.text, next.attachments, Origin::Queue, cx);
-            cx.notify();
+        if let Err(err) = self.outbox.send_now(&pane.address, id, Editor::Window) {
+            let failed = tr(self.lang, "It still waits", "这条仍在排队");
+            self.show_error(failed, &err, cx);
         }
+        cx.notify();
     }
 
     /// Lets the messages that wait for the open session go on.
     pub(super) fn resume_queue(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = &self.active_pane_id {
-            self.sends.held.remove(id);
+            self.outbox.resume(address_in(id));
         }
-        self.send_queued(cx);
         cx.notify();
     }
 
-    /// The first message that waits for this session, unless it is being changed: then it and
-    /// those behind it wait on.
-    fn next_queued(&self, pane_id: &str) -> Option<&QueuedPrompt> {
-        let next = self.queued_prompts.get(pane_id)?.first()?;
-        let edit = self.queue_edits.get(pane_id);
-        edit.is_none_or(|edit| edit.id != next.id).then_some(next)
-    }
-
-    /// It would start on a message at once, and none waits for it. One that is being changed waits
-    /// as well, so nothing gets in between.
+    /// It would start on a message at once, and none waits for it, whoever wrote that. One that is
+    /// paused or being changed waits as well, so nothing gets in between.
     pub(super) fn takes_message(&self, pane: &HerdrPane) -> bool {
-        !pane.is_working()
-            && !asks(pane)
-            && !self.sends.is_told(pane)
-            && !self.queued_prompts.contains_key(&pane.id)
-    }
-
-    /// Sends every session that is free the next message that waits for it.
-    pub(super) fn send_queued(&mut self, cx: &mut Context<Self>) {
-        let free = |p: &&HerdrPane| {
-            // A session that failed is free: a message is what gets it going again.
-            !p.is_working()
-                && p.ended.is_none()
-                && !asks(p)
-                && !self.sends.is_told(p)
-                && !self.sends.held.contains(&p.id)
-        };
-        let free: Vec<_> = self.sessions.snapshot().panes
-            .iter()
-            .filter(free)
-            .filter_map(|p| {
-                let next = self.next_queued(&p.id)?;
-                Some((p.id.clone(), p.address.clone(), next.id.clone()))
-            })
-            .collect();
-        for (id, address, next) in free {
-            if let Some(next) = self.take_queued(&id, &next) {
-                self.send_message(&address, next.text, next.attachments, Origin::Queue, cx);
-            }
-        }
+        !pane.is_working() && !asks(pane) && self.outbox.is_free(pane)
     }
 
     /// Stops the open session. What waits for it doesn't go on by itself then.
     pub(super) fn stop_session(&mut self, cx: &mut Context<Self>) {
         let Some(pane) = self.active_pane().cloned() else { return };
-        if self.queued_prompts.contains_key(&pane.id) {
-            self.sends.held.insert(pane.id);
-        }
+        self.outbox.hold(&pane.address);
         cx.notify();
         if let Some(client) = self.herdr.clone() {
             cx.background_executor()

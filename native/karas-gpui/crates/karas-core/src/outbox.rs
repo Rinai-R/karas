@@ -244,6 +244,10 @@ impl Line {
         self.under_way > 0 || self.told.is_some_and(unseen)
     }
 
+    fn is_free(&self, pane: &HerdrPane) -> bool {
+        self.waiting.is_empty() && !self.is_told(Some(pane))
+    }
+
     fn is_edited(&self, id: &str) -> bool {
         self.edits.iter().any(|edit| edit.id == id)
     }
@@ -468,6 +472,11 @@ impl Outbox {
         self.0.state.lock().lines.get(&pane.address).is_some_and(|line| line.is_told(Some(pane)))
     }
 
+    /// Nothing waits for the session or is on its way there, so what comes next passes nothing.
+    pub fn is_free(&self, pane: &HerdrPane) -> bool {
+        self.0.state.lock().lines.get(&pane.address).is_none_or(|line| line.is_free(pane))
+    }
+
     /// Takes a message for the session at `address`, unless it was taken before. It goes when it is
     /// its turn, and past the others only if those are held and the session is free.
     pub fn post(&self, address: &str, mut message: Queued) -> Result<()> {
@@ -599,8 +608,16 @@ impl Outbox {
 
     /// Has the queue of the session at `address` wait for a message that goes there past it.
     pub fn ride(&self, address: &str) -> Ride {
-        self.0.set_out(address);
+        self.0.set_out(address, |_| true);
         Ride { inner: self.0.clone(), address: address.to_string(), turn: None }
+    }
+
+    /// As [`Self::ride`], but only if the session [is free](Self::is_free). Nothing can come first
+    /// after that was looked at.
+    pub fn ride_if_free(&self, pane: &HerdrPane) -> Option<Ride> {
+        let address = pane.address.clone();
+        let goes = self.0.set_out(&address, |line| line.is_free(pane));
+        goes.then(|| Ride { inner: self.0.clone(), address, turn: None })
     }
 }
 
@@ -692,13 +709,18 @@ impl Inner {
         }
     }
 
-    fn set_out(&self, address: &str) {
+    /// Counts a message as on its way, if it `goes`.
+    fn set_out(&self, address: &str, goes: impl FnOnce(&Line) -> bool) -> bool {
         let mut state = self.state.lock();
         let line = state.lines.entry(address.to_string()).or_default();
+        if !goes(line) {
+            return false;
+        }
         line.under_way += 1;
         line.since.get_or_insert_with(Instant::now);
         drop(state);
         self.tell();
+        true
     }
 
     /// Sends every session that is free the next message that waits for it, and gives how long
