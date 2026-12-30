@@ -523,7 +523,7 @@ impl KarasApp {
                     composer_focused,
                     dictating: self.dictation.is_some(),
                     working_elapsed_secs,
-                    working_leaving: self.working_leaving.is_some(),
+                    told: starting.is_some() || self.is_open_told(),
                     model_search_input: self.model_search_input.clone(),
                     model_search_query: &m_query,
                     model_menu_open: self.model_menu_open,

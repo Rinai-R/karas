@@ -11,6 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
 
+use crate::briefing;
 use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
 
@@ -1402,6 +1403,10 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
             }
             "custom_message" => {
                 settle_agents(e.get("details"), record_ms(e.get("timestamp")), items, agent_idx);
+                if e["customType"] == briefing::KIND {
+                    push_memory_notice(&pi_text(&e["content"]), id, time, items);
+                    continue;
+                }
                 if e.get("display").and_then(Value::as_bool) == Some(true) {
                     let (text, images) = extract_pi_text_and_images(e.get("content"));
                     let (cleaned, sender) = user_message(&text);
@@ -1426,11 +1431,11 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 match role {
                     "user" => {
                         let (text, images) = extract_pi_text_and_images(m.get("content"));
-                        let (cleaned, sender) = user_message(&text);
+                        let (cleaned, sender) = user_message(briefing::without(&text));
                         if !cleaned.is_empty() || !images.is_empty() {
                             items.push(ChatItem {
-                                id,
-                                time,
+                                id: id.clone(),
+                                time: time.clone(),
                                 kind: ChatItemKind::User {
                                     text: cleaned,
                                     images,
@@ -1438,6 +1443,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                 },
                             });
                         }
+                        push_memory_notice(&text, id, time, items);
                     }
                     "assistant" => {
                         if let Some(model) = non_empty_str(m.get("model")) {
@@ -1759,6 +1765,18 @@ fn pi_message_id(line_id: &str, m: &Value) -> String {
         return format!("pi:{ts}");
     }
     line_id.to_string()
+}
+
+pub(crate) fn pi_text(content: &Value) -> String {
+    extract_pi_text_and_images(Some(content)).0
+}
+
+/// Says so if the memory that came with a bot's message isn't what it should be.
+fn push_memory_notice(message: &str, id: String, time: String, items: &mut Vec<ChatItem>) {
+    if let Some(notice) = briefing::notice_in(message) {
+        let kind = ChatItemKind::Notice { text: notice.to_string() };
+        items.push(ChatItem { id: format!("{id}-memory"), time, kind });
+    }
 }
 
 fn extract_pi_text_and_images(content: Option<&Value>) -> (String, Vec<String>) {

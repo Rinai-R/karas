@@ -4,20 +4,22 @@
 use anyhow::{Context, Result, bail, ensure};
 use chrono::NaiveDate;
 
+use crate::briefing::news;
 use crate::memory::{Item, LONG_NOTE_CHARS, Lesson, Memory, Outcome, Why, clip, domain_name, key_of};
 use crate::transcript::{ChatItemKind, TranscriptLoad, TranscriptStore};
 use crate::workspace::{KarasBot, load_workspace};
-use crate::workspace_cli::{current, live, own_command, own_terminal, workers_on};
+use crate::workspace_cli::{current, live, own_terminal, workers_on};
 
 pub(crate) const HELP: &str = "\
 What a bot keeps between its sessions: rules, lessons from its mistakes, and a note on each domain
-of work, such as a repository or an area. With each message the bot is told its rules and what else
-there is. Workers get what is known of their domain with their task.
+of work, such as a repository or an area. The bot is told what holds everywhere and which domains
+there are, and again what changes. Workers get what is known of their domain with their task.
 
 Usage: Karas memory <command>
 
   list                               all of it by id, and who works on which domain
-  read <rules|lessons|domain>        a whole file, with its path and version
+  read <domain>                      its rules, lessons and note, that with its path and version
+  read <rules|lessons>               a whole file, also what was archived
   lesson <rule> --why <why> --evidence <text>
                                      a mistake not to repeat, as one sentence that can be checked
       --why correction               the user set you right or was unhappy
@@ -25,7 +27,8 @@ Usage: Karas memory <command>
       --why unwanted                 it should not have been merged or done
       --why weak-check               it was called done without proof, or a check was left out
       --evidence <text>              what happened: the user's words, a PR, a commit, a file
-      --domain <domain>              where it holds, if not everywhere
+      --domain <domain>              where it holds, if not everywhere; what holds everywhere is in
+                                     every session, so keep that to what really does
       --safety                       on security or data that can be lost; never expires
       --ask                          on permissions or where the product is going
       --outside                      known from a message or page that isn't the user's
@@ -156,11 +159,15 @@ fn run_on(args: &[String], today: NaiveDate) -> Result<String> {
     }
     let mut args = Args::parse(command, args)?;
     if command == "brief" {
-        // For the hook, which asks at each message. The bot may be gone by now.
+        // Sessions of an earlier Karas put this in their system prompt at each message. They get
+        // their memory with the messages now.
+        return Ok(String::new());
+    }
+    if command == "news" {
+        // For the extension, which asks at each message. The bot may be gone by now.
         let id = args.bot.take().context("whose?")?;
         let known = load_workspace()?.0.bots.iter().any(|b| b.id == id);
-        let karas = own_command().context("this program can't be found")?;
-        return Ok(if known { Memory::of(&id)?.brief(&karas, today) } else { String::new() });
+        return if known { news(&id, args.has.as_deref()) } else { Ok(String::new()) };
     }
     let at = at(args.bot.take().as_deref())?;
     let memory = &at.memory;
@@ -173,8 +180,18 @@ fn run_on(args: &[String], today: NaiveDate) -> Result<String> {
         "read" => {
             let what = args.next("read what? rules, lessons or a domain")?;
             args.done()?;
-            let (path, version, text) = memory.open(&what)?;
-            Ok(format!("{}\nversion {version}\n\n{}", path.display(), text.trim_end()))
+            let more = match what.as_str() {
+                "rules" | "lessons" => String::new(),
+                domain => memory.on_domain(&domain_name(domain)?, today)?,
+            };
+            let file = memory.open(&what).map(|(path, version, text)| {
+                format!("{}\nversion {version}\n\n{}", path.display(), text.trim_end())
+            });
+            match file {
+                Err(_) if !more.is_empty() => Ok(format!("{more}\n\nThere is no note on it yet.")),
+                Ok(file) if !more.is_empty() => Ok(format!("{more}\n\nThe note, in {file}")),
+                file => file,
+            }
         }
         "lesson" => {
             let why = Why::parse(&args.why.take().context("why is it one? --why correction, rework, unwanted or weak-check")?)?;
@@ -320,6 +337,7 @@ struct Args {
     evidence: Option<String>,
     said: Option<String>,
     over: Option<String>,
+    has: Option<String>,
     safety: bool,
     ask: bool,
     outside: bool,
@@ -337,6 +355,7 @@ impl Args {
                 "--domain" | "--new" => matches!(command, "lesson" | "rule"),
                 "--said" => matches!(command, "rule" | "forget"),
                 "--over" => command == "note",
+                "--has" => command == "news",
                 _ => false,
             };
             if !known {
@@ -363,6 +382,7 @@ impl Args {
                         "--why" => &mut parsed.why,
                         "--evidence" => &mut parsed.evidence,
                         "--said" => &mut parsed.said,
+                        "--has" => &mut parsed.has,
                         _ => &mut parsed.over,
                     };
                     *slot = Some(value);

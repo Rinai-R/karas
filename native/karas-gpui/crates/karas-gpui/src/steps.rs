@@ -708,6 +708,18 @@ impl Steps<'_> {
         list.children(steps[hidden..].iter().map(|s| self.step(s, now_ms))).into_any_element()
     }
 
+    /// Whether the agent waits for one of the steps in view, whose spinner then says so. It goes on
+    /// by itself while subagents work in the background.
+    pub fn is_at_work(&self) -> bool {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.items.iter().rev().take(STEPS_SHOWN).any(|item| match &item.kind {
+            ChatItemKind::Tool(tc) if tc.done => false,
+            ChatItemKind::Tool(tc) if tc.agents.is_empty() => self.live,
+            ChatItemKind::Tool(tc) => tc.agents.iter().any(|a| a.runs(self.since, now_ms)),
+            _ => false,
+        })
+    }
+
     fn is_open(&self, key: &str, default: bool) -> (bool, bool) {
         resolve_open(self.open_state, key, default)
     }
