@@ -49,7 +49,7 @@ pub fn tr(lang: Lang, en: &'static str, zh: &'static str) -> &'static str {
 }
 
 /// What went wrong, in English and Chinese. Logs and the command line have it in English.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trouble(pub &'static str, pub &'static str);
 
 impl fmt::Display for Trouble {

@@ -5,11 +5,15 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
 
-use crate::herdr::{AgentStart, HerdrClient, HerdrSnapshot};
-use crate::workspace::{KarasWorkspace, arrange_workspaces, load_workspace, update_workspace};
+use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::transcript::{TranscriptLoad, TranscriptStore};
+use crate::workspace::{
+    KarasWorkspace, KarasWorkspaceFile, arrange_workspaces, load_workspace, partition_bot_panes,
+    update_workspace,
+};
 
 pub(crate) const HELP: &str = "\
 Create and arrange the workspaces in the Karas sidebar.
@@ -23,8 +27,12 @@ Usage: Karas workspace <command>
   remove <name>                     its sessions keep running
   add <name> [<terminal>...]        put sessions in it; without any, the one this runs in
   take <terminal>...                take sessions out of the workspace they were put in
-  run <name> [--agent <agent>] [--folder <dir>] [<task>]
-                                    start a session in it (default: omp, in its folder)
+  run <name> [<task>]               start a session in it; - reads the task from stdin
+      --agent <agent>               default: omp
+      --folder <dir>                default: the workspace's
+      --model <id>, --effort <level>
+                                    default: as in the session this runs in, if the agent is the
+                                    same, else the agent's own
 
 <terminal> is an address such as t7, as `list` prints it. Quote names with spaces.
 
@@ -50,7 +58,7 @@ pub fn run(args: &[String]) -> Result<String> {
     match command {
         "list" => {
             args.done()?;
-            list(&current()?.1)
+            list(&current()?.1, &load_workspace()?.0)
         }
         "create" => {
             let name = args.name()?;
@@ -106,7 +114,7 @@ pub fn run(args: &[String]) -> Result<String> {
                 move_to(&mut wf.workspaces, &snapshot, &name, position);
                 Ok(())
             })?;
-            list(&current()?.1)
+            list(&current()?.1, &load_workspace()?.0)
         }
         "remove" => {
             let name = args.name()?;
@@ -133,8 +141,7 @@ pub fn run(args: &[String]) -> Result<String> {
             find(&snapshot, &name)?;
             let mut terminals = args.rest();
             if terminals.is_empty() {
-                let own = std::env::var("HC_TERMINAL_ID").ok().filter(|id| !id.is_empty());
-                terminals.push(own.context("which sessions? this doesn't run in one")?);
+                terminals.push(own_terminal().context("which sessions? this doesn't run in one")?);
             }
             for terminal in &terminals {
                 client.set_workspace(live(&snapshot, terminal)?, &name)?;
@@ -161,18 +168,77 @@ pub fn run(args: &[String]) -> Result<String> {
             } else if cwd.is_empty() {
                 cwd = absolute(".")?;
             }
-            let start = AgentStart {
+            let mut start = AgentStart {
                 cwd,
                 agent: args.agent.take().unwrap_or_else(|| "omp".to_string()),
+                model: args.model.take().unwrap_or_default(),
+                effort: args.effort.take().unwrap_or_default(),
                 workspace: name.clone(),
                 task: args.rest().join(" "),
                 ..Default::default()
             };
+            if start.task == "-" {
+                start.task = std::io::read_to_string(std::io::stdin())?;
+            }
+            let own = own_terminal();
+            // A person at a shell isn't told what becomes of it.
+            let caller = snapshot.panes.iter().find(|p| Some(&p.address) == own.as_ref() && p.has_agent());
+            if let Some(caller) = caller {
+                start_from(caller, &mut start)?;
+                if load_workspace()?.0.bot_at(&caller.address).is_some() && !start.task.is_empty() {
+                    start.task += &format!(
+                        "\n\nWhen you are done or stuck, report with \
+                         `hc send {} '<result or blocker>'`: what you did, what you checked and \
+                         what is open.",
+                        caller.address
+                    );
+                }
+            }
             let address = client.run_agent(&start)?.address;
-            Ok(format!("started {address} in {name:?}"))
+            let or_default = |set: &str| if set.is_empty() { "default" } else { set }.to_string();
+            Ok(format!(
+                "started {address} in {name:?}: {}, model {}, effort {}",
+                start.agent,
+                or_default(&start.model),
+                or_default(&start.effort)
+            ))
         }
         other => bail!("unknown command {other:?}\n\n{HELP}"),
     }
+}
+
+/// The terminal this runs in.
+fn own_terminal() -> Option<String> {
+    std::env::var("HC_TERMINAL_ID").ok().filter(|id| !id.is_empty())
+}
+
+/// Has the session at work in `caller` start this one: it is its parent, Herdr shows both in the
+/// same space, and what wasn't chosen for this one is as it is there.
+fn start_from(caller: &HerdrPane, start: &mut AgentStart) -> Result<()> {
+    start.parent = caller.address.clone();
+    start.space = caller.space.clone();
+    let chosen = !start.model.is_empty() && !start.effort.is_empty();
+    if chosen || !start.agent.eq_ignore_ascii_case(caller.display_agent()) {
+        return Ok(());
+    }
+    // It runs on this machine, as this does.
+    let read = TranscriptStore::default().load(caller, 1, None, &|_, _| bail!("not on this machine"));
+    let settings = match read {
+        TranscriptLoad::Loaded(snapshot) => snapshot.settings,
+        _ => Default::default(),
+    };
+    if start.model.is_empty() {
+        ensure!(
+            !settings.model.is_empty(),
+            "can't tell which model this session uses; choose one with --model"
+        );
+        start.model = settings.model;
+    }
+    if start.effort.is_empty() {
+        start.effort =
+            if settings.effort_mode.is_empty() { settings.effort } else { settings.effort_mode };
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -180,6 +246,8 @@ struct Args {
     plain: std::collections::VecDeque<String>,
     folder: Option<String>,
     agent: Option<String>,
+    model: Option<String>,
+    effort: Option<String>,
 }
 
 impl Args {
@@ -190,6 +258,8 @@ impl Args {
             let slot = match arg.as_str() {
                 "--folder" => &mut parsed.folder,
                 "--agent" => &mut parsed.agent,
+                "--model" => &mut parsed.model,
+                "--effort" => &mut parsed.effort,
                 "--" => {
                     parsed.plain.extend(args.by_ref().cloned());
                     break;
@@ -222,7 +292,7 @@ impl Args {
         if let Some(extra) = self.plain.front() {
             bail!("unexpected {extra:?}; quote names with spaces");
         }
-        if self.folder.is_some() || self.agent.is_some() {
+        if [&self.folder, &self.agent, &self.model, &self.effort].iter().any(|o| o.is_some()) {
             bail!("this command takes no such option\n\n{HELP}");
         }
         Ok(())
@@ -261,7 +331,13 @@ fn absolute(folder: &str) -> Result<String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-fn list(snapshot: &HerdrSnapshot) -> Result<String> {
+fn list(snapshot: &HerdrSnapshot, file: &KarasWorkspaceFile) -> Result<String> {
+    let owned = partition_bot_panes(file, &snapshot.panes);
+    let bot_of = |pane: &HerdrPane| {
+        let home = |id: &str| owned.home_pane_by_bot.get(id) == Some(&pane.id);
+        let works = |id: &str| owned.worker_panes_by_bot.get(id).is_some_and(|w| w.contains(&pane.id));
+        file.bots.iter().find(|b| home(&b.id) || works(&b.id)).map(|b| b.name.as_str())
+    };
     let workspaces: Vec<_> = snapshot
         .workspaces
         .iter()
@@ -277,6 +353,7 @@ fn list(snapshot: &HerdrSnapshot) -> Result<String> {
                         "agent": p.display_agent(),
                         "status": p.status,
                         "folder": p.cwd,
+                        "bot": bot_of(p),
                     })
                 })
                 .collect();

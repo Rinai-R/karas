@@ -717,7 +717,7 @@ impl Shared {
             "bot.delete" => {
                 let id = text(params, "id")?;
                 update_workspace(|file| {
-                    file.bots.retain(|bot| bot.id != id);
+                    file.remove_bot(id);
                     Ok(())
                 })?;
                 Ok(Value::Null)
@@ -940,8 +940,7 @@ fn home(now: &Now) -> Value {
     // A side chat belongs to the session it is beside, and a plain terminal is no conversation.
     let shown = |pane: &&HerdrPane| pane.side_of.is_empty() && pane.has_agent();
     let panes: Vec<&HerdrPane> = now.sessions.panes.iter().filter(shown).collect();
-    let live: Vec<_> = panes.iter().map(|p| (p.id.clone(), p.address.clone())).collect();
-    let bots = partition_bot_panes(&now.workspace, &live);
+    let bots = partition_bot_panes(&now.workspace, panes.iter().copied());
     let owner = |pane: &HerdrPane| {
         let workers = bots.worker_panes_by_bot.iter();
         let of = |(bot, ids): (&String, &Vec<String>)| ids.contains(&pane.id).then(|| bot.clone());
@@ -1129,6 +1128,26 @@ mod tests {
         assert_eq!(update(4, &["e", "f!", "g", "h"]), told(4, 4, &["e", "f!", "g", "h"]));
         // Taken back, as when the user goes back in the conversation.
         assert_eq!(update(4, &["e"]), told(4, 5, &[]));
+    }
+
+    #[tokio::test]
+    async fn a_phone_hears_why_a_message_for_a_session_that_asks_was_not_sent() {
+        let (client, typed) = crate::asks::tests::holding("phone", Arc::new(true.into()), Value::Null);
+        // Nothing but its screen tells that it asks.
+        let pane = HerdrPane { address: "t1".into(), agent: "codex".into(), ..Default::default() };
+        let sessions = HerdrSnapshot { panes: vec![pane], ..Default::default() };
+        let (now, _) = state::channel(Now { client: Some(client), sessions, ..Now::default() });
+        let shared = Shared {
+            now,
+            transcripts: Arc::default(),
+            asked: Mutex::default(),
+            looks: AtomicBool::new(false),
+        };
+        let (mut request, _phone) = Request::alone();
+        let params = json!({ "session": "t1", "text": "hello" });
+        let err = shared.send(&mut request, &params).await.unwrap_err();
+        assert_eq!(refusal(&err)["zh"], crate::asks::ASKS.1);
+        assert!(typed.try_recv().is_err());
     }
 
     #[test]

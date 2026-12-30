@@ -139,6 +139,110 @@ fn a_long_message_from_another_session_is_folded_until_asked() {
 }
 
 #[test]
+fn what_is_selected_in_a_message_from_another_session_is_copied_as_it_was_sent() {
+    e2e(a_busy_session, |t| {
+        t.open_session("t1");
+        t.until_text("好的，马上用上。");
+        t.until("four cards", |t| cards(t).len() == 4);
+        t.run(500);
+        let copied = |t: &mut E2e, from: Point<Pixels>, to: Point<Pixels>| {
+            t.drag(from, to);
+            t.keys("cmd-c");
+            t.clipboard()
+        };
+        // Within what shows of a folded one: its second line, without what is hidden.
+        let words = t.text_bounds("# 目标");
+        let line = words.size.height / 4.0;
+        let at = |n: f32| words.top() + line * (n + 0.5);
+        let second = "给旅行网站加一个行程页，按天列出要去的地方。";
+        let end = words.right() - px(2.0);
+        assert_eq!(copied(t, point(words.left() + px(1.0), at(1.0)), point(end, at(1.0))), second);
+        t.until("what is offered for it", |t| t.sees("selection-bar"));
+        t.shot("folded");
+
+        // Below the card is the answer, not the hidden rest. From before the card to there, all of
+        // it is taken along.
+        let answer = t.text_bounds("收到，我先写数据");
+        assert!(answer.top() > words.bottom());
+        let own = t.text_bounds("先看看这个项目");
+        let all = copied(
+            t,
+            point(own.left() + px(1.0), own.center().y),
+            point(answer.right() - px(1.0), answer.bottom() - px(4.0)),
+        );
+        assert!(all.contains(TASK), "{all}");
+        assert!(all.starts_with("先看看") && all.ends_with("再写页面。"), "{all}");
+        let answer_alone = copied(
+            t,
+            point(answer.left() + px(1.0), answer.center().y),
+            point(answer.right() - px(1.0), answer.center().y),
+        );
+        assert_eq!(answer_alone, "收到，我先写数据，再写页面。");
+
+        t.click_at(point(answer.right() - px(4.0), answer.bottom() + px(6.0)));
+        let more = t.all("more-hc-").remove(0);
+        t.click(&more);
+        t.run(800);
+        t.wheel(4000.0);
+        t.run(300);
+        let words = t.text_bounds("# 目标");
+        let row = line;
+        assert!(words.size.height > row * 15.0, "{words:?}");
+        let at = |n: f32| words.top() + row * (n + 0.5);
+        let some = copied(t, point(words.left() + px(1.0), at(3.0)), point(end, at(5.0)));
+        assert_eq!(some, "# 要求\n- 每天一张卡片，写清时间、地点和怎么去。\n- 手机上一列，电脑上两列。");
+        t.shot("open");
+    });
+}
+
+/// Nobody filed the worker under the bot: it is there because the bot started it.
+#[test]
+fn what_a_worker_reports_to_its_bot_goes_by_the_workers_own_name() {
+    let working = |core: &FakeCore| {
+        let bot = core.add_session("omp", "plans");
+        let cwd = PathBuf::from(core.terminal(&bot)["cwd"].as_str().unwrap());
+        let config = cwd.parent().unwrap().join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        let workspace = json!({
+            "bots": [{ "id": "ann", "name": "小安", "mascot": "J1" }],
+            "sessions": [{ "id": "s", "owner": "ann", "home": true, "address": bot, "created": 1 }],
+        });
+        std::fs::write(config.join("workspace.json"), workspace.to_string()).unwrap();
+        let worker = core.add_child(&bot, "omp", "trip");
+        core.set(&worker, "title", json!("旅行网站"));
+        core.record(&worker, json!({ "role": "user", "content": "<hc from=\"t1\">加一个行程页。</hc>" }));
+        core.reply(&worker, "加好了。");
+        told(core, "<hc from=\"t2\">行程页做完了，测试通过。</hc>");
+        core.reply(&bot, "收到，我来核对。");
+    };
+    e2e(working, |t| {
+        t.click("sb-bot-ann");
+        t.until_text("收到，我来核对。");
+        t.until("its card", |t| cards(t).len() == 1);
+        assert_eq!(t.all("hc-name-"), ["hc-name-旅行网站"]);
+        t.run(500);
+        t.shot("report");
+        let from = cards(t)[0].0.replace("hc-card-", "hc-from-");
+        t.click(&from);
+        t.until("the worker", |t| t.is_open("t2"));
+        t.until("who gave it the work", |t| t.all("hc-name-") == ["hc-name-小安"]);
+        t.run(500);
+        // Its row shows, though the bot was folded.
+        assert_eq!(t.row("t2").as_deref(), Some("sb-pane-hc:t2"));
+        let row = t.bounds("sb-active-row");
+        assert!(row.top() >= t.bounds("sb-bot-ann").bottom());
+        assert!(row.bottom() <= t.bounds("sb-chats-new-btn").top());
+        t.shot("worker");
+
+        let from = cards(t)[0].0.replace("hc-card-", "hc-from-");
+        t.click(&from);
+        t.until("the bot", |t| t.is_open("t1"));
+        t.run(500);
+        assert_eq!(t.bounds("sb-active-row"), t.bounds("sb-bot-ann"));
+    });
+}
+
+#[test]
 fn the_name_on_a_message_opens_the_session_it_is_from() {
     e2e(a_busy_session, |t| {
         t.open_session("t1");

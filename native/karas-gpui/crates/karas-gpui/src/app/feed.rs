@@ -11,7 +11,7 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::tr;
+use karas_core::i18n::{Trouble, tr};
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::sessions::Field;
 use karas_core::transcript::{
@@ -447,7 +447,11 @@ impl KarasApp {
     /// Says what went wrong until something else is said. The log keeps it.
     pub(super) fn show_error(&mut self, what: &str, err: &anyhow::Error, cx: &mut Context<Self>) {
         log::warn!("{what}: {err:#}");
-        self.status_banner = Some(format!("{what}: {err}"));
+        let why = match err.downcast_ref::<Trouble>() {
+            Some(Trouble(en, zh)) => tr(self.lang, en, zh).to_string(),
+            None => err.to_string(),
+        };
+        self.status_banner = Some(format!("{what}: {why}"));
         cx.notify();
     }
 

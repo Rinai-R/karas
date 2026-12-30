@@ -144,6 +144,9 @@ pub struct TodoItem {
 pub struct AgentSettings {
     pub model: String,
     pub effort: String,
+    /// What omp was set to where that is no level, such as `auto` or `off`, and `effort` what it
+    /// came to.
+    pub effort_mode: String,
     pub cwd: String,
     pub git_branch: String,
     pub permission_mode: String,
@@ -1338,6 +1341,9 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
             "thinking_level_change" => {
                 if let Some(lvl) = non_empty_str(e.get("thinkingLevel")) {
                     apply_pi_effort(settings, &lvl);
+                    let set = non_empty_str(e.get("configured")).unwrap_or(lvl).to_ascii_lowercase();
+                    settings.effort_mode =
+                        if matches!(set.as_str(), "auto" | "off") { set } else { String::new() };
                 }
             }
             // omp notes when a call really begins: its message is only written once complete.

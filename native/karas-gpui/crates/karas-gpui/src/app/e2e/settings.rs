@@ -189,7 +189,7 @@ fn a_skill_that_is_off_is_kept_from_new_sessions() {
             t.keys("enter");
             t.until("the new session", |t| t.core.calls("terminal.run").len() > before);
             t.until("the picker to go", |t| !t.sees("new-chat-card"));
-            t.core.calls("terminal.run").pop().unwrap()["argv"].to_string()
+            core::note_of(&t.core.calls("terminal.run").pop().unwrap())
         };
         let all = told(t);
         assert!(all.contains("- openui:") && all.contains("- diagrams:"), "{all}");

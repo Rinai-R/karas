@@ -28,6 +28,8 @@ struct State {
     calls: Vec<(String, Value)>,
     /// What to answer a method with instead, once.
     failures: HashMap<String, String>,
+    /// The next message stays in the input of the agent it is for.
+    deaf: bool,
     screens: HashMap<String, Screen>,
     records: u64,
     /// How many events there were, and who hears them.
@@ -66,6 +68,14 @@ impl Screen {
     }
 }
 
+/// What the agent that `run` started is told besides its task, also if that is in a file.
+pub fn note_of(run: &Value) -> String {
+    let argv = run["argv"].as_array().unwrap();
+    let at = argv.iter().position(|arg| arg == "--append-system-prompt").expect("it is told something");
+    let note = argv[at + 1].as_str().unwrap();
+    fs::read_to_string(note).unwrap_or_else(|_| note.to_string())
+}
+
 #[derive(Clone)]
 pub struct FakeCore(Arc<Mutex<State>>);
 
@@ -93,6 +103,13 @@ impl FakeCore {
         self.start(&json!({ "argv": [agent], "cwd": cwd }))
     }
 
+    /// A session that the one at `parent` started with `hc run`.
+    pub fn add_child(&self, parent: &str, agent: &str, folder: &str) -> String {
+        let cwd = self.0.lock().home.join(folder);
+        fs::create_dir_all(&cwd).unwrap();
+        self.start(&json!({ "argv": [agent], "cwd": cwd, "parent": parent }))
+    }
+
     /// A session on another machine called `box`, whose home is the folder `box` of this one.
     pub fn add_far_session(&self, agent: &str, folder: &str) -> String {
         let cwd = self.0.lock().home.join("box").join(folder);
@@ -117,6 +134,7 @@ impl FakeCore {
             "agent": agent,
             "cwd": params["cwd"],
             "labels": params.get("labels").cloned().unwrap_or(json!({})),
+            "parent": params["parent"],
             "state": "live",
             "status": { "state": "idle" },
             "turn": 0,
@@ -126,9 +144,15 @@ impl FakeCore {
         state.screens.insert(address.clone(), Screen { size: (80, 24), ..Default::default() });
         let record = state.terminals[state.terminals.len() - 1].clone();
         state.tell("created", Some(&address), record);
-        // The first message comes last, after the options and their values.
-        let task = (argv.len() > 1 && params["keep"] != true).then(|| argv[argv.len() - 1].trim());
-        let task = task.map(str::to_string);
+        // The first message is what neither is an option nor its value.
+        let (mut words, mut task) = (argv.iter().skip(1), None);
+        while let Some(word) = words.next() {
+            if word.starts_with('-') {
+                words.next();
+            } else {
+                task = Some(word.trim().to_string());
+            }
+        }
         drop(state);
         if let Some(task) = task {
             self.told(&address, &task);
@@ -142,7 +166,10 @@ impl FakeCore {
             return;
         }
         self.record(address, json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
-        self.set(address, "status", json!({ "state": "working" }));
+        // Some agents never say what they do.
+        if !self.terminal(address)["status"].is_null() {
+            self.set(address, "status", json!({ "state": "working" }));
+        }
     }
 
     /// The agent answers and is done.
@@ -285,6 +312,27 @@ impl FakeCore {
     /// Makes the next call of `method` fail.
     pub fn fail_next(&self, method: &str, message: &str) {
         self.0.lock().failures.insert(method.to_string(), message.to_string());
+    }
+
+    /// Its agent runs for long and never says what it does, as omp's settings may have it.
+    pub fn never_reports(&self, address: &str) {
+        // The first process is as old as the computer is up.
+        self.set(address, "foreground", json!({ "name": "omp", "pid": 1 }));
+        self.set(address, "reports", json!(false));
+        self.set(address, "status", Value::Null);
+    }
+
+    /// omp says what it does once it takes input. Others, such as Codex, may never say.
+    fn is_starting(&self, address: &str) -> bool {
+        let terminal = self.terminal(address);
+        terminal["status"].is_null()
+            && terminal["reports"] != false
+            && (terminal["agent"] == "omp" || terminal["foreground"]["name"] == "omp")
+    }
+
+    /// Has the agent that gets the next message leave it in its input.
+    pub fn ignore_next_message(&self) {
+        self.0.lock().deaf = true;
     }
 
     /// The program in the terminal prints this.
@@ -472,16 +520,31 @@ impl FakeCore {
             }
             "terminal.send" => {
                 let (turn, text) = (self.terminal(&address)["turn"].clone(), params["text"].as_str().unwrap());
+                let status = self.terminal(&address)["status"].clone();
+                let mut started = Value::Null;
                 if self.terminal(&address)["foreground"]["name"] == "zsh" {
                     // The shell starts an agent. What else it is told is no message to one.
                     if text.starts_with(" 'omp' '--resume' ") {
                         self.set(&address, "foreground", json!({ "name": "omp" }));
-                        self.set(&address, "status", json!({ "state": "idle" }));
+                        let core = self.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(700));
+                            core.set(&address, "status", json!({ "state": "idle" }));
+                        });
                     }
+                } else if self.is_starting(&address) {
+                    // It leaves it in its input.
+                } else if std::mem::take(&mut self.0.lock().deaf) {
+                    started = json!(false);
                 } else {
                     self.told(&address, text);
+                    // The core takes one that says nothing for idle if another in the same terminal
+                    // had told what it does.
+                    if status.is_null() && self.terminal(&address)["reported"] == true {
+                        started = json!(false);
+                    }
                 }
-                json!({ "turn": turn })
+                json!({ "turn": turn, "status": status["state"], "started": started })
             }
             "terminal.label" => {
                 let mut labels = self.terminal(&address)["labels"].clone();

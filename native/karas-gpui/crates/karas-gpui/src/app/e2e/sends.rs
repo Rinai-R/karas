@@ -3,6 +3,7 @@ use serde_json::json;
 
 use super::*;
 use crate::app::sends::Answer;
+use crate::composer_extras::QueuedPrompt;
 
 const QUESTION: &str = "Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel";
 
@@ -177,6 +178,84 @@ fn a_message_waits_for_a_question_and_for_a_session_that_does_not_show_it_was_to
     });
 }
 
+// As Codex 0.155.1 shows it, which never reports a state.
+const APPROVAL: &str = "• Running touch a\n\n\n  Would you like to run the following command?\n\n  \
+    $ touch a\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  \
+    Press enter to confirm or esc to cancel";
+const TALK: &str = "• Would you like to:\n\n  1. Keep it\n  2. Drop it\n\n  Press enter to confirm or esc \
+    to cancel, it says.\n\n\n› Ask Codex to do anything\n\n  gpt-6-astra default · ~/work";
+
+#[test]
+fn a_session_that_reports_nothing_shows_its_question_and_messages_wait() {
+    let silent = |core: &FakeCore| {
+        let address = core.add_session("codex", "work");
+        core.set(&address, "status", json!(null));
+    };
+    e2e(silent, |t| {
+        t.open_session("t1");
+        t.core.set("t1", "screen", json!(APPROVAL));
+        t.core.set("t1", "title", json!("[ ! ] Action Required | work"));
+        t.bounds("prompt-opt-1");
+        t.until("it to need the user", |t| t.sees("sb-need-hc:t1"));
+        t.send("hello");
+        t.run(1200);
+        assert!(sent(t).is_empty(), "it would have approved the command");
+        assert_eq!(queued(t), 1);
+        t.shot("asks");
+        t.click("prompt-opt-1");
+        t.until("the answer", |t| t.core.calls("terminal.keys").len() == 1);
+        assert_eq!(t.core.calls("terminal.keys")[0]["keys"], json!(["2"]));
+        t.core.set("t1", "screen", json!(TALK));
+        t.core.set("t1", "title", json!("work"));
+        t.until("the message", |t| sent(t) == ["hello"]);
+        assert_eq!(queued(t), 0);
+    });
+}
+
+#[test]
+fn a_message_never_answers_a_question_only_the_screen_shows() {
+    let silent = |core: &FakeCore| {
+        for agent in ["codex", "omp"] {
+            let address = core.add_session(agent, "work");
+            core.set(&address, "status", json!(null));
+            core.set(&address, "screen", json!(APPROVAL));
+        }
+    };
+    e2e(silent, |t| {
+        t.open_session("t1");
+        t.send("hello");
+        t.until("it to come back", |t| written(t) == "hello");
+        let banner = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        assert!(banner.contains("waiting for your approval"), "{banner:?}");
+        t.bounds("prompt-opt-1");
+        t.shot("back");
+
+        // Nor does one that waited and goes by itself. It is first in line again.
+        t.app(|app, cx| {
+            let waits = QueuedPrompt { id: "q".into(), text: "later".into(), attachments: Vec::new() };
+            app.queued_prompts.insert("hc:t1".into(), vec![waits]);
+            app.send_queued(cx);
+        });
+        t.until("it to be held", |t| t.sees("queue-resume") && queued(t) == 1);
+        assert!(sent(t).is_empty());
+        // What an agent says about a question is none.
+        t.core.set("t1", "screen", json!(TALK));
+        t.click("queue-resume");
+        t.until("it to go", |t| sent(t) == ["later"]);
+
+        // omp has pictures pasted before the message.
+        t.open_session("t2");
+        let file = t.home.join("shot.png");
+        std::fs::write(&file, "picture").unwrap();
+        t.app(|app, cx| app.attach_files(vec![file], cx));
+        t.until("the file", |t| t.all("att-chip-").len() == 1);
+        t.send("look");
+        t.until("both to come back", |t| written(t) == "look" && t.all("att-chip-").len() == 1);
+        assert_eq!((t.core.pasted("t2"), sent(t).len()), (String::new(), 1));
+        assert!(t.core.calls("terminal.keys").is_empty());
+    });
+}
+
 #[test]
 fn a_bot_that_was_put_to_sleep_wakes_up_for_a_message() {
     let asleep = |core: &FakeCore| {
@@ -203,10 +282,108 @@ fn a_bot_that_was_put_to_sleep_wakes_up_for_a_message() {
         t.until("both", |t| sent(t).len() == 2);
         // The shell is told to start the agent, as the bot it was, and the agent gets the message.
         let sent = sent(t);
-        assert!(sent[0].starts_with(" 'omp' '--resume' 'session_t1' '--append-system-prompt' "));
-        assert!(sent[0].contains(r"Don'\''t rush."), "{}", sent[0]);
+        let told = sent[0].strip_prefix(" 'omp' '--resume' 'session_t1' '--append-system-prompt' '");
+        let file = told.unwrap().split('\'').next().unwrap();
+        assert!(std::fs::read_to_string(file).unwrap().starts_with("Don't rush.\n\n"));
         assert_eq!(sent[1], "rm -rf notes");
+        t.until("it to work on it", |t| t.sees("cmp-stop-btn"));
         t.core.reply("t1", "Which ones?");
         t.until_text("Which ones?");
+    });
+}
+
+#[test]
+fn a_message_waits_until_an_agent_that_the_core_started_again_takes_it() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        t.core.set("t1", "labels", json!({ "karas.session": "omp:id:session_t1" }));
+        let script = "exec \"$1\" __resume \"$2\" --first";
+        let shell = json!({ "name": "zsh", "argv": ["/bin/zsh", "-lic", script, "/bin/zsh", "/hc", "/r"] });
+        t.core.set("t1", "status", serde_json::Value::Null);
+        t.core.set("t1", "agent", json!("zsh"));
+        t.core.set("t1", "argv", json!(["/bin/zsh", "-l"]));
+        t.core.set("t1", "foreground", shell);
+        // From another thread, as the test stands still while the message waits.
+        let core = t.core.clone();
+        let too_early = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            core.set("t1", "foreground", json!({ "name": "omp" }));
+            std::thread::sleep(Duration::from_millis(700));
+            let too_early = core.calls("terminal.send");
+            core.set("t1", "status", json!({ "state": "idle" }));
+            too_early
+        });
+        t.send("Go on.");
+        t.until("it to work on it", |t| t.sees("cmp-stop-btn"));
+        assert_eq!(too_early.join().unwrap(), Vec::<serde_json::Value>::new());
+        assert_eq!(sent(t), ["Go on."]);
+    });
+}
+
+#[test]
+fn an_omp_that_never_says_what_it_does_gets_messages_unless_it_asks() {
+    e2e(two_sessions, |t| {
+        t.core.never_reports("t1");
+        t.core.set("t1", "screen", json!(APPROVAL));
+        t.open_session("t1");
+        t.send("hello");
+        t.until("it to come back", |t| written(t) == "hello");
+        let banner = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        assert!(banner.contains("waiting for your approval"), "{banner:?}");
+        assert!(sent(t).is_empty(), "it would have approved the command");
+
+        t.core.set("t1", "screen", json!(TALK));
+        t.keys("enter");
+        t.until("it to go", |t| sent(t) == ["hello"]);
+        t.until_text("hello");
+        t.run(1000);
+        assert_eq!(written(t), "");
+
+        // One that only starts may ask something, too, such as whether it trusts the folder.
+        t.core.set("t2", "status", json!(null));
+        t.core.set("t2", "screen", json!(APPROVAL));
+        t.open_session("t2");
+        t.send("and you?");
+        t.until("it to come back", |t| written(t) == "and you?");
+        let banner = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        assert!(banner.contains("waiting for your approval"), "{banner:?}");
+        assert_eq!(sent(t), ["hello"]);
+    });
+}
+
+#[test]
+fn a_silent_agent_is_not_said_to_have_missed_a_message() {
+    let after_another = |core: &FakeCore| {
+        let address = core.add_session("codex", "work");
+        core.set(&address, "status", json!(null));
+        core.set(&address, "reported", json!(true));
+        core.set(&address, "screen", json!(TALK));
+    };
+    e2e(after_another, |t| {
+        t.open_session("t1");
+        t.send("hello");
+        t.until("it to go", |t| sent(t) == ["hello"]);
+        // For longer than one that does tell is watched.
+        t.run(6500);
+        assert_eq!((written(t).as_str(), sent(t).len()), ("", 1));
+        assert_eq!(t.app(|app, _| app.status_banner.clone()), None);
+    });
+}
+
+#[test]
+fn a_message_that_stays_in_the_input_of_the_agent_is_not_shown_as_sent() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        // It says this, and asks nothing.
+        t.core.set("t1", "screen", json!(QUESTION));
+        t.core.ignore_next_message();
+        t.send("Paint the fence.");
+        t.until("it to come back", |t| written(t) == "Paint the fence.");
+        let said = t.app(|app, _| app.status_banner.clone().unwrap());
+        assert!(said.contains("input of its terminal"), "{said}");
+        assert!(!t.sees("cmp-stop-btn"));
+        assert!(!t.sees("prompt-opt-1"), "taken for a question");
+        t.shot("back");
+        assert_eq!(sent(t).len(), 1, "it was sent again");
     });
 }

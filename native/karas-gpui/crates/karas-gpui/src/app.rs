@@ -277,12 +277,7 @@ impl KarasApp {
         let sessions = Sessions::new(told, &workspace.workspaces);
         let snapshot = sessions.snapshot();
 
-        let live_pairs: Vec<(String, String)> = snapshot
-            .panes
-            .iter()
-            .map(|p| (p.id.clone(), p.address.clone()))
-            .collect();
-        let partition = partition_bot_panes(&workspace, &live_pairs);
+        let partition = partition_bot_panes(&workspace, &snapshot.panes);
         let active_pane_id = snapshot.panes.first().map(|p| p.id.clone());
 
         let terminal_view = cx.new(|cx| GhosttyTerminalView::new(herdr.clone(), &cfg, theme, cx));
@@ -963,11 +958,18 @@ impl KarasApp {
     }
 
     fn recompute_partition(&mut self) {
-        let live_pairs: Vec<(String, String)> = self.sessions.snapshot().panes
-            .iter()
-            .map(|p| (p.id.clone(), p.address.clone()))
-            .collect();
-        self.partition = partition_bot_panes(&self.workspace, &live_pairs);
+        /// How long a session counts as just started.
+        const NEW_MS: i64 = 60_000;
+        let panes = &self.sessions.snapshot().panes;
+        let before = std::mem::replace(&mut self.partition, partition_bot_panes(&self.workspace, panes));
+        // A worker that a bot just started is seen, even if the bot was folded.
+        let since = chrono::Utc::now().timestamp_millis() - NEW_MS;
+        let is_new = |id: &String| {
+            !before.owned_panes.contains(id)
+                && panes.iter().any(|p| p.id == *id && p.created_ms > since)
+        };
+        let started = self.partition.worker_panes_by_bot.iter().filter(|(_, ids)| ids.iter().any(is_new));
+        self.expanded_bots.extend(started.map(|(bot, _)| bot.clone()));
         // Members' sessions are listed with their topic, not among the chats.
         let in_topics: Vec<String> = self.sessions.snapshot().panes
             .iter()
@@ -1298,8 +1300,14 @@ impl KarasApp {
             self.share_seen(cx);
         }
 
+        // Its row shows, wherever it was opened from: a bot's own is the bot, a worker's is under it.
+        let homes = &self.partition.home_pane_by_bot;
+        self.active_bot_id = homes.iter().find(|(_, id)| **id == pane_id).map(|(bot, _)| bot.clone());
+        let mut workers = self.partition.worker_panes_by_bot.iter();
+        if let Some((bot, _)) = workers.find(|(_, ids)| ids.contains(&pane_id)) {
+            self.expanded_bots.insert(bot.clone());
+        }
         self.active_pane_id = Some(pane_id);
-        self.active_bot_id = None;
         self.model_menu_open = false;
         self.effort_menu_open = false;
         self.chat_visible_limit = 80;

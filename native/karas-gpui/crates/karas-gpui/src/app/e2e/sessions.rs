@@ -212,7 +212,6 @@ fn a_bot_is_talked_to_right_away_and_its_first_message_starts_its_session() {
         let argv = t.core.calls("terminal.run")[0]["argv"].clone();
         let argv: Vec<_> = argv.as_array().unwrap().iter().filter_map(|a| a.as_str()).collect();
         assert_eq!(argv[..3], ["omp", "--model", "fake/small"]);
-        assert!(argv.iter().any(|a| a.contains("Answer in rhymes.")));
         assert_eq!(argv.last(), Some(&"Tell me about rain."));
         t.until_text("Tell me about rain.");
         t.core.reply("t3", "It falls, again.");
@@ -228,6 +227,168 @@ fn a_bot_is_talked_to_right_away_and_its_first_message_starts_its_session() {
         t.run(1200);
         assert_eq!(t.bounds("sb-active-row"), t.bounds(&format!("sb-bot-{bot}")));
         assert_eq!(t.core.calls("terminal.run").len(), 1);
+    });
+}
+
+/// A bot at work in `t3`. Returns its id.
+fn working_bot(t: &mut E2e) -> String {
+    let bot = add_bot(t);
+    t.click(&format!("sb-bot-{bot}"));
+    t.send("Tell me about rain.");
+    t.until("its session", |t| t.is_open("t3"));
+    t.core.reply("t3", "It falls, again.");
+    t.until_text("It falls, again.");
+    bot
+}
+
+fn words(run: &serde_json::Value) -> Vec<String> {
+    run["argv"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn what_a_bot_starts_is_listed_under_it_until_it_is_moved_to_the_chats() {
+    e2e(two_sessions, |t| {
+        let bot = working_bot(t);
+        let fold = format!("sb-bot-exp-{bot}");
+        assert!(!t.sees(&fold));
+        // As with `hc run`: Karas only learns who started it.
+        let workers = [t.core.add_child("t3", "claude", "gamma"), t.core.add_child("t3", "omp", "gamma")];
+        t.until("both, though the bot was folded", |t| workers.iter().all(|w| t.row(w).is_some()));
+        // The rows glide to their places.
+        t.run(600);
+        let bot_row = t.bounds(&format!("sb-bot-{bot}"));
+        let chats = t.bounds("sb-chats-new-btn");
+        for worker in &workers {
+            let row = t.row(worker).unwrap();
+            let row = t.bounds(&row);
+            assert!(row.top() >= bot_row.bottom() && row.bottom() <= chats.top());
+        }
+        t.shot("workers");
+
+        let row = t.row(&workers[0]).unwrap();
+        t.hover(&row);
+        t.press(MouseButton::Right, 1);
+        t.release(MouseButton::Right, 1);
+        t.click("sb-ctx-out");
+        let in_chats = |t: &mut E2e| {
+            let row = t.row(&workers[0]).unwrap();
+            t.bounds(&row).top() > t.bounds("sb-chats-new-btn").bottom()
+        };
+        t.until("it among the chats", in_chats);
+        // Nothing the core tells of it later brings it back, nor does the bot's next worker.
+        t.core.reply(&workers[0], "Done.");
+        let next = t.core.add_child("t3", "omp", "gamma");
+        t.until("the next worker", |t| t.row(&next).is_some());
+        t.run(1200);
+        assert!(in_chats(t));
+        t.shot("moved");
+        t.click(&fold);
+        t.until("the workers to fold away", |t| t.row(&workers[1]).is_none() && t.row(&next).is_none());
+        assert!(in_chats(t));
+        // It is written down, so a Karas that starts later leaves it there, too.
+        let file = karas_core::workspace::load_workspace().unwrap().0;
+        let record = file.sessions.iter().find(|s| s.address == workers[0]).unwrap();
+        assert_eq!(record.owner, "");
+    });
+}
+
+#[test]
+fn a_worker_joins_its_bot_in_herdr_and_keeps_its_model() {
+    e2e(two_sessions, |t| {
+        working_bot(t);
+        t.core.append("t3", json!({
+            "type": "thinking_level_change", "thinkingLevel": "low", "configured": "auto",
+        }));
+        t.core.set("t3", "labels", json!({ "herdr.space": "sp1", "herdr.tab": "tb1" }));
+        // This process is the test's own.
+        unsafe { std::env::set_var("HC_TERMINAL_ID", "t3") };
+        let start = |args: &[&str]| {
+            let args = ["run", "alpha"].iter().chain(args).map(|a| a.to_string()).collect::<Vec<_>>();
+            karas_core::workspace_cli::run(&args)
+        };
+        let said = start(&["Fix the roof."]).unwrap();
+        assert!(said.contains("t4") && said.contains("fake/large"), "{said}");
+        start(&["--model", "fake/small", "--effort", "high", "Paint it."]).unwrap();
+        start(&["--agent", "claude", "Look at it."]).unwrap();
+        t.until("the workers under the bot", |t| ["t4", "t5", "t6"].iter().all(|w| t.row(w).is_some()));
+        t.app(|app, _| {
+            let bot = &app.workspace.bots[0].id;
+            assert_eq!(app.partition.worker_panes_by_bot[bot], ["hc:t4", "hc:t5", "hc:t6"]);
+        });
+
+        let runs = t.core.calls("terminal.run");
+        for run in &runs[1..] {
+            assert_eq!((&run["parent"], &run["outlive_parent"]), (&json!("t3"), &json!(true)));
+            // The space, but a tab of its own.
+            assert_eq!(run["labels"]["herdr.space"], "sp1");
+            assert!(run["labels"]["herdr.tab"].is_null());
+            assert!(words(run).last().unwrap().contains("hc send t3 "));
+        }
+        assert_eq!(words(&runs[1])[..5], ["omp", "--model", "fake/large", "--thinking", "auto"]);
+        assert_eq!(words(&runs[2])[..5], ["omp", "--model", "fake/small", "--thinking", "high"]);
+        assert!(!words(&runs[3]).contains(&"--model".to_string()));
+
+        // Only the bot is told to lead, after what the user wrote for it.
+        let told = core::note_of(&runs[0]);
+        assert!(told.starts_with("Answer in rhymes.\n\n") && told.contains("workers do the work"));
+        assert!(!core::note_of(&runs[1]).contains("workers do the work"));
+        for note in std::fs::read_dir(t.home.join("config/notes")).unwrap() {
+            let mode = note.unwrap().metadata().unwrap().permissions();
+            assert_eq!(std::os::unix::fs::PermissionsExt::mode(&mode) & 0o777, 0o600);
+        }
+        // The core starts omp again after a loss only if none of its options has several lines, and
+        // the task is no option.
+        for run in runs.iter().filter(|run| words(run)[0] == "omp") {
+            assert_eq!(run["keep"], true);
+            let words = words(run);
+            assert!(!words[..words.len() - 1].iter().any(|w| w.contains('\n')));
+        }
+
+        // Rather than with another model than the bot's.
+        std::fs::remove_dir_all(t.home.join(".omp")).unwrap();
+        assert!(start(&["And now?"]).unwrap_err().to_string().contains("--model"));
+        assert_eq!(t.core.calls("terminal.run").len(), 4);
+    });
+}
+
+#[test]
+fn a_worker_gets_the_model_of_the_conversation_its_bot_is_in_not_of_an_earlier_one() {
+    e2e(two_sessions, |t| {
+        let folder = t.home.join(".omp/agent/sessions/-work");
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |id: &str, model: &str| {
+            let head = json!({ "type": "session", "version": 3, "id": id, "cwd": t.home.join("work") });
+            let set = json!({ "type": "model_change", "id": "m", "model": model });
+            let file = folder.join(format!("2026-12-27T08-11-01-002Z_{id}.jsonl"));
+            std::fs::write(&file, format!("{head}\n{set}\n")).unwrap();
+            file
+        };
+        let (before, now) =
+            ("01a2b29d-cb13-7540-8cf3-000000000001", "01a2ac40-da0a-72cc-adcc-000000000002");
+        write(before, "fake/small");
+        let omp = Holder::of(&write(now, "fake/large"));
+        let bot = t.core.add_session("omp", "work");
+        t.core.set(&bot, "labels", json!({ "alma.session": format!("omp:id:{before}") }));
+        t.core.set(&bot, "foreground", json!({ "name": "omp", "argv": ["omp"], "pid": omp.0.id() }));
+        // This process is the test's own.
+        unsafe { std::env::set_var("HC_TERMINAL_ID", &bot) };
+        let said = karas_core::workspace_cli::run(&["run", "alpha", "Go."].map(String::from)).unwrap();
+        assert!(said.contains("fake/large"), "{said}");
+    });
+}
+
+#[test]
+fn a_prompt_that_would_be_changed_in_a_file_is_given_as_it_is() {
+    e2e(two_sessions, |t| {
+        let bot = add_bot(t);
+        t.app(|app, cx| {
+            app.change_workspace(cx, |file| file.bots[0].base_prompt = "Follow @~/rules.md.".into());
+        });
+        t.click(&format!("sb-bot-{bot}"));
+        t.send("Hello.");
+        t.until("its session", |t| t.is_open("t3"));
+        let run = words(&t.core.calls("terminal.run")[0]);
+        assert!(run.iter().any(|w| w.starts_with("Follow @~/rules.md.\n\n")));
     });
 }
 
