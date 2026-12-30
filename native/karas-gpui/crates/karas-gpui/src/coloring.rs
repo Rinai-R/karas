@@ -1,10 +1,10 @@
-//! When code gets its colours. Reading a grammar takes about 10 ms for each kilobyte of TypeScript,
-//! so only a little is coloured while a frame is drawn. The rest shows plain and gets its colours
-//! from the background.
+//! When code gets its colours. That takes 10 ms for each kilobyte of TypeScript, and a quarter of
+//! a second the first time, so it is only done in the background. A frame waits a little for what
+//! is short, and shows plain what isn't done by then.
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, mpsc};
 use std::time::{Duration, Instant};
 
 use gpui::{IntoElement, SharedString, Styled, canvas};
@@ -13,41 +13,76 @@ use parking_lot::Mutex;
 use crate::files_panel::Marks;
 use crate::markdown::{highlight_code_syntect, highlight_code_syntect_cached};
 
-/// Code longer than this is never coloured while a frame is drawn.
-const AT_ONCE_BYTES: usize = 1024;
-/// What colouring may take of the time in which frames are drawn: so much of every so long.
+/// Code longer than this is not waited for.
+const SHORT_BYTES: usize = 1024;
+/// How long frames wait for colours: so much of every so long.
 const SHARE: Duration = Duration::from_millis(8);
 const EVERY: Duration = Duration::from_millis(100);
+/// For what is short, and as many again for what is long.
 const THREADS: usize = 2;
 const MAX_KEPT: usize = 512;
 
-thread_local! {
-    static SPENT: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
+type Work = Box<dyn FnOnce() + Send>;
+
+#[derive(Default)]
+struct Pool {
+    waiting: Vec<Work>,
+    threads: usize,
 }
 
-/// Colours something, unless what was coloured just before took all the time there is for that.
-pub fn at_once<T>(work: impl FnOnce() -> T) -> Option<T> {
-    let now = Instant::now();
-    let (since, spent) =
-        SPENT.get().filter(|(since, _)| now - *since < EVERY).unwrap_or((now, Duration::ZERO));
-    if spent >= SHARE {
-        return None;
+static SHORT: LazyLock<Mutex<Pool>> = LazyLock::new(Default::default);
+static LONG: LazyLock<Mutex<Pool>> = LazyLock::new(Default::default);
+
+thread_local! {
+    static WAITED: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
+}
+
+/// Colours something in the background. If it is short this waits for it, as long as there is time
+/// for that while frames are drawn.
+pub fn aside(is_short: bool, work: impl FnOnce() + Send + 'static) {
+    let (done, end) = mpsc::channel();
+    let work = move || {
+        work();
+        let _ = done.send(());
+    };
+    let pool: &'static Mutex<Pool> = if is_short { &SHORT } else { &LONG };
+    let mut waiting = pool.lock();
+    waiting.waiting.push(Box::new(work));
+    if waiting.threads < THREADS {
+        waiting.threads += 1;
+        std::thread::spawn(|| work_off(pool));
     }
-    let done = work();
-    SPENT.set(Some((since, spent + now.elapsed())));
-    Some(done)
+    drop(waiting);
+    if !is_short {
+        return;
+    }
+    let now = Instant::now();
+    let (since, waited) =
+        WAITED.get().filter(|(since, _)| now - *since < EVERY).unwrap_or((now, Duration::ZERO));
+    if let Some(left) = SHARE.checked_sub(waited).filter(|left| !left.is_zero()) {
+        let _ = end.recv_timeout(left);
+        WAITED.set(Some((since, waited + now.elapsed())));
+    }
+}
+
+fn work_off(pool: &Mutex<Pool>) {
+    loop {
+        let work = {
+            let mut pool = pool.lock();
+            // What came into view last comes first.
+            let Some(work) = pool.waiting.pop() else {
+                pool.threads -= 1;
+                return;
+            };
+            work
+        };
+        work();
+    }
 }
 
 /// Has the next frame drawn, for colours that are on the way.
 pub fn look_again() -> impl IntoElement {
     canvas(|_, window, _| window.request_animation_frame(), |_, _, _, _| {}).size_0()
-}
-
-struct Job {
-    id: String,
-    code: SharedString,
-    lang: String,
-    dark: bool,
 }
 
 /// What a piece of code on screen looked like when it was last coloured.
@@ -65,9 +100,15 @@ struct Kept {
 #[derive(Default)]
 struct Pieces {
     kept: HashMap<String, Kept>,
-    waiting: Vec<Job>,
-    threads: usize,
     looks: usize,
+}
+
+impl Kept {
+    /// Its colours, if they are for this.
+    fn colors(&self, code: &SharedString, lang: &str, dark: bool) -> Option<Arc<Marks>> {
+        let is_it = self.dark == dark && self.lang == lang && self.code == *code;
+        is_it.then(|| self.marks.clone())
+    }
 }
 
 impl Pieces {
@@ -89,55 +130,34 @@ pub fn colors_of(id: &str, code: &SharedString, lang: &str, dark: bool) -> (Arc<
     let mut pieces = PIECES.lock();
     pieces.looks += 1;
     let seen = pieces.looks;
-    let mut is_asked = false;
-    let mut marks = None;
-    if let Some(kept) = pieces.kept.get_mut(id) {
-        kept.seen = seen;
-        is_asked = kept.is_asked;
-        if kept.lang == lang && kept.dark == dark {
-            if kept.code == *code {
-                return (kept.marks.clone(), false);
-            }
-            marks = code.starts_with(&*kept.code).then(|| kept.marks.clone());
-        }
+    let place = pieces.place(id);
+    place.seen = seen;
+    if let Some(marks) = place.colors(code, lang, dark) {
+        return (marks, false);
     }
-    if !is_asked && code.len() <= AT_ONCE_BYTES {
-        let known = at_once(|| highlight_code_syntect_cached(code, lang, dark));
-        if let Some(marks) = known {
-            let (code, lang) = (code.clone(), lang.to_string());
-            *pieces.place(id) = Kept { code, lang, dark, marks: marks.clone(), is_asked, seen };
-            return (marks, false);
-        }
+    let was_asked = std::mem::replace(&mut place.is_asked, true);
+    let begins = place.lang == lang && place.dark == dark && code.starts_with(&*place.code);
+    let marks = if begins { place.marks.clone() } else { Default::default() };
+    drop(pieces);
+    if was_asked {
+        return (marks, true);
     }
-    if !is_asked {
-        let place = pieces.place(id);
-        (place.is_asked, place.seen) = (true, seen);
-        let job = Job { id: id.to_string(), code: code.clone(), lang: lang.to_string(), dark };
-        pieces.waiting.push(job);
-        if pieces.threads < THREADS {
-            pieces.threads += 1;
-            std::thread::spawn(color_waiting);
-        }
-    }
-    (marks.unwrap_or_default(), true)
-}
-
-fn color_waiting() {
-    loop {
-        let job = {
-            let mut pieces = PIECES.lock();
-            // What came into view last comes first.
-            let Some(job) = pieces.waiting.pop() else {
-                pieces.threads -= 1;
-                return;
-            };
-            job
+    let is_short = code.len() <= SHORT_BYTES;
+    let job = (id.to_string(), code.clone(), lang.to_string());
+    aside(is_short, move || {
+        let (id, code, lang) = job;
+        let marks = if is_short {
+            highlight_code_syntect_cached(&code, &lang, dark)
+        } else {
+            Arc::new(highlight_code_syntect(&code, &lang, dark))
         };
-        let marks = Arc::new(highlight_code_syntect(&job.code, &job.lang, job.dark));
-        let Job { id, code, lang, dark } = job;
         let mut pieces = PIECES.lock();
         let seen = pieces.looks;
         *pieces.place(&id) = Kept { code, lang, dark, marks, is_asked: false, seen };
+    });
+    match PIECES.lock().place(id).colors(code, lang, dark) {
+        Some(marks) => (marks, false),
+        None => (marks, true),
     }
 }
 
@@ -145,19 +165,23 @@ fn color_waiting() {
 mod tests {
     use super::*;
 
-    /// Colours it for as long as that takes, and tells what showed until then.
-    fn wait(id: &str, code: &SharedString) -> (Arc<Marks>, Arc<Marks>) {
-        let (first, unfinished) = colors_of(id, code, "ts", true);
-        assert!(unfinished);
+    fn settled(id: &str, code: &SharedString) -> Arc<Marks> {
         let start = Instant::now();
         loop {
             let (marks, unfinished) = colors_of(id, code, "ts", true);
             if !unfinished {
-                return (first, marks);
+                return marks;
             }
             assert!(start.elapsed() < Duration::from_secs(60), "it never got its colours");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// What shows of long code at first, and in the end.
+    fn wait(id: &str, code: &SharedString) -> (Arc<Marks>, Arc<Marks>) {
+        let (first, unfinished) = colors_of(id, code, "ts", true);
+        assert!(unfinished);
+        (first, settled(id, code))
     }
 
     #[test]
@@ -174,8 +198,8 @@ mod tests {
     #[test]
     fn code_that_outgrows_what_is_coloured_at_once_keeps_its_colours() {
         let short = SharedString::from("export const a: string = 'b'\n".repeat(30));
-        let (marks, unfinished) = colors_of("outgrows", &short, "ts", true);
-        assert!(!unfinished && !marks.is_empty());
+        let marks = settled("outgrows", &short);
+        assert!(!marks.is_empty());
         let (first, _) = wait("outgrows", &SharedString::from(short.repeat(2)));
         assert_eq!(first, marks);
     }
@@ -191,11 +215,19 @@ mod tests {
         assert!(PIECES.lock().kept.len() <= MAX_KEPT);
     }
 
+    /// The first use of a grammar takes a quarter of a second, however short the code is.
     #[test]
-    fn only_so_much_is_coloured_at_once() {
-        assert_eq!(at_once(|| std::thread::sleep(SHARE)), Some(()));
-        assert_eq!(at_once(|| ()), None);
-        std::thread::sleep(EVERY);
-        assert_eq!(at_once(|| ()), Some(()));
+    fn a_frame_waits_only_so_long_for_colours() {
+        let (done, end) = mpsc::channel();
+        let start = Instant::now();
+        for _ in 0..THREADS {
+            let done = done.clone();
+            aside(true, move || {
+                std::thread::sleep(Duration::from_secs(2));
+                done.send(()).unwrap();
+            });
+        }
+        assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+        end.recv_timeout(Duration::from_secs(20)).expect("it is done all the same");
     }
 }

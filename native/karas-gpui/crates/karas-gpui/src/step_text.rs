@@ -14,7 +14,7 @@ use karas_core::transcript::ToolCall;
 use parking_lot::Mutex;
 
 use crate::chat_selection::{LineNumber, PartLine};
-use crate::coloring::at_once;
+use crate::coloring::aside;
 use crate::files_panel::{CodeRow, Marks, RowKind, highlight_rows};
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -604,16 +604,22 @@ pub fn shown(
     if let Some(hit) = SHOWN.lock().get(&key) {
         return hit.clone();
     }
-    let first = |most| show(text, printed, limit, from_end, whole, most, th);
-    let made = at_once(|| first(FIRST_BYTES)).unwrap_or_else(|| first(0)).map(Arc::new);
-    keep(key, made.clone());
-    if made.as_ref().is_some_and(|shown| shown.unfinished) {
-        let (text, printed) = (text.to_string(), printed.to_owned());
-        std::thread::spawn(move || {
-            keep(key, show(&text, &printed, limit, from_end, whole, usize::MAX, th).map(Arc::new));
-        });
+    let (copy, form) = (text.to_string(), printed.to_owned());
+    aside(true, move || {
+        let make = move |most| show(&copy, &form, limit, from_end, whole, most, th).map(Arc::new);
+        let first = make(FIRST_BYTES);
+        let unfinished = first.as_ref().is_some_and(|shown| shown.unfinished);
+        keep(key, first);
+        if unfinished {
+            aside(false, move || keep(key, make(usize::MAX)));
+        }
+    });
+    if let Some(hit) = SHOWN.lock().get(&key) {
+        return hit.clone();
     }
-    made
+    let plain = show(text, printed, limit, from_end, whole, 0, th).map(Arc::new);
+    // Its colours may have come meanwhile.
+    SHOWN.lock().entry(key).or_insert(plain).clone()
 }
 
 fn keep(key: u64, made: Option<Arc<Shown>>) {
@@ -920,10 +926,9 @@ mod tests {
         let lines: String = (1..400).map(|n| format!("\n{n}:{line}")).collect();
         let output = format!("[long.rs#1A2B]{lines}");
         let printed = Printed::File { path: "long.rs".into(), from: None };
+        let start = std::time::Instant::now();
         let first = shown(&output, &printed, 6, false, true, th).unwrap();
         assert!(first.unfinished && first.text == output);
-        assert!(colour_of(&first, "// two").is_some(), "its start has no colours");
-        let start = std::time::Instant::now();
         let done = loop {
             let now = shown(&output, &printed, 6, false, true, th).unwrap();
             if !now.unfinished {
@@ -937,7 +942,7 @@ mod tests {
         assert_eq!(code.text, format!("\n{line}").repeat(399)[1..]);
         let last = code.text.rfind("// two").unwrap();
         let end = code.marks.iter().find(|(r, _)| r.contains(&last)).unwrap().1.color;
-        assert_eq!(end, colour_of(&first, "// two"));
+        assert_eq!(end, colour_of(&done, "// two"));
     }
 
     #[test]
