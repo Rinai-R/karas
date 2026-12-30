@@ -14,6 +14,7 @@ use gpui::{
     ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, StyledText, div, hsla,
     img, prelude::*, px, relative,
 };
+use karas_core::briefing::{MISSING, MISSING_ZH, STALE, STALE_ZH};
 use karas_core::config::KarasConfig;
 use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
@@ -56,6 +57,8 @@ pub(crate) fn notice_label(text: &str, lang: Lang) -> &str {
     match text {
         "Context compacted" => tr(lang, "Context compacted", "上下文已压缩"),
         "Interrupted" => tr(lang, "Interrupted", "已中断"),
+        STALE => tr(lang, STALE, STALE_ZH),
+        MISSING => tr(lang, MISSING, MISSING_ZH),
         _ => text,
     }
 }

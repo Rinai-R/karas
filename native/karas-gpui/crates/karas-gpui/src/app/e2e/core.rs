@@ -32,6 +32,8 @@ struct State {
     deaf: bool,
     screens: HashMap<String, Screen>,
     records: u64,
+    /// The last record of each transcript, which the next one follows.
+    last_records: HashMap<PathBuf, String>,
     /// How many events there were, and who hears them.
     seq: u64,
     subscribers: Vec<UnixStream>,
@@ -197,7 +199,9 @@ impl FakeCore {
         let file = self.transcript(address);
         let mut state = self.0.lock();
         state.records += 1;
-        record["id"] = json!(format!("r{}", state.records));
+        let id = format!("r{}", state.records);
+        record["id"] = json!(id);
+        record["parentId"] = json!(state.last_records.insert(file.clone(), id));
         if record["timestamp"].is_null() {
             record["timestamp"] = json!(chrono::Utc::now().to_rfc3339());
         }

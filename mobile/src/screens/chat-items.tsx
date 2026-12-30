@@ -32,6 +32,18 @@ const ICONS: Record<Step['does'], IconName> = {
   other: 'Wrench'
 }
 
+/** What the computer tells in English, whatever it is set to. */
+function noticeLabel(text: string): string {
+  switch (text) {
+    case "Memory couldn't be read, used what it was before":
+      return tr(text, '这次没读到最新的记忆，沿用上次读到的')
+    case "Memory couldn't be read, so it was left out":
+      return tr(text, '没读到记忆，这次没有带上')
+    default:
+      return text
+  }
+}
+
 function doing(step: Step): string {
   const names: Record<Step['does'], [string, string]> = {
     read: [tr('Read', '阅读'), tr('Reading', '正在阅读')],
@@ -469,7 +481,7 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
         </View>
       )
     case 'notice':
-      return <Text style={s.notice}>{item.text}</Text>
+      return <Text style={s.notice}>{noticeLabel(item.text)}</Text>
     case 'error':
       return (
         <View style={s.error}>

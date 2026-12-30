@@ -2,7 +2,7 @@
 //! own settings: a hook that asks `Karas topic news` before each of an agent's steps, and an
 //! extension for omp and pi that tells which session they are in, what there is of a message they
 //! write and how far omp's running commands are. Agents without the hook hear of news from the topic
-//! commands they run. A bot's omp also gets one that puts its memory in the system prompt.
+//! commands they run. A bot's omp also gets one that tells it its memory, see [`crate::briefing`].
 
 use std::fs;
 
@@ -10,8 +10,9 @@ use anyhow::{Context, Result};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::config::{karas_config_dir, write_file_atomic};
-use crate::memory::Memory;
+use crate::briefing;
+use crate::config::{karas_config_dir, load_config, write_file_atomic};
+use crate::i18n::{resolve_lang, tr};
 use crate::transcript::live_dir;
 use crate::workspace_cli::own_command;
 
@@ -51,17 +52,21 @@ pub(crate) fn topic_args(agent: &str) -> Vec<String> {
     })
 }
 
-/// The arguments that have the bot's omp know its memory as it is at each message. Only omp is a
-/// bot's.
+/// The arguments that have the bot's omp know its memory also with messages that don't come from
+/// Karas. Only omp is a bot's.
 pub(crate) fn memory_args(agent: &str, bot: &str) -> Vec<String> {
     if !agent.trim().eq_ignore_ascii_case("omp") {
         return Vec::new();
     }
-    let args = Memory::of(bot).and_then(|_| {
+    let args = briefing::last_file(bot).and_then(|last| {
         let karas = std::env::current_exe().context("this program can't be found")?;
+        let lang = resolve_lang(&load_config().0.language);
         let text = MEMORY
             .replace("\"KARAS\"", &json!(karas.to_string_lossy()).to_string())
-            .replace("\"BOT\"", &json!(bot).to_string());
+            .replace("\"BOT\"", &json!(bot).to_string())
+            .replace("\"LAST\"", &json!(last.to_string_lossy()).to_string())
+            .replace("\"STALE\"", &json!(tr(lang, briefing::STALE, briefing::STALE_ZH)).to_string())
+            .replace("\"MISSING\"", &json!(tr(lang, briefing::MISSING, briefing::MISSING_ZH)).to_string());
         extension(&format!("omp-memory-{bot}.js"), &text)
     });
     args.unwrap_or_else(|err| {
