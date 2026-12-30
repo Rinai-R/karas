@@ -1600,6 +1600,7 @@ fn render_block(
                     None if let Some(number) = &item.number => (number.clone(), th.muted_fg),
                     None => match start {
                         Some(n) => (format!("{}.", n + idx as u64), th.muted_fg),
+                        None if in_blockquote => ("•".to_string(), th.muted_fg),
                         None => ("•".to_string(), with_alpha(th.fg, 0.88)),
                     },
                 })
@@ -1678,7 +1679,8 @@ fn render_table(
         .flex_col()
         .rounded(px(9.0))
         .border_1()
-        .border_color(th.border)
+        // A solid colour would be lost where something light is behind a translucent window.
+        .border_color(with_alpha(th.fg, 0.13))
         .overflow_hidden();
     let text_size = px((mctx.font_size - 0.5).max(12.0));
 
@@ -1688,7 +1690,7 @@ fn render_table(
             .flex()
             .flex_row()
             .border_b_1()
-            .border_color(with_alpha(th.border, 0.90));
+            .border_color(with_alpha(th.fg, 0.13));
 
         for c_idx in 0..col_count {
             let mut cell = div()
@@ -1713,7 +1715,7 @@ fn render_table(
         if r_idx > 0 {
             row_el = row_el
                 .border_t_1()
-                .border_color(with_alpha(th.border, 0.45));
+                .border_color(with_alpha(th.fg, 0.07));
         }
 
         for c_idx in 0..col_count {
