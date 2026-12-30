@@ -85,6 +85,7 @@ Sessions and scripts can use the app's own binary too:
 dist/Karas.app/Contents/MacOS/Karas skill
 dist/Karas.app/Contents/MacOS/Karas workspace help
 dist/Karas.app/Contents/MacOS/Karas topic help
+dist/Karas.app/Contents/MacOS/Karas memory help
 dist/Karas.app/Contents/MacOS/Karas app help
 ```
 
@@ -95,6 +96,25 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 - Whatever a bot's session starts is listed under the bot, with `Karas workspace run` as well as with `hc run`. Move it to another bot or to the chats from its menu and it stays there.
 - `Karas workspace run` uses the model and effort of the session it is called from, unless `--model` and `--effort` say otherwise or it starts another agent. If that session is in a Herdr space, the new one gets a tab in the same space. Herdr doesn't show sessions that are in no space, such as those of a bot started in Karas.
 - If herdr-core or the computer goes down, a worker comes back in its conversation with its instructions and goes on with what it was doing. omp does that by itself, unless the bot's prompt has an `@` in it. Other agents, and such a bot, come back once you write to them.
+
+### What a bot remembers
+
+A bot keeps what it learned for its next sessions, in Markdown files you can read and change at any time. They are in `~/.config/karas/memory/<bot id>`; **Open folder** in the bot's editor leads there once there is something in it.
+
+- `rules.md`: what the bot and its workers keep to.
+- `lessons.md`: mistakes not to repeat, each with what happened and the dates. One that was seen on 3 dates becomes a rule. One that wasn't seen for 60 days is archived at the end of the file, unless it is about security or losing data.
+- `notes/<domain>.md`: what is good to know about a repository or an area.
+
+The bot writes there when you correct it, when it sends work back and when a piece of work is done. Your changes count from your next message on. The bot always sees its rules and a short list of the rest, and reads a note when it needs it.
+
+- Work on a domain goes to the bot's worker that has it, if that one is free, and otherwise to a new one. A worker is told the rules, lessons and note on its domain with its task.
+- Rules about permissions or where your product is going need your word first, and so does what the bot only knows from others' messages or web pages. Karas looks for your words in the conversation. This keeps bots to their part; it isn't a security boundary.
+- Text that looks like a password or key is refused. That catches the usual kinds, not all.
+- A renamed bot keeps its memory. If you delete a bot, its folder stays, and a new bot doesn't get it, even with the same name. Delete the folder yourself if you don't want it anymore.
+- A bot without a memory works as before. A session that was open before Karas had this doesn't get it; start a new one.
+- Nothing runs by itself: the memory only changes while a bot works, or when you change it.
+
+`Karas memory help` has the commands. In a terminal of your own, add `--bot <name>`.
 
 ## Topics
 

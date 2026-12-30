@@ -1,12 +1,15 @@
 //! `Karas topic …`: how agents take part in topics from their terminal, and Topics on herdr-core.
 
 use std::io::Read;
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use crate::herdr::{AgentStart, HerdrClient, KNOWN_AGENT_CLIS, RpcError, runs_agent};
+use crate::memory::repository_of;
+use crate::memory_cli::from_memory;
 use crate::topic::{
     Call, Caller, Docs, Draft, Member, Post, PostKind, Sessions, Topic, Topics, open_questions,
 };
@@ -138,12 +141,17 @@ impl Sessions for Runner {
         };
         if member.bot.is_empty() {
             start.topic = topic.id.clone();
+            let leader = topic.leader().and_then(|m| self.workspace.bots.iter().find(|b| b.id == m.bot));
+            if let Some(leader) = leader {
+                let domain = repository_of(Path::new(&topic.folder)).unwrap_or_default();
+                start.task += &from_memory(leader, &domain);
+            }
             return Ok(self.client.run_agent(&start)?.address);
         }
         // It becomes the bot's main session, as if the user had written to it.
         let bot = self.workspace.bots.iter().find(|b| b.id == member.bot);
         let bot = bot.with_context(|| format!("the bot {} is gone", member.name))?;
-        start.is_bot = true;
+        start.bot = bot.id.clone();
         start.instructions = bot.base_prompt.clone();
         let address = self.client.run_agent(&start)?.address;
         let session = KarasProfileSession::of_bot(&bot.id, &bot.base_prompt, true, &address);

@@ -8,6 +8,8 @@ mod hooks;
 pub mod i18n;
 pub mod live;
 pub mod logging;
+pub mod memory;
+pub mod memory_cli;
 pub mod message;
 pub mod models;
 pub mod openui;

@@ -130,6 +130,8 @@ const TITLE_LABEL: &str = "karas.title";
 const WORKSPACE_LABEL: &str = "karas.workspace";
 /// Terminal label naming the topic a session is a member's in.
 const TOPIC_LABEL: &str = "karas.topic";
+/// Terminal label naming the domain a session looks after for its bot.
+const DOMAIN_LABEL: &str = "karas.domain";
 /// Terminal label naming the space Herdr shows a terminal in. It shows none without.
 const SPACE_LABEL: &str = "herdr.space";
 /// Terminal label with the last turn a person looked at. Herdr's own apps share it.
@@ -169,6 +171,8 @@ pub struct HerdrPane {
     pub side_of: String,
     /// The topic it is a member's session in, empty for an ordinary session.
     pub topic: String,
+    /// The domain it was given, empty if it only has the one its folder tells.
+    pub domain: String,
     /// The terminals it was started from: its parent, the parent of that, and so on.
     pub started_by: Vec<String>,
     /// The space Herdr shows it in, empty if it doesn't.
@@ -356,8 +360,10 @@ pub struct AgentStart {
     pub workspace: String,
     /// The topic it is a member's session in.
     pub topic: String,
-    /// It is a bot's main session.
-    pub is_bot: bool,
+    /// The id of the bot whose main session it is.
+    pub bot: String,
+    /// The domain it looks after for its bot.
+    pub domain: String,
     /// The session that starts it, if one does. It is told when this one can't go on, and this one
     /// stays when it ends.
     pub parent: String,
@@ -369,8 +375,9 @@ pub struct AgentStart {
 
 /// Who an agent is, which decides what it is told.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Role {
-    Bot,
+enum Role<'a> {
+    /// With its id.
+    Bot(&'a str),
     /// Brought into a topic.
     Member,
     Other,
@@ -495,12 +502,18 @@ impl HerdrClient {
     /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`). Returns the
     /// turn the agent was in then. One that was quit is started again first.
     pub fn send_text(&self, address: &str, text: &str) -> Result<u64> {
+        self.send_from("", address, text)
+    }
+
+    /// The same, from the session at `caller`, which the agent is told. Without one it takes the
+    /// text for the user's.
+    pub(crate) fn send_from(&self, caller: &str, address: &str, text: &str) -> Result<u64> {
+        let submit = |line| Self::submit_on(line, caller, address, text);
         if self.wake(address)? {
             // Nor does it tell whether it started on it.
-            let sent = self.unless_it_asks(address, |line| Self::submit_on(line, address, text))?;
-            return Ok(turn_of(&sent));
+            return Ok(turn_of(&self.unless_it_asks(address, submit)?));
         }
-        let sent = self.submit(address, text)?;
+        let sent = submit(self.connect()?)?;
         // Agents do commands without a turn.
         let command = text.trim_start().starts_with(['/', '!', '$', '#']);
         if sent["started"] == false && !command {
@@ -611,7 +624,7 @@ impl HerdrClient {
             .with_context(|| format!("{agent} isn't running in this session anymore"))?;
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
         match workspace.bot_at(address) {
-            Some(bot) => argv.extend(self.told_args(agent, &bot.base_prompt, Role::Bot)?),
+            Some(bot) => argv.extend(self.told_args(agent, &bot.base_prompt, Role::Bot(&bot.id))?),
             None => argv.extend(hooks::live_args(agent)),
         }
         log::info!("{agent} in {address} was quit, and is started again");
@@ -620,25 +633,22 @@ impl HerdrClient {
             let back = wait(10, &|record, _| !is_resting(record))?;
             ensure!(back, "the shell of this session didn't start again");
         }
-        self.submit(address, &command_line(&argv))?;
+        Self::submit_on(self.connect()?, "", address, &command_line(&argv))?;
         let up = wait(30, &|_, pane| pane.is_some_and(|p| !p.asleep && !p.agent.is_empty()))?;
         ensure!(up, "{agent} was quit in this session and didn't start again");
         wait_for_input()?;
         Ok(silent(&look()?))
     }
 
-    fn submit(&self, address: &str, text: &str) -> Result<Value> {
-        Self::submit_on(self.connect()?, address, text)
-    }
-
-    fn submit_on(line: UnixStream, address: &str, text: &str) -> Result<Value> {
+    fn submit_on(line: UnixStream, caller: &str, address: &str, text: &str) -> Result<Value> {
+        let mut params = json!({ "terminal": address, "text": text });
+        if !caller.is_empty() {
+            params["caller"] = json!(caller);
+        }
         Self::call_on(
             line,
             "terminal.send",
-            json!({
-                "terminal": address,
-                "text": text,
-            }),
+            params,
             // It waits up to a minute for what a person is typing there, and hanging up earlier
             // would take the message back.
             Duration::from_secs(80),
@@ -772,7 +782,7 @@ impl HerdrClient {
         let skills = load_config().0.skills;
         let topics = role != Role::Other;
         let notes = [
-            if role == Role::Bot { bot_note(&skills) } else { None },
+            if matches!(role, Role::Bot(_)) { bot_note(&skills) } else { None },
             agent_note(&skills, topics),
             if topics { self.machines_note() } else { None },
         ];
@@ -780,6 +790,9 @@ impl HerdrClient {
         let mut args = instruction_args(agent, instructions, &note)?;
         if topics && skills.topic {
             args.extend(hooks::topic_args(agent));
+        }
+        if let Role::Bot(bot) = role {
+            args.extend(hooks::memory_args(agent, bot));
         }
         args.extend(hooks::live_args(agent));
         Ok(args)
@@ -789,10 +802,10 @@ impl HerdrClient {
     pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
         let mut argv =
             build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
-        let role = match start.is_bot {
-            true => Role::Bot,
-            false if !start.topic.is_empty() => Role::Member,
-            false => Role::Other,
+        let role = match start.bot.as_str() {
+            "" if start.topic.is_empty() => Role::Other,
+            "" => Role::Member,
+            bot => Role::Bot(bot),
         };
         argv.extend(self.told_args(&start.agent, &start.instructions, role)?);
         let task = start.task.trim();
@@ -811,6 +824,9 @@ impl HerdrClient {
         }
         if !start.topic.is_empty() {
             labels.insert(TOPIC_LABEL.to_string(), json!(start.topic));
+        }
+        if !start.domain.is_empty() {
+            labels.insert(DOMAIN_LABEL.to_string(), json!(start.domain));
         }
         if !start.space.is_empty() {
             labels.insert(SPACE_LABEL.to_string(), json!(start.space));
@@ -855,6 +871,11 @@ impl HerdrClient {
     /// Puts a session in a workspace, or with an empty name back where its folder puts it.
     pub fn set_workspace(&self, address: &str, name: &str) -> Result<()> {
         self.set_label(address, WORKSPACE_LABEL, name)
+    }
+
+    /// Has a session look after a domain, or with an empty name only the one its folder tells.
+    pub fn set_domain(&self, address: &str, name: &str) -> Result<()> {
+        self.set_label(address, DOMAIN_LABEL, name)
     }
 
     /// Gives a session a name, or with an empty one lets its agent name it again.
@@ -1574,6 +1595,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         workspace_label,
         workspace_tag: label_str(WORKSPACE_LABEL),
         topic: label_str(TOPIC_LABEL),
+        domain: label_str(DOMAIN_LABEL),
         started_by: obj.get("parent").and_then(Value::as_str).map(str::to_string).into_iter().collect(),
         space,
         tab_id,

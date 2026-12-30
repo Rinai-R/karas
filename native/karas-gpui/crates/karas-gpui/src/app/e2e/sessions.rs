@@ -3,7 +3,7 @@ use serde_json::json;
 use super::*;
 
 /// Two sessions someone started in terminals of their own, each in its folder.
-fn two_sessions(core: &FakeCore) {
+pub(super) fn two_sessions(core: &FakeCore) {
     for (folder, words) in [("alpha", "First answer."), ("beta", "Second answer.")] {
         let address = core.add_session("omp", folder);
         core.reply(&address, words);
@@ -231,7 +231,7 @@ fn a_bot_is_talked_to_right_away_and_its_first_message_starts_its_session() {
 }
 
 /// A bot at work in `t3`. Returns its id.
-fn working_bot(t: &mut E2e) -> String {
+pub(super) fn working_bot(t: &mut E2e) -> String {
     let bot = add_bot(t);
     t.click(&format!("sb-bot-{bot}"));
     t.send("Tell me about rain.");
@@ -241,7 +241,7 @@ fn working_bot(t: &mut E2e) -> String {
     bot
 }
 
-fn words(run: &serde_json::Value) -> Vec<String> {
+pub(super) fn words(run: &serde_json::Value) -> Vec<String> {
     run["argv"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()).collect()
 }
 

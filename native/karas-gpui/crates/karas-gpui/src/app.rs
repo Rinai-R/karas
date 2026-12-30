@@ -219,6 +219,8 @@ pub struct KarasApp {
     jsonc_saved_flash: bool,
     bot_draft: KarasBot,
     bot_is_new: bool,
+    /// Where the bot in the editor keeps its memory, if it has one.
+    bot_memory: Option<PathBuf>,
     /// The new session picker: the folder it starts in and the highlighted agent.
     new_chat_cwd: String,
     new_chat_sel: usize,
@@ -640,6 +642,7 @@ impl KarasApp {
             jsonc_saved_flash: false,
             bot_draft: KarasBot::default(),
             bot_is_new: true,
+            bot_memory: None,
             new_chat_cwd: String::new(),
             new_chat_sel: 0,
             starting_bots: HashMap::new(),

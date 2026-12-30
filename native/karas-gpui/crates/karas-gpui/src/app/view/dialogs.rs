@@ -12,6 +12,7 @@ use karas_core::workspace::encode_avatar_file;
 use crate::app::core_host::CoreJob;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::dialog::{dialog, form_footer, input_field};
+use crate::macos_chrome::open_external_path;
 use crate::rich_media::render_lightbox_modal;
 use crate::settings_modal::{
     BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
@@ -230,6 +231,9 @@ impl KarasApp {
                     on_close: cb_app(|a, cx| {
                         a.active_modal = ActiveModal::None;
                         cx.notify();
+                    }),
+                    on_open_memory: self.bot_memory.clone().map(|dir| {
+                        Arc::new(move || open_external_path(&dir.to_string_lossy())) as Arc<dyn Fn()>
                     }),
                     on_pick_avatar: {
                         let (e, acx) = (e.clone(), acx.clone());

@@ -795,7 +795,7 @@ impl Shared {
             effort: maybe(params, "effort"),
             instructions: bot.as_ref().map(|bot| bot.base_prompt.clone()).unwrap_or_default(),
             task: maybe(params, "task"),
-            is_bot: home,
+            bot: bot.as_ref().filter(|_| home).map(|bot| bot.id.clone()).unwrap_or_default(),
             ..Default::default()
         };
         ensure!(start.agent != "shell", "a phone only starts agents");
