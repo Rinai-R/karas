@@ -62,6 +62,7 @@ impl KarasApp {
             Command::Back => self.go_back(cx),
             Command::Forward => self.go_forward(cx),
             Command::SideChat => self.toggle_side_chat(window, cx),
+            Command::EditQueued => self.edit_previous_queued(window, cx),
             Command::LargerText => self.mutate_config(window, cx, |c| {
                 c.chat.font_size = (c.chat.font_size + 1).min(24);
             }),
@@ -160,6 +161,17 @@ impl KarasApp {
             cx.stop_propagation();
             return;
         }
+        // A click on a queued message or a file takes the focus from the composer, which still
+        // says that enter saves.
+        if ks.key == "enter"
+            && !ks.modifiers.modified()
+            && self.takes_stray_text(window, cx)
+            && self.is_edit_in_hand(window, cx)
+        {
+            self.send_composer(cx);
+            cx.stop_propagation();
+            return;
+        }
         // Also while the palette's input doesn't have the focus.
         if self.active_modal == ActiveModal::CommandPalette
             && let Some(by) = match ks.key.as_str() {
@@ -219,6 +231,8 @@ impl KarasApp {
             self.sidebar_context_menu = None;
         } else if selected_text().is_some() {
             clear_selection();
+        } else if self.is_edit_in_hand(window, cx) {
+            self.cancel_edit(cx);
         } else {
             return false;
         }
@@ -226,7 +240,7 @@ impl KarasApp {
     }
 
     /// Something that takes text has the focus: everything focusable but the window itself.
-    fn any_text_surface_focused(&self, window: &Window, cx: &Context<Self>) -> bool {
+    pub(super) fn any_text_surface_focused(&self, window: &Window, cx: &Context<Self>) -> bool {
         window.focused(cx).is_some_and(|focused| focused != self.focus_handle)
     }
 

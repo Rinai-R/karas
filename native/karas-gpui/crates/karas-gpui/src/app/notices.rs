@@ -193,10 +193,14 @@ impl KarasApp {
     }
 
     pub(super) fn close_ended(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        let unsent = self.unsent(pane_id, cx);
         self.sessions.close_ended(pane_id);
         self.queued_prompts.remove(pane_id);
+        self.queue_edits.remove(pane_id);
         self.recompute_partition();
         self.leave_gone_session(cx);
+        // Kept with the drafts, as what was in the composer is.
+        self.composer_mem.save_draft(pane_id, unsent.text, unsent.attachments);
         cx.notify();
     }
 }

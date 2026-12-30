@@ -38,6 +38,7 @@ pub enum Command {
     Back,
     Forward,
     SideChat,
+    EditQueued,
     LargerText,
     SmallerText,
     DefaultText,
@@ -161,6 +162,8 @@ pub static COMMANDS: &[Def] = &[
         .keys("cmd-]")
         .unlisted(),
     Def::new(Command::SideChat, "Side Chat", "侧聊", "icons/message-square.svg").keys("cmd-alt-s"),
+    Def::new(Command::EditQueued, "Edit Queued Message", "编辑排队的消息", "icons/pencil.svg")
+        .keys("cmd-shift-e"),
     Def::new(Command::LargerText, "Larger Conversation Text", "放大对话文字", "icons/message-square.svg")
         .keys("cmd-="),
     Def::new(Command::SmallerText, "Smaller Conversation Text", "缩小对话文字", "icons/message-square.svg")
@@ -236,8 +239,10 @@ impl Command {
 
 const SCHEME: &str = if karas_core::STABLE { "karas" } else { "karas-dev" };
 
+/// All but those that tell an agent something, or may let a queued message go to one.
 fn for_agents() -> impl Iterator<Item = &'static Def> {
-    COMMANDS.iter().filter(|def| !matches!(def.command, Command::Compact | Command::Clear))
+    let tells = |c| matches!(c, Command::Compact | Command::Clear | Command::EditQueued);
+    COMMANDS.iter().filter(move |def| !tells(def.command))
 }
 
 /// Runs `Karas app …` with the arguments after `app` and returns what it prints.
@@ -286,6 +291,7 @@ const MENUS: [&[Option<Command>]; 4] = [
     &[
         Some(Command::NewSession),
         Some(Command::SideChat),
+        Some(Command::EditQueued),
         Some(Command::Compact),
         None,
         Some(Command::Search),

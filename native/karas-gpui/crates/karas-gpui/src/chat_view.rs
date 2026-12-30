@@ -29,8 +29,8 @@ use crate::mark::Key;
 use crate::command::{Command, Def};
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
-    QueuedPrompt, render_attachment_strip, render_file_mention_popover, render_prompt_queue_strip,
-    render_slash_popover,
+    ComposerDraft, QueuedPrompt, render_attachment_strip, render_file_mention_popover,
+    render_prompt_queue_strip, render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
 use crate::chat_selection::{SelectableText, Surface, selectable_plain_text, selection_surface};
@@ -451,8 +451,11 @@ pub struct ChatBodyCallbacks {
     pub on_resend_message: Arc<dyn Fn(String) + 'static>,
     pub on_wheel_up: Arc<dyn Fn() + 'static>,
     pub on_drop_paths: Arc<dyn Fn(Vec<PathBuf>) + 'static>,
-    pub on_send_queued_now: Arc<dyn Fn(usize) + 'static>,
-    pub on_remove_queued: Arc<dyn Fn(usize) + 'static>,
+    /// These get the id of the queued message.
+    pub on_send_queued_now: Arc<dyn Fn(String) + 'static>,
+    pub on_remove_queued: Arc<dyn Fn(String) + 'static>,
+    pub on_edit_queued: Arc<dyn Fn(String) + 'static>,
+    pub on_cancel_edit: Arc<dyn Fn() + 'static>,
     pub on_resume_queue: Arc<dyn Fn() + 'static>,
     pub on_pick_file_mention: Arc<dyn Fn(String) + 'static>,
     /// An edge of the column was pressed: which side, where, and how often it was clicked.
@@ -515,6 +518,10 @@ pub struct ChatBodyProps<'a> {
     pub copied_msg_id: Option<&'a str>,
     pub queued_prompts: &'a [QueuedPrompt],
     pub queue_held: bool,
+    /// The queued message that is being changed in the composer.
+    pub edited: Option<&'a str>,
+    /// What was written for a session that has ended by now.
+    pub unsent: Option<ComposerDraft>,
     pub file_mentions: &'a [String],
     pub file_mention_idx: usize,
     pub cb: ChatBodyCallbacks,
@@ -1658,9 +1665,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let queue_strip = render_prompt_queue_strip(
         p.queued_prompts,
         p.queue_held,
+        p.edited,
         th,
         lang,
         p.cb.on_send_queued_now.clone(),
+        p.cb.on_edit_queued.clone(),
+        p.cb.on_cancel_edit.clone(),
         p.cb.on_remove_queued.clone(),
         p.cb.on_resume_queue.clone(),
     );
@@ -1807,7 +1817,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         );
         (dot_col, label)
     });
-    let card_border = if p.composer_focused {
+    let edits = p.edited.is_some();
+    let card_border = if edits {
+        with_alpha(th.primary, 0.55)
+    } else if p.composer_focused {
         with_alpha(th.fg, if th.dark { 0.24 } else { 0.28 })
     } else {
         with_alpha(th.border, 0.88)
@@ -2052,7 +2065,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                         .active(|s| s.opacity(0.68))
                                                 })
                                                 .tooltip(tooltip_view(
-                                                    if is_working {
+                                                    if edits {
+                                                        tr(lang, "Save to queue", "保存到队列")
+                                                    } else if is_working {
                                                         tr(lang, "Queue message", "排队发送")
                                                     } else {
                                                         tr(lang, "Send message", "发送消息")
@@ -2062,7 +2077,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 ))
                                                 .on_click(move |_, _, _| on_send())
                                                 .child(svg_icon(
-                                                    "icons/arrow-up.svg",
+                                                    if edits {
+                                                        "icons/check.svg"
+                                                    } else {
+                                                        "icons/arrow-up.svg"
+                                                    },
                                                     13.5,
                                                     if can_send {
                                                         th.bg
@@ -2115,8 +2134,18 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .child(
                             div()
                                 .text_size(px(10.5))
-                                .text_color(with_alpha(th.muted_fg, 0.52))
-                                .child(if is_working {
+                                .text_color(if edits {
+                                    th.muted_fg
+                                } else {
+                                    with_alpha(th.muted_fg, 0.52)
+                                })
+                                .child(if edits {
+                                    tr(
+                                        lang,
+                                        "↵ save · Esc cancel · ⇧↵ newline",
+                                        "↵ 保存 · Esc 取消 · ⇧↵ 换行",
+                                    )
+                                } else if is_working {
                                     tr(lang, "↵ queue · ⇧↵ newline", "↵ 排队发送 · ⇧↵ 换行")
                                 } else {
                                     tr(lang, "↵ send · ⇧↵ newline", "↵ 发送 · ⇧↵ 换行")
@@ -2137,6 +2166,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .justify_center()
             .child(
                 render_ended_card(ended, &pane.error, th, lang, p.cb.on_close_ended.clone())
+                    .when_some(p.unsent.as_ref().filter(|unsent| !unsent.is_empty()), |d, unsent| {
+                        d.child(render_unsent(unsent, th, lang, p.cb.on_copy_code.clone()))
+                    })
                     .max_w(column_w),
             ),
         None => composer,
@@ -3057,6 +3089,53 @@ fn render_ended_card(
                     .child(selectable_plain_text("ended-last", ended.last.clone(), th)),
             )
         })
+}
+
+/// What was written for a session that ended and can't be sent to it anymore, to be taken along.
+fn render_unsent(
+    unsent: &ComposerDraft,
+    th: KarasTheme,
+    lang: Lang,
+    on_copy: Arc<dyn Fn(String) + 'static>,
+) -> gpui::Div {
+    let files = unsent.attachments.iter().map(|a| format!("@{}", a.path));
+    let text = Some(unsent.text.clone()).filter(|text| !text.is_empty());
+    let text = text.into_iter().chain(files).collect::<Vec<_>>().join("\n");
+    let copied = text.clone();
+    let head = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.0))
+        .text_size(px(11.5))
+        .text_color(th.muted_fg)
+        .child(tr(lang, "Not sent", "没有发出的内容"))
+        .child(
+            div()
+                .key("ended-copy-unsent")
+                .px(px(7.0))
+                .py(px(2.5))
+                .rounded(px(5.0))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                .on_click(move |_, _, _| on_copy(copied.clone()))
+                .child(tr(lang, "Copy", "复制")),
+        );
+    div().w_full().flex().flex_col().gap(px(4.0)).child(head).child(
+        div()
+            .id("ended-unsent-box")
+            .w_full()
+            .max_h(px(180.0))
+            .overflow_y_scroll()
+            .px(px(10.0))
+            .py(px(8.0))
+            .rounded(px(8.0))
+            .bg(with_alpha(th.fg, 0.045))
+            .text_size(px(12.0))
+            .line_height(px(18.0))
+            .text_color(with_alpha(th.fg, 0.8))
+            .child(selectable_plain_text("ended-unsent", text, th)),
+    )
 }
 
 fn render_pending_prompt_card(

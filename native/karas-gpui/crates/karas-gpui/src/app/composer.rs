@@ -43,21 +43,17 @@ impl KarasApp {
     /// Writes down what is written but not sent, if it changed. Queued messages count: after a
     /// restart they come back as a draft rather than being sent unasked.
     pub(super) fn persist_drafts(&mut self, cx: &mut Context<Self>) {
-        let mut drafts: HashMap<String, ComposerDraft> = HashMap::new();
-        for (id, queue) in &self.queued_prompts {
-            for queued in queue {
-                let draft = drafts.entry(id.clone()).or_default();
-                draft.append(&queued.text, &queued.attachments);
-            }
-        }
-        for (id, stashed) in self.composer_mem.drafts() {
-            let draft = drafts.entry(id.clone()).or_default();
-            draft.append(&stashed.text, &stashed.attachments);
-        }
-        if let Some(key) = self.composer_key() {
-            let draft = drafts.entry(key).or_default();
-            draft.append(self.composer_input.read(cx).text(), &self.attachments);
-        }
+        let mut drafts: HashMap<String, ComposerDraft> = self
+            .queued_prompts
+            .keys()
+            .chain(self.composer_mem.drafts().keys())
+            .cloned()
+            .chain(self.composer_key())
+            .map(|key| {
+                let unsent = self.unsent(&key, cx);
+                (key, unsent)
+            })
+            .collect();
         if let Some(id) = &self.topics.open {
             let draft = drafts.entry(draft_key(id)).or_default();
             draft.append(self.topics.input.read(cx).text(), &[]);
@@ -126,6 +122,7 @@ impl KarasApp {
     pub(super) fn attach_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let client = self.herdr.clone();
         let address = self.active_pane().map(|p| p.address.clone());
+        let (key, edited) = (self.composer_key(), self.edited().map(str::to_string));
         cx.spawn(async move |this, cx| {
             let upload = move |local: PathBuf| {
                 let name = local
@@ -143,8 +140,9 @@ impl KarasApp {
                 .spawn(async move { paths.into_iter().take(MAX_ATTACHMENTS).map(upload).collect() })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                let room = MAX_ATTACHMENTS.saturating_sub(app.attachments.len());
-                app.attachments.extend(uploaded.into_iter().take(room));
+                let attachments = app.attachments_of(key.as_deref(), edited.as_deref());
+                let room = MAX_ATTACHMENTS.saturating_sub(attachments.len());
+                attachments.extend(uploaded.into_iter().take(room));
                 cx.notify();
             });
         })

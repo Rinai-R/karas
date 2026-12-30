@@ -40,6 +40,7 @@ mod inspector;
 mod launch;
 mod notices;
 pub mod phones;
+mod queue_edit;
 mod sends;
 mod settings;
 mod topics;
@@ -49,6 +50,7 @@ mod view;
 use composer::DictationRun;
 use core_host::CoreHost;
 use feed::{Feed, FeedSlot, SidePending};
+use queue_edit::QueueEdit;
 use sends::{Asked, Origin, Sends};
 use phones::PhonesState;
 use topics::{TopicsState, bot_key};
@@ -60,7 +62,6 @@ use crate::chat_view::{
     todos_key,
 };
 use crate::column::ColumnDrag;
-use crate::command::matching_slash_commands;
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{ComposerDraft, ComposerMemory, QueuedPrompt};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, Review};
@@ -170,6 +171,8 @@ pub struct KarasApp {
     palette_idx: usize,
     copied_msg_id: Option<String>,
     queued_prompts: HashMap<String, Vec<QueuedPrompt>>,
+    /// Which of them is being changed, by pane id. Lasts while another session is open.
+    queue_edits: HashMap<String, QueueEdit>,
     sends: Sends,
     /// Messages on their way into a transcript, by pane id.
     sent: HashMap<String, feed::Sent>,
@@ -362,7 +365,7 @@ impl KarasApp {
         let sub_comp = cx.subscribe_in(&composer_input, window, |this, _, ev, window, cx| match ev {
             InputEvent::Submitted(_) => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = matching_slash_commands(&raw);
+                let slash = this.slash_matches(&raw);
                 if !slash.is_empty() {
                     let idx = this.slash_idx.min(slash.len() - 1);
                     this.run_slash(slash[idx].command, window, cx);
@@ -390,7 +393,7 @@ impl KarasApp {
             }
             InputEvent::HistoryPrev => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = matching_slash_commands(&raw);
+                let slash = this.slash_matches(&raw);
                 if !slash.is_empty() {
                     this.slash_idx = if this.slash_idx == 0 {
                         slash.len() - 1
@@ -410,7 +413,9 @@ impl KarasApp {
                     cx.notify();
                     return;
                 }
-                if let Some(pid) = this.active_pane_id.clone()
+                // Not in place of a queued message that is being changed.
+                if this.edited().is_none()
+                    && let Some(pid) = this.active_pane_id.clone()
                     && let Some(prev) = this.composer_mem.history_prev(&pid, &raw)
                 {
                     this.composer_input.update(cx, |inp, cx| inp.set_text(prev, cx));
@@ -418,7 +423,7 @@ impl KarasApp {
             }
             InputEvent::HistoryNext => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = matching_slash_commands(&raw);
+                let slash = this.slash_matches(&raw);
                 if !slash.is_empty() {
                     this.slash_idx = (this.slash_idx + 1) % slash.len();
                     cx.notify();
@@ -430,7 +435,8 @@ impl KarasApp {
                     cx.notify();
                     return;
                 }
-                if let Some(pid) = this.active_pane_id.clone()
+                if this.edited().is_none()
+                    && let Some(pid) = this.active_pane_id.clone()
                     && let Some(next) = this.composer_mem.history_next(&pid)
                 {
                     this.composer_input.update(cx, |inp, cx| inp.set_text(next, cx));
@@ -438,7 +444,7 @@ impl KarasApp {
             }
             InputEvent::TabComplete => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = matching_slash_commands(&raw);
+                let slash = this.slash_matches(&raw);
                 if !slash.is_empty() {
                     let idx = this.slash_idx.min(slash.len() - 1);
                     let cmd = slash[idx].slash.to_string();
@@ -602,6 +608,7 @@ impl KarasApp {
             palette_idx: 0,
             copied_msg_id: None,
             queued_prompts: HashMap::new(),
+            queue_edits: HashMap::new(),
             sends: Sends::default(),
             sent: HashMap::new(),
             inspector_open: false,
