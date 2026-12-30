@@ -145,7 +145,7 @@ impl KarasApp {
             return;
         }
         let (tell, mut told) = mpsc::unbounded();
-        let opened = Desk::open(self.transcripts.clone()).and_then(|desk| {
+        let opened = Desk::open(self.transcripts.clone(), self.outbox.clone()).and_then(|desk| {
             Phones::open(phones_dir(), Arc::new(desk), move || {
                 // Nobody listens once the window is gone.
                 let _ = tell.unbounded_send(());
