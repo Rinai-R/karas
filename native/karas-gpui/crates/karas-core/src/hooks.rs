@@ -1,7 +1,8 @@
 //! What agents are given to work with Karas, when they are started, so nothing is written to their
-//! own settings: a hook that asks `Karas topic news` before each of an agent's steps, and an omp
-//! extension that tells how far running commands are. Agents without the hook hear of news from the
-//! topic commands they run.
+//! own settings: a hook that asks `Karas topic news` before each of an agent's steps, and an
+//! extension for omp and pi that tells which session they are in, what there is of a message they
+//! write and how far omp's running commands are. Agents without the hook hear of news from the topic
+//! commands they run.
 
 use std::fs;
 
@@ -13,16 +14,20 @@ use crate::transcript::live_dir;
 use crate::workspace_cli::own_command;
 
 const OMP_TOPICS: &str = include_str!("../hooks/omp-topics.js");
-const OMP_LIVE: &str = include_str!("../hooks/omp-live.js");
+const LIVE: &str = include_str!("../hooks/live.js");
 
-/// The arguments that have `agent` tell how far its commands are.
+/// The arguments that have `agent` tell what it is doing while it does it. pi loads the same
+/// extensions as omp.
 pub(crate) fn live_args(agent: &str) -> Vec<String> {
-    if !agent.trim().eq_ignore_ascii_case("omp") {
+    let agent = agent.trim().to_ascii_lowercase();
+    if !matches!(agent.as_str(), "omp" | "pi") {
         return Vec::new();
     }
-    let text = OMP_LIVE.replace("\"DIR\"", &json!(live_dir().to_string_lossy()).to_string());
-    omp_extension("omp-live.js", &text).unwrap_or_else(|err| {
-        log::warn!("omp starts without telling how far its commands are: {err:#}");
+    let text = LIVE
+        .replace("\"AGENT\"", &json!(agent).to_string())
+        .replace("\"DIR\"", &json!(live_dir().to_string_lossy()).to_string());
+    extension(&format!("{agent}-live.js"), &text).unwrap_or_else(|err| {
+        log::warn!("{agent} starts without telling what it is doing: {err:#}");
         Vec::new()
     })
 }
@@ -32,7 +37,7 @@ pub(crate) fn topic_args(agent: &str) -> Vec<String> {
     let args = match agent.trim().to_ascii_lowercase().as_str() {
         "omp" => std::env::current_exe().context("this program can't be found").and_then(|karas| {
             let karas = json!(karas.to_string_lossy()).to_string();
-            omp_extension("omp-topics.js", &OMP_TOPICS.replace("\"KARAS\"", &karas))
+            extension("omp-topics.js", &OMP_TOPICS.replace("\"KARAS\"", &karas))
         }),
         "claude" => claude_settings().map(|settings| vec!["--settings".into(), settings]),
         _ => return Vec::new(),
@@ -43,7 +48,7 @@ pub(crate) fn topic_args(agent: &str) -> Vec<String> {
     })
 }
 
-fn omp_extension(name: &str, text: &str) -> Result<Vec<String>> {
+fn extension(name: &str, text: &str) -> Result<Vec<String>> {
     let dir = karas_config_dir().join("hooks");
     let path = dir.join(name);
     let args = vec!["--extension".to_string(), path.to_string_lossy().into_owned()];

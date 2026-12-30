@@ -4,12 +4,12 @@ import { StyleSheet, Text, View } from 'react-native'
 import type { Computer, Following } from '../desk/computer'
 import { useComputer } from '../desk/desks'
 import { pickFiles, pickPhotos, type Picked } from '../desk/files'
-import { blocks, merge, type Items } from '../desk/items'
+import { blocks, merge, turns, type Items } from '../desk/items'
 import { asksOf, askText, stateText, titleOf } from '../desk/look'
 import type { ChatNews, Models, Prompt, Session } from '../desk/types'
 import { tr } from '../i18n'
 import { go, nav, type PageProps } from '../nav'
-import { setDraft } from '../settings'
+import { setDraft, useSettings } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { AgentIcon, BotFace } from '../ui/avatar'
 import { Button, Pills, Press } from '../ui/basics'
@@ -21,6 +21,7 @@ import { Appear, Fold, Spinner } from '../ui/motion'
 import { Back, Bar } from '../ui/page'
 import { openSession } from '../ui/rows'
 import { closeSheet, openSheet, said, toast } from '../ui/sheet'
+import { useWriting } from '../ui/written'
 import { BlockView, Bubble, Working } from './chat-items'
 import { PromptCard } from './prompt-card'
 import { confirm, nameOf, openName } from './sheets'
@@ -36,10 +37,12 @@ function useChat(computer: Computer | undefined, session: string) {
   const [over, setOver] = useState('')
   const limit = useRef(STEP)
   const following = useRef<Following>(undefined)
+  const known = useRef(new Set<string>())
   useEffect(() => {
     if (!computer) {
       return
     }
+    let empty = false
     following.current = computer.follow<ChatNews>(
       'chat',
       () => ({ session, limit: limit.current }),
@@ -48,6 +51,11 @@ function useChat(computer: Computer | undefined, session: string) {
         setNews(next)
         if (next.items) {
           const { items: more } = next
+          // All of it, as when it is opened, and not what comes in while one looks.
+          if (more.from <= more.start && !empty) {
+            more.items.forEach((item) => known.current.add(item.id))
+          }
+          empty = more.start + more.items.length === 0
           setItems((had) => merge(had, more))
         }
       },
@@ -62,7 +70,7 @@ function useChat(computer: Computer | undefined, session: string) {
       following.current?.say({ limit: limit.current })
     }
   }, [items])
-  return { news, items, over, older }
+  return { news, items, over, older, known: known.current }
 }
 
 function Options({ computer, session, settings }: {
@@ -215,7 +223,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const { computer: at, session: id } = route.params
   const computer = useComputer(at)
   const home = computer?.home
-  const { news, items, over, older } = useChat(computer, id)
+  const { news, items, over, older, known } = useChat(computer, id)
   const listed = home?.sessions.find((session) => session.id === id)
   const session = news?.session ? { ...listed, ...news.session } : listed
   const bot = home?.bots.find((b) => b.home === id)
@@ -226,8 +234,12 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const [files, setFiles] = useState<Picked[]>([])
   const [sending, setSending] = useState<Sending[]>([])
   const count = useRef(0)
-  const source = useMemo(() => (computer ? { computer, session: id } : undefined), [computer, id])
-  const shown = useMemo(() => blocks(items?.items ?? []), [items])
+  const source = useMemo(() => (computer ? { computer, session: id, known } : undefined), [computer, id, known])
+  const { steps } = useSettings()
+  // The turn is over once its answer is there, and only then makes way for it.
+  const writes = useWriting(id)
+  const busy = writes || session?.state === 'working' || session?.state === 'asks'
+  const shown = useMemo(() => turns(blocks(items?.items ?? []), busy, !steps), [items, busy, steps])
 
   // What was looked at is new nowhere.
   const turn = session?.turn ?? 0
@@ -351,7 +363,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
                   {'topic' in ask ? ask.topic.title : titleOf(ask.session)}
                 </Text>
                 <Text style={s.pinText} numberOfLines={1}>
-                  {'topic' in ask ? askText(ask) : askText(ask, ask.session.id)}
+                  {'topic' in ask ? tr('Something waits for your answer', '有问题等你回答') : askText(ask, ask.session.id)}
                 </Text>
               </View>
               <Icon name="ChevronRight" size={16} color={theme.textMuted} />
@@ -380,7 +392,9 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
       }
       tail={
         <>
-          {working && !news?.prompt && <Working />}
+          <Fold open={(working || writes) && !news?.prompt}>
+            <Working />
+          </Fold>
           {sending.map((m) => (
             <Bubble
               key={m.id}

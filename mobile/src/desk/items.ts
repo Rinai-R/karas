@@ -12,8 +12,28 @@ export function merge(had: Items | undefined, news: NonNullable<ChatNews['items'
   return { start: news.start, items: [...kept, ...news.items] }
 }
 
-/** Steps and thoughts between two messages, which are folded into one line. */
-export type Block = { kind: 'steps'; id: string; items: Item[] } | { kind: 'item'; id: string; item: Item }
+/** Steps and thoughts between two messages, which are folded into one line, or all that led to an
+ * answer. `last` ends what was asked for. */
+export type Block =
+  | { kind: 'steps'; id: string; items: Item[] }
+  | { kind: 'item'; id: string; item: Item; last?: boolean }
+  | { kind: 'turn'; id: string; blocks: Block[] }
+
+/** Whether two blocks show the same. What didn't change is the same item each time. */
+export function isSame(a: Block, b: Block): boolean {
+  if (a.kind === 'item' && b.kind === 'item') {
+    return a.item === b.item && a.last === b.last
+  }
+  if (a.kind === 'steps' && b.kind === 'steps') {
+    return a.items.length === b.items.length && a.items.every((item, at) => item === b.items[at])
+  }
+  return (
+    a.kind === 'turn' &&
+    b.kind === 'turn' &&
+    a.blocks.length === b.blocks.length &&
+    a.blocks.every((block, at) => isSame(block, b.blocks[at]!))
+  )
+}
 
 export function blocks(items: Item[]): Block[] {
   const out: Block[] = []
@@ -29,6 +49,65 @@ export function blocks(items: Item[]): Block[] {
     }
   }
   return out
+}
+
+function finish(turn: Block[], fold: boolean): Block[] {
+  const answer = turn.at(-1)
+  if (answer?.kind !== 'item' || answer.item.kind !== 'assistant') {
+    return turn
+  }
+  const first = turn[0]!
+  const from = first.kind === 'item' && first.item.kind === 'user' ? 1 : 0
+  const way = turn.slice(from, -1)
+  const smooth = way.every((block) => block.kind !== 'item' || block.item.kind !== 'error')
+  const folds = fold && smooth && way.length > 1 && way.some((block) => block.kind === 'steps')
+  return [
+    ...turn.slice(0, from),
+    // Named after its end, as more of its start may still be read.
+    ...(folds ? [{ kind: 'turn' as const, id: `turn-${answer.id}`, blocks: way }] : way),
+    { ...answer, last: true }
+  ]
+}
+
+/** Marks where turns ended, and with `fold` leaves only the answer of each and one line for the
+ * way to it. One that ended without an answer, or with an error on the way, stays as it is. */
+export function turns(list: Block[], working: boolean, fold: boolean): Block[] {
+  const all: Block[][] = [[]]
+  for (const block of list) {
+    if (block.kind === 'item' && block.item.kind === 'user') {
+      all.push([])
+    }
+    all.at(-1)!.push(block)
+  }
+  return all.flatMap((turn, at) => (working && at === all.length - 1 ? turn : finish(turn, fold)))
+}
+
+export type Called = {
+  title: string
+  /** The topic's id. */
+  topic?: string
+  posts: { number: number; name: string; kind: 'note' | 'question' | 'decision'; text: string }[]
+}
+
+/** What a topic typed into the session of a member, as written in karas-core's `topic.rs`. */
+export function called(text: string): Called | undefined {
+  const title = /^\[Topic "(.*)"\]/.exec(text)?.[1]
+  if (title === undefined) {
+    return undefined
+  }
+  const [told = ''] = text.split(/\n\n(?:Also new:\n|Nobody in the topic sees this session\.)/)
+  const parts = told.split(/\n\n#(\d+) from (.+?)(, a question|, settles #\d+)?:\n/)
+  const posts: Called['posts'] = []
+  for (let at = 1; at < parts.length; at += 4) {
+    const tag = parts[at + 2]
+    posts.push({
+      number: Number(parts[at]),
+      name: parts[at + 1]!,
+      kind: !tag ? 'note' : tag === ', a question' ? 'question' : 'decision',
+      text: parts[at + 3]!.trim()
+    })
+  }
+  return { title, topic: / topic post (\S+) "<text>"/.exec(text)?.[1], posts }
 }
 
 /** A message as the user wrote it: files that went with it stand before it, each as `@` and its

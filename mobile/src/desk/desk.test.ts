@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { encodeBase64Url } from '../link/pairing-encoding'
 import { readInvite } from './invite'
-import { blocks, merge, written } from './items'
+import { blocks, called, merge, turns, written } from './items'
 import type { Item } from './types'
 
 const say = (id: string, text = id): Item => ({ id, time: '', kind: 'assistant', text })
@@ -40,6 +40,45 @@ it('takes news of a conversation as the computer tells them', () => {
 it('folds steps and thoughts together, but not those with subagents', () => {
   const list = [say('a'), step('b'), { id: 'c', time: '', kind: 'thinking' } as Item, step('d', 2), step('e')]
   expect(blocks(list).map((b) => (b.kind === 'steps' ? ids(b.items) : b.id))).toEqual(['a', 'bc', 'd', 'e'])
+})
+
+it('folds the way to an answer once the turn is over', () => {
+  const ask = (id: string): Item => ({ id, time: '', kind: 'user', text: id, images: 0, sender: '' })
+  const error: Item = { id: 'x', time: '', kind: 'error', text: 'x' }
+  const shape = (items: Item[], working = false, fold = true): string =>
+    turns(blocks(items), working, fold)
+      .map((b) => (b.kind === 'item' ? b.id + (b.last ? '!' : '') : `(${b.kind === 'turn' ? b.blocks.map((i) => i.id).join('') : ids(b.items)})`))
+      .join(' ')
+  const items = [ask('1'), step('a'), say('b'), step('c'), say('d'), ask('2'), step('e'), say('f'), step('g'), say('h')]
+  expect(shape(items)).toBe('1 (abc) d! 2 (efg) h!')
+  // The one at work stays open, and so do all if steps are to be listed.
+  expect(shape(items, true)).toBe('1 (abc) d! 2 (e) f (g) h')
+  expect(shape(items, false, false)).toBe('1 (a) b (c) d! 2 (e) f (g) h!')
+  // Nothing is hidden that went wrong, nor a turn that has no answer.
+  expect(shape([ask('1'), step('a'), error, step('b'), say('c')])).toBe('1 (a) x (b) c!')
+  expect(shape([ask('1'), step('a'), say('b'), step('c')])).toBe('1 (a) b (c)')
+})
+
+it('reads what a topic told a session', () => {
+  const end =
+    '\n\nNobody in the topic sees this session. Do the work here.\n/bin/Karas topic post ab12 "<text>"   @Name calls'
+  expect(
+    called(
+      '[Topic "Fix "it""] You are Mochi in this group chat with the user and Codex.' +
+        '\n\n#3 from the user:\nTwo\n\nparts\nFile: /a/b.ts' +
+        '\n\n#5 from Codex, a question:\nReally?' +
+        '\n\nAlso new:\n- #4 Codex: hm' +
+        end
+    )
+  ).toEqual({
+    title: 'Fix "it"',
+    topic: 'ab12',
+    posts: [
+      { number: 3, name: 'the user', kind: 'note', text: 'Two\n\nparts\nFile: /a/b.ts' },
+      { number: 5, name: 'Codex', kind: 'question', text: 'Really?' }
+    ]
+  })
+  expect(called('About [Topic "x"]')).toBeUndefined()
 })
 
 it('only takes a code that is an invitation', () => {

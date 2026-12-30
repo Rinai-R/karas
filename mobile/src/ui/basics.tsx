@@ -36,10 +36,10 @@ export function Backdrop() {
   )
 }
 
-/** Fades what scrolls under it into the ground. */
-export function Fade({ height, color }: { height: number; color: string }) {
+/** Fades what scrolls under it into the ground, at the bottom or with `top` at the top. */
+export function Fade({ height, color, top }: { height: number; color: string; top?: boolean }) {
   return (
-    <View style={[styles.fade, { height }]} pointerEvents="none">
+    <View style={[styles.fade, { height }, top && styles.over]} pointerEvents="none">
       <Svg width="100%" height="100%" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
@@ -156,6 +156,7 @@ export function Pills<T extends string>({
 
 const styles = StyleSheet.create({
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  over: { top: 0, bottom: 'auto', transform: [{ scaleY: -1 }] },
   pressed: { opacity: 0.62 },
   disabled: { opacity: 0.48 }
 })

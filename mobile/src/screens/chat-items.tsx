@@ -1,19 +1,23 @@
-import { memo, useEffect, useState } from 'react'
+import * as Clipboard from 'expo-clipboard'
+import { memo, useEffect, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
-import { written, type Block } from '../desk/items'
+import { called, isSame, written, type Block, type Called } from '../desk/items'
 import type { Item, Step, StepDetail, Subagent } from '../desk/types'
-import { lasted, tr } from '../i18n'
+import { clock, lasted, tr } from '../i18n'
+import { go } from '../nav'
 import { useSettings } from '../settings'
-import { useStyles, useTheme, type Theme } from '../theme'
+import { faint, useStyles, useTheme, type Theme } from '../theme'
 import { Press } from '../ui/basics'
 import { Icon, type IconName } from '../ui/icon'
-import { Code, Markdown } from '../ui/markdown'
+import { Code } from '../ui/markdown'
 import { Appear, Chevron, Fold, Spinner } from '../ui/motion'
-import { said } from '../ui/sheet'
+import { said, toast } from '../ui/sheet'
+import { Written } from '../ui/written'
 
-/** Where the steps of a conversation can be looked into. */
-export type Source = { computer: Computer; session: string }
+/** Where the steps of a conversation can be looked into. `known` are the items that were there when
+ * it was opened, by their ids. */
+export type Source = { computer: Computer; session: string; known: ReadonlySet<string> }
 
 const ICONS: Record<Step['does'], IconName> = {
   read: 'FileSearch',
@@ -150,25 +154,21 @@ function StepRow({ source, item }: { source: Source; item: Item }) {
   )
 }
 
-function Steps({ source, items }: { source: Source; items: Item[] }) {
+/** One quiet line for several steps, which unfolds into them. */
+function Folded({ items, start = false, children }: { items: Item[]; start?: boolean; children: ReactNode }) {
   const s = useStyles(make)
   const theme = useTheme()
-  const { steps } = useSettings()
-  const [turned, setTurned] = useState<boolean>()
-  const open = turned ?? steps
+  const [open, setOpen] = useState(start)
   const last = items.at(-1)
   const running = last?.kind === 'step' && !last.done ? last : undefined
-  if (items.length === 1) {
-    return <StepRow source={source} item={items[0]!} />
-  }
   const icon = items.find((item) => item.kind === 'step')
   return (
     <View>
-      <Press style={s.step} onPress={() => setTurned(!open)} accessibilityState={{ expanded: open }}>
+      <Press style={s.step} onPress={() => setOpen(!open)} accessibilityState={{ expanded: open }}>
         {running ? (
           <Spinner size={15} />
         ) : (
-          <Icon name={icon?.kind === 'step' ? ICONS[icon.does] : 'Sparkles'} size={15} color={theme.textSecondary} />
+          <Icon name={icon?.kind === 'step' ? ICONS[icon.does] : 'Sparkles'} size={15} color={theme.textMuted} />
         )}
         <Text style={s.stepText} numberOfLines={1}>
           {running ? `${doing(running)} ${running.summary}` : summary(items)}
@@ -176,13 +176,23 @@ function Steps({ source, items }: { source: Source; items: Item[] }) {
         <Chevron open={open} size={14} />
       </Press>
       <Fold open={open}>
-        <View style={s.inside}>
-          {items.map((item) => (
-            <StepRow key={item.id} source={source} item={item} />
-          ))}
-        </View>
+        <View style={s.inside}>{children}</View>
       </Fold>
     </View>
+  )
+}
+
+function Steps({ source, items }: { source: Source; items: Item[] }) {
+  const { steps } = useSettings()
+  if (items.length === 1) {
+    return <StepRow source={source} item={items[0]!} />
+  }
+  return (
+    <Folded key={String(steps)} items={items} start={steps}>
+      {items.map((item) => (
+        <StepRow key={item.id} source={source} item={item} />
+      ))}
+    </Folded>
   )
 }
 
@@ -227,11 +237,13 @@ function Agents({ agents }: { agents: Subagent[] }) {
   )
 }
 
-export function Bubble({ text: sent, images = 0, from, waiting }: {
+export function Bubble({ text: sent, images = 0, from, waiting, answers }: {
   text: string
   images?: number
   from?: string
   waiting?: string
+  /** The question it settles. */
+  answers?: string
 }) {
   const s = useStyles(make)
   const theme = useTheme()
@@ -242,6 +254,11 @@ export function Bubble({ text: sent, images = 0, from, waiting }: {
     <View style={s.mine}>
       {!!from && <Text style={s.from}>{from}</Text>}
       <View style={[s.bubble, !!waiting && s.faint]}>
+        {!!answers && (
+          <Text style={s.answers} numberOfLines={2}>
+            {answers}
+          </Text>
+        )}
         {images > 0 && (
           <View style={s.images}>
             <Icon name="Image" size={15} color={theme.textSecondary} />
@@ -272,19 +289,107 @@ export function Bubble({ text: sent, images = 0, from, waiting }: {
   )
 }
 
+/** What a topic told this session. The user didn't write it, so it is no bubble. */
+function TopicCall({ call, computer }: { call: Called; computer: Computer }) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  const [whole, setWhole] = useState(false)
+  const { topic } = call
+  const there = !!topic && !!computer.home?.topics.some((t) => t.id === topic)
+  return (
+    <View style={s.call}>
+      <Press
+        style={s.callHead}
+        onPress={there ? () => go('Topic', { computer: computer.id, topic }) : undefined}
+      >
+        <Icon name="MessageSquare" size={15} color={theme.textMuted} />
+        <Text style={s.callTitle} numberOfLines={1}>
+          {tr(`Topic: ${call.title}`, `话题「${call.title}」`)}
+        </Text>
+        {there && <Icon name="ChevronRight" size={14} color={theme.textMuted} />}
+      </Press>
+      {call.posts.length > 0 && (
+        <Press style={s.callPosts} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
+          {call.posts.map((post) => (
+            <Text key={post.number} style={s.callText} numberOfLines={whole ? undefined : 3}>
+              <Text style={s.callName}>
+                {post.name === 'the user' ? tr('You', '你') : post.name}
+                {post.kind === 'question' ? tr(' asks', ' 提问') : ''}
+              </Text>
+              {tr(': ', '：')}
+              {post.text}
+            </Text>
+          ))}
+        </Press>
+      )}
+    </View>
+  )
+}
+
+/** Ends an answer: copies it, and tells when it came. */
+function Foot({ text, time }: { text: string; time: string }) {
+  const s = useStyles(make)
+  const theme = useTheme()
+  return (
+    <View style={s.foot}>
+      <Press
+        style={s.copy}
+        hitSlop={6}
+        accessibilityLabel={tr('Copy', '复制')}
+        onPress={() => {
+          void Clipboard.setStringAsync(text)
+          toast(tr('Copied', '已复制'))
+        }}
+      >
+        <Icon name="Copy" size={15} color={theme.textMuted} />
+      </Press>
+      <Text style={s.small}>{clock(time)}</Text>
+    </View>
+  )
+}
+
+const stepsOf = (blocks: Block[]): Item[] =>
+  blocks.flatMap((block) =>
+    block.kind === 'steps' ? block.items : block.kind === 'item' && block.item.kind === 'step' ? [block.item] : []
+  )
+
 export const BlockView = memo(function BlockView({ block, source }: { block: Block; source: Source }) {
   const s = useStyles(make)
   if (block.kind === 'steps') {
     return <Steps source={source} items={block.items} />
   }
+  if (block.kind === 'turn') {
+    return (
+      <Folded items={stepsOf(block.blocks)}>
+        {block.blocks.map((inner) =>
+          inner.kind === 'steps' ? (
+            inner.items.map((item) => <StepRow key={item.id} source={source} item={item} />)
+          ) : (
+            <BlockView key={inner.id} block={inner} source={source} />
+          )
+        )}
+      </Folded>
+    )
+  }
   const { item } = block
   switch (item.kind) {
-    case 'user':
-      return <Bubble text={item.text} images={item.images} from={item.sender} />
+    case 'user': {
+      const call = called(item.text)
+      return call ? (
+        <TopicCall call={call} computer={source.computer} />
+      ) : (
+        <Bubble text={item.text} images={item.images} from={item.sender} />
+      )
+    }
     case 'assistant':
       return (
         <View style={s.answer}>
-          <Markdown text={item.text} />
+          <Written
+            id={`${source.session}/${item.id}`}
+            text={item.text}
+            fresh={!source.known.has(item.id)}
+            foot={block.last && <Foot text={item.text} time={item.time} />}
+          />
         </View>
       )
     case 'notice':
@@ -302,7 +407,7 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
     case 'thinking':
       return null
   }
-})
+}, (before, now) => before.source === now.source && isSame(before.block, now.block))
 
 export function Working() {
   const s = useStyles(make)
@@ -316,34 +421,55 @@ export function Working() {
 
 const make = (t: Theme) =>
   StyleSheet.create({
-    mine: { alignItems: 'flex-end', marginTop: 14, marginBottom: 12 },
-    from: { marginBottom: 3, marginRight: 6, fontSize: 12, lineHeight: 16, color: t.textMuted },
+    mine: { alignItems: 'flex-end', marginTop: 18, marginBottom: 14 },
+    from: { marginVertical: 4, marginRight: 6, fontSize: 12, lineHeight: 16, color: t.textMuted },
     bubble: {
       maxWidth: '84%',
-      paddingHorizontal: 14,
+      paddingHorizontal: 16,
       paddingVertical: 10,
-      borderRadius: 20,
-      borderBottomRightRadius: 6,
-      borderWidth: 1,
-      borderColor: t.chatUserBorder,
+      borderRadius: 22,
       backgroundColor: t.chatUserSurface
     },
     faint: { opacity: 0.6 },
-    bubbleText: { fontSize: 15.5 * t.text, lineHeight: 23 * t.text, color: t.textPrimary },
+    bubbleText: { fontSize: 16 * t.text, lineHeight: 24 * t.text, color: t.textPrimary },
+    answers: {
+      marginBottom: 6,
+      paddingLeft: 9,
+      borderLeftWidth: 2,
+      borderLeftColor: faint(t.actionText, 0.45),
+      fontSize: 13 * t.text,
+      lineHeight: 18 * t.text,
+      color: t.textSecondary
+    },
     fileName: { flexShrink: 1, fontSize: 14 * t.text, lineHeight: 20 * t.text, color: t.textSecondary },
     more: { paddingTop: 8 },
     moreText: { fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.actionText },
     images: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    answer: { marginVertical: 5 },
+    answer: { marginVertical: 4 },
+    foot: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 6 },
+    copy: { width: 30, height: 30, marginLeft: -7, alignItems: 'center', justifyContent: 'center' },
+    call: {
+      marginTop: 18,
+      marginBottom: 12,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: t.borderSubtle
+    },
+    callHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, paddingHorizontal: 14 },
+    callTitle: { flex: 1, fontSize: 13.5 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
+    callPosts: { gap: 6, paddingHorizontal: 14, paddingBottom: 12 },
+    callText: { fontSize: 14.5 * t.text, lineHeight: 21 * t.text, color: t.textPrimary },
+    callName: { fontWeight: '600' },
     notice: { marginVertical: 8, fontSize: 13 * t.text, lineHeight: 19 * t.text, textAlign: 'center', color: t.textMuted },
     error: { marginVertical: 8, padding: 12, borderRadius: 12, backgroundColor: t.answerCardInset },
     errorText: { fontSize: 14 * t.text, lineHeight: 20 * t.text, color: t.statusRed },
-    step: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34 },
-    stepText: { flex: 1, fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
+    step: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
+    // Only as wide as it is, so that what follows stands right behind it.
+    stepText: { flexShrink: 1, fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
     stepWhat: { color: t.textMuted },
     small: { fontSize: 12.5, lineHeight: 17, color: t.textMuted, fontVariant: ['tabular-nums'] },
     agent: { flex: 1, fontSize: 14 * t.text, fontWeight: '500', color: t.textPrimary },
-    inside: { marginLeft: 7, paddingLeft: 15, borderLeftWidth: 1, borderLeftColor: t.separator },
+    inside: { marginLeft: 7, paddingLeft: 14, borderLeftWidth: 1, borderLeftColor: t.separator },
     loading: { padding: 12 },
     quiet: { paddingVertical: 8, fontSize: 13 * t.text, color: t.textMuted },
     thought: { paddingVertical: 6, fontSize: 14 * t.text, lineHeight: 21 * t.text, color: t.textSecondary },

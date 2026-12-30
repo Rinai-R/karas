@@ -30,7 +30,7 @@ use crate::topic::{Draft, Member, Post, Topic, Topics, open_questions};
 use crate::topic_cli::{Runner, find_member};
 use crate::transcript::{
     ChatItem, ChatItemKind, SubagentState, ToolCall, ToolKind, TranscriptLoad, TranscriptSnapshot,
-    TranscriptStore,
+    TranscriptStore, Writing, writing, writing_file,
 };
 use crate::watch::{Watch, watch};
 use crate::workspace::{
@@ -376,12 +376,14 @@ impl Shared {
                 (now.session(&address)?.clone(), now.client.clone())
             };
             let (shared, before) = (self.clone(), known.clone());
-            let (load, prompt, pane) = blocking(move || {
+            let (load, writing, prompt, pane) = blocking(move || {
+                // Before the session, or a message that gets into it meanwhile would be in neither.
+                let writing = writing(&pane);
                 let load = shared.load(&pane, client.as_ref(), limit, before.as_ref());
                 let screen = client.as_ref().filter(|_| asks(&pane));
                 let screen = screen.and_then(|client| client.read_screen(&pane.address, 0).ok());
                 let prompt = screen.and_then(|text| parse_screen_prompt(&text, &pane.blocked_kind));
-                (load, prompt, pane)
+                (load, writing, prompt, pane)
             })
             .await?;
 
@@ -389,23 +391,25 @@ impl Shared {
                 "session": session(&pane),
                 "prompt": prompt.as_ref().map(prompt_json),
             });
-            let mut items = Value::Null;
+            let items;
             match load {
                 TranscriptLoad::Unchanged => {
                     for field in ["settings", "todos"] {
                         about[field] = shown[field].clone();
                     }
+                    items = sent.write_on(writing);
                 }
                 TranscriptLoad::Missing => {
                     known = None;
-                    items = sent.update(0, Vec::new());
+                    items = sent.update(0, Vec::new(), None);
                 }
                 TranscriptLoad::Loaded(snapshot) => {
                     known = snapshot.file_path.clone().map(|path| (path, snapshot.file_len));
                     about["settings"] = settings(&snapshot);
                     about["todos"] = todos(&snapshot);
                     let start = snapshot.total_items - snapshot.items.len();
-                    items = sent.update(start, snapshot.items.iter().map(item).collect());
+                    let read = snapshot.items.iter().map(item).collect();
+                    items = sent.update(start, read, writing);
                 }
             }
             if about != shown || !items.is_null() {
@@ -419,7 +423,8 @@ impl Shared {
             if file.as_ref().map(|(path, _)| path) != path.as_ref() {
                 file = path.map(|path| {
                     let tell = tell.clone();
-                    let files = TranscriptStore::files_of(&path);
+                    let mut files = TranscriptStore::files_of(&path);
+                    files.extend(writing_file(&pane));
                     let watched = watch(files, GATHER, move || {
                         // Nobody listens once the phone has left the conversation.
                         let _ = tell.send(());
@@ -816,6 +821,8 @@ fn start_folder(sessions: &HerdrSnapshot) -> String {
 struct Sent {
     start: usize,
     items: Vec<Value>,
+    /// How many of them are in the session. The others are still being written.
+    read: usize,
     any: bool,
 }
 
@@ -823,20 +830,50 @@ impl Sent {
     /// Takes the conversation's items from number `start` on, and gives what to tell the phone:
     /// those `from` the first that is new or different, which replace all it has from there on.
     /// Null if it has all of it.
-    fn update(&mut self, start: usize, items: Vec<Value>) -> Value {
+    fn update(&mut self, start: usize, mut items: Vec<Value>, writing: Option<Writing>) -> Value {
+        let read = items.len();
+        items.extend(unread(&items, writing));
         let total = start + items.len();
         let mut from = start;
         if self.any && start >= self.start {
             let had = |at: usize| self.items.get(at - self.start);
             from = (start..total).find(|at| had(*at) != Some(&items[at - start])).unwrap_or(total);
             if from == total && total == self.start + self.items.len() {
+                self.read = start + read - self.start;
                 return Value::Null;
             }
         }
         let news = json!({ "start": start, "from": from, "items": items[from - start..] });
-        *self = Self { start, items, any: true };
+        *self = Self { start, items, read, any: true };
         news
     }
+
+    /// The same, when only what is being written may have changed.
+    fn write_on(&mut self, writing: Option<Writing>) -> Value {
+        let had = self.items.split_off(self.read);
+        let now = unread(&self.items, writing);
+        let same = had.iter().zip(&now).take_while(|(had, now)| had == now).count();
+        let news = if same == had.len() && same == now.len() {
+            Value::Null
+        } else {
+            let from = self.start + self.read + same;
+            json!({ "start": self.start, "from": from, "items": now[same..] })
+        };
+        self.items.extend(now);
+        news
+    }
+}
+
+/// What is being written, unless it is among what was read by now.
+fn unread(read: &[Value], writing: Option<Writing>) -> Vec<Value> {
+    let Some(writing) = writing else { return Vec::new() };
+    let is_it = |id: &str| {
+        id.strip_prefix(&writing.id).is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
+    };
+    if read.iter().rev().any(|item| item["id"].as_str().is_some_and(is_it)) {
+        return Vec::new();
+    }
+    writing.items.iter().map(item).collect()
 }
 
 fn session(pane: &HerdrPane) -> Value {
@@ -932,6 +969,7 @@ fn post(post: &Post) -> Value {
         "text": post.text,
         "to": post.to,
         "settles": post.settles,
+        "files": post.files,
     })
 }
 
@@ -1043,17 +1081,47 @@ mod tests {
             json!({ "start": start, "from": from, "items": words })
         };
         let mut sent = Sent::default();
+        let mut update = |start, words: &[&str]| sent.update(start, items(words), None);
         // Nothing there yet is news, too: the phone stops waiting.
-        assert_eq!(sent.update(0, Vec::new()), told(0, 0, &[]));
-        assert_eq!(sent.update(0, Vec::new()), Value::Null);
-        assert_eq!(sent.update(4, items(&["e", "f"])), told(4, 4, &["e", "f"]));
+        assert_eq!(update(0, &[]), told(0, 0, &[]));
+        assert_eq!(update(0, &[]), Value::Null);
+        assert_eq!(update(4, &["e", "f"]), told(4, 4, &["e", "f"]));
         // The last one goes on, and another follows; the first is out of the window.
-        assert_eq!(sent.update(5, items(&["f!", "g"])), told(5, 5, &["f!", "g"]));
-        assert_eq!(sent.update(5, items(&["f!", "g", "h"])), told(5, 7, &["h"]));
-        assert_eq!(sent.update(6, items(&["g", "h"])), Value::Null);
+        assert_eq!(update(5, &["f!", "g"]), told(5, 5, &["f!", "g"]));
+        assert_eq!(update(5, &["f!", "g", "h"]), told(5, 7, &["h"]));
+        assert_eq!(update(6, &["g", "h"]), Value::Null);
         // It scrolled up.
-        assert_eq!(sent.update(4, items(&["e", "f!", "g", "h"])), told(4, 4, &["e", "f!", "g", "h"]));
+        assert_eq!(update(4, &["e", "f!", "g", "h"]), told(4, 4, &["e", "f!", "g", "h"]));
         // Taken back, as when the user goes back in the conversation.
-        assert_eq!(sent.update(4, items(&["e"])), told(4, 5, &[]));
+        assert_eq!(update(4, &["e"]), told(4, 5, &[]));
+    }
+
+    #[test]
+    fn a_message_goes_on_until_the_session_has_it() {
+        let say = |id: &str, text: &str| ChatItem {
+            id: id.into(),
+            time: String::new(),
+            kind: ChatItemKind::Assistant { text: text.into() },
+        };
+        let writing = |text: &str| Some(Writing { id: "pi:7".into(), items: vec![say("pi:7", text)] });
+        let read = |items: &[ChatItem]| items.iter().map(item).collect::<Vec<_>>();
+        let told = |from: u64, items: &[ChatItem]| {
+            json!({ "start": 2, "from": from, "items": read(items) })
+        };
+        let mut sent = Sent::default();
+        let before = [say("a", "a"), say("pi:77", "b")];
+        assert_eq!(sent.update(2, read(&before), None), told(2, &before));
+        assert_eq!(sent.write_on(writing("On")), told(4, &[say("pi:7", "On")]));
+        assert_eq!(sent.write_on(writing("On")), Value::Null);
+        assert_eq!(sent.write_on(writing("One")), told(4, &[say("pi:7", "One")]));
+        // Now the session has it, too, which is nothing new; nor is what is left of the file.
+        let all = [&before[..], &[say("pi:7", "One")]].concat();
+        assert_eq!(sent.update(2, read(&all), writing("One")), Value::Null);
+        assert_eq!(sent.write_on(writing("One")), Value::Null);
+        assert_eq!(sent.write_on(None), Value::Null);
+        // One that never got there is gone again.
+        let next = Some(Writing { id: "pi:8".into(), items: vec![say("pi:8", "Two")] });
+        assert_eq!(sent.write_on(next), told(5, &[say("pi:8", "Two")]));
+        assert_eq!(sent.write_on(None), told(5, &[]));
     }
 }

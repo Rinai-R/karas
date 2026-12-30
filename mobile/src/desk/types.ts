@@ -129,6 +129,8 @@ export type Post = {
   text: string
   to: string[]
   settles: number | null
+  /** Paths on the computer. An older one doesn't tell them. */
+  files?: string[]
 }
 
 export type TopicNews = { topic: Topic; open: number[]; posts: Post[] }

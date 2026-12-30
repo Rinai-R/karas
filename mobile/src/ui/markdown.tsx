@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard'
 import MarkdownIt from 'markdown-it'
 import cjk from 'markdown-it-cjk-friendly'
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
@@ -13,6 +13,28 @@ type Token = ReturnType<MarkdownIt['parse']>[number]
 type Node = { token: Token; children: Node[] }
 
 const markdown = new MarkdownIt({ linkify: true, breaks: true }).use(cjk)
+
+/** Tells names that are called with an `@` from other text. They are given as `names`. */
+markdown.core.ruler.push('mentions', (state) => {
+  const { names }: { names?: string[] } = state.env
+  if (!names?.length) {
+    return
+  }
+  const all = [...names].sort((a, b) => b.length - a.length)
+  const called = new RegExp(`(@(?:${all.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'i')
+  for (const block of state.tokens) {
+    block.children = block.children?.flatMap((token) => {
+      if (token.type !== 'text' || !called.test(token.content)) {
+        return [token]
+      }
+      return token.content.split(called).map((content, at) => {
+        const part = new state.Token(at % 2 ? 'mention' : 'text', '', 0)
+        part.content = content
+        return part
+      })
+    }) ?? null
+  }
+})
 
 export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
@@ -53,6 +75,12 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
     switch (token.type) {
       case 'text':
         return token.content
+      case 'mention':
+        return (
+          <Text key={key} style={s.mention}>
+            {token.content}
+          </Text>
+        )
       case 'softbreak':
       case 'hardbreak':
         return '\n'
@@ -115,7 +143,12 @@ export function Code({ text, language, most }: { text: string; language?: string
   }
   return (
     <View style={s.block}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.blockText}>
+      {!!language && !diff && <Text style={s.language}>{language}</Text>}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={[s.blockText, !!language && !diff && s.under]}
+      >
         <ScrollView style={!!most && { maxHeight: most }} nestedScrollEnabled scrollEnabled={!!most}>
           <Text style={s.mono} selectable>
             {diff
@@ -145,6 +178,7 @@ export function Code({ text, language, most }: { text: string; language?: string
 }
 
 function Table({ node, s }: { node: Node; s: Styles }) {
+  const [room, setRoom] = useState(0)
   const rows = node.children.flatMap((part) => part.children)
   // As wide as its words, within bounds.
   const widths: number[] = []
@@ -155,13 +189,24 @@ function Table({ node, s }: { node: Node; s: Styles }) {
       widths[at] = Math.min(240, Math.max(widths[at] ?? 56, wide))
     })
   }
+  // A narrow one takes all the room there is.
+  const spread = Math.max(1, room / widths.reduce((sum, width) => sum + width, 0))
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.table}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={s.table}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+    >
       <View>
         {rows.map((row, at) => (
           <View key={at} style={[s.tableRow, at > 0 && s.tableLine]}>
             {row.children.map((cell, column) => (
-              <Text key={column} style={[s.cell, at === 0 && s.strong, { width: widths[column] }]} selectable>
+              <Text
+                key={column}
+                style={[s.cell, at === 0 && s.cellHead, { width: (widths[column] ?? 56) * spread }]}
+                selectable
+              >
                 {inline(inlineOf(cell.children[0]), s)}
               </Text>
             ))}
@@ -196,7 +241,11 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
         <View style={!tight && s.apart}>
           {children.map((item, at) => (
             <View key={at} style={s.listItem}>
-              <Text style={s.bullet}>{token.type === 'bullet_list_open' ? '•' : `${first + at}.`}</Text>
+              {token.type === 'bullet_list_open' ? (
+                <View style={s.dot} />
+              ) : (
+                <Text style={s.number}>{`${first + at}.`}</Text>
+              )}
               <View style={s.grow}>
                 {item.children.map((child, k) => (
                   <Block key={k} node={child} s={s} tight />
@@ -227,9 +276,9 @@ function Block({ node, s, tight }: { node: Node; s: Styles; tight?: boolean }): 
   }
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, names }: { text: string; names?: string[] }) {
   const s = useStyles(make)
-  const nodes = useMemo(() => nest(markdown.parse(text, {})), [text])
+  const nodes = useMemo(() => nest(markdown.parse(text, { names })), [text, names])
   return (
     <>
       {nodes.map((node, at) => (
@@ -242,22 +291,41 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 const make = (t: Theme) =>
   StyleSheet.create({
     grow: { flex: 1, minWidth: 0 },
-    text: { fontSize: 15.5 * t.text, lineHeight: 23.5 * t.text, color: t.textPrimary },
+    text: { fontSize: 16 * t.text, lineHeight: 26 * t.text, color: t.textPrimary },
     apart: { marginVertical: 5 },
-    heading: { marginTop: 14, marginBottom: 4, fontWeight: '600', fontSize: 16 * t.text },
-    h1: { fontSize: 20 * t.text, lineHeight: 28 * t.text },
-    h2: { fontSize: 18 * t.text, lineHeight: 26 * t.text },
+    heading: { marginTop: 16, marginBottom: 4, fontWeight: '600', fontSize: 16.5 * t.text },
+    h1: { fontSize: 20 * t.text, lineHeight: 29 * t.text },
+    h2: { fontSize: 18 * t.text, lineHeight: 27 * t.text },
     strong: { fontWeight: '600' },
     em: { fontStyle: 'italic' },
     struck: { textDecorationLine: 'line-through' },
     link: { color: t.actionText },
-    code: { fontFamily: MONO, fontSize: 13.5 * t.text, color: t.inlineCodeText, backgroundColor: t.inlineCodeSurface },
-    listItem: { flexDirection: 'row', gap: 8, marginVertical: 2 },
-    bullet: { minWidth: 14, fontSize: 15.5 * t.text, lineHeight: 23.5 * t.text, color: t.textSecondary },
+    mention: { fontWeight: '500', color: t.actionText },
+    // Without a ground: Android would fill the whole height of the line.
+    code: { fontFamily: MONO, fontSize: 14.5 * t.text, color: t.inlineCodeText },
+    listItem: { flexDirection: 'row', gap: 10, marginVertical: 2 },
+    dot: {
+      width: 5,
+      height: 5,
+      marginLeft: 4,
+      marginRight: 3,
+      marginTop: 10.5 * t.text,
+      borderRadius: 3,
+      backgroundColor: t.textMuted
+    },
+    number: {
+      minWidth: 18,
+      fontSize: 16 * t.text,
+      lineHeight: 26 * t.text,
+      color: t.textSecondary,
+      fontVariant: ['tabular-nums']
+    },
     quote: { marginVertical: 6, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: t.floatingCardBorder },
     rule: { height: 1, marginVertical: 14, backgroundColor: t.separator },
-    block: { marginVertical: 8, borderRadius: 12, backgroundColor: t.chatPanel, overflow: 'hidden' },
-    blockText: { padding: 12, paddingRight: 44 },
+    block: { marginVertical: 8, borderRadius: 14, backgroundColor: t.chatPanel, overflow: 'hidden' },
+    language: { paddingLeft: 14, height: 38, lineHeight: 38, fontFamily: MONO, fontSize: 12.5, color: t.textMuted },
+    blockText: { padding: 14, paddingRight: 44 },
+    under: { paddingTop: 0, paddingRight: 14 },
     mono: { fontFamily: MONO, fontSize: 13 * t.text, lineHeight: 20 * t.text, color: t.textPrimary },
     copy: {
       position: 'absolute',
@@ -268,8 +336,9 @@ const make = (t: Theme) =>
       alignItems: 'center',
       justifyContent: 'center'
     },
-    table: { marginVertical: 8, borderRadius: 12, backgroundColor: t.chatPanel },
+    table: { marginVertical: 6 },
     tableRow: { flexDirection: 'row' },
-    tableLine: { borderTopWidth: 1, borderTopColor: t.separator },
-    cell: { paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 * t.text, lineHeight: 20 * t.text, color: t.textPrimary }
+    tableLine: { borderTopWidth: 1, borderTopColor: t.borderSubtle },
+    cell: { paddingRight: 14, paddingVertical: 9, fontSize: 14.5 * t.text, lineHeight: 20 * t.text, color: t.textPrimary },
+    cellHead: { fontSize: 13 * t.text, color: t.textSecondary }
   })

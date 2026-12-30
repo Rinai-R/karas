@@ -754,7 +754,8 @@ fn tag(post: &Post) -> String {
     }
 }
 
-/// What a member is told: the posts that call it in full, and headlines of the others.
+/// What a member is told: the posts that call it in full, and headlines of the others. The phone
+/// app reads it again to show it as what it is, see `called` in its `desk/items.ts`.
 fn message(topic: &Topic, member: &Member, news: &[Post], first: bool) -> String {
     let leads = topic.is_led_by(member);
     let mut out = format!("[Topic \"{}\"]", topic.title);

@@ -495,8 +495,9 @@ impl HerdrClient {
         let mut argv = resume_argv(agent, &pane.session_id)
             .with_context(|| format!("{agent} isn't running in this session anymore"))?;
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
-        if let Some(bot) = workspace.bot_at(address) {
-            argv.extend(self.told_args(agent, &bot.base_prompt, true)?);
+        match workspace.bot_at(address) {
+            Some(bot) => argv.extend(self.told_args(agent, &bot.base_prompt, true)?),
+            None => argv.extend(hooks::live_args(agent)),
         }
         log::info!("{agent} in {address} was quit, and is started again");
         if is_resting(&record) {
