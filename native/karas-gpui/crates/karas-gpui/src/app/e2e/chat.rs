@@ -284,6 +284,13 @@ fn work_shows_above_waiting_messages_and_not_beside_a_question() {
         t.run(700);
         line_is_below(t, "The end.");
         t.shot("queued");
+        t.click("queued-edit-0");
+        t.run(300);
+        line_is_below(t, "The end.");
+        let (line, editing) = (t.bounds("chat-working-line"), t.bounds("queued-editing"));
+        assert!(line.bottom() <= t.bounds("composer-prompt-queue-strip").top());
+        assert!(editing.bottom() <= t.bounds("composer-input").top());
+        t.click("queued-cancel-0");
 
         t.core.set("t1", "screen", json!("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel"));
         t.core.set("t1", "status", json!({ "state": "blocked", "kind": "question" }));
