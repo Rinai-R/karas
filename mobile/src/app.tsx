@@ -13,7 +13,7 @@ import { followLinks } from './desk/stay'
 import { useChinese } from './i18n'
 import { nav, type Pages } from './nav'
 import { BotPage, BotSettingsPage } from './screens/bot'
-import { BotForm } from './screens/bot-form'
+import { BotNamePage, BotPromptPage, NewBotPage } from './screens/bot-form'
 import { ChatPage } from './screens/chat'
 import { ComputerPage } from './screens/computer'
 import { PairPage } from './screens/pair'
@@ -65,7 +65,9 @@ export function App() {
                 <Stack.Screen name="Chat" component={ChatPage} />
                 <Stack.Screen name="Bot" component={BotPage} />
                 <Stack.Screen name="BotSettings" component={BotSettingsPage} />
-                <Stack.Screen name="BotForm" component={BotForm} />
+                <Stack.Screen name="BotName" component={BotNamePage} />
+                <Stack.Screen name="BotPrompt" component={BotPromptPage} />
+                <Stack.Screen name="NewBot" component={NewBotPage} />
                 <Stack.Screen name="Topic" component={TopicPage} />
                 <Stack.Screen name="Computer" component={ComputerPage} />
                 <Stack.Screen

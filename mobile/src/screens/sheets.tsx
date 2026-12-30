@@ -121,7 +121,7 @@ export function NewSheet({ only }: { only?: string }) {
         detail={tr('Looks after one kind of work and has its own sessions', '长期负责一类事，自己管会话')}
         onPress={() => {
           closeSheet()
-          go('BotForm', { computer: first.id })
+          go('NewBot', { computer: first.id })
         }}
       />
       {!!first.home?.bots.length && (
