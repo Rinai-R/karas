@@ -57,7 +57,7 @@ pub(crate) fn with_memory<'a>(pane: &HerdrPane, text: &'a str) -> Cow<'a, str> {
         return Cow::Borrowed(text);
     }
     let file = load_workspace().map(|(file, _)| file).unwrap_or_default();
-    let Some(bot) = file.bot_at(&pane.address) else { return Cow::Borrowed(text) };
+    let Some(bot) = file.bot_itself_at(&pane.address) else { return Cow::Borrowed(text) };
     let has = find_transcript_for_pane(pane).and_then(|path| version_in(&fs::read(path).ok()?));
     let news = news(&bot.id, has.as_deref()).unwrap_or_else(|err| {
         log::warn!("a bot is sent a message without its memory: {err:#}");

@@ -246,7 +246,7 @@ fn a_woken_bot_has_its_memory_as_when_the_user_starts_it() {
         // It is the bot itself: it writes to the memory, and its workers are told what is there.
         let lesson = ["lesson", "Say how sure you are", "--why", "rework", "--evidence", "It fell short"];
         memory_as("t4", &lesson).unwrap();
-        assert!(memory_as("t4", &["brief", "--bot", &bot]).unwrap().contains("Say how sure you are"));
+        assert!(memory_as("t4", &["news", "--bot", &bot]).unwrap().contains("Say how sure you are"));
         t.core.say("t4", "I hand it out.");
         memory_as("t4", &["run", "alpha", "--domain", "shop", "Build the page."]).unwrap();
         let worker = words(&t.core.calls("terminal.run")[2]).pop().unwrap();
@@ -270,6 +270,9 @@ fn a_woken_bot_has_its_memory_as_when_the_user_starts_it() {
         t.until("both", |t| t.core.calls("terminal.send").len() == 2);
         let started = t.core.calls("terminal.send")[0]["text"].as_str().unwrap().to_string();
         assert!(started.starts_with(" 'omp' '--resume' ") && started.contains(&hook), "{started}");
+        // What the user writes there brings the memory along, as in the main session.
+        let sent = t.core.calls("terminal.send")[1]["text"].as_str().unwrap().to_string();
+        assert!(sent.starts_with("Go on.\n\n") && sent.contains("Say how sure you are"), "{sent}");
     });
 }
 
