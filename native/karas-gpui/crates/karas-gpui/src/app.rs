@@ -728,6 +728,7 @@ impl KarasApp {
         cx.on_app_quit(|app, cx| {
             app.persist_drafts(cx);
             app.transcripts.remove_copies();
+            app.finish_update();
             async {}
         })
         .detach();

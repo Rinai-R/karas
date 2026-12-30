@@ -1,11 +1,11 @@
-//! Keeping Karas itself up to date. A new version is put in place in the background; when to
-//! change over to it is up to the user.
+//! Keeping Karas itself up to date. A new version is fetched in the background and takes the place
+//! of this one when it quits; when that is, is up to the user.
 
 use std::time::Duration;
 
 use gpui::Context;
 use karas_core::i18n::{Lang, tr};
-use karas_core::updates::{Installed, Release, newer};
+use karas_core::updates::{Fetched, Installed, Release, newer};
 
 use super::KarasApp;
 use crate::macos_chrome::open_external_path;
@@ -22,8 +22,8 @@ pub enum Update {
     Latest,
     /// It is out, but this build can't be replaced by it.
     Out(Release),
-    /// It is in place and starts with the next Karas.
-    Ready(String),
+    /// It waits for this Karas to quit.
+    Ready(Fetched),
     Failed(String),
 }
 
@@ -36,8 +36,8 @@ impl Update {
             (Self::Latest, _) => tr(lang, "Up to date", "已是最新").to_string(),
             (Self::Out(release), Lang::Zh) => format!("Karas {} 已发布", release.version),
             (Self::Out(release), _) => format!("Karas {} is out", release.version),
-            (Self::Ready(version), Lang::Zh) => format!("Karas {version} 已装好"),
-            (Self::Ready(version), _) => format!("Karas {version} is ready"),
+            (Self::Ready(new), Lang::Zh) => format!("Karas {} 已就绪", new.version),
+            (Self::Ready(new), _) => format!("Karas {} is ready", new.version),
             (Self::Failed(_), _) => tr(lang, "The update failed", "更新失败").to_string(),
         })
     }
@@ -86,24 +86,43 @@ impl KarasApp {
         }
     }
 
-    /// Looks for a newer Karas and puts it in place. Unless it was `asked` for, only a build that
-    /// can be replaced does, and nothing is said if it fails.
+    /// Changes over to the new version, if there is one. Only for when Karas quits.
+    pub(super) fn finish_update(&mut self) {
+        let Update::Ready(new) = std::mem::take(&mut self.update) else { return };
+        let version = new.version.clone();
+        match new.put_in_place() {
+            Ok(()) => log::info!("Karas {version} is in place"),
+            Err(why) => log::warn!("Karas {version} can't be put in place: {why}"),
+        }
+    }
+
     pub(super) fn look_for_update(&mut self, asked: bool, cx: &mut Context<Self>) {
+        self.look_for_update_of(Installed::this, asked, cx);
+    }
+
+    /// Looks for a newer Karas and fetches it. Unless it was `asked` for, only a build that can be
+    /// replaced does, and nothing is said if it fails.
+    pub(super) fn look_for_update_of(
+        &mut self,
+        app: impl FnOnce() -> Option<Installed> + Send + 'static,
+        asked: bool,
+        cx: &mut Context<Self>,
+    ) {
         if matches!(self.update, Update::Looking | Update::Ready(_)) {
             return;
         }
         self.update = Update::Looking;
         cx.notify();
         let look = cx.background_executor().spawn(async move {
-            let installed = Installed::this();
+            let installed = app();
             if installed.is_none() && !asked {
                 return Ok(Update::Unknown);
             }
             let Some(release) = newer()? else { return Ok(Update::Latest) };
             let Some(installed) = installed else { return Ok(Update::Out(release)) };
-            installed.replace_with(&release)?;
-            log::info!("Karas {} is in place", release.version);
-            Ok(Update::Ready(release.version))
+            let new = installed.fetch(&release)?;
+            log::info!("Karas {} takes over when this one quits", new.version);
+            Ok(Update::Ready(new))
         });
         cx.spawn(async move |this, cx| {
             let found = look.await.unwrap_or_else(|why: String| {

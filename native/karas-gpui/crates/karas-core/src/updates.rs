@@ -1,5 +1,5 @@
-//! New versions of Karas, from its releases on GitHub. An installed one takes the place of the
-//! app on disk; the one that runs goes on until it is opened again.
+//! New versions of Karas, from its releases on GitHub. One is fetched while Karas runs, and takes
+//! the place of the app on disk when that quits.
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::core_setup::run;
+use crate::core_setup::{has_ended, run};
 
 const RELEASES: &str = "https://api.github.com/repos/Rinai-R/karas/releases";
 const ASK_LIMIT: Duration = Duration::from_secs(20);
@@ -68,7 +68,14 @@ pub struct Installed {
     requirement: String,
 }
 
+/// What the folders are called that new versions wait in, followed by the process that fetched it.
+const FOLDER: &str = ".karas-update-";
+
 impl Installed {
+    pub fn new(app: PathBuf, requirement: String) -> Self {
+        Self { app, requirement }
+    }
+
     /// `None` for a development build, and for one that wasn't signed with a certificate: nothing
     /// tells whether a download comes from the same people.
     pub fn this() -> Option<Self> {
@@ -79,14 +86,15 @@ impl Installed {
         let said = run(ask, LOCAL_LIMIT).ok()?;
         let requirement = said.lines().find_map(|line| line.strip_prefix("designated => "))?;
         (crate::STABLE && requirement.contains("certificate"))
-            .then(|| Self { app: app.to_path_buf(), requirement: requirement.to_string() })
+            .then(|| Self::new(app.to_path_buf(), requirement.to_string()))
     }
 
-    /// Downloads a release and puts it where this app is.
-    pub fn replace_with(&self, release: &Release) -> Result<(), String> {
-        let beside = self.app.parent().ok_or("the app is nowhere")?;
+    /// Downloads a release and checks it. The app stays as it is.
+    pub fn fetch(&self, release: &Release) -> Result<Fetched, String> {
         // On the same disk, so the two can trade places.
-        let folder = Folder(beside.join(format!(".karas-update-{}", std::process::id())));
+        let beside = self.app.parent().ok_or("the app is nowhere")?;
+        remove_left_behind(beside);
+        let folder = Folder(beside.join(format!("{FOLDER}{}", std::process::id())));
         std::fs::create_dir(&folder.0)
             .map_err(|err| format!("nothing can be put into {}: {err}", beside.display()))?;
         let archive = folder.0.join("Karas.zip");
@@ -99,7 +107,9 @@ impl Installed {
 
         let new = folder.0.join("Karas.app");
         self.check(&new, &release.version)?;
-        trade(&new, &self.app).map_err(|err| format!("the app can't be replaced: {err}"))
+        let instead_of = version_of(&self.app)?;
+        let version = release.version.clone();
+        Ok(Fetched { version, instead_of, app: self.app.clone(), new, _folder: folder })
     }
 
     /// Whether `new` is this app, in the version it is said to be.
@@ -107,14 +117,54 @@ impl Installed {
         let mut verify = Command::new("/usr/bin/codesign");
         verify.args(["--verify", "--strict", &format!("-R={}", self.requirement)]).arg(new);
         run(verify, LOCAL_LIMIT).map_err(|why| format!("the download isn't from Karas: {why}"))?;
-        let mut ask = Command::new("/usr/bin/plutil");
-        ask.args(["-extract", "CFBundleShortVersionString", "raw"]).arg(new.join("Contents/Info.plist"));
-        let said = run(ask, LOCAL_LIMIT)?;
         // An older one, signed as well, could be passed off as new.
-        if said.trim() != version {
-            return Err(format!("the download is version {}, not {version}", said.trim()));
+        let said = version_of(new)?;
+        if said != version {
+            return Err(format!("the download is version {said}, not {version}"));
         }
         Ok(())
+    }
+}
+
+/// A newer version of the app that waits beside it, for as long as this is there.
+///
+/// It can't take its place while the app runs: once the files a program was started from are gone,
+/// macOS opens no file dialog for it anymore, and blocks it for some ten seconds at an attempt.
+pub struct Fetched {
+    pub version: String,
+    instead_of: String,
+    app: PathBuf,
+    new: PathBuf,
+    _folder: Folder,
+}
+
+impl Fetched {
+    /// Puts it where the app is, and removes that. For when the app quits.
+    pub fn put_in_place(self) -> Result<(), String> {
+        // Somebody may have installed another one by hand, maybe a newer one.
+        let there = version_of(&self.app)?;
+        if there != self.instead_of {
+            return Err(format!("version {there} was installed meanwhile"));
+        }
+        trade(&self.new, &self.app).map_err(|err| format!("the app can't be replaced: {err}"))
+    }
+}
+
+fn version_of(app: &Path) -> Result<String, String> {
+    let mut ask = Command::new("/usr/bin/plutil");
+    ask.args(["-extract", "CFBundleShortVersionString", "raw"]).arg(app.join("Contents/Info.plist"));
+    Ok(run(ask, LOCAL_LIMIT)?.trim().to_string())
+}
+
+/// Removes what a Karas fetched that was ended before it could do so itself.
+fn remove_left_behind(beside: &Path) {
+    for entry in std::fs::read_dir(beside).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let owner = name.to_str().and_then(|name| name.strip_prefix(FOLDER)?.parse().ok());
+        // This one fetches again only once nothing of its own waits.
+        if owner.is_some_and(|pid: i32| has_ended(pid) || pid.unsigned_abs() == std::process::id()) {
+            drop(Folder(entry.path()));
+        }
     }
 }
 
@@ -177,13 +227,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_same_app_in_the_promised_version_takes_its_place() {
+    fn only_the_same_app_in_the_promised_version_takes_its_place_and_only_when_told_to() {
         let home = std::env::temp_dir().join(format!("karas-updates-{}", uuid::Uuid::new_v4()));
         let folder = Folder(home.clone());
-        let installed = Installed {
-            app: app(&home.join("Applications"), "karas", "0.3.0"),
-            requirement: "identifier \"karas\"".to_string(),
-        };
+        let installed = Installed::new(
+            app(&home.join("Applications"), "karas", "0.3.0"),
+            "identifier \"karas\"".to_string(),
+        );
         let release = |id: &str, version: &str| {
             let name = format!("{id}-{version}");
             let archive = home.join(format!("{name}.zip"));
@@ -196,20 +246,27 @@ mod tests {
                 archive: format!("file://{}", archive.display()),
             }
         };
-        let version = || {
-            let plist = std::fs::read_to_string(installed.app.join("Contents/Info.plist")).unwrap();
-            if plist.contains("0.4.0") { "0.4.0" } else { "0.3.0" }
-        };
-        let other = installed.replace_with(&release("other", "0.4.0")).unwrap_err();
+        let version = || version_of(&installed.app).unwrap();
+        let left = || std::fs::read_dir(home.join("Applications")).unwrap().count();
+        let refused = |release: Release| installed.fetch(&release).err().unwrap();
+        let other = refused(release("other", "0.4.0"));
         assert!(other.contains("isn't from Karas"), "{other}");
-        let old = installed.replace_with(&release("karas", "0.2.0")).unwrap_err();
+        let old = refused(release("karas", "0.2.0"));
         assert!(old.contains("version 0.2.0"), "{old}");
-        assert_eq!(version(), "0.3.0");
+        assert_eq!((version().as_str(), left()), ("0.3.0", 1));
 
-        installed.replace_with(&release("karas", "0.4.0")).unwrap();
-        assert_eq!(version(), "0.4.0");
-        let left = std::fs::read_dir(home.join("Applications")).unwrap().count();
-        assert_eq!(left, 1, "only the app itself stays");
+        // What a Karas left that was killed. No process has this number.
+        std::fs::create_dir(home.join("Applications/.karas-update-99999999")).unwrap();
+        let new = release("karas", "0.4.0");
+        let fetched = installed.fetch(&new).unwrap();
+        assert_eq!((version().as_str(), left()), ("0.3.0", 2), "the app that runs is left alone");
+        fetched.put_in_place().unwrap();
+        assert_eq!((version().as_str(), left()), ("0.4.0", 1), "only the app itself stays");
+
+        let fetched = installed.fetch(&new).unwrap();
+        app(&home.join("Applications"), "karas", "0.5.0");
+        assert!(fetched.put_in_place().unwrap_err().contains("0.5.0 was installed meanwhile"));
+        assert_eq!((version().as_str(), left()), ("0.5.0", 1));
         drop(folder);
     }
 }

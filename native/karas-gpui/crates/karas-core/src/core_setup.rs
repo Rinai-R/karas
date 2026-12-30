@@ -152,6 +152,14 @@ fn answering() -> Result<HerdrClient, String> {
     }
 }
 
+/// Whether there is no such process anymore.
+pub(crate) fn has_ended(pid: i32) -> bool {
+    // SAFETY: signal 0 only asks whether the process is there.
+    pid > 0
+        && unsafe { libc::kill(pid, 0) } != 0
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
 /// Runs a command to its end. Returns what it printed, or why it failed.
 pub(crate) fn run(mut command: Command, limit: Duration) -> Result<String, String> {
     let name = command.get_program().to_string_lossy().into_owned();

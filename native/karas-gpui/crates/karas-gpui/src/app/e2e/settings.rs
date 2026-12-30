@@ -240,6 +240,67 @@ fn a_newer_karas_is_told_of_where_it_cannot_be_installed() {
     });
 }
 
+/// The files of a running app may not be touched: without them macOS opens no file dialog for it.
+#[test]
+fn a_newer_karas_takes_the_place_of_the_app_only_when_that_quits() {
+    use std::os::unix::fs::MetadataExt;
+    use std::process::Command;
+
+    use karas_core::updates::Installed;
+
+    fn does(program: &str, args: &[&std::ffi::OsStr]) {
+        assert!(Command::new(program).args(args).status().unwrap().success(), "{program}");
+    }
+    fn app(folder: &std::path::Path, version: &str) -> PathBuf {
+        let app = folder.join("Karas.app");
+        std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        std::fs::copy("/usr/bin/true", app.join("Contents/MacOS/Karas")).unwrap();
+        let plist = format!(
+            "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Karas</string>\
+             <key>CFBundleIdentifier</key><string>karas</string>\
+             <key>CFBundleShortVersionString</key><string>{version}</string></dict></plist>"
+        );
+        std::fs::write(app.join("Contents/Info.plist"), plist).unwrap();
+        does("/usr/bin/codesign", &["-f".as_ref(), "-s".as_ref(), "-".as_ref(), app.as_ref()]);
+        app
+    }
+    fn plist(home: &std::path::Path) -> String {
+        std::fs::read_to_string(home.join("Applications/Karas.app/Contents/Info.plist")).unwrap()
+    }
+
+    let scenario = |t: &mut E2e| {
+        let installed = app(&t.home.join("Applications"), "0.3.0");
+        let program = installed.join("Contents/MacOS/Karas");
+        let before = std::fs::metadata(&program).unwrap().ino();
+
+        let folder = t.home.join("karas-releases");
+        let new = app(&folder, "99.0.0");
+        let zip = folder.join("new.zip");
+        does("/usr/bin/ditto", &["-c".as_ref(), "-k".as_ref(), "--keepParent".as_ref(), new.as_ref(), zip.as_ref()]);
+        let assets = ["arm64", "x86_64"].map(|arch| serde_json::json!({
+            "name": format!("Karas-macOS-{arch}.zip"),
+            "browser_download_url": format!("file://{}", zip.display()),
+        }));
+        let release =
+            serde_json::json!({ "tag_name": "v99.0.0", "html_url": "https://page", "assets": assets });
+        std::fs::write(folder.join("latest"), release.to_string()).unwrap();
+
+        let this = Installed::new(installed, "identifier \"karas\"".to_string());
+        t.app(|app, cx| app.look_for_update_of(move || Some(this), true, cx));
+        t.until("the new one", |t| {
+            t.app(|app, _| app.update.text(app.lang)).as_deref() == Some("Karas 99.0.0 is ready")
+        });
+        t.bounds("sb-update-action");
+        assert!(plist(&t.home).contains("0.3.0"), "the app was replaced while it runs");
+        assert_eq!(std::fs::metadata(&program).unwrap().ino(), before);
+    };
+    e2e_and_after(one_session, scenario, |home| {
+        assert!(plist(home).contains("99.0.0"), "the new one isn't in place");
+        let left = std::fs::read_dir(home.join("Applications")).unwrap().count();
+        assert_eq!(left, 1, "only the app itself stays");
+    });
+}
+
 #[test]
 fn the_conversation_gets_an_opacity_of_its_own() {
     e2e(one_session, |t| {
