@@ -339,6 +339,25 @@ fn a_question_only_the_screen_shows_goes_with_it_and_with_its_session() {
 }
 
 #[test]
+fn a_question_that_a_waiting_message_came_upon_stays_as_well() {
+    e2e(two_silent_questions, |t| {
+        t.open_session("t1");
+        t.app(|app, _| app.outbox.post("t1", Queued::new("later".into(), Vec::new())).unwrap());
+        t.until("it to be held", |t| t.sees("queue-resume") && queued(t) == 1);
+        t.bounds("prompt-opt-1");
+        look(t, 3);
+        assert!(t.sees("prompt-opt-1"), "it still asks");
+        assert!(sent(t).is_empty());
+        t.click("prompt-opt-1");
+        t.until("the answer", |t| t.core.calls("terminal.keys").len() == 1);
+        t.core.set("t1", "screen", json!(TALK));
+        t.until("it to go", |t| !t.sees("prompt-opt-1"));
+        t.click("queue-resume");
+        t.until("the message", |t| sent(t) == ["later"]);
+    });
+}
+
+#[test]
 fn a_look_that_began_before_a_question_was_found_or_answered_changes_nothing() {
     e2e(two_silent_questions, |t| {
         come_upon_the_question(t);
