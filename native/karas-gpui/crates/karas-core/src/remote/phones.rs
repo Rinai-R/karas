@@ -328,6 +328,7 @@ impl Host for PhoneHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Folder;
 
     struct Nothing;
 
@@ -373,8 +374,8 @@ mod tests {
         let mut paired = binding("phone");
         paired.local.private_key = encode_bytes(&mac.0);
         paired.peer.identity_key = encode_bytes(&phone.1);
-        let dir = std::env::temp_dir().join(format!("karas-direct-{}", uuid::Uuid::new_v4()));
-        let phones = Phones::open(dir.clone(), Arc::new(Echo), || {}).unwrap();
+        let dir = Folder::new();
+        let phones = Phones::open(dir.join("phones"), Arc::new(Echo), || {}).unwrap();
         assert!(phones.addresses().is_empty(), "nobody is paired yet");
         phones.add(paired).unwrap();
         let port = phones.0.port.lock().unwrap();
@@ -441,14 +442,13 @@ mod tests {
         while next().is_some() {}
         let (_, mut late) = greet(&phone.0);
         assert!(!matches!(late.read(), Ok(Raw::Text(_))), "it got in after it was removed");
-        std::fs::remove_dir_all(&dir).unwrap();
-        std::fs::remove_file(dir.with_extension("lock")).unwrap();
     }
 
     #[test]
     fn pairings_last_until_they_are_undone() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("karas-phones-{}", uuid::Uuid::new_v4()));
+        let folder = Folder::new();
+        let dir = folder.join("phones");
         let open = || {
             let (held, ended) = std::sync::mpsc::channel::<()>();
             let changed = move || drop(held.clone());
@@ -482,7 +482,5 @@ mod tests {
         assert!(late.keep(&binding("one").tokens).is_err());
         close(phones, ended);
         assert_eq!(open().0.list().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["../two"]);
-        std::fs::remove_dir_all(&dir).unwrap();
-        std::fs::remove_file(dir.with_extension("lock")).unwrap();
     }
 }

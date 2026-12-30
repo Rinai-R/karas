@@ -121,6 +121,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::herdr::snapshot_of;
+    use crate::testing::Folder;
 
     // As Codex 0.155.1 draws them.
     const APPROVAL: &str = "• Running echo hi && echo there\n\n\n  Would you like to run the following command?\n\n  \
@@ -174,14 +175,10 @@ pub(crate) mod tests {
     }
 
     /// A core that holds messages, as the real one does while someone types in the terminal. Gives
-    /// what it typed once the connection of a message is over.
-    pub(crate) fn holding(
-        name: &str,
-        asks: Arc<AtomicBool>,
-        status: Value,
-    ) -> (HerdrClient, Receiver<bool>) {
-        let socket = std::env::temp_dir().join(format!("karas-{name}-{}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&socket);
+    /// what it typed once the connection of a message is over, and the folder its socket is in.
+    pub(crate) fn holding(asks: Arc<AtomicBool>, status: Value) -> (HerdrClient, Receiver<bool>, Folder) {
+        let folder = Folder::new();
+        let socket = folder.join("s");
         let listener = UnixListener::bind(&socket).unwrap();
         let (tell, told) = channel();
         std::thread::spawn(move || {
@@ -211,25 +208,25 @@ pub(crate) mod tests {
                 });
             }
         });
-        (HerdrClient::new(socket), told)
+        (HerdrClient::new(socket), told, folder)
     }
 
     #[test]
     fn a_message_is_taken_back_when_a_question_comes_up_before_it_is_typed() {
-        let (client, typed) = holding("held", Arc::default(), Value::Null);
+        let (client, typed, _folder) = holding(Arc::default(), Value::Null);
         let err = client.send_text("t1", "hello").unwrap_err();
         assert!(err.is::<Trouble>(), "{err:#}");
         assert!(!typed.recv().unwrap(), "it answered the question");
 
         // One that says what it does is left to the core.
-        let (client, typed) = holding("told", Arc::default(), json!({ "state": "idle" }));
+        let (client, typed, _folder) = holding(Arc::default(), json!({ "state": "idle" }));
         assert_eq!(client.send_text("t1", "hello").unwrap(), 3);
         assert!(typed.recv().unwrap());
     }
 
     #[test]
     fn nothing_is_typed_or_pasted_into_a_question() {
-        let (client, typed) = holding("asks", Arc::new(true.into()), Value::Null);
+        let (client, typed, _folder) = holding(Arc::new(true.into()), Value::Null);
         assert!(client.send_text("t1", "hello").unwrap_err().is::<Trouble>());
         assert!(client.paste_ahead("t1", (80, 24), &["'a.png'".into()]).unwrap_err().is::<Trouble>());
         assert!(typed.try_recv().is_err());

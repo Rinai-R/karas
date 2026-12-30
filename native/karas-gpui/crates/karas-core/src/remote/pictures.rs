@@ -299,32 +299,19 @@ fn on_white(clear: &RgbaImage) -> RgbImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Folder;
     use crate::transcript::{SentBy, ToolCall};
     use std::os::unix::fs::symlink;
 
-    struct Folder(PathBuf);
-
     impl Folder {
-        fn new() -> Self {
-            let folder = std::env::temp_dir().join(format!("karas-pictures-{}", uuid::Uuid::new_v4()));
-            fs::create_dir_all(&folder).unwrap();
-            Self(folder)
-        }
-
         fn save(&self, name: &str, (width, height): (u32, u32)) -> PathBuf {
-            let path = self.0.join(name);
+            let path = self.join(name);
             RgbImage::from_fn(width, height, |x, y| image::Rgb([x as u8, y as u8, 90])).save(&path).unwrap();
             path
         }
 
         fn place<'a>(&'a self, address: &'a str) -> Place<'a> {
-            Place { address, session: "s", folder: self.0.to_str().unwrap(), is_here: true }
-        }
-    }
-
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
+            Place { address, session: "s", folder: self.to_str().unwrap(), is_here: true }
         }
     }
 
@@ -355,7 +342,7 @@ mod tests {
         use base64::Engine;
         let data = base64::engine::general_purpose::STANDARD.encode(inline);
         let data = format!("data:image/png;base64,{data}");
-        fs::create_dir_all(folder.0.join("files/t1")).unwrap();
+        fs::create_dir_all(folder.join("files/t1")).unwrap();
         let sent = folder.save("files/t1/photo.jpg", (40, 30));
 
         let pictures = Pictures::default();
@@ -435,7 +422,7 @@ mod tests {
     #[test]
     fn only_what_a_picture_shows_leaves_the_computer() {
         let folder = Folder::new();
-        let at = |name: &str| folder.0.join(name);
+        let at = |name: &str| folder.join(name);
         let secret = "-----BEGIN PRIVATE KEY-----";
         fs::write(at("key"), secret).unwrap();
         fs::write(at("fake.png"), secret).unwrap();

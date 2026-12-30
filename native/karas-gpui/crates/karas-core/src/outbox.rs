@@ -985,10 +985,13 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::herdr::snapshot_of;
+    use crate::testing::Folder;
 
     /// A session of a core that does what the test says, and a queue of its own for it.
     pub(crate) struct Fake {
-        pub dir: PathBuf,
+        pub dir: Folder,
+        /// Tells of each queue it opened until that has ended.
+        opened: Mutex<Vec<watch::Receiver<u64>>>,
         pub client: HerdrClient,
         pub terminal: Arc<Mutex<Value>>,
         pub typed: Arc<Mutex<Vec<String>>>,
@@ -1002,9 +1005,7 @@ pub(crate) mod tests {
 
     impl Fake {
         pub fn new() -> Self {
-            let id = uuid::Uuid::new_v4().simple().to_string();
-            let dir = std::env::temp_dir().join(format!("kq-{}", &id[..8]));
-            fs::create_dir_all(&dir).unwrap();
+            let dir = Folder::new();
             let socket = dir.join("s");
             let listener = UnixListener::bind(&socket).unwrap();
             let terminal = Arc::new(Mutex::new(json!({
@@ -1012,6 +1013,7 @@ pub(crate) mod tests {
             })));
             let fake = Self {
                 dir,
+                opened: Mutex::default(),
                 client: HerdrClient::new(socket),
                 terminal,
                 typed: Arc::default(),
@@ -1075,6 +1077,7 @@ pub(crate) mod tests {
 
         pub fn open(&self) -> Outbox {
             let (outbox, _) = Outbox::open_in(&self.dir);
+            self.opened.lock().push(outbox.changes());
             outbox.take(&Update::Connected(self.client.clone()));
             self.tell(&outbox);
             outbox
@@ -1117,6 +1120,20 @@ pub(crate) mod tests {
 
         pub fn typed(&self) -> Vec<String> {
             self.typed.lock().clone()
+        }
+    }
+
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            // A queue that is still there would write its file, and the folder with it, once more.
+            let since = Instant::now();
+            while self.opened.get_mut().iter().any(|changes| changes.has_changed().is_ok()) {
+                if since.elapsed() > Duration::from_secs(20) {
+                    assert!(std::thread::panicking(), "a queue is still there after its fake");
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
         }
     }
 
