@@ -47,7 +47,7 @@ function multiplex(link: RemoteLink, onClose: () => void, accept?: (stream: Remo
     pending = undefined
     link.close()
     for (const stream of active.values()) {
-      stream.onClose()
+      stream.onClose(true)
     }
     active.clear()
     onClose()

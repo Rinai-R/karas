@@ -20,6 +20,7 @@ use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
 use karas_core::models::{AgentLaunch, compact_tokens};
 use karas_core::openui::parse_openui_echo;
+use karas_core::outbox::{Attachment, View};
 use karas_core::prompt::PendingPrompt;
 use karas_core::sender::Sender;
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
@@ -30,7 +31,7 @@ use crate::mark::Key;
 use crate::command::{Command, Def};
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
-    ComposerDraft, QueuedPrompt, render_attachment_strip, render_file_mention_popover,
+    ComposerDraft, render_attachment_strip, render_file_mention_popover,
     render_prompt_queue_strip, render_slash_popover,
 };
 use crate::image_cache::load_any_image_ref;
@@ -95,12 +96,6 @@ pub enum ActiveSurface {
     Chat,
     Split,
     Terminal,
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct PendingAttachment {
-    pub name: String,
-    pub path: String,
 }
 
 pub struct ChatHeaderProps<'a> {
@@ -518,15 +513,14 @@ pub struct ChatBodyProps<'a> {
     pub effort_menu_open: bool,
     pub slash_matches: &'a [&'static Def],
     pub slash_selected_idx: usize,
-    pub attachments: &'a [PendingAttachment],
+    pub attachments: &'a [Attachment],
     pub status_banner: Option<&'a str>,
     pub find_open: bool,
     pub find_input: Entity<KarasTextInput>,
     pub find_query: &'a str,
     pub find_active_idx: usize,
     pub copied_msg_id: Option<&'a str>,
-    pub queued_prompts: &'a [QueuedPrompt],
-    pub queue_held: bool,
+    pub queue: &'a View,
     /// The queued message that is being changed in the composer.
     pub edited: Option<&'a str>,
     /// What was written for a session that has ended by now.
@@ -1744,8 +1738,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         )
     });
     let queue_strip = render_prompt_queue_strip(
-        p.queued_prompts,
-        p.queue_held,
+        p.queue,
         p.edited,
         th,
         lang,

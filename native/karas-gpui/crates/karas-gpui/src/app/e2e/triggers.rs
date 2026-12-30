@@ -1,7 +1,9 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use chrono::TimeZone;
+use karas_core::outbox::Queued;
 use karas_core::triggers::{Engine, Stage};
+use karas_core::workspace::{KarasBot, KarasProfileSession, update_workspace};
 use serde_json::json;
 
 use super::memory::memory_as;
@@ -11,6 +13,22 @@ use super::*;
 fn one_session(core: &FakeCore) {
     let address = core.add_session("omp", "work");
     core.reply(&address, "Ready.");
+}
+
+/// `t1` is the main session of the bot "ann".
+fn bot_with_session(core: &FakeCore) {
+    one_session(core);
+    update_workspace(|file| {
+        file.bots.push(KarasBot { id: "ann".into(), name: "Ann".into(), ..Default::default() });
+        file.sessions.push(KarasProfileSession::of_bot("ann", "", true, "t1"));
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn sent(t: &E2e) -> Vec<String> {
+    let calls = t.core.calls("terminal.send");
+    calls.iter().map(|call| call["text"].as_str().unwrap().to_string()).collect()
 }
 
 /// The time triggers go by: this one on January 5, 2027, a Tuesday, here.
@@ -208,10 +226,6 @@ fn a_trigger_does_not_get_in_while_a_queued_message_is_being_changed() {
         t.click(&format!("sb-bot-{bot}"));
         t.until("the change", |t| t.sees("queued-editing"));
         t.click("cmp-send-btn");
-        let sent = |t: &E2e| -> Vec<String> {
-            let calls = t.core.calls("terminal.send");
-            calls.iter().map(|call| call["text"].as_str().unwrap().to_string()).collect()
-        };
         t.until("the change to be sent", |t| sent(t) == ["And snow. Please."]);
         t.run(1500);
         assert_eq!(sent(t).len(), 1);
@@ -220,6 +234,85 @@ fn a_trigger_does_not_get_in_while_a_queued_message_is_being_changed() {
         assert!(sent(t)[1].starts_with("Do your scheduled work now."));
         t.core.reply("t2", "Done, no fun.");
         t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
+    });
+}
+
+#[test]
+fn what_a_phone_wrote_goes_before_a_trigger() {
+    e2e(bot_with_session, |t| {
+        let clock = Clock::start(t);
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        let id = add_trigger(t, "ann", |t| t.click("trigger-place-1"));
+        close_editor(t);
+        let phone = Queued { id: "p".into(), text: "From the phone.".into(), ..Queued::default() };
+        t.app(|app, _| app.outbox.post("t1", phone)).unwrap();
+        clock.set(5, 9, 0);
+        t.until("it to wait", |t| stages(t, &id) == [Stage::Waiting]);
+
+        t.core.reply("t1", "Free.");
+        t.until("the phone's message", |t| sent(t) == ["From the phone."]);
+        t.run(2500);
+        assert_eq!((sent(t).len(), stages(t, &id)), (1, vec![Stage::Waiting]));
+        t.core.reply("t1", "Did that.");
+        t.until("the trigger's message", |t| sent(t).len() == 2);
+        assert!(sent(t)[1].starts_with("Do your scheduled work now."));
+        t.core.reply("t1", "Did that too.");
+        t.until("the run to be over", |t| stages(t, &id) == [Stage::Done]);
+        t.run(1500);
+        assert_eq!(sent(t).len(), 2);
+    });
+}
+
+#[test]
+fn a_trigger_waits_for_a_queue_that_is_paused_after_a_restart_until_it_is_too_late() {
+    let quit = |core: &FakeCore| {
+        bot_with_session(core);
+        let queue = json!({ "version": 1, "sessions": { "t1": {
+            "waiting": [{ "id": "p", "text": "From before." }],
+        } } });
+        std::fs::write(karas_core::config::karas_config_dir().join("queue.json"), queue.to_string()).unwrap();
+    };
+    e2e(quit, |t| {
+        let clock = Clock::start(t);
+        t.click("sb-bot-ann");
+        t.until("its session", |t| t.is_open("t1"));
+        t.bounds("queue-resume");
+        let id = add_trigger(t, "ann", |t| t.click("trigger-place-1"));
+        close_editor(t);
+        clock.set(5, 9, 0);
+        t.until("it to wait", |t| stages(t, &id) == [Stage::Waiting]);
+        clock.set(5, 13, 0);
+        t.run(2500);
+        assert_eq!((sent(t).len(), stages(t, &id)), (0, vec![Stage::Waiting]));
+        clock.set(5, 13, 1);
+        t.until("it to be too late", |t| stages(t, &id) == [Stage::Missed]);
+
+        t.click("queue-resume");
+        t.until("what waited", |t| sent(t) == ["From before."]);
+        t.core.reply("t1", "Did that.");
+        t.run(2500);
+        assert_eq!((sent(t).len(), stages(t, &id)), (1, vec![Stage::Missed]));
+    });
+}
+
+#[test]
+fn a_trigger_that_can_not_be_sent_is_told_once_and_leaves_what_the_user_writes_alone() {
+    e2e(bot_with_session, |t| {
+        let clock = Clock::start(t);
+        t.click("sb-bot-ann");
+        t.until("its session", |t| t.is_open("t1"));
+        let id = add_trigger(t, "ann", |t| t.click("trigger-place-1"));
+        close_editor(t);
+        t.click("composer-input");
+        t.type_text("a draft");
+        t.core.fail_next("terminal.send", "no");
+        clock.set(5, 9, 0);
+        t.until("it to fail", |t| stages(t, &id) == [Stage::Failed]);
+        t.run(2500);
+        assert_eq!((sent(t).len(), stages(t, &id)), (1, vec![Stage::Failed]));
+        assert_eq!(t.app(|app, cx| app.composer_input.read(cx).text().to_string()), "a draft");
+        assert!(t.app(|app, _| app.queue_view().waiting.is_empty() && app.status_banner.is_none()));
+        assert!(!t.text().contains("Do your scheduled work now."));
     });
 }
 

@@ -387,7 +387,7 @@ impl KarasApp {
     /// Ends the sessions that only ran for the topic.
     fn end_topic_sessions(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(client) = self.herdr.clone() else { return };
-        let id = id.to_string();
+        let (id, outbox) = (id.to_string(), self.outbox.clone());
         cx.background_executor()
             .spawn(async move {
                 // Asked for now: the sidebar may not know of one that was just started.
@@ -396,7 +396,7 @@ impl KarasApp {
                     Err(err) => return log::warn!("sessions of topic {id} go on: {err:#}"),
                 };
                 for pane in sessions.iter().filter(|p| p.topic == id) {
-                    if let Err(err) = client.kill_terminal(&pane.address) {
+                    if let Err(err) = outbox.close(&client, &pane.address) {
                         log::warn!("{} didn't end: {err:#}", pane.address);
                     }
                 }

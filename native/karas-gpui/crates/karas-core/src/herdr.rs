@@ -390,6 +390,8 @@ pub const LEFT_IN_INPUT: Trouble = Trouble(
     "智能体没有开始处理。内容可能还留在它终端的输入框里，重发前请先看一下",
 );
 
+pub(crate) const SESSION_OVER: Trouble = Trouble("this session is over", "这个会话已经结束");
+
 /// What herdr-core answered instead of a result.
 #[derive(Debug)]
 pub struct RpcError {
@@ -459,7 +461,8 @@ impl HerdrClient {
         let bytes_read = read_bounded_line(&mut reader, &mut line, MAX_RPC_LINE_BYTES)
             .with_context(|| format!("herdr-core read failed for {method}"))?;
         if bytes_read == 0 {
-            bail!("herdr-core closed connection before answering {method}");
+            let said = format!("herdr-core closed connection before answering {method}");
+            return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, said).into());
         }
 
         let resp: Value = serde_json::from_slice(&line)
@@ -489,6 +492,13 @@ impl HerdrClient {
             bail!("a script on {machine} ended with {}: {err}", done["code"]);
         }
         Ok(written("stdout")?)
+    }
+
+    /// The session at `address` as it is right now.
+    pub(crate) fn session_at(&self, address: &str) -> Result<HerdrPane> {
+        let get = json!({ "terminal": address });
+        let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+        parse_terminal_pane(&record, None).context(SESSION_OVER)
     }
 
     /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.

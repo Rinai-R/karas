@@ -5,6 +5,7 @@ import { AppState } from 'react-native'
 import { forget, forgetPictures, keep, load } from '../disk'
 import type { RemoteBinding } from '../link/contract'
 import { Computer } from './computer'
+import { sendRest } from './outbox'
 import { forgetNews, keepStaying, stayAgain, stays, tellNews } from './stay'
 import type { Home } from './types'
 
@@ -47,6 +48,7 @@ function make(binding: RemoteBinding): Computer {
       if (computer.reach === 'online') {
         unkept.add(computer)
         keeping ??= setTimeout(keepHomes, 2000)
+        sendRest(computer)
       }
       changed()
     },

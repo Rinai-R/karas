@@ -9,9 +9,10 @@ use gpui::{
     AnyElement, AnyWindowHandle, ClipboardItem, Context, Div, Focusable, MouseButton, Window, div,
     prelude::*,
 };
-use karas_core::i18n::tr;
+use karas_core::i18n::{Trouble, tr};
 use karas_core::models::{effort_switch_command, model_switch_command};
 use karas_core::openui::build_openui_submit_payload;
+use karas_core::outbox::Slow;
 
 use crate::app::sends::{Answer, Origin};
 use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
@@ -463,6 +464,8 @@ impl KarasApp {
                     .as_ref()
                     .filter(|_| self.active_pane_id.is_none())
                     .and_then(|id| self.starting_bots.get(id));
+                let queue = self.queue_view();
+                let slow = queue.slow.map(Slow::why).map(|Trouble(en, zh)| tr(lang, en, zh));
                 let composer_has_text = !self.composer_input.read(cx).text().trim().is_empty();
                 let composer_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window);
                 let working_elapsed_secs = active_pane.as_ref().and_then(|pn| {
@@ -535,8 +538,7 @@ impl KarasApp {
                     find_query: &find_q,
                     find_active_idx: self.chat_find_idx,
                     copied_msg_id: self.copied_msg_id.as_deref(),
-                    queued_prompts: self.queue(),
-                    queue_held: self.is_queue_held(),
+                    queue: &queue,
                     edited: self.edited(),
                     unsent: active_pane
                         .as_ref()
@@ -545,7 +547,7 @@ impl KarasApp {
                     file_mentions: &file_mentions,
                     file_mention_idx: self.file_mention_idx,
                     attachments: &self.attachments,
-                    status_banner: self.status_banner.as_deref(),
+                    status_banner: self.status_banner.as_deref().or(slow),
                     cb,
                 });
                 // There the composer isn't shown, but has the focus, which shortcuts go by.

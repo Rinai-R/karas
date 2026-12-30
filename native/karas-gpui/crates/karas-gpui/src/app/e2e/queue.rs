@@ -1,5 +1,6 @@
 //! Changing messages that wait for their turn.
 
+use karas_core::outbox::{Attachment, Editor, Queued};
 use serde_json::json;
 
 use super::*;
@@ -22,15 +23,13 @@ fn written(t: &mut E2e) -> String {
 
 /// The texts that wait for the open session, in order.
 fn queue(t: &mut E2e) -> Vec<String> {
-    t.app(|app, _| app.queue().iter().map(|q| q.text.clone()).collect())
+    t.app(|app, _| app.queue_view().waiting.into_iter().map(|q| q.text).collect())
 }
 
 /// The names of the files of each message that waits for the open session.
 fn files(t: &mut E2e) -> Vec<Vec<String>> {
-    let names = |q: &crate::composer_extras::QueuedPrompt| {
-        q.attachments.iter().map(|a| a.name.clone()).collect()
-    };
-    t.app(|app, _| app.queue().iter().map(names).collect())
+    let names = |q: Queued| q.attachments.into_iter().map(|a| a.name).collect();
+    t.app(|app, _| app.queue_view().waiting.into_iter().map(names).collect())
 }
 
 /// Opens the first session, which works, and lets these wait for it.
@@ -329,7 +328,7 @@ fn what_comes_late_for_the_draft_does_not_end_up_in_the_message_being_changed() 
         let file = t.home.join("late.txt");
         std::fs::write(&file, "text").unwrap();
         t.core.fail_next("terminal.send", "no room");
-        let id = t.app(|app, _| app.queue()[0].id.clone());
+        let id = t.app(|app, _| app.queue_view().waiting[0].id.clone());
         let window = t.window;
         // The file and the message are on their way when the change starts.
         window
@@ -372,7 +371,59 @@ fn what_was_not_sent_can_be_taken_along_when_the_session_ends() {
     }, after);
 }
 
-/// What a restart in the middle of a change leaves on disk.
+#[test]
+fn what_waits_goes_with_a_session_that_is_closed() {
+    let after = |home: &std::path::Path| {
+        for file in ["queue.json", "drafts.json"] {
+            let kept = std::fs::read_to_string(home.join("config").join(file)).unwrap_or_default();
+            assert!(!kept.contains("secret"), "{file}: {kept}");
+        }
+        // As the next start finds it. This process still has the lock.
+        std::fs::remove_file(home.join("config/queue.lock")).unwrap();
+        let (outbox, _events) = karas_core::outbox::Outbox::open();
+        assert_eq!((outbox.trouble(), outbox.waiting()), (None, Vec::new()));
+    };
+    e2e_and_after(two_sessions, |t| {
+        queue_up(t, &["secret one", "secret two"]);
+        // Where the core puts files for the session.
+        let folder = t.home.join("files/t1");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("plan.txt");
+        std::fs::write(&file, "text").unwrap();
+        let path = file.to_string_lossy().into_owned();
+        let message = Queued::new("secret three".into(), vec![Attachment { name: "plan.txt".into(), path }]);
+        t.app(|app, _| app.outbox.post("t1", message)).unwrap();
+        t.until("all three", |t| t.sees("queued-send-2"));
+        t.click("composer-input");
+        t.type_text("a draft");
+        t.click("queued-edit-0");
+        t.type_text(" changed");
+        let close = |t: &mut E2e| {
+            let row = t.row("t1").unwrap();
+            t.hover(&row);
+            t.click("sb-pane-x-hc:t1");
+            t.click("close-session-confirm");
+        };
+
+        // It couldn't be ended, so everything is as it was.
+        t.core.fail_next("terminal.kill", "no");
+        close(t);
+        t.until("the reason", |t| t.app(|app, _| app.status_banner.is_some()));
+        assert_eq!(queue(t), ["secret one", "secret two", "secret three"]);
+        assert_eq!((written(t).as_str(), file.exists()), ("secret one changed", true));
+
+        close(t);
+        t.until("it to go", |t| t.row("t1").is_none() && t.is_open("t2"));
+        t.until("the queue to go", |t| t.app(|app, _| app.outbox.waiting().is_empty()));
+        t.until("the file to go", |_| !file.exists());
+        t.run(1200);
+        assert_eq!(written(t), "");
+        assert_eq!(t.app(|app, _| app.saved_drafts["hc:t1"].text.clone()), "a draft");
+        assert!(sent(t).is_empty());
+    }, after);
+}
+
+/// What a restart in the middle of a change leaves on disk. The queue is kept by itself.
 #[test]
 fn a_change_is_kept_with_the_drafts() {
     e2e(two_sessions, |t| {
@@ -380,15 +431,107 @@ fn a_change_is_kept_with_the_drafts() {
         t.click("composer-input");
         t.type_text("a draft");
         t.click("queued-edit-0");
-        let kept = |t: &mut E2e| t.app(|app, _| app.saved_drafts["hc:t1"].text.clone());
+        let kept = |t: &mut E2e| {
+            t.app(|app, _| app.saved_drafts.get("hc:t1").map(|draft| draft.text.clone()).unwrap_or_default())
+        };
+        t.until("the draft", |t| kept(t) == "a draft");
         rewrite(t, "first");
-        t.until("the change", |t| kept(t) == "first\n\ntwo\n\na draft");
-        // With nothing left of it, the message as it was.
+        t.until("the change", |t| kept(t) == "first\n\na draft");
         t.keys("cmd-a backspace");
-        t.until("the message", |t| kept(t) == "one\n\ntwo\n\na draft");
+        t.until("nothing of it", |t| kept(t) == "a draft");
         t.type_text("first");
         t.open_session("t2");
         t.run(700);
-        assert_eq!(kept(t), "first\n\ntwo\n\na draft");
+        assert_eq!(kept(t), "first\n\na draft");
+    });
+}
+
+/// Has the app find this queue when it starts.
+fn left(queue: serde_json::Value) {
+    let dir = karas_core::config::karas_config_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("queue.json"), queue.to_string()).unwrap();
+}
+
+#[test]
+fn what_waited_before_a_restart_is_paused_until_it_is_told_to_go_on() {
+    let quit = |core: &FakeCore| {
+        two_sessions(core);
+        left(json!({ "version": 1, "sessions": { "t1": {
+            "waiting": [{ "id": "b", "text": "two" }, { "id": "c", "text": "three" }],
+            "held": false,
+            "sending": { "id": "a", "text": "one" },
+        } } }));
+    };
+    e2e(quit, |t| {
+        t.open_session("t1");
+        t.bounds("queue-resume");
+        t.run(1500);
+        assert_eq!((sent(t).len(), queue(t)), (0, vec!["one".to_string(), "two".into(), "three".into()]));
+        assert_eq!(written(t), "", "it came back as a draft");
+        // It isn't known whether the first arrived.
+        assert!(t.sees("queued-note-0") && !t.sees("queued-note-1"));
+        t.shot("paused");
+
+        t.click("queue-resume");
+        t.until("the next", |t| sent(t) == ["two"]);
+        t.core.reply("t1", "Did two.");
+        t.until("the last", |t| sent(t) == ["two", "three"]);
+        t.core.reply("t1", "Did three.");
+        t.run(1500);
+        assert_eq!((sent(t).len(), queue(t)), (2, vec!["one".to_string()]));
+        t.shot("uncertain");
+        t.click("queued-send-0");
+        t.until("it to go", |t| sent(t) == ["two", "three", "one"]);
+        assert!(queue(t).is_empty());
+    });
+}
+
+#[test]
+fn a_queue_that_cannot_be_read_does_not_keep_the_app_from_opening() {
+    let newer = |core: &FakeCore| {
+        two_sessions(core);
+        left(json!({ "version": 9, "sessions": ["something else"] }));
+    };
+    e2e(newer, |t| {
+        t.open_session("t1");
+        let said = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        assert!(said.contains("can't be read") && said.contains("queue-"), "{said:?}");
+        t.shot("said");
+        t.send("hello");
+        t.until("it to go", |t| sent(t) == ["hello"]);
+    });
+}
+
+#[test]
+fn a_phone_and_the_window_change_the_same_queue() {
+    e2e(two_sessions, |t| {
+        queue_up(t, &["one"]);
+        let outbox = t.app(|app, _| app.outbox.clone());
+        let ours = outbox.view("t1").waiting[0].id.clone();
+        let phone = Queued { id: "p".into(), text: "from the phone".into(), ..Queued::default() };
+        outbox.post("t1", phone).unwrap();
+        t.until("its row", |t| t.sees("queued-send-1"));
+
+        outbox.edit("t1", "p", Editor::Phone).unwrap();
+        t.until("the note", |t| t.sees("queued-note-1"));
+        t.shot("on-the-phone");
+        t.click("queued-edit-1");
+        assert_eq!(written(t), "", "both change it");
+        let changed = Queued { id: "p".into(), text: "changed there".into(), ..Queued::default() };
+        outbox.save("t1", Editor::Phone, changed).unwrap();
+        outbox.remove("t1", &ours, Editor::Phone).unwrap();
+        t.until("one to be left", |t| !t.sees("queued-send-1"));
+        assert_eq!(queue(t), ["changed there"]);
+
+        // And the other way round.
+        t.click("queued-edit-0");
+        rewrite(t, "changed here");
+        assert!(outbox.edit("t1", "p", Editor::Phone).is_err());
+        t.keys("enter");
+        assert_eq!(outbox.view("t1").waiting[0].text, "changed here");
+        t.core.reply("t1", "Free.");
+        t.until("it to go", |t| sent(t) == ["changed here"]);
+        t.until_text("changed here");
     });
 }

@@ -16,6 +16,7 @@ pub mod memory_cli;
 pub mod message;
 pub mod models;
 pub mod openui;
+pub mod outbox;
 mod open_session;
 pub mod prompt;
 pub mod remote;

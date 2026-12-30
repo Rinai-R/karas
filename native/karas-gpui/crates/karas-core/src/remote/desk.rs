@@ -23,10 +23,11 @@ use super::phones::{Phones, Service};
 use super::pictures::{Pictures, Place};
 use super::streams::Message;
 use crate::config::karas_config_dir;
-use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
 use crate::i18n::Trouble;
 use crate::live::{self, Update};
 use crate::models::{effort_switch_command, load_agent_models_cached, model_switch_command};
+use crate::outbox::{Attachment, Editor, Outbox, Queued, View, Why};
 use crate::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
 use crate::sender::Sender;
 use crate::topic::{Draft, Member, Post, Topic, Topics, open_questions};
@@ -50,8 +51,11 @@ const LOOKS: usize = 12;
 /// How many items of a conversation are sent if the phone doesn't say, and at most.
 const ITEMS: u64 = 60;
 const MOST_ITEMS: u64 = 2000;
-/// How long a session that was just told something may take to be seen at work.
-const SEEN_WITHIN: Duration = Duration::from_secs(3);
+/// How long a message is shown that was sent but isn't in the conversation. Some, like commands,
+/// never get there.
+const SHOWN_FOR: Duration = Duration::from_secs(20);
+/// How many messages that are done with a phone is told of, so that it doesn't send them again.
+const DONE: usize = 30;
 const LARGEST_FILE: usize = 32 * 1024 * 1024;
 
 /// Everything as it is now.
@@ -78,7 +82,7 @@ impl Now {
 
     fn session(&self, address: &str) -> Result<&HerdrPane> {
         let found = self.sessions.panes.iter().find(|p| p.address == address);
-        found.context(Trouble("this session is over", "这个会话已经结束"))
+        found.context(SESSION_OVER)
     }
 
     fn bot(&self, id: &str) -> Result<&KarasBot> {
@@ -93,6 +97,7 @@ impl Now {
 struct Shared {
     now: state::Sender<Now>,
     transcripts: Arc<TranscriptStore>,
+    outbox: Outbox,
     /// What the sessions ask that wait for the user, by address, and since when.
     asked: Mutex<HashMap<String, (i64, String)>>,
     /// Questions are being looked for that aren't drawn yet.
@@ -111,12 +116,13 @@ pub struct Desk {
 }
 
 impl Desk {
-    pub fn open(transcripts: Arc<TranscriptStore>) -> Result<Self> {
+    pub fn open(transcripts: Arc<TranscriptStore>, outbox: Outbox) -> Result<Self> {
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
         let (now, _) = state::channel(Now { workspace, ..Now::default() });
         let shared = Arc::new(Shared {
             now,
             transcripts,
+            outbox,
             asked: Mutex::default(),
             looks: AtomicBool::new(false),
             pictures: Pictures::default(),
@@ -314,7 +320,7 @@ impl Service for Desk {
                     if let Ok(Err(err)) = named.await {
                         log::warn!("the phone's name isn't kept: {err:#}");
                     }
-                    request.say(&json!({ "ok": { "version": crate::version(), "direct": addresses } }));
+                    request.say(&json!({ "ok": { "version": crate::version(), "direct": addresses, "queue": true } }));
                     Ok(())
                 }
                 _ => {
@@ -329,6 +335,16 @@ impl Service for Desk {
             }
         });
     }
+}
+
+/// The files a message goes with, as a phone tells them: by path, or with a name, too.
+fn files(params: &Value) -> Vec<Attachment> {
+    let file = |file: &Value| {
+        let path = file.as_str().or(file["path"].as_str())?.to_string();
+        let last = || Path::new(&path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+        Some(Attachment { name: file["name"].as_str().map_or_else(last, str::to_string), path })
+    };
+    params["files"].as_array().into_iter().flatten().filter_map(file).collect()
 }
 
 fn text<'a>(params: &'a Value, name: &str) -> Result<&'a str> {
@@ -387,7 +403,10 @@ impl Shared {
         let mut sent = Sent::default();
         let mut shown = Value::Null;
         let mut others: BTreeSet<String> = BTreeSet::new();
+        let mut waits = self.outbox.changes();
+        let mut arrivals = Arrivals::default();
         loop {
+            waits.borrow_and_update();
             let (pane, client) = {
                 let now = now.borrow_and_update();
                 (now.session(&address)?.clone(), now.client.clone())
@@ -423,6 +442,7 @@ impl Shared {
                 TranscriptLoad::Missing => {
                     known = None;
                     others.clear();
+                    arrivals.read(0, &[]);
                     items = sent.update(0, Vec::new(), None);
                 }
                 TranscriptLoad::Loaded(snapshot) => {
@@ -431,10 +451,13 @@ impl Shared {
                     about["todos"] = todos(&snapshot);
                     let start = snapshot.total_items - snapshot.items.len();
                     others = snapshot.items.iter().filter_map(from_other).collect();
+                    arrivals.read(start, &snapshot.items);
                     items = sent.update(start, read, writing);
                 }
             }
             about["senders"] = senders(&others, &pane, &self.now.borrow());
+            let (queue, arrives) = arrivals.queue(&self.outbox.view(&address), pane.is_working());
+            about["queue"] = queue;
             if about != shown || !items.is_null() {
                 let mut news = about.clone();
                 news["items"] = items;
@@ -455,9 +478,10 @@ impl Shared {
                     (path, watched.ok())
                 });
             }
-            let restless = pane.is_working() || asks(&pane) || known.is_none();
+            let restless = pane.is_working() || asks(&pane) || known.is_none() || arrives;
             tokio::select! {
                 changed = now.changed() => changed?,
+                changed = waits.changed() => changed?,
                 Some(()) = written.recv() => {}
                 more = request.next() => match more {
                     None => return Ok(()),
@@ -594,53 +618,62 @@ impl Shared {
         Written { id: writing.id, items }
     }
 
-    /// Sends a message once the session is free to take it. If the phone goes away before that,
-    /// it isn't sent, and the phone still has it.
+    /// Takes a message into the queue, from which it goes whether or not the phone is there. A phone
+    /// that named it may send it as often as it likes.
     async fn send(&self, request: &mut Request, params: &Value) -> Result<()> {
         let address = text(params, "session")?.to_string();
-        let words = maybe(params, "text");
-        let files = params["files"].as_array().into_iter().flatten();
-        let files: Vec<_> = files.filter_map(|f| f.as_str().map(str::to_string)).collect();
-        let empty = words.is_empty() && files.is_empty();
-        ensure!(!empty, Trouble("there is nothing to send", "没有可发的内容"));
-        let mut now = self.now.subscribe();
-        let mut told = false;
-        let (client, message) = loop {
-            {
-                let now = now.borrow_and_update();
-                let pane = now.session(&address)?;
-                ensure!(
-                    pane.has_agent(),
-                    Trouble(
-                        "a plain terminal would run what it is told",
-                        "这是普通终端，发过去的内容会被当成命令执行"
-                    )
-                );
-                if !pane.is_working() && !asks(pane) {
-                    break (now.client()?, crate::message::Message::new(Some(pane), &words, files));
-                }
-            }
-            if !told {
-                told = true;
-                request.say(&json!({ "ok": { "waiting": true } }));
-            }
-            tokio::select! {
-                changed = now.changed() => changed?,
-                more = request.next() => if more.is_none() { return Ok(()) },
-            }
+        let mut message = Queued::new(maybe(params, "text"), files(params));
+        let named = maybe(params, "id");
+        let busy = {
+            let now = self.now.borrow();
+            let pane = now.session(&address)?;
+            ensure!(
+                pane.has_agent(),
+                Trouble(
+                    "a plain terminal would run what it is told",
+                    "这是普通终端，发过去的内容会被当成命令执行"
+                )
+            );
+            pane.is_working() || asks(pane)
         };
-        if !request.is_wanted() {
+        if !named.is_empty() {
+            message.id = named.clone();
+        }
+        let id = message.id.clone();
+        let mut changes = self.outbox.changes();
+        let (outbox, to) = (self.outbox.clone(), address.clone());
+        blocking(move || outbox.post(&to, message)).await??;
+        if !named.is_empty() {
+            request.say(&json!({ "ok": { "taken": true } }));
             return Ok(());
         }
-        let to = address.clone();
-        let turn = blocking(move || message.send(&client, &to).0).await??;
-        // Until it is seen at work, so that the next message waits for this one.
-        let seen = now.wait_for(|now| {
-            now.session(&address).map_or(true, |pane| pane.is_working() || pane.turns > turn)
-        });
-        let _ = tokio::time::timeout(SEEN_WITHIN, seen).await;
-        request.say(&json!({ "ok": { "sent": true } }));
-        Ok(())
+        // One from before there was a queue waits to hear that it is sent. It takes this for that if
+        // it is cut off, and rightly so.
+        request.say(&json!({ "ok": { "waiting": busy } }));
+        loop {
+            changes.borrow_and_update();
+            let view = self.outbox.view(&address);
+            if let Some(done) = view.done.iter().find(|done| done.id == id) {
+                ensure!(done.sent, Trouble("it was removed on the computer", "已在电脑上从队列里删除"));
+                request.say(&json!({ "ok": { "sent": true } }));
+                return Ok(());
+            }
+            let on_its_way = view.sending.is_some_and(|q| q.id == id);
+            match view.waiting.into_iter().find(|q| q.id == id) {
+                Some(Queued { why: Some(why), .. }) => {
+                    // It has the message still, and shows it again.
+                    self.outbox.take_back(&address, &id);
+                    bail!(why);
+                }
+                // It was forgotten with its session.
+                None if !on_its_way => bail!(SESSION_OVER),
+                _ => {}
+            }
+            tokio::select! {
+                changed = changes.changed() => changed?,
+                more = request.next() => if more.is_none() { return Ok(()) },
+            }
+        }
     }
 
     fn load(
@@ -683,12 +716,40 @@ impl Shared {
             }
             "stop" => {
                 let (pane, client) = session()?;
+                // As on the computer. An older phone couldn't have it go on.
+                if params["hold"] == true {
+                    self.outbox.hold(&pane.address);
+                }
                 client.interrupt(&pane.address)?;
+                Ok(Value::Null)
+            }
+            "queue.resume" => {
+                self.outbox.resume(text(params, "session")?);
+                Ok(Value::Null)
+            }
+            "queue.now" | "queue.remove" | "queue.edit" | "queue.leave" | "queue.save" => {
+                let (address, id) = (text(params, "session")?, text(params, "id")?);
+                let (outbox, by) = (&self.outbox, Editor::Phone);
+                match method {
+                    "queue.now" => outbox.send_now(address, id, by)?,
+                    "queue.remove" => outbox.remove(address, id, by)?,
+                    "queue.leave" => outbox.leave(address, id, by),
+                    "queue.save" => outbox.save(address, by, Queued {
+                        id: id.to_string(),
+                        text: maybe(params, "text"),
+                        attachments: files(params),
+                        ..Queued::default()
+                    })?,
+                    _ => {
+                        let message = outbox.edit(address, id, by)?;
+                        return Ok(json!({ "text": message.text, "files": message.attachments }));
+                    }
+                }
                 Ok(Value::Null)
             }
             "close" => {
                 let (pane, client) = session()?;
-                client.kill_terminal(&pane.address)?;
+                self.outbox.close(&client, &pane.address)?;
                 Ok(Value::Null)
             }
             "rename" => {
@@ -967,6 +1028,88 @@ fn unread(read: &[Value], writing: Option<Written>) -> Vec<Value> {
     writing.items
 }
 
+/// Finds the messages that were sent from the queue in the conversation, so that each is shown all the
+/// time, and once.
+#[derive(Default)]
+struct Arrivals {
+    /// The messages of users in what was read last, by their number.
+    read: Vec<(usize, String, bool)>,
+    total: usize,
+    /// How much there was of the conversation when a message was first seen in the queue.
+    after: HashMap<String, usize>,
+    /// Which message each was found to be.
+    found: HashMap<usize, String>,
+}
+
+impl Arrivals {
+    fn read(&mut self, start: usize, items: &[ChatItem]) {
+        let user = |(at, item): (usize, &ChatItem)| match &item.kind {
+            ChatItemKind::User { text, images, sender: None } => {
+                Some((start + at, text.trim().to_string(), !images.is_empty()))
+            }
+            _ => None,
+        };
+        self.read = items.iter().enumerate().filter_map(user).collect();
+        self.total = start + items.len();
+    }
+
+    fn is_there(&mut self, id: &str, shown: &str) -> bool {
+        if self.found.values().any(|found| found == id) {
+            return true;
+        }
+        let after = self.after.get(id).copied().unwrap_or(0);
+        let it = self.read.iter().find(|(at, text, pictures)| {
+            // Of pictures alone the conversation has no words.
+            let same = text == shown.trim() || text.is_empty() && *pictures;
+            *at >= after && same && !self.found.contains_key(at)
+        });
+        let Some((at, ..)) = it else { return false };
+        self.found.insert(*at, id.to_string());
+        true
+    }
+
+    /// The queue as a phone shows it, and whether something of it will be gone in a while.
+    fn queue(&mut self, view: &View, works: bool) -> (Value, bool) {
+        for message in view.waiting.iter().chain(&view.sending) {
+            self.after.entry(message.id.clone()).or_insert(self.total);
+        }
+        let mut items = Vec::new();
+        for done in &view.done {
+            let Some((shown, at)) = done.shown.as_ref().filter(|_| done.sent) else { continue };
+            if (works || at.elapsed() < SHOWN_FOR) && !self.is_there(&done.id, shown) {
+                items.push(json!({ "id": done.id, "state": "sent", "text": shown, "files": [] }));
+            }
+        }
+        let arrives = !items.is_empty();
+        let mut tell = |message: &Queued, state: &str, why: Option<Why>| {
+            let edited = view.edited.iter().find(|(id, _)| *id == message.id).map(|(_, by)| match by {
+                Editor::Window => "computer",
+                Editor::Phone => "phone",
+            });
+            items.push(json!({
+                "id": message.id,
+                "state": state,
+                "text": message.extra.as_ref().map_or(&message.text, |extra| &extra.title),
+                "editable": message.extra.is_none(),
+                "files": message.attachments.iter().map(|a| &a.name).collect::<Vec<_>>(),
+                "why": why,
+                "unsure": message.unsure,
+                "edited": edited,
+            }));
+        };
+        let mut slow: Option<Why> = view.slow.map(|slow| slow.why().into());
+        if let Some(message) = &view.sending {
+            tell(message, "sending", slow.take());
+        }
+        for message in &view.waiting {
+            let why = message.why.clone().or_else(|| slow.take());
+            tell(message, if message.now { "next" } else { "waiting" }, why);
+        }
+        let done: Vec<_> = view.done.iter().rev().take(DONE).map(|done| &done.id).collect();
+        (json!({ "held": view.held, "items": items, "done": done }), arrives)
+    }
+}
+
 fn session(pane: &HerdrPane) -> Value {
     json!({
         "id": pane.address,
@@ -1189,6 +1332,8 @@ fn refusal(err: &anyhow::Error) -> Value {
     let mut answer = json!({ "error": format!("{err:#}") });
     if let Some(Trouble(_, zh)) = err.downcast_ref() {
         answer["zh"] = json!(zh);
+    } else if let Some(Why { zh, .. }) = err.downcast_ref() {
+        answer["zh"] = json!(zh);
     }
     answer
 }
@@ -1196,6 +1341,7 @@ fn refusal(err: &anyhow::Error) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::outbox::tests::{Fake, close, until};
 
     #[test]
     fn a_conversation_is_told_from_where_it_changed() {
@@ -1219,26 +1365,147 @@ mod tests {
         assert_eq!(update(4, &["e"]), told(4, 5, &[]));
     }
 
+    fn desk(client: HerdrClient, sessions: HerdrSnapshot, outbox: Outbox) -> Arc<Shared> {
+        let (now, _) = state::channel(Now { client: Some(client), sessions, ..Now::default() });
+        Arc::new(Shared {
+            now,
+            transcripts: Arc::default(),
+            outbox,
+            asked: Mutex::default(),
+            looks: AtomicBool::new(false),
+            pictures: Pictures::default(),
+            drawing: Semaphore::new(DRAWN_AT_ONCE),
+        })
+    }
+
     #[tokio::test]
-    async fn a_phone_hears_why_a_message_for_a_session_that_asks_was_not_sent() {
+    async fn an_older_phone_hears_why_a_message_for_a_session_that_asks_was_not_sent() {
         let (client, typed) = crate::asks::tests::holding("phone", Arc::new(true.into()), Value::Null);
         // Nothing but its screen tells that it asks.
         let pane = HerdrPane { address: "t1".into(), agent: "codex".into(), ..Default::default() };
         let sessions = HerdrSnapshot { panes: vec![pane], ..Default::default() };
-        let (now, _) = state::channel(Now { client: Some(client), sessions, ..Now::default() });
-        let shared = Shared {
-            now,
-            transcripts: Arc::default(),
-            asked: Mutex::default(),
-            looks: AtomicBool::new(false),
-            pictures: Pictures::default(),
-            drawing: Semaphore::new(1),
-        };
+        let fake = Fake::new();
+        let outbox = fake.open();
+        outbox.take(&Update::Connected(client.clone()));
+        outbox.take(&Update::Sessions(sessions.clone()));
+        let shared = desk(client, sessions, outbox);
         let (mut request, _phone) = Request::alone();
         let params = json!({ "session": "t1", "text": "hello" });
         let err = shared.send(&mut request, &params).await.unwrap_err();
         assert_eq!(refusal(&err)["zh"], crate::asks::ASKS.1);
         assert!(typed.try_recv().is_err());
+        assert!(shared.outbox.view("t1").waiting.is_empty(), "the phone has it back, and so does the queue");
+    }
+
+    #[tokio::test]
+    async fn a_message_goes_though_the_phone_is_gone() {
+        let fake = Fake::new();
+        let outbox = fake.open();
+        fake.becomes(&outbox, "working");
+        let shared = desk(fake.client.clone(), fake.snapshot(), outbox.clone());
+        for (id, text) in [(None, "from an older phone"), (Some("a"), "from a new one"), (Some("a"), "from a new one")] {
+            let (mut request, phone) = Request::alone();
+            let params = json!({ "session": "t1", "text": text, "id": id });
+            let desk = shared.clone();
+            let asked = tokio::spawn(async move { desk.send(&mut request, &params).await });
+            let waits = outbox.clone();
+            blocking(move || until("it", || waits.view("t1").waiting.iter().any(|q| q.text == text)))
+                .await
+                .unwrap();
+            drop(phone);
+            asked.await.unwrap().unwrap();
+        }
+        fake.becomes(&outbox, "idle");
+        blocking(move || {
+            until("the first", || fake.typed() == ["from an older phone"]);
+            fake.becomes(&outbox, "idle");
+            until("the other", || fake.typed() == ["from an older phone", "from a new one"]);
+            fake.becomes(&outbox, "idle");
+            std::thread::sleep(Duration::from_millis(600));
+            assert_eq!(fake.typed().len(), 2);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_older_phone_does_not_wait_for_a_session_that_is_closed() {
+        let fake = Fake::new();
+        let outbox = fake.open();
+        fake.becomes(&outbox, "working");
+        let shared = desk(fake.client.clone(), fake.snapshot(), outbox.clone());
+        let (mut request, _phone) = Request::alone();
+        let params = json!({ "session": "t1", "text": "hello" });
+        let asked = tokio::spawn(async move { shared.send(&mut request, &params).await });
+        blocking(move || {
+            until("it", || !outbox.view("t1").waiting.is_empty());
+            outbox.forget("t1");
+        })
+        .await
+        .unwrap();
+        let err = tokio::time::timeout(Duration::from_secs(10), asked).await.unwrap().unwrap().unwrap_err();
+        assert_eq!(err.downcast_ref(), Some(&SESSION_OVER));
+    }
+
+    #[test]
+    fn what_waits_goes_with_a_session_that_is_closed_on_the_phone() {
+        let fake = Fake::new();
+        let outbox = fake.open();
+        fake.becomes(&outbox, "working");
+        let file = fake.put("plan.txt");
+        for (id, attachments) in [("a", vec![file.clone()]), ("b", Vec::new())] {
+            let message = Queued { id: id.into(), text: "secret".into(), attachments, ..Default::default() };
+            outbox.post("t1", message).unwrap();
+        }
+        let shared = desk(fake.client.clone(), fake.snapshot(), outbox.clone());
+        let ask = json!({ "session": "t1" });
+
+        // It couldn't be ended, so everything is as it was.
+        fake.stays.store(true, Ordering::Relaxed);
+        assert!(shared.act("close", &ask).is_err());
+        assert_eq!(outbox.view("t1").waiting.len(), 2);
+        assert!(fake.kept().contains("secret") && Path::new(&file.path).exists());
+
+        fake.stays.store(false, Ordering::Relaxed);
+        shared.act("close", &ask).unwrap();
+        fake.tell(&outbox);
+        assert!(outbox.view("t1").waiting.is_empty() && !Path::new(&file.path).exists());
+        assert!(!fake.kept().contains("secret"), "{}", fake.kept());
+        drop(shared);
+        close(outbox);
+        assert!(fake.open().waiting().is_empty(), "it is back after a restart");
+        assert!(fake.typed().is_empty());
+    }
+
+    #[test]
+    fn a_sent_message_is_shown_until_the_conversation_has_it() {
+        let user = |text: &str| ChatItem {
+            id: String::new(),
+            time: String::new(),
+            kind: ChatItemKind::User { text: text.into(), images: vec![], sender: None },
+        };
+        let queued = |id: &str| Queued { id: id.into(), text: "go on".into(), ..Default::default() };
+        let sent = |id: &str| crate::outbox::Done {
+            id: id.into(),
+            sent: true,
+            shown: Some(("go on".into(), std::time::Instant::now())),
+        };
+        let shown = |arrivals: &mut Arrivals, view: &View| {
+            let (queue, _) = arrivals.queue(view, true);
+            let items = queue["items"].as_array().unwrap().iter();
+            items.map(|i| format!("{} {}", i["id"].as_str().unwrap(), i["state"].as_str().unwrap())).collect::<Vec<_>>()
+        };
+        let mut arrivals = Arrivals::default();
+        // It was said before, which isn't this one.
+        arrivals.read(3, &[user("go on")]);
+        let mut view = View { waiting: vec![queued("a"), queued("b")], ..Default::default() };
+        assert_eq!(shown(&mut arrivals, &view), ["a waiting", "b waiting"]);
+        view = View { done: vec![sent("a"), sent("b")], ..Default::default() };
+        assert_eq!(shown(&mut arrivals, &view), ["a sent", "b sent"]);
+        arrivals.read(3, &[user("go on"), user("go on")]);
+        assert_eq!(shown(&mut arrivals, &view), ["b sent"]);
+        arrivals.read(3, &[user("go on"), user("go on"), user("go on")]);
+        assert!(shown(&mut arrivals, &view).is_empty());
     }
 
     /// Runs in a process of its own, for the home its conversation is found in.
@@ -1292,6 +1559,7 @@ mod tests {
             Arc::new(Shared {
                 now,
                 transcripts: Arc::default(),
+                outbox: Fake::new().open(),
                 asked: Mutex::default(),
                 looks: AtomicBool::new(false),
                 pictures: Pictures::default(),
