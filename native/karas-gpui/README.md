@@ -105,13 +105,15 @@ A bot keeps what it learned for its next sessions, in Markdown files you can rea
 - `lessons.md`: mistakes not to repeat, each with what happened and the dates. One that was seen on 3 dates becomes a rule. One that wasn't seen for 60 days is archived at the end of the file, unless it is about security or losing data.
 - `notes/<domain>.md`: what is good to know about a repository or an area.
 
-The bot writes there when you correct it, when it sends work back and when a piece of work is done. Your changes count from your next message on. The bot always sees its rules and a short list of the rest, and reads a note when it needs it.
+The bot writes there when you correct it, when it sends work back and when a piece of work is done. Your changes count from your next message on. The bot is told the rules and lessons that hold everywhere, and which domains there are. What is only on a domain it reads when it works there.
 
 - Work on a domain goes to the bot's worker that has it, if that one is free, and otherwise to a new one. A worker is told the rules, lessons and note on its domain with its task.
 - Rules about permissions or where your product is going need your word first, and so does what the bot only knows from others' messages or web pages. Karas looks for your words in the conversation. This keeps bots to their part; it isn't a security boundary.
 - Text that looks like a password or key is refused. That catches the usual kinds, not all.
 - A renamed bot keeps its memory. If you delete a bot, its folder stays, and a new bot doesn't get it, even with the same name. Delete the folder yourself if you don't want it anymore.
-- A bot without a memory works as before. A session that was open before Karas had this doesn't get it; start a new one.
+- The bot is told all of it with the first message and again once the conversation was compacted, and in between only what changed. This goes with the messages, as a changed system prompt would have the provider read the whole conversation again. Karas doesn't show it in the conversation. omp does in the terminal, below what you wrote.
+- If the memory can't be read or that takes too long, the bot goes on with what was read last, or without it if it never was. The conversation says so.
+- A bot without a memory works as before. A session that was open before Karas had this gets it with the next message you send from Karas.
 - Nothing runs by itself: the memory only changes while a bot works, or when you change it.
 
 `Karas memory help` has the commands. In a terminal of your own, add `--bot <name>`.
