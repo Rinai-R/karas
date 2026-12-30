@@ -26,3 +26,4 @@ Verify UI changes in the running app, not only with tests. Set `KARAS_CONFIG_HOM
 - Comments explain why, in one line where possible.
 - Interface text needs English and Simplified Chinese through `tr`.
 - Screenshots use demo data only, never real conversations.
+- A pull request that changes what the user sees, on the desktop or the phone, must show it before and after, as [`CONTRIBUTING.md`](.github/CONTRIBUTING.md#screenshots) says. Take the "before" ahead of the change. Without both, don't open it or call it ready.
