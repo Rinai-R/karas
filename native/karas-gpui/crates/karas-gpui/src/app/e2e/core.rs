@@ -7,12 +7,12 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use karas_core::herdr::{
-    FRAME_AUTOMATIC_INPUT, FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
+    FRAME_AUTOMATIC_INPUT, FRAME_CLOSE, FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -387,9 +387,19 @@ impl FakeCore {
                     attached = Some(address);
                     continue;
                 };
+                if frame.frame_type == FRAME_AUTOMATIC_INPUT {
+                    // The real one reads no further once it can't write to a viewer that has gone.
+                    std::thread::sleep(Duration::from_millis(50));
+                    if writer.write_all(&encode_frame(CHANNEL, FRAME_DATA, b"")).is_err() {
+                        return;
+                    }
+                }
                 let mut state = self.0.lock();
                 let screen = state.screens.get_mut(address).unwrap();
                 match frame.frame_type {
+                    FRAME_CLOSE => {
+                        let _ = writer.write_all(&encode_frame(CHANNEL, FRAME_CLOSE, b""));
+                    }
                     FRAME_DATA => screen.typed.extend_from_slice(&frame.payload),
                     FRAME_AUTOMATIC_INPUT => screen.pasted.extend_from_slice(&frame.payload),
                     FRAME_FOCUS => screen.focused = frame.payload == [1],

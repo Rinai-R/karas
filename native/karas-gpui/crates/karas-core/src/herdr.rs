@@ -529,6 +529,9 @@ impl HerdrClient {
     /// Pastes each of `pieces` into the terminal's input by itself and doesn't submit them. Unlike
     /// typed input they don't count as a person's draft, which `send_text` would wait for.
     /// `size` is the terminal's own, so that this doesn't change it.
+    ///
+    /// The core drops what it hasn't read yet once it can't write to a connection anymore, so this
+    /// one stays open until the core has answered the close that follows the pieces.
     pub fn paste_ahead(&self, address: &str, size: (u16, u16), pieces: &[String]) -> Result<()> {
         self.wake(address)?;
         let (reader, writer) = open_attach_link(&self.socket)?;
@@ -541,16 +544,22 @@ impl HerdrClient {
             "observe": false,
         });
         let mut pasted = false;
-        run_attach_link(reader, &writer, &params, |event| {
-            if let LinkEvent::Ready(reply) = event
-                && reply["automatic_input"] == true
-            {
-                pasted = pieces.iter().all(|piece| {
-                    let paste = format!("\x1b[200~{piece}\x1b[201~");
-                    writer.lock().send(FRAME_AUTOMATIC_INPUT, paste.as_bytes())
-                });
+        run_attach_link(reader, &writer, &params, |event| match event {
+            LinkEvent::Ready(reply) => {
+                let mut writer = writer.lock();
+                reply["automatic_input"] == true
+                    && pieces.iter().all(|piece| {
+                        let paste = format!("\x1b[200~{piece}\x1b[201~");
+                        writer.send(FRAME_AUTOMATIC_INPUT, paste.as_bytes())
+                    })
+                    && writer.send(FRAME_CLOSE, &[])
             }
-            false
+            LinkEvent::Frame(FRAME_CLOSE, reason) => {
+                // With a reason it is the program that ended.
+                pasted = reason.is_empty();
+                false
+            }
+            LinkEvent::Frame(..) => true,
         });
         writer.lock().shutdown();
         if pasted { Ok(()) } else { bail!("herdr-core didn't take the attachments") }
@@ -1126,6 +1135,7 @@ fn run_attach_link(
                 continue;
             }
             if frame.frame_type == FRAME_CLOSE {
+                on_event(LinkEvent::Frame(FRAME_CLOSE, frame.payload));
                 return;
             }
             if frame.frame_type == FRAME_DATA {

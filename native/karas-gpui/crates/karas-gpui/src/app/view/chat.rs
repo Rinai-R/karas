@@ -9,15 +9,15 @@ use gpui::{
     AnyElement, AnyWindowHandle, ClipboardItem, Context, Div, Focusable, MouseButton, Window, div,
     prelude::*,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::i18n::tr;
 use karas_core::models::{effort_switch_command, model_switch_command};
 use karas_core::openui::build_openui_submit_payload;
 
 use crate::app::sends::{Answer, Origin};
-use crate::app::{KarasApp, MAX_ATTACHMENTS, app_callbacks, defer_app, defer_win};
+use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat_selection::selected_text;
 use crate::chat_view::{
-    ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps, PendingAttachment,
+    ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps,
     render_chat_body, render_chat_header,
 };
 use crate::command::matching_slash_commands;
@@ -413,31 +413,7 @@ impl KarasApp {
                     on_drop_paths: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |paths| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                let mut added = 0usize;
-                                for path in paths {
-                                    if a.attachments.len() >= MAX_ATTACHMENTS {
-                                        break;
-                                    }
-                                    let name = path
-                                        .file_name()
-                                        .map(|n| n.to_string_lossy().to_string())
-                                        .unwrap_or_else(|| "file".to_string());
-                                    a.attachments.push(PendingAttachment {
-                                        name,
-                                        path: path.to_string_lossy().to_string(),
-                                    });
-                                    added += 1;
-                                }
-                                if added > 0 {
-                                    let attached = if a.lang == Lang::Zh {
-                                        format!("已添加 {added} 个拖入附件")
-                                    } else {
-                                        format!("Attached {added} dropped file(s)")
-                                    };
-                                    a.flash_banner(attached, cx);
-                                }
-                            });
+                            defer_app(&acx, &e, move |a, cx| a.attach_files(paths, cx));
                         })
                     },
                     on_send_queued_now: {

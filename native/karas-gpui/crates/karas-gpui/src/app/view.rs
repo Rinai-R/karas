@@ -3,8 +3,8 @@
 use std::time::Instant;
 
 use gpui::{
-    Context, ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Window, div,
-    prelude::*,
+    Context, ExternalPaths, ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent,
+    PlatformInput, Window, div, prelude::*,
 };
 use karas_core::config::ChatConfig;
 use karas_core::i18n::tr;
@@ -123,6 +123,16 @@ impl Render for KarasApp {
             .on_action(cx.listener(|this, _: &InputPaste, window, cx| {
                 this.paste_into_main_input(window, cx);
             }))
+            // GPUI takes nothing to be under the mouse from a key press until the mouse moves, which
+            // files dragged from another app don't count as: they would be dropped on nothing.
+            .on_drag_move::<ExternalPaths>(|drag, window, cx| {
+                if window.last_input_was_keyboard() {
+                    let moved = PlatformInput::MouseMove(drag.event.clone());
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_event(moved, cx);
+                    });
+                }
+            })
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
                 let held = ev.modifiers.platform
                     && !ev.modifiers.control

@@ -25,6 +25,7 @@ mod core;
 mod core_host;
 mod notices;
 mod phones;
+mod pictures;
 mod sends;
 mod sessions;
 mod settings;
