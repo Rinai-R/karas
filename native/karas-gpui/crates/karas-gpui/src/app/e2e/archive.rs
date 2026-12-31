@@ -18,7 +18,7 @@ static AT_REST: LazyLock<Child> =
     LazyLock::new(|| Command::new("/bin/cat").stdin(Stdio::piped()).spawn().unwrap());
 
 /// A worker of the bot in `t3` that did something `hours` ago.
-fn worker(t: &mut E2e, title: &str, hours: i64) -> String {
+pub(super) fn worker(t: &mut E2e, title: &str, hours: i64) -> String {
     let address = t.core.add_child("t3", "omp", "gamma");
     // A bot only unfolds for one it has just started, which it isn't anymore below.
     t.until("its row", |t| t.row(&address).is_some());
@@ -83,7 +83,7 @@ fn menu(t: &mut E2e, address: &str, item: &str) {
 }
 
 /// Archives it by hand and opens it again to read. Returns the id of its record.
-fn archived_and_open(t: &mut E2e, bot: &str, address: &str) -> String {
+pub(super) fn archived_and_open(t: &mut E2e, bot: &str, address: &str) -> String {
     menu(t, address, "sb-ctx-archive");
     let line = format!("sb-archived-{bot}");
     t.until("it in the archive", |t| t.sees(&line) && t.row(address).is_none());

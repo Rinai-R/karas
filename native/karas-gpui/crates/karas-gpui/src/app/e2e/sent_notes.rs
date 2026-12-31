@@ -341,6 +341,32 @@ fn a_bot_is_started_with_notes() {
     });
 }
 
+#[test]
+fn an_archived_session_gets_the_notes_once_it_is_awake() {
+    e2e(sessions::two_sessions, |t| {
+        t.core.keep_files();
+        let bot = sessions::working_bot(t);
+        let old = archive::worker(t, "Fix the roof", 30);
+        let picture = t.home.join("roof.png");
+        image::RgbImage::from_pixel(600, 400, image::Rgb([40, 90, 60])).save(&picture).unwrap();
+        t.core.say(&old, &format!("![roof]({})", picture.display()));
+        t.core.say(&old, &format!("![again]({})", picture.display()));
+        archive::archived_and_open(t, &bot, &old);
+        note(t, 0, &[(0.3, 0.4, "Too pale")]);
+        t.core.fail_next("terminal.run", "no room");
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("no room"))));
+        assert_eq!(noted(t), [["Too pale"]]);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the message", |t| sent(t).iter().any(|text| Review::read(text).is_some()));
+        t.until("one card", |t| cards(t).len() == 1 && t.all("notes-card-").len() == 1);
+        assert_eq!(cards(t)[0].0.pictures[0].notes, ["Too pale"]);
+        assert!(noted(t).is_empty() && text(t).is_empty());
+    });
+}
+
 fn a_review(t: &mut E2e) {
     comment(t, "trip.ts", "分钟", "分钟", "写上单位。");
     let before = sent(t).len();

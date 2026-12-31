@@ -298,6 +298,15 @@ impl KarasApp {
         draft.notes.iter().map(drawing).collect()
     }
 
+    /// What the conversation shows of a message with notes until it is there, and the id of these.
+    pub(super) fn shown_with_notes(&mut self, draft: &ComposerDraft) -> (String, String) {
+        let id = short_id();
+        self.notes.sent.insert(id.clone(), draft.notes.clone());
+        let out = Outgoing::of_notes(&id, &draft.text, draft.notes.clone(), &[], "", "");
+        let files = draft.attachments.iter().map(|file| format!("@{}\n", file.path));
+        (id, files.chain([out.sent.review.message()]).collect())
+    }
+
     /// Sends a message with notes, or puts it in the place of a queued one. It goes through the
     /// queue, also to a session that is free, where it goes at once.
     pub(super) fn send_notes(
@@ -312,12 +321,8 @@ impl KarasApp {
             self.notes_came_back(pane_id, draft, queued.map(|(id, _)| id), cx);
             return self.flash_banner(tr(self.lang, OFFLINE.0, OFFLINE.1).to_string(), cx);
         };
-        let id = short_id();
-        self.notes.sent.insert(id.clone(), draft.notes.clone());
+        let (id, shown) = self.shown_with_notes(&draft);
         if queued.is_none() && !self.has_to_wait(&pane) {
-            let shown = Outgoing::of_notes(&id, &draft.text, draft.notes.clone(), &[], &pane.id, "");
-            let files = draft.attachments.iter().map(|file| format!("@{}\n", file.path));
-            let shown = files.chain([shown.sent.review.message()]).collect::<String>();
             self.note_sent(&pane.address, &shown);
         }
         let drawings = self.drawings_of(&draft, cx);
@@ -399,10 +404,8 @@ impl KarasApp {
         draft: ComposerDraft,
         cx: &mut Context<Self>,
     ) {
-        let (id, key) = (short_id(), bot_key(&bot_id));
-        self.notes.sent.insert(id.clone(), draft.notes.clone());
-        let shown = Outgoing::of_notes(&id, &draft.text, draft.notes.clone(), &[], &key, "");
-        self.starting_bots.insert(bot_id.clone(), shown.sent.review.message());
+        let (key, (id, shown)) = (bot_key(&bot_id), self.shown_with_notes(&draft));
+        self.starting_bots.insert(bot_id.clone(), shown);
         let drawings = self.drawings_of(&draft, cx);
         self.notes.leaving.push(Leaving { id: id.clone(), key: key.clone(), draft, queued: None });
         cx.spawn(async move |this, cx| {

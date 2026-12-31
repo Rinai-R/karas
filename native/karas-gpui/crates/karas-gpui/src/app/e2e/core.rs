@@ -204,7 +204,9 @@ impl FakeCore {
         // The first message is what neither is an option nor its value.
         let (mut words, mut task) = (argv.iter().skip(1), None);
         while let Some(word) = words.next() {
-            if word.starts_with('-') {
+            if *word == "--auto-approve" {
+                // It has no value.
+            } else if word.starts_with('-') {
                 words.next();
             } else {
                 task = Some(word.trim().to_string());

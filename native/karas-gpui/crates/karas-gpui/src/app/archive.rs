@@ -408,7 +408,11 @@ impl KarasApp {
             }
             return;
         };
-        self.archive.waking.insert(record.clone(), draft.text.clone());
+        let shown = match draft.notes.is_empty() {
+            true => draft.text.clone(),
+            false => self.shown_with_notes(&draft).1,
+        };
+        self.archive.waking.insert(record.clone(), shown);
         // On disk as well until it is on its way.
         self.composer_mem.save_draft(&waking_key(&record), draft);
         self.status_banner = None;

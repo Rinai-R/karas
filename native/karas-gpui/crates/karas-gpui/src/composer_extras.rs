@@ -901,6 +901,12 @@ mod tests {
 
         let empty = mem.take_draft("pane-1");
         assert!(empty.text.is_empty());
+
+        // Those that 0.3.2 kept have no notes.
+        let old = r#"{"text":"half","attachments":[{"name":"a","path":"/a"}]}"#;
+        let draft: ComposerDraft = serde_json::from_str(old).unwrap();
+        assert_eq!((draft.text.as_str(), draft.attachments.len()), ("half", 1));
+        assert_eq!(serde_json::to_string(&draft).unwrap(), old);
         assert!(empty.attachments.is_empty());
     }
 
