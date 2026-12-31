@@ -16,7 +16,7 @@ use crate::app::ActiveModal;
 const STEP: u64 = 10;
 const STEPS: usize = 45;
 
-fn step(t: &mut E2e, ms: u64) {
+pub(super) fn step(t: &mut E2e, ms: u64) {
     t.cx.advance_clock(Duration::from_millis(ms));
     t.frame();
 }
@@ -48,7 +48,7 @@ fn distance(a: &image::RgbaImage, b: &image::RgbaImage) -> f64 {
 
 /// `values` go from the first to the last through at least three others, and never back.
 #[track_caller]
-fn assert_glides(values: &[f64], what: &str) {
+pub(super) fn assert_glides(values: &[f64], what: &str) {
     let (from, to) = (values[0], values[values.len() - 1]);
     let whole = (from - to).abs();
     assert!(whole > 0.0, "{what} doesn't change: {values:?}");

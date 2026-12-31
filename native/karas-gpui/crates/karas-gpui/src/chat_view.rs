@@ -898,8 +898,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         && p.sent.is_none()
         && !p.told
         && p.pending_prompt.is_none();
-    // Another conversation is simply there. Only sending the first message moves the composer.
-    let glide = |what: &str| SharedString::from(format!("{what}-{}-{unknown}", pane.id));
+    // Another conversation is simply there. Only sending the first message moves the composer,
+    // also if that starts the session of a bot.
+    let whose = p.bot.map_or(&pane.id, |bot| &bot.id);
+    let glide = |what: &str| SharedString::from(format!("{what}-{whose}-{unknown}"));
     let find = p.exits.here.find.shown();
     let find_needle = if find.is_some() {
         p.find_query.trim().to_lowercase()
@@ -1873,16 +1875,18 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .when_some(att_strip, |d, strip| {
                             d.child(div().px(px(14.0)).child(strip))
                         })
-                        .child(
+                        .child(with_fold(
+                            glide("composer-room"),
+                            fresh,
                             div()
                                 .key("composer-input")
                                 .w_full()
                                 .px(px(14.0))
-                                .min_h(px(if fresh { 52.0 } else { 28.0 }))
                                 // Stretches the input, so a press below its text reaches it too.
                                 .flex()
                                 .child(p.composer_input.clone()),
-                        )
+                            |el, t| el.min_h(px(28.0 + 24.0 * t)),
+                        ))
                         .child(
                             div()
                                 .h(px(28.0))

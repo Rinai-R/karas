@@ -1,5 +1,7 @@
+use karas_core::outbox::Queued;
 use serde_json::json;
 
+use super::exits::{assert_glides, step};
 use super::*;
 
 /// Two sessions someone started in terminals of their own, each in its folder.
@@ -592,6 +594,144 @@ fn an_empty_session_has_its_composer_in_the_middle_until_something_is_sent() {
         t.until("the composer at the bottom", |t| {
             t.find("composer-card").is_some_and(|card| card.bottom() > window.bottom() - px(60.0))
         });
+    });
+}
+
+/// Does `act`, and watches the composer go where it belongs then, frame by frame.
+#[track_caller]
+fn assert_composer_glides(t: &mut E2e, what: &str, act: impl FnOnce(&mut E2e)) {
+    let edges = |t: &mut E2e| {
+        let card = t.find("composer-card").expect("the composer is never gone");
+        (f64::from(card.bottom()), f64::from(card.size.width))
+    };
+    let mut seen = vec![edges(t)];
+    act(t);
+    seen.push(edges(t));
+    for _ in 0..90 {
+        step(t, 10);
+        // What the core tells comes in on the way.
+        std::thread::sleep(Duration::from_millis(3));
+        seen.push(edges(t));
+    }
+    let (bottoms, widths): (Vec<_>, Vec<_>) = seen.into_iter().unzip();
+    assert_glides(&bottoms, &format!("{what}: the bottom"));
+    assert_glides(&widths, &format!("{what}: the width"));
+}
+
+fn give_file(t: &mut E2e, name: &str) {
+    let file = t.home.join(name);
+    std::fs::write(&file, "text").unwrap();
+    t.app(|app, cx| app.attach_files(vec![file], cx));
+    t.until("the file", |t| t.app(|app, _| app.attachments.iter().any(|a| a.name == name)));
+}
+
+fn attached(t: &mut E2e) -> Vec<String> {
+    t.app(|app, _| app.attachments.iter().map(|a| a.name.clone()).collect())
+}
+
+fn waiting(t: &mut E2e) -> Vec<String> {
+    t.app(|app, _| app.queue_view().waiting.into_iter().map(|q| q.text).collect())
+}
+
+#[test]
+fn the_composer_glides_down_with_the_first_message() {
+    let two = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+        core.add_session("omp", "beta");
+    };
+    e2e(two, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        t.run(700);
+        t.click("composer-input");
+        t.type_text("Hello");
+        assert_composer_glides(t, "sent", |t| t.keys("enter"));
+        t.until_text("Hello");
+
+        // The same for one with a file, and for what is typed on the way.
+        t.open_session("t2");
+        t.bounds("empty-title");
+        t.run(700);
+        give_file(t, "plan.txt");
+        t.click("composer-input");
+        t.type_text("Read it");
+        t.run(300);
+        assert_composer_glides(t, "sent with a file", |t| {
+            t.keys("enter");
+            t.type_text("Next");
+        });
+        assert_eq!((typed(t).as_str(), attached(t).len()), ("Next", 0));
+        t.core.reply("t2", "Read.");
+        t.until_text("Read.");
+        assert_eq!(typed(t), "Next");
+    });
+}
+
+#[test]
+fn a_first_message_from_a_phone_leaves_what_is_in_the_composer() {
+    let one = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+    };
+    e2e(one, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        give_file(t, "draft.txt");
+        t.click("composer-input");
+        t.type_text("a draft");
+        t.run(700);
+        assert_composer_glides(t, "sent by a phone", |t| {
+            t.app(|app, _| {
+                for text in ["one", "two"] {
+                    app.outbox.post("t1", Queued::new(text.into(), Vec::new())).unwrap();
+                }
+            });
+            t.until("the first to go", |t| t.core.calls("terminal.send").len() == 1);
+        });
+        t.until("the other to wait", |t| waiting(t) == ["two"]);
+        assert_eq!(typed(t), "a draft");
+        assert_eq!(attached(t), ["draft.txt"]);
+        assert_eq!(t.all("att-chip-").len(), 1);
+        t.shot("after");
+
+        t.core.reply("t1", "Did one.");
+        t.until("the other to go", |t| waiting(t).is_empty());
+        assert_eq!((typed(t).as_str(), attached(t).len()), ("a draft", 1));
+    });
+}
+
+#[test]
+fn the_composer_comes_back_with_a_first_message_that_was_not_sent() {
+    let one = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+    };
+    e2e(one, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        give_file(t, "plan.txt");
+        t.core.fail_next("terminal.send", "it is gone");
+        t.click("composer-input");
+        t.type_text("Hello");
+        t.keys("enter");
+        t.until("the message back", |t| typed(t) == "Hello");
+        t.run(900);
+        assert_eq!(attached(t), ["plan.txt"]);
+        let (card, window) = (t.bounds("composer-card"), t.bounds("karas-root-window"));
+        assert!((card.center().y - window.center().y).abs() < px(110.0), "{card:?}");
+    });
+}
+
+#[test]
+fn the_composer_glides_down_while_a_bot_starts() {
+    e2e(two_sessions, |t| {
+        let bot = add_bot(t);
+        t.click(&format!("sb-bot-{bot}"));
+        t.bounds("empty-title");
+        t.run(900);
+        t.click("composer-input");
+        t.type_text("Hello");
+        assert_composer_glides(t, "sent to a bot", |t| t.keys("enter"));
+        t.until("its session", |t| t.is_open("t3"));
+        t.until_text("Hello");
     });
 }
 
