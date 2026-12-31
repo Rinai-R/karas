@@ -382,7 +382,7 @@ impl KarasApp {
                         })
                     },
                     on_copy_selection: cb_app(|a, cx| {
-                        a.copy_selection(cx);
+                        a.copy_selection(true, cx);
                     }),
                     on_resend_message: {
                         let (e, acx) = (e.clone(), acx.clone());

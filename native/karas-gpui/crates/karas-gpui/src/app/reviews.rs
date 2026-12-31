@@ -81,7 +81,7 @@ pub(super) struct Reviews {
     trouble: Option<String>,
     /// The session whose changes are looked at once more before its review goes.
     preparing: Option<String>,
-    page: Option<ReviewPage>,
+    pub(super) page: Option<ReviewPage>,
     motion: OpenState,
     /// Comments that are folding away, and since when.
     gone: Vec<(DraftComment, Instant)>,
@@ -426,7 +426,7 @@ impl KarasApp {
         match act {
             ReviewAct::Comment => self.comment_on_selection(window, cx),
             ReviewAct::CopySelection => {
-                self.copy_selection(cx);
+                self.copy_selection(true, cx);
             }
             ReviewAct::Preview(field, shows) => {
                 self.reviews.previewed.retain(|previewed| *previewed != field);

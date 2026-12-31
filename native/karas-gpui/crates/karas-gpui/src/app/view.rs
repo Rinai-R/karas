@@ -16,6 +16,7 @@ use crate::chat_view::header_icon_btn;
 use crate::column::ColumnDrag;
 use crate::command::{Command, Run};
 use crate::components::{InputCopy, InputPaste};
+use crate::macos_chrome::is_asked_by_app;
 use crate::mark::Key;
 use crate::motion::{REVEAL_CLOSE, tooltip_view, with_fold};
 use crate::side_chat::SIDE_CHAT_W;
@@ -119,7 +120,7 @@ impl Render for KarasApp {
             }))
             // Picked in the menu bar while no text field has the focus.
             .on_action(cx.listener(|this, _: &InputCopy, _, cx| {
-                this.copy_selection(cx);
+                this.copy_selection(!is_asked_by_app(), cx);
             }))
             .on_action(cx.listener(|this, _: &InputPaste, window, cx| {
                 this.paste_into_main_input(window, cx);

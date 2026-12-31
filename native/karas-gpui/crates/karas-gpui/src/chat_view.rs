@@ -50,7 +50,7 @@ use crate::motion::{
 };
 use crate::rich_media::LightboxItem;
 use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
-use crate::side_chat::{SelectionAction, render_selection_bar};
+use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 use crate::steps::Steps;
 
@@ -2245,10 +2245,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let on_edge_scroll = p.cb.on_feed_scroll.clone();
     let selection_bar = render_selection_bar(
         p.exits.here.selection.shown(),
+        &p.chat_scroll_handle,
         vec![
             SelectionAction {
                 id: "sel-quote",
-                icon: "icons/message-square.svg",
+                icon: "icons/quote.svg",
                 label: tr(lang, "Quote", "引用"),
                 run: p.cb.on_quote_selection.clone(),
             },
@@ -2258,13 +2259,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 label: tr(lang, "Side chat", "侧聊"),
                 run: p.cb.on_side_chat_selection.clone(),
             },
-            SelectionAction {
-                id: "sel-copy",
-                icon: "icons/copy.svg",
-                label: tr(lang, "Copy", "复制"),
-                run: p.cb.on_copy_selection.clone(),
-            },
         ],
+        ("sel-copy", p.cb.on_copy_selection.clone()),
+        lang,
         th,
     );
     div()

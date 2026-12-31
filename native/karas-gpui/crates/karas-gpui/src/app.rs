@@ -217,6 +217,8 @@ pub struct KarasApp {
     effort_menu_open: bool,
     attachments: Vec<Attachment>,
     status_banner: Option<String>,
+    /// The selection that was copied a moment ago, and what ends that moment.
+    copied: Option<(usize, gpui::Task<()>)>,
     active_modal: ActiveModal,
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
@@ -649,6 +651,7 @@ impl KarasApp {
             effort_menu_open: false,
             attachments: Vec::new(),
             status_banner: None,
+            copied: None,
             active_modal: ActiveModal::None,
             modal_shown: ActiveModal::None,
             exits: Exits::default(),

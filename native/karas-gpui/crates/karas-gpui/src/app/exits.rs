@@ -11,13 +11,13 @@ use karas_core::transcript::ChatItemKind;
 use karas_core::triggers::Trigger;
 
 use super::{ActiveModal, KarasApp};
-use crate::chat_selection::Surface;
+use crate::chat_selection::{Surface, selection_id};
 use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
 use crate::command::Def;
 use crate::files_panel::is_code_selected;
 use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
 use crate::rich_media::LightboxItem;
-use crate::side_chat::selection_bar_place;
+use crate::selection_bar::{Marked, marked_in};
 use crate::sidebar::PaneMenu;
 
 #[derive(Default)]
@@ -60,11 +60,11 @@ pub struct Here {
     /// The messages from other sessions that are unfolded because of what is searched for.
     pub found: HashMap<String, Exit>,
     pub jump: Exit,
-    /// Where the bars beside a selection are.
-    pub selection: Exit<(f32, f32)>,
-    pub side_selection: Exit<(f32, f32)>,
+    /// What the bars beside a selection belong to.
+    pub selection: Exit<Marked>,
+    pub side_selection: Exit<Marked>,
     /// With whether it is code that can be commented on.
-    pub change_selection: Exit<((f32, f32), bool)>,
+    pub change_selection: Exit<(Marked, bool)>,
     pub side: Exit,
     pub topic_panel: Exit,
 }
@@ -148,12 +148,15 @@ impl KarasApp {
             && !self.chat_pinned_bottom
             && is_away_from_end(&self.chat_scroll_handle);
         here.jump.follow(away.then_some(()), LEAVE, cx);
-        let bar = selection_bar_place(Surface::Main, &self.chat_scroll_handle);
-        here.selection.follow(bar, LEAVE, cx);
-        let bar = selection_bar_place(Surface::Side, &self.side_scroll);
-        here.side_selection.follow(bar, LEAVE, cx);
-        let bar = selection_bar_place(Surface::Changes, &self.reviews.scroll);
-        let bar = bar.map(|place| (place, self.can_review() && is_code_selected()));
+        let copied = self.copied.as_ref().is_some_and(|(what, _)| *what == selection_id());
+        let bar = marked_in(Surface::Main, &self.chat_scroll_handle, copied);
+        // A topic has none.
+        here.selection.follow(bar.filter(|_| !self.topics.is_shown()), LEAVE, cx);
+        here.side_selection.follow(marked_in(Surface::Side, &self.side_scroll, copied), LEAVE, cx);
+        let bar = marked_in(Surface::Changes, &self.reviews.scroll, copied);
+        // Neither has what was sent before.
+        let bar = bar.filter(|_| self.reviews.page.is_none());
+        let bar = bar.map(|marked| (marked, self.can_review() && is_code_selected()));
         here.change_selection.follow(bar, LEAVE, cx);
         here.side.follow(self.side_open.then_some(()), REVEAL_CLOSE, cx);
         here.topic_panel.follow(self.is_topic_panel_open().then_some(()), REVEAL_CLOSE, cx);

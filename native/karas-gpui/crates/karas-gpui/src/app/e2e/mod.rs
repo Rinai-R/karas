@@ -31,6 +31,7 @@ mod notices;
 mod phones;
 mod pictures;
 mod queue;
+mod selection;
 mod sends;
 mod sessions;
 mod settings;
