@@ -205,6 +205,9 @@ function Shown({ computer, session, id, page }: {
       return
     }
     setNow(next)
+    if (!next.loading) {
+      markup.moved(next.url)
+    }
     if (session && !next.loading && failed === undefined && state.at === 'open') {
       const there = 'file' in page ? page : (pageIn(next.url) ?? page)
       // A page without a title is called by its address.

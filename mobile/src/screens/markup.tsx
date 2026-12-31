@@ -33,6 +33,7 @@ import {
   shotsOf,
   thinned,
   usedShots,
+  withoutAnchor,
   type Found,
   type Mark,
   type Place,
@@ -174,6 +175,8 @@ export type Markup = {
   stop: () => void
   /** The page is another one now, or was loaded anew. */
   loaded: (url: string) => void
+  /** The address is this one now, which some pages change without loading. */
+  moved: (url: string) => void
   /** Takes what the page says. */
   heard: (text: string) => void
   send: () => Promise<void>
@@ -184,7 +187,7 @@ export type Markup = {
 }
 
 /** Marks on the page that is open, for the session it came from. */
-export function useMarkup({ computer, session, web, view, size, name }: {
+export function useMarkup({ computer, session, web, view, size, name: nameOf }: {
   computer: Computer
   session: string
   web: Web
@@ -195,6 +198,7 @@ export function useMarkup({ computer, session, web, view, size, name }: {
   name: (url: string) => string
 }): Markup {
   const key = keyOfMarks(computer.id, session)
+  const name = useCallback((url: string) => nameOf(withoutAnchor(url)), [nameOf])
   const marks = useSyncExternalStore(onMarks, () => marksOf(key))
   const [on, setOn] = useState(false)
   const [places, setPlaces] = useState<Places>({})
@@ -207,7 +211,9 @@ export function useMarkup({ computer, session, web, view, size, name }: {
   const last = useRef<Mark[]>(undefined)
   const asks = useRef(new Map<number, (found: Found | null) => void>())
   const count = useRef(0)
-  const adding = useRef(false)
+  /** A mark or the message is being made. Only one at a time: the next mark would be in the picture of
+   * a page that moved, and the message is of the marks as they were when it was begun. */
+  const making = useRef<'mark' | 'message'>(undefined)
   /** What is true now, for what is done after something was waited for. */
   const now = useRef({ places, size, editing })
   now.current = { places, size, editing }
@@ -236,7 +242,10 @@ export function useMarkup({ computer, session, web, view, size, name }: {
   const start = (url: string): void => {
     // The pictures of what could be undone go as well.
     past.current = []
-    trimShots(new Set([...usedShots(), ...filesLeaving()]))
+    // One that is being made isn't known to anyone yet.
+    if (!making.current) {
+      trimShots(new Set([...usedShots(), ...filesLeaving()]))
+    }
     setHere(name(url))
     setOn(true)
     run(markup.start)
@@ -259,13 +268,19 @@ export function useMarkup({ computer, session, web, view, size, name }: {
     }
   }
 
+  const moved = (url: string): void => {
+    if (on && name(url) !== here) {
+      setHere(name(url))
+      setPlaces({})
+    }
+  }
+
   const add = useCallback(
     async (at: Point, stroke?: Point[]): Promise<void> => {
-      // One after the other, or the next would be in the picture of a page that moved.
-      if (adding.current) {
+      if (making.current) {
         return
       }
-      adding.current = true
+      making.current = 'mark'
       try {
         const id = randomUUID()
         const ask = ++count.current
@@ -303,7 +318,7 @@ export function useMarkup({ computer, session, web, view, size, name }: {
         setPlaces((had) => ({ ...had, [id]: found.place }))
         setEditing(id)
       } finally {
-        adding.current = false
+        making.current = undefined
       }
     },
     [change, key, name, run, view]
@@ -343,7 +358,7 @@ export function useMarkup({ computer, session, web, view, size, name }: {
     () =>
       // It only watches: the page still gets two fingers, and scrolls and zooms by them.
       Gesture.Manual()
-        .enabled(on)
+        .enabled(on && !sending)
         .onTouchesDown((event) => {
           const touch = event.allTouches[0]
           if (event.numberOfTouches > 1 || !touch) {
@@ -376,7 +391,7 @@ export function useMarkup({ computer, session, web, view, size, name }: {
           points.value = []
           manager.fail()
         }),
-    [on, follows, points, since, lifted]
+    [on, sending, follows, points, since, lifted]
   )
 
   const reader = useRef(false)
@@ -418,10 +433,12 @@ export function useMarkup({ computer, session, web, view, size, name }: {
 
   const send = async (): Promise<void> => {
     const all = marksOf(key)
-    if (!all.length || sending) {
+    if (!all.length || making.current) {
       return
     }
+    making.current = 'message'
     setSending(true)
+    points.value = []
     try {
       const files: { name: string; uri: string }[] = []
       for (const shot of shotsOf(all)) {
@@ -434,7 +451,7 @@ export function useMarkup({ computer, session, web, view, size, name }: {
         }
         files.push({ name: `page-${files.length + 1}.jpg`, uri })
       }
-      sendMessage(computer, session, messageOf(all), files, key)
+      sendMessage(computer, session, messageOf(all), files, { key, marks: all })
       past.current = []
       stop()
       toast(
@@ -443,10 +460,20 @@ export function useMarkup({ computer, session, web, view, size, name }: {
           : tr('It goes once the computer is back.', '电脑连上后会自动发出。')
       )
     } finally {
+      making.current = undefined
       setPrint(undefined)
       setSending(false)
     }
   }
+
+  /** Not while the message is made. */
+  const unlessSent =
+    <A extends unknown[]>(change: (...args: A) => void) =>
+    (...args: A): void => {
+      if (making.current !== 'message') {
+        change(...args)
+      }
+    }
 
   return {
     marks,
@@ -460,24 +487,26 @@ export function useMarkup({ computer, session, web, view, size, name }: {
     print,
     sending,
     start,
-    stop,
+    stop: unlessSent(stop),
     loaded,
+    moved,
     heard,
     send,
-    edit: setEditing,
+    edit: unlessSent(setEditing),
     canUndo: past.current.length > 0 && marks === last.current,
-    undo: () => {
+    undo: unlessSent(() => {
       const before = past.current.pop()
       if (before) {
         setEditing(undefined)
         last.current = before
         setMarks(key, before)
       }
-    },
-    drop: (id: string) => {
+    }),
+    drop: unlessSent((id: string) => {
       setEditing(undefined)
       change(marksOf(key).filter((mark) => mark.id !== id))
-    },
+    }),
+    // Never dropped: a note that comes too late for the message stays on the page.
     write: (id: string, note: string) => {
       const all = marksOf(key)
       if (all.some((mark) => mark.id === id && mark.note !== note)) {
@@ -631,10 +660,10 @@ export function MarkupPanel({ markup }: { markup: Markup }) {
       )}
       {editing === undefined && (
         <View style={s.foot}>
-          <Press style={s.tool} onPress={markup.stop} accessibilityLabel={tr('Stop marking', '结束标注')}>
+          <Press style={s.tool} onPress={markup.stop} disabled={sending} accessibilityLabel={tr('Stop marking', '结束标注')}>
             <Icon name="X" size={21} />
           </Press>
-          <Press style={s.tool} onPress={markup.undo} disabled={!markup.canUndo} accessibilityLabel={tr('Undo', '撤销')}>
+          <Press style={s.tool} onPress={markup.undo} disabled={!markup.canUndo || sending} accessibilityLabel={tr('Undo', '撤销')}>
             <Icon name="Undo2" size={21} />
           </Press>
           <Text style={s.hint} numberOfLines={2}>

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { boundsOf, carried, messageOf, notesIn, pathOf, readPage, shotsOf, thinned, type Found, type Mark } from './markup'
+import { boundsOf, carried, messageOf, notesIn, pathOf, readPage, shotsOf, thinned, withoutAnchor, type Found, type Mark } from './markup'
 
 vi.mock('../disk', () => ({ keep: vi.fn(), load: vi.fn(), forget: vi.fn(), shotNow: vi.fn() }))
 vi.mock('../i18n', () => ({ tr: (en: string) => en }))
@@ -32,6 +32,13 @@ it('keeps a drawing on its thing when that moves or is zoomed', () => {
   const stroke = [{ x: 10, y: 20 }, { x: 60, y: 40 }]
   expect(carried(stroke, place, { ...place, y: -80 })).toEqual([{ x: 10, y: -80 }, { x: 60, y: -60 }])
   expect(carried(stroke, place, { ...place, x: 0, y: 0, scale: 2 })).toEqual([{ x: 0, y: 0 }, { x: 100, y: 40 }])
+})
+
+it('takes a place within a page for that page, but not a page after the #', () => {
+  const page = 'http://localhost:5173/'
+  expect(['', '#prices', 'a?b=1#prices', '#/cart', '#!cart'].map((after) => withoutAnchor(page + after))).toEqual(
+    ['', '', 'a?b=1', '#/cart', '#!cart'].map((after) => page + after)
+  )
 })
 
 it('draws a line through all it was given', () => {

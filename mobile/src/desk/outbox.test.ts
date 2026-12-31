@@ -152,7 +152,7 @@ it('has marks go with their message, and has them back if the computer refuses i
   const mark = (id: string) => ({ id }) as never
   const ids = (): string[] => marksOf('mac/t1').map(({ id }) => id)
   const send = async (): Promise<void> => {
-    app.sendMessage(mac.computer, 't1', 'Notes', [], 'mac/t1')
+    app.sendMessage(mac.computer, 't1', 'Notes', [], { key: 'mac/t1', marks: marksOf('mac/t1') })
     await settled()
   }
   setMarks('mac/t1', [mark('a'), mark('b')])
@@ -180,6 +180,30 @@ it('has marks go with their message, and has them back if the computer refuses i
   expect(disk.has('marks')).toBe(false)
 })
 
+it('keeps what was marked or written while the message was made', async () => {
+  const app = await open()
+  const { marksOf, setMarks } = await import('./markup')
+  const mac = app.connect(true)
+  const mark = (id: string, note = '') => ({ id, note }) as never
+  const there = (): string[] => marksOf('mac/t1').map(({ id, note }) => id + note)
+  for (const [answer, left] of [
+    [{ ok: { taken: true } }, ['b, larger', 'c']],
+    // It is there once, with the note as it is now.
+    [{ error: 'this session is over' }, ['a', 'b, larger', 'c']]
+  ] as const) {
+    setMarks('mac/t1', [mark('a'), mark('b')])
+    const marks = marksOf('mac/t1')
+    setMarks('mac/t1', [mark('a'), mark('b', ', larger'), mark('c')])
+    app.sendMessage(mac.computer, 't1', 'Notes', [], { key: 'mac/t1', marks })
+    expect(there()).toEqual(['b, larger', 'c'])
+    await settled()
+    mac.answer(answer)
+    await settled()
+    app.settle('mac', 't1', { held: false, items: [], done: app.leaving('mac', 't1').map(({ id }) => id) })
+    expect(there()).toEqual(left)
+  }
+})
+
 it('knows which marks went with which message, also after the app was closed', async () => {
   const app = await open()
   const { marksOf, setMarks } = await import('./markup')
@@ -187,7 +211,7 @@ it('knows which marks went with which message, also after the app was closed', a
   const mark = (id: string) => ({ id, shot: { uri: `/old/${id}.jpg`, width: 1, height: 1 } }) as never
   for (const id of ['a', 'b']) {
     setMarks('mac/t1', [mark(id)])
-    app.sendMessage(mac.computer, 't1', id, [], 'mac/t1')
+    app.sendMessage(mac.computer, 't1', id, [], { key: 'mac/t1', marks: marksOf('mac/t1') })
     await settled()
   }
   const [first] = app.leaving('mac', 't1')

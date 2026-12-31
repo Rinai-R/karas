@@ -189,15 +189,24 @@ function put(key: string, kept: Kept): void {
 
 export const setMarks = (key: string, marks: Mark[]): void => put(key, { ...all[key], marks })
 
-/** They are in this message now, and gone from the page unless that comes back. */
-export const sendMarks = (key: string, message: string): void =>
-  put(key, { marks: [], sent: { ...all[key]?.sent, [message]: marksOf(key) } })
+/** An address without a place within its page, which some pages change as they scroll. Others have
+ * their own pages after the `#`. */
+export const withoutAnchor = (url: string): string => url.replace(/#(?![/!]).*$/, '')
+
+/** These are in this message now, and gone from the page unless that comes back. What was marked or
+ * written since it was made stays. */
+export const sendMarks = (key: string, message: string, those: Mark[]): void =>
+  put(key, {
+    marks: marksOf(key).filter(({ id, note }) => !those.some((sent) => sent.id === id && sent.note === note)),
+    sent: { ...all[key]?.sent, [message]: those }
+  })
 
 /** What became of that message. If it wasn't taken they are there again, before those made since. */
 export function settleMarks(key: string, message: string, taken: boolean): void {
   const { marks = [], sent = {} } = all[key] ?? {}
   const { [message]: those = [], ...others } = sent
-  put(key, { marks: taken ? marks : [...those, ...marks], sent: others })
+  const back = taken ? [] : those.filter(({ id }) => !marks.some((mark) => mark.id === id))
+  put(key, { marks: [...back, ...marks], sent: others })
 }
 
 /** The pictures that are still needed. */

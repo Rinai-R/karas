@@ -4,7 +4,7 @@ import { keep, load } from '../disk'
 import { draftOf, setDraft } from '../settings'
 import { Lost, type Computer } from './computer'
 import type { Picked } from './files'
-import { sendMarks, settleMarks } from './markup'
+import { sendMarks, settleMarks, type Mark } from './markup'
 import type { Queue } from './types'
 
 /** A file that goes with a message, with its path once the computer has it. */
@@ -126,11 +126,18 @@ async function run(computer: Computer, id: string): Promise<void> {
   }
 }
 
-export function sendMessage(computer: Computer, session: string, text: string, files: Picked[], marks?: string): void {
+/** `made` are the marks it was made of, and the name they are kept under. */
+export function sendMessage(
+  computer: Computer,
+  session: string,
+  text: string,
+  files: Picked[],
+  made?: { key: string; marks: Mark[] }
+): void {
   const id = `p-${randomUUID()}`
-  set([...list, { id, computer: computer.id, session, text, files, state: 'going', marks }])
-  if (marks) {
-    sendMarks(marks, id)
+  set([...list, { id, computer: computer.id, session, text, files, state: 'going', marks: made?.key }])
+  if (made) {
+    sendMarks(made.key, id, made.marks)
   }
   void run(computer, id)
 }
