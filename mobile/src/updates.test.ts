@@ -132,6 +132,52 @@ it('is silent while offline, and says so when asked', async () => {
   expect(state()).toMatchObject({ is: 'failed', why: expect.stringContaining('in an hour') })
 })
 
+it('looks again soon after it was offline, but not after GitHub refused', async () => {
+  const clock = vi.spyOn(Date, 'now')
+  const start = Date.now()
+  const backAfter = async (minutes: number) => {
+    clock.mockReturnValue(start + minutes * 60_000)
+    leave()
+    await comeBack()
+  }
+  native.ask.mockRejectedValue(new Error('offline'))
+  const { state } = await open()
+  await backAfter(9)
+  expect(native.ask).toHaveBeenCalledTimes(1)
+  native.ask.mockRejectedValue(Object.assign(new Error('403'), { code: 'BUSY' }))
+  await backAfter(11)
+  expect(native.ask).toHaveBeenCalledTimes(2)
+  says(release('0.4.0'))
+  await backAfter(60)
+  expect(native.ask, 'GitHub refused').toHaveBeenCalledTimes(2)
+  expect(state()).toEqual({ is: 'unknown' })
+
+  disk.clear()
+  native.ask.mockRejectedValue(new Error('offline'))
+  const again = await open()
+  says(release('0.4.0'))
+  await backAfter(71)
+  expect(again.state()).toMatchObject({ is: 'out', release: { version: '0.4.0' } })
+  clock.mockRestore()
+})
+
+it('never looks twice at once, and tells whoever asks meanwhile', async () => {
+  let fail = (_: Error): void => {}
+  native.ask.mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+  const { state, look } = await open()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 7 * 3600_000)
+  await comeBack()
+  await comeBack()
+  expect(state(), 'it is silent').toEqual({ is: 'unknown' })
+  await look(true)
+  expect(state()).toEqual({ is: 'looking' })
+  expect(native.ask).toHaveBeenCalledTimes(1)
+  fail(new Error('offline'))
+  await settled()
+  expect(state()).toMatchObject({ is: 'failed' })
+  clock.mockRestore()
+})
+
 it('downloads once after two taps, and installs it once', async () => {
   const ends = held()
   const { state, start, watch, install } = await open()

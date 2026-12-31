@@ -9,6 +9,8 @@ import { getSettings } from './settings'
 
 const LATEST = 'https://api.github.com/repos/Rinai-R/karas/releases/latest'
 const LOOK_EVERY = 6 * 3600_000
+/** After a look that didn't get through. A phone often opens the app before its network is back. */
+const LOOK_AGAIN = 10 * 60_000
 /** Whoever stays longer in Android's settings has something else in mind. */
 const COMES_BACK_WITHIN = 10 * 60_000
 
@@ -78,6 +80,8 @@ export function releaseOf(said: unknown): Release | undefined {
 type Kept = {
   /** When was looked last. */
   at: number
+  /** That look got no answer. */
+  broke?: boolean
   /** The newer one that was found then. */
   release?: Release
   /** When Android's settings were opened. It may end the app over what is changed there. */
@@ -108,6 +112,8 @@ type UnderWay = Extract<Update, { is: 'asking' | 'fetching' | 'ready' }>
 const underWay = (): UnderWay | undefined =>
   update.is === 'asking' || update.is === 'fetching' || update.is === 'ready' ? update : undefined
 
+const codeOf = (error: unknown): string | undefined => (error as { code?: string } | undefined)?.code
+
 function whyOf(error: unknown): string {
   const whys: Record<Code, string> = {
     BUSY: tr('GitHub takes no more questions from this network for now. Try again in an hour.', 'GitHub 暂时不接受这个网络的请求，请一小时后再试。'),
@@ -116,37 +122,55 @@ function whyOf(error: unknown): string {
     FOREIGN: tr('The download isn’t from Karas, so it was deleted.', '下载的文件不是 Karas 发布的，已删除。'),
     VERSION: tr('The download is another version, so it was deleted.', '下载的是另一个版本，已删除。')
   }
-  const code = (error as { code?: string } | undefined)?.code
-  return whys[code as Code] ?? tr('GitHub can’t be reached, or the connection broke.', '连不上 GitHub，或者连接中断了。')
+  return whys[codeOf(error) as Code] ?? tr('GitHub can’t be reached, or the connection broke.', '连不上 GitHub，或者连接中断了。')
 }
+
+/** The look that is under way, and whether the user waits for it. */
+let looking: { asked: boolean } | undefined
 
 /** Looks for a newer version. Unless it was `asked` for, nothing is said if that fails. */
 export async function look(asked: boolean): Promise<void> {
-  if (!updates || update.is === 'looking' || underWay()) {
+  if (!updates || underWay()) {
     return
   }
-  note({ at: Date.now() })
   if (asked) {
     set({ is: 'looking' })
   }
-  let found: Update | undefined
-  try {
-    const release = releaseOf(JSON.parse(await updates.ask(LATEST)))
-    if (release) {
-      found = isNewer(release.version, VERSION) ? { is: 'out', release } : { is: 'latest' }
-    } else if (asked) {
-      found = { is: 'failed', why: tr('The latest release has no app for this phone.', '最新版本没有适用于这台手机的安装包。') }
-    }
-  } catch (error) {
-    console.warn('no look for updates', error)
-    found = asked ? { is: 'failed', why: whyOf(error) } : undefined
+  if (looking) {
+    looking.asked ||= asked
+    return
   }
+  const mine = (looking = { asked })
+  // Until there is an answer, as the app may be ended before.
+  note({ at: Date.now(), broke: true })
+  const found = await ask(updates, mine)
+  looking = undefined
   // The user may have gone on with what was known before.
   if (found && !underWay()) {
     if (found.is !== 'failed') {
       note({ release: found.is === 'out' ? found.release : undefined })
     }
     set(found)
+  }
+}
+
+async function ask(native: NonNullable<typeof updates>, look: { asked: boolean }): Promise<Update | undefined> {
+  try {
+    const said = await native.ask(LATEST)
+    note({ broke: false })
+    const release = releaseOf(JSON.parse(said))
+    if (release) {
+      return isNewer(release.version, VERSION) ? { is: 'out', release } : { is: 'latest' }
+    }
+    return look.asked
+      ? { is: 'failed', why: tr('The latest release has no app for this phone.', '最新版本没有适用于这台手机的安装包。') }
+      : undefined
+  } catch (error) {
+    console.warn('no look for updates', error)
+    if (codeOf(error) === 'BUSY') {
+      note({ broke: false })
+    }
+    return look.asked ? { is: 'failed', why: whyOf(error) } : undefined
   }
 }
 
@@ -243,7 +267,7 @@ function comeToFront(): void {
     }
   }
   openIfWatched()
-  if (getSettings().updates && Math.abs(Date.now() - kept.at) >= LOOK_EVERY) {
+  if (getSettings().updates && Math.abs(Date.now() - kept.at) >= (kept.broke ? LOOK_AGAIN : LOOK_EVERY)) {
     void look(false)
   }
 }
