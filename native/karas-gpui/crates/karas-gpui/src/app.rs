@@ -76,7 +76,7 @@ use crate::column::ColumnDrag;
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
-use crate::macos_chrome::set_dock_badge;
+use crate::macos_chrome::{hide_app, set_dock_badge};
 use crate::markdown::openui_cards;
 use crate::picture_viewer::PictureViewer;
 use crate::picture_viewer::notes::{Desk, Mark};
@@ -152,6 +152,8 @@ pub struct KarasApp {
     activity: ActivityTracker,
     /// Karas is the app in front.
     window_active: bool,
+    /// The window was closed, and hasn't been in front since.
+    put_away: bool,
     /// Tags of the notifications that may still be there.
     notices: HashSet<String>,
     composer_mem: ComposerMemory,
@@ -608,6 +610,7 @@ impl KarasApp {
             refreshed_agents: HashSet::new(),
             activity: ActivityTracker::load(),
             window_active: window.is_window_active(),
+            put_away: false,
             notices: HashSet::new(),
             composer_mem: ComposerMemory::default(),
             saved_drafts: HashMap::new(),
@@ -713,8 +716,16 @@ impl KarasApp {
         app.ensure_active_models_loaded(cx);
         app.refresh_inspector(cx);
         app.listen_for_notices(window.window_handle(), cx);
+        // Everything Karas does hangs on its window, also what goes on without anyone looking.
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let _ = this.update(cx, |app, _| app.put_away = true);
+            hide_app();
+            false
+        });
         cx.observe_window_activation(window, |app, window, _| {
             app.window_active = window.is_window_active();
+            app.put_away &= !app.window_active;
         })
         .detach();
 

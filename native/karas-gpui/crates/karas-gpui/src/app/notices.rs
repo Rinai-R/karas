@@ -1,7 +1,7 @@
 //! What goes on in sessions while the user looks elsewhere: notifications that lead back to them,
 //! which of them have news, and those whose program ended by itself.
 
-use gpui::{AnyWindowHandle, Context, SystemNotification, Window};
+use gpui::{AnyWindowHandle, App, Context, SystemNotification, Window};
 use karas_core::activity::NotificationEvent;
 use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
@@ -28,14 +28,19 @@ fn ended_note(ended: &Ended, lang: Lang) -> String {
     }
 }
 
+/// Brings the window in front of everything, also when it was put away.
+pub(super) fn come_forward(window: &Window, cx: &App) {
+    cx.activate(true);
+    window.activate_window();
+}
+
 impl KarasApp {
     /// Opens what a notification is about once it is clicked.
     pub(super) fn listen_for_notices(&self, window: AnyWindowHandle, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         cx.on_system_notification_response(move |response, cx| {
             let _ = window.update(cx, |_, window, cx| {
-                cx.activate(true);
-                window.activate_window();
+                come_forward(window, cx);
                 let _ = this.update(cx, |app, cx| app.open_notice(&response.tag, window, cx));
             });
         });

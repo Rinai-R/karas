@@ -6,6 +6,7 @@ use karas_core::i18n::tr;
 use karas_core::logging::log_path;
 use karas_core::models::compact_command;
 
+use super::notices::come_forward;
 use super::{ActiveModal, KarasApp};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::ActiveSurface;
@@ -18,6 +19,19 @@ use crate::settings_modal::{
 use crate::sidebar::{ordered_quick_jump_panes, pane_needs_attention};
 
 impl KarasApp {
+    /// Runs the command of a link. An agent's leaves the window where it is, unless it was closed.
+    pub(crate) fn follow_link(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.put_away {
+            come_forward(window, cx);
+        }
+        self.run(command, window, cx);
+    }
+
     pub(crate) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::Compact => self.compact_session(cx),

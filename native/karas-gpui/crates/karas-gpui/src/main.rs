@@ -136,7 +136,7 @@ fn main() {
             while let Some(link) = links.next().await {
                 match Command::of_link(&link) {
                     Some(command) => {
-                        window.update(cx, |app, window, cx| app.run(command, window, cx))?;
+                        window.update(cx, |app, window, cx| app.follow_link(command, window, cx))?;
                     }
                     None => log::warn!("a link that leads nowhere was opened: {link}"),
                 }
