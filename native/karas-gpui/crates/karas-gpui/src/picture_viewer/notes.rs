@@ -1,12 +1,9 @@
 //! Notes on a picture: numbered marks in its own coordinates, how they look on the screen and in
 //! the picture that goes out, and what is said of them.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, ClipboardString, FontWeight, LineCap, LineJoin,
@@ -15,16 +12,18 @@ use gpui::{
 };
 use image::{ImageEncoder, Rgb, RgbImage, codecs};
 use karas_core::i18n::{Lang, tr};
+use karas_core::review_drafts::{DrawnFrom, NoteMark, NotedPicture};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use super::{Drawn, LONGEST, Part, View};
+use crate::image_cache::load_local_file_image;
 use crate::rich_media::{Drawing, LightboxItem, resolve_svg_theme_vars};
 use crate::theme::KarasTheme;
 
 /// The same in every picture, whatever the theme, and as on the phone.
-const PICKED: u32 = 0x3e7bfa;
-const DRAWN: u32 = 0xe5484d;
+pub const PICKED: u32 = 0x3e7bfa;
+pub const DRAWN: u32 = 0xe5484d;
 const BADGE: f32 = 12.0;
 /// From where a mark points to, to the middle of its number.
 const PIN: f32 = 23.0;
@@ -47,10 +46,23 @@ impl Mark {
     pub fn colour(&self) -> u32 {
         if self.line.len() > 1 { DRAWN } else { PICKED }
     }
+
+    /// The marks of a picture that is this wide and high.
+    pub fn all_of(picture: &NotedPicture, [wide, high]: [f32; 2]) -> Vec<Self> {
+        let at = |&[x, y]: &[f32; 2]| point(x * wide, y * high);
+        let mark = |mark: &NoteMark| Self { line: mark.line.iter().map(at).collect(), note: mark.text.clone() };
+        picture.marks.iter().map(mark).collect()
+    }
+
+    pub fn to_notes(marks: &[Self], item: &LightboxItem) -> Vec<NoteMark> {
+        let (wide, high) = (item.width.max(1) as f32, item.height.max(1) as f32);
+        let line = |mark: &Self| mark.line.iter().map(|at| [at.x / wide, at.y / high]).collect();
+        marks.iter().map(|mark| NoteMark { line: line(mark), text: mark.note.clone() }).collect()
+    }
 }
 
 /// Where the text of a note goes once it is done.
-#[derive(Clone, Debug, Hash, PartialEq)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum Desk {
     /// The composer of a session, or of a bot that has none yet.
     Composer(Option<String>),
@@ -59,21 +71,81 @@ pub enum Desk {
     Topic(String),
 }
 
-/// The marks on pictures that weren't sent, by picture and where it was opened from.
-pub type Kept = Rc<RefCell<HashMap<u64, Vec<Mark>>>>;
+/// The marks are others now.
+pub struct Marked;
 
-pub fn key_of(item: &LightboxItem, desk: &Desk) -> u64 {
+/// Tells a picture from others by what it shows.
+pub fn id_of(item: &LightboxItem) -> String {
     let mut key = DefaultHasher::new();
-    desk.hash(&mut key);
     match &item.drawing {
         Some(drawing) => drawing.source().hash(&mut key),
         None => (item.width, item.render.as_bytes(0)).hash(&mut key),
     }
-    key.finish()
+    format!("{:016x}", key.finish())
+}
+
+/// A picture with its marks, to be kept.
+pub fn noted(item: &LightboxItem, id: &str, marks: &[Mark]) -> NotedPicture {
+    let name = match (&item.drawing, &item.source_path) {
+        (Some(drawing), _) => match begins(drawing) {
+            begin if begin.is_empty() => item.title.clone(),
+            begin => format!("{} “{begin}”", item.title),
+        },
+        (None, Some(path)) => path.clone(),
+        (None, None) => item.title.clone(),
+    };
+    NotedPicture {
+        id: id.to_string(),
+        name,
+        title: item.title.clone(),
+        source_path: item.source_path.clone(),
+        size: [item.width, item.height],
+        drawn_from: item.drawing.as_ref().map(|drawing| match drawing {
+            Drawing::Mermaid(source) => DrawnFrom::Mermaid(source.to_string()),
+            Drawing::Svg(source) => DrawnFrom::Svg(source.to_string()),
+        }),
+        marks: Mark::to_notes(marks, item),
+    }
+}
+
+/// The picture that was kept, as it was then.
+pub fn item_of(picture: &NotedPicture) -> Option<LightboxItem> {
+    let render = load_local_file_image(&picture.copy())?.render;
+    Some(LightboxItem { render, ..nothing(picture) })
+}
+
+/// The same without anything to see, which a diagram doesn't need to be drawn.
+pub fn nothing(picture: &NotedPicture) -> LightboxItem {
+    LightboxItem {
+        title: picture.title.clone(),
+        render: Arc::new(RenderImage::new(Vec::new())),
+        width: picture.size[0],
+        height: picture.size[1],
+        source_path: picture.source_path.clone(),
+        drawing: picture.drawn_from.as_ref().map(|from| match from {
+            DrawnFrom::Mermaid(source) => Drawing::Mermaid(source.as_str().into()),
+            DrawnFrom::Svg(source) => Drawing::Svg(source.as_str().into()),
+        }),
+    }
+}
+
+pub fn png_of(item: &LightboxItem) -> Option<Vec<u8>> {
+    let size = item.render.size(0).map(|side| side.0 as u32);
+    let mut pixels = item.render.as_bytes(0)?.to_vec();
+    // Those of GPUI begin with blue.
+    pixels.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
+    let mut png = Vec::new();
+    let fast = codecs::png::PngEncoder::new_with_quality(
+        &mut png,
+        codecs::png::CompressionType::Fast,
+        codecs::png::FilterType::Adaptive,
+    );
+    fast.write_image(&pixels, size.width, size.height, image::ExtendedColorType::Rgba8).ok()?;
+    Some(png)
 }
 
 /// A mark where it is seen.
-pub(super) struct Shape {
+pub struct Shape {
     line: Vec<Point<f32>>,
     pub badge: Point<f32>,
     colour: u32,
@@ -83,7 +155,7 @@ pub(super) struct Shape {
 
 impl Shape {
     /// `picture` is where all of the picture is, in the same coordinates as `view` gives.
-    pub fn new(mark: &Mark, view: View, picture: Bounds<f32>, unit: f32) -> Self {
+    pub(super) fn new(mark: &Mark, view: View, picture: Bounds<f32>, unit: f32) -> Self {
         let line: Vec<_> =
             mark.line.iter().map(|at| view.at + at.map(|along| along * view.scale)).collect();
         let is_drawn = line.len() > 1;
@@ -136,14 +208,58 @@ impl Shape {
         [tip, self.badge + side, self.badge - side]
     }
 
+    /// The marks of a picture where it is shown small. The numbers are smaller too, and move away from
+    /// what they are about and from each other.
+    pub fn small(marks: &[Mark], picture: Bounds<f32>) -> Vec<Self> {
+        const UNIT: f32 = 0.62;
+        let radius = (BADGE + 1.5) * UNIT;
+        let view = View { scale: 1.0, at: picture.origin };
+        let mut shapes: Vec<Self> =
+            marks.iter().map(|mark| Self::new(mark, view, picture, UNIT)).collect();
+        for at in 0..shapes.len() {
+            let (tip, is_drawn) = (shapes[at].line[0], shapes[at].is_drawn());
+            // Up from a point, and outwards from what is drawn around.
+            let away = match is_drawn {
+                true => tip - shapes[at].bounds_of_line().center(),
+                false => point(0.0, -1.0),
+            };
+            let far = if is_drawn { radius } else { PIN * UNIT };
+            let place = |turn: f32| {
+                let angle = away.y.atan2(away.x) + turn;
+                tip + point(angle.cos(), angle.sin()).map(|along| along * far)
+            };
+            let is_free = |place: &Point<f32>| {
+                let apart = |other: Point<f32>, least: f32| (other.x - place.x).hypot(other.y - place.y) >= least;
+                let others = shapes.iter().enumerate();
+                place.x >= picture.left() + radius
+                    && place.x <= picture.right() - radius
+                    && place.y >= picture.top() + radius
+                    && place.y <= picture.bottom() - radius
+                    && others.filter(|(other, _)| *other != at).all(|(other, shape)| {
+                        apart(shape.line[0], radius) && (other > at || apart(shape.badge, radius * 2.0 + 1.0))
+                    })
+            };
+            let turns = [0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, 3.1];
+            if let Some(place) = turns.into_iter().map(place).find(is_free) {
+                shapes[at].badge = place;
+            }
+        }
+        shapes
+    }
+
+    fn bounds_of_line(&self) -> Bounds<f32> {
+        let start = Bounds::new(self.line[0], size(0.0, 0.0));
+        self.line.iter().fold(start, |all, at| all.union(&Bounds::new(*at, size(0.0, 0.0))))
+    }
+
     /// `is_lit`: it is the one that is talked about.
     pub fn paint(&self, number: usize, is_lit: bool, window: &mut Window, cx: &mut App) {
         let at = |at: Point<f32>| at.map(px);
         if self.is_drawn() {
-            paint_line(&self.line, window);
+            paint_line(&self.line, self.unit, window);
         } else {
             for (colour, edge) in [(0xffffff, true), (self.colour, false)] {
-                let style = StrokeOptions { line_width: 3.0, line_join: LineJoin::Round, ..Default::default() };
+                let style = StrokeOptions { line_width: 3.0 * self.unit, line_join: LineJoin::Round, ..Default::default() };
                 let mut path = match edge {
                     true => PathBuilder::default().with_style(PathStyle::Stroke(style)),
                     false => PathBuilder::fill(),
@@ -155,6 +271,7 @@ impl Shape {
             }
         }
         let mut disc = |radius: f32, colour: gpui::Rgba| {
+            let radius = radius * self.unit;
             let round = Bounds::centered_at(at(self.badge), size(px(radius * 2.0), px(radius * 2.0)));
             window.paint_quad(fill(round, colour).corner_radii(px(radius)));
         };
@@ -174,9 +291,9 @@ impl Shape {
             underline: None,
             strikethrough: None,
         };
-        let size = px(letters(number));
+        let size = px(letters(number) * self.unit);
         let text = window.text_system().shape_line(text.into(), size, &[run], None);
-        let high = px(BADGE * 2.0);
+        let high = px(BADGE * 2.0 * self.unit);
         let origin = at(self.badge) - point(text.width() / 2.0, high / 2.0);
         let _ = text.paint(origin, high, TextAlign::Left, None, window, cx);
     }
@@ -216,11 +333,11 @@ fn bends(line: &[Point<f32>]) -> impl Iterator<Item = (Point<f32>, Point<f32>)> 
     line.windows(2).map(|two| (two[0], point((two[0].x + two[1].x) / 2.0, (two[0].y + two[1].y) / 2.0)))
 }
 
-pub fn paint_line(line: &[Point<f32>], window: &mut Window) {
+pub fn paint_line(line: &[Point<f32>], unit: f32, window: &mut Window) {
     let [first, .., last] = line else { return };
     for (width, colour) in [(7.0, gpui::rgba(0xffffffbf)), (4.0, gpui::rgb(DRAWN))] {
         let style = StrokeOptions {
-            line_width: width,
+            line_width: width * unit,
             line_cap: LineCap::Round,
             line_join: LineJoin::Round,
             ..Default::default()
@@ -245,6 +362,8 @@ fn path_of(line: &[Point<f32>]) -> String {
 pub struct Outgoing {
     pub item: LightboxItem,
     pub marks: Vec<Mark>,
+    /// How many notes are before these in the message.
+    pub first: usize,
     pub th: KarasTheme,
     pub lang: Lang,
     pub renderer: SvgRenderer,
@@ -294,7 +413,7 @@ impl Outgoing {
         let unit = (long / 1400.0).min(short / 250.0).clamp(1.0, 4.0);
         let view = View { scale: whole.width / natural, at: Point::default() };
         let picture = Bounds::new(Point::default(), whole);
-        let marks = self.marks.iter().zip(1..);
+        let marks = self.marks.iter().zip(self.first + 1..);
         let marks = marks.map(|(mark, number)| Shape::new(mark, view, picture, unit).svg(number));
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">{}</svg>"#,
@@ -304,12 +423,17 @@ impl Outgoing {
         )
     }
 
+    /// The picture with its marks as a file, and how that is called.
+    pub fn file(&self) -> Option<(String, Vec<u8>)> {
+        let (bytes, kind) = encoded(&self.draw()?)?;
+        let id = &uuid::Uuid::new_v4().to_string()[..8];
+        Some((format!("notes-{}-{id}.{kind}", self.file_stem()), bytes))
+    }
+
     /// Draws and saves it, for whoever is told its path.
     pub fn save(self) -> Option<(Notes, Vec<u8>)> {
-        let picture = self.draw()?;
-        let (bytes, kind) = encoded(&picture)?;
-        let id = &uuid::Uuid::new_v4().to_string()[..8];
-        let path = std::env::temp_dir().join(format!("notes-{}-{id}.{kind}", self.file_stem()));
+        let (name, bytes) = self.file()?;
+        let path = std::env::temp_dir().join(name);
         std::fs::write(&path, &bytes).ok()?;
         let text = self.text();
         let marked = tr(self.lang, "The picture with the marks: ", "带标注的图：");
@@ -340,7 +464,7 @@ impl Outgoing {
             Lang::Zh => format!("对 {name} 的标注："),
             Lang::En => format!("Notes on {name}:"),
         };
-        let notes = self.marks.iter().zip(1..).map(|(mark, number)| {
+        let notes = self.marks.iter().zip(self.first + 1..).map(|(mark, number)| {
             let note = mark.note.split_whitespace().collect::<Vec<_>>().join(" ");
             let note = if note.is_empty() { tr(self.lang, "see the picture", "见图") } else { &note };
             format!("\n{number}. {note}")

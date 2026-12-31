@@ -1,0 +1,435 @@
+//! Notes on pictures outside of the viewer: with the message that is being written, and in the
+//! conversation once they were sent.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, CursorStyle, Div, FontWeight, Hsla, ImageSource, ObjectFit, SharedString,
+    canvas, div, img, prelude::*, px, relative,
+};
+use karas_core::i18n::{Lang, tr};
+use karas_core::review::{Picture, Review, count_notes};
+use karas_core::review_drafts::{NotedPicture, count_marks};
+
+use crate::chat_selection::selectable_plain_text;
+use crate::chat_view::{OpenState, resolve_open};
+use crate::components::svg_icon;
+use crate::image_cache::{Thumb, load_any_image_ref, thumb};
+use crate::mark::Key;
+use crate::motion::tooltip_view;
+use crate::picture_viewer::notes::{self, Mark, PICKED, Shape};
+use crate::picture_viewer::noting::disc;
+use crate::review_view::card_group;
+use crate::rich_media::LightboxItem;
+use crate::steps::ask_in_view;
+use crate::theme::{KarasTheme, with_alpha};
+
+pub enum NotesAct {
+    /// Goes on with one of the pictures.
+    Open(usize),
+    Remove,
+    Undo,
+}
+
+pub type OnNotes = Arc<dyn Fn(NotesAct) + 'static>;
+
+/// How high the copies are that are drawn from, sharp as large as a card shows them.
+const CARD: f32 = 280.0;
+const ROW: f32 = 36.0;
+/// A picture this much wider than high has its notes below it.
+const WIDE: f32 = 2.2;
+const BESIDE: f32 = 264.0;
+/// More notes than these on a picture are folded.
+const SHOWN: usize = 4;
+
+/// The notes that go with what is in the composer, or that they were removed.
+pub fn composer_notes(
+    notes: &[NotedPicture],
+    removed: Option<usize>,
+    th: KarasTheme,
+    lang: Lang,
+    on: OnNotes,
+) -> Option<AnyElement> {
+    let row = || {
+        div()
+            .mt(px(10.0))
+            .px(px(10.0))
+            .rounded(px(10.0))
+            .bg(with_alpha(th.fg, 0.045))
+            .flex()
+            .items_center()
+            .gap(px(14.0))
+    };
+    if notes.is_empty() {
+        let label = match (removed?, lang) {
+            (count, Lang::Zh) => format!("已移除 {count} 条批注"),
+            (1, Lang::En) => "1 note removed".to_string(),
+            (count, Lang::En) => format!("{count} notes removed"),
+        };
+        let undo = div()
+            .key("composer-notes-undo")
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(6.0))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(th.hover))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(th.fg)
+            .on_click(move |_, _, _| on(NotesAct::Undo))
+            .child(tr(lang, "Undo", "撤销"));
+        let row = row().key("composer-notes-removed").py(px(5.0)).text_size(px(12.0)).text_color(th.muted_fg);
+        return Some(row.child(div().flex_1().child(label)).child(undo).into_any_element());
+    }
+    let pictures = notes.iter().enumerate().map(|(at, picture)| {
+        let on = on.clone();
+        let copy = copy_of(picture);
+        let shown = match thumb(&copy, "", ROW) {
+            Some(Thumb::Ready(small)) => img(ImageSource::Render(small.render))
+                .size_full()
+                .rounded(px(5.0))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element(),
+            Some(Thumb::Missing) => div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg_icon("icons/image.svg", 13.0, th.muted_fg))
+                .into_any_element(),
+            _ => ask_in_view(copy, String::new(), ROW),
+        };
+        let count = div()
+            .absolute()
+            .right(px(-5.0))
+            .top(px(-5.0))
+            .h(px(16.0))
+            .min_w(px(16.0))
+            .px(px(4.0))
+            .rounded_full()
+            .bg(th.primary)
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(10.0))
+            .font_weight(FontWeight::BOLD)
+            .text_color(th.primary_fg)
+            .child(picture.marks.len().to_string());
+        let frame = div()
+            .size_full()
+            .rounded(px(6.0))
+            .overflow_hidden()
+            .border_1()
+            .border_color(th.border)
+            .bg(th.code_bg)
+            .child(shown);
+        div()
+            .key(SharedString::from(format!("composer-notes-{at}")))
+            .relative()
+            .flex_shrink_0()
+            .w(px(ROW * 1.5))
+            .h(px(ROW))
+            .cursor(CursorStyle::PointingHand)
+            .tooltip(tooltip_view(tr(lang, "Go on with these notes", "继续修改这些批注"), None, th))
+            .on_click(move |_, _, _| on(NotesAct::Open(at)))
+            .child(frame)
+            .child(count)
+    });
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(px(1.0))
+        .child(
+            div()
+                .truncate()
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.fg)
+                .child(count_notes(count_marks(notes), notes.len(), lang)),
+        )
+        .child(
+            div()
+                .truncate()
+                .text_size(px(11.5))
+                .text_color(th.muted_fg)
+                .child(tr(lang, "Sent with this message", "随这条消息一起发送")),
+        );
+    let pictures = div().min_w_0().flex().flex_wrap().gap(px(12.0)).children(pictures);
+    let remove = {
+        let on = on.clone();
+        div()
+            .key("composer-notes-remove")
+            .size(px(22.0))
+            .flex_shrink_0()
+            .rounded(px(6.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(th.hover))
+            .tooltip(tooltip_view(tr(lang, "Remove the notes", "移除批注"), None, th))
+            .on_click(move |_, _, _| on(NotesAct::Remove))
+            .child(svg_icon("icons/x.svg", 12.0, th.muted_fg))
+    };
+    let row = row().key("composer-notes").py(px(8.0)).child(pictures).child(words).child(remove);
+    Some(row.into_any_element())
+}
+
+fn copy_of(picture: &NotedPicture) -> Arc<str> {
+    picture.copy().to_string_lossy().into()
+}
+
+/// Notes in the conversation.
+pub struct NotesCard<'a> {
+    pub review: &'a Arc<Review>,
+    /// Its pictures as they were, if this Karas sent it.
+    pub noted: Option<&'a [NotedPicture]>,
+    /// Those of the message, in which its own come last.
+    pub images: &'a [String],
+    /// What else came with it: other pictures and files.
+    pub others: Vec<AnyElement>,
+    pub cwd: &'a str,
+    pub font: f32,
+    pub found: Option<Hsla>,
+    pub open_state: &'a OpenState,
+    pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
+    pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
+    pub actions: Option<AnyElement>,
+    pub th: KarasTheme,
+    pub lang: Lang,
+}
+
+/// How many images of a message are the pictures of its notes. An agent that has them as files has
+/// none.
+pub fn own_images(review: &Review, images: &[String]) -> usize {
+    if images.len() >= review.pictures.len() { review.pictures.len() } else { 0 }
+}
+
+impl NotesCard<'_> {
+    pub fn render(mut self) -> AnyElement {
+        let (th, review) = (self.th, self.review);
+        let own = &self.images[self.images.len() - own_images(review, self.images)..];
+        let mut first = 0;
+        let mut pictures = Vec::new();
+        for (at, picture) in review.pictures.iter().enumerate() {
+            let noted = self.noted.and_then(|noted| noted.get(at));
+            pictures.push(self.picture(at, picture, noted, own.get(at), first));
+            first += picture.notes.len();
+        }
+        let others = std::mem::take(&mut self.others);
+        let card = div()
+            .key(SharedString::from(format!("notes-card-{}", review.id)))
+            .relative()
+            .w(px(580.0))
+            .max_w_full()
+            .min_w_0()
+            .p(px(12.0))
+            .rounded(px(14.0))
+            .bg(self.found.unwrap_or(th.user_bubble_bg))
+            .border_1()
+            // Stands out on a frosted ground too.
+            .border_color(with_alpha(th.fg, 0.13))
+            .flex()
+            .flex_col()
+            .gap(px(16.0))
+            .when(!others.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(8.0)).children(others)))
+            .when(!review.opinion.is_empty(), |d| {
+                let words = SharedString::from(format!("notes-said-{}", review.id));
+                d.child(
+                    div()
+                        .px(px(2.0))
+                        .text_size(px(self.font))
+                        .line_height(px(self.font * 1.52))
+                        .text_color(th.fg)
+                        .child(selectable_plain_text(words, review.opinion.clone(), th)),
+                )
+            })
+            .children(pictures)
+            .children(self.actions.take());
+        div()
+            .w_full()
+            .min_w_0()
+            .group(card_group(review))
+            .flex()
+            .justify_end()
+            .child(card)
+            .into_any_element()
+    }
+
+    fn picture(
+        &self,
+        at: usize,
+        picture: &Picture,
+        noted: Option<&NotedPicture>,
+        image: Option<&String>,
+        first: usize,
+    ) -> Div {
+        let (th, small) = (self.th, (self.font - 1.0).max(10.0));
+        let key = format!("{}-{at}", self.review.id);
+        let open_key = format!("notes-more-{key}");
+        let (is_open, _) = resolve_open(self.open_state, &open_key, self.found.is_some());
+        // One more line would take as much room as saying so.
+        let shown = if is_open || picture.notes.len() <= SHOWN + 1 { picture.notes.len() } else { SHOWN };
+        let lines = picture.notes.iter().enumerate().take(shown).map(|(note, words)| {
+            let colour = noted.and_then(|noted| noted.marks.get(note)).map_or(PICKED, |mark| {
+                if mark.line.len() > 1 { notes::DRAWN } else { PICKED }
+            });
+            let words = match words.is_empty() {
+                true => div().text_color(th.muted_fg).child(tr(self.lang, "See the picture", "见图中标记")),
+                false => {
+                    let id = SharedString::from(format!("notes-line-{key}-{note}"));
+                    div().text_color(th.fg).child(selectable_plain_text(id, words.clone(), th))
+                }
+            };
+            let line = small * 1.45;
+            div()
+                .w_full()
+                .flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(div().pt(px((line - 16.0) / 2.0)).child(disc(first + note + 1, colour, 16.0)))
+                .child(words.flex_1().min_w_0().text_size(px(small)).line_height(px(line)))
+        });
+        let lines: Vec<_> = lines.collect();
+        let rest = picture.notes.len() - shown;
+        let rest = (rest > 0).then(|| {
+            let (on, more) = (self.on_set_open.clone(), open_key.clone());
+            div()
+                .key(SharedString::from(open_key))
+                .pl(px(24.0))
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .cursor(CursorStyle::PointingHand)
+                .text_size(px(small - 0.5))
+                .text_color(th.muted_fg)
+                .hover(move |s| s.text_color(th.fg))
+                .on_click(move |_, _, _| on(more.clone(), true))
+                .child(match self.lang {
+                    Lang::Zh => format!("还有 {rest} 条"),
+                    Lang::En => format!("{rest} more"),
+                })
+                .child(svg_icon("icons/chevron-down.svg", 10.5, th.muted_fg))
+        });
+        let name = Path::new(&picture.name).file_name().unwrap_or_default().to_string_lossy();
+        let name = if picture.name.starts_with('/') { name.into_owned() } else { picture.name.clone() };
+        let list = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(div().truncate().text_size(px(11.0)).text_color(th.muted_fg).child(name.clone()))
+            .children(lines)
+            .children(rest);
+        let marked: Vec<String> = image.into_iter().chain([&picture.sent]).cloned().collect();
+        let Some((aspect, shown)) = self.shown(&key, name, noted, marked, first) else {
+            return div().w_full().child(list);
+        };
+        let mut shown = shown;
+        shown.style().aspect_ratio = Some(aspect);
+        match aspect > WIDE {
+            true => div().w_full().flex().flex_col().gap(px(9.0)).child(shown.w_full()).child(list),
+            false => {
+                let wide = BESIDE.min(CARD * 1.3 * aspect);
+                let shown = shown.w(relative(0.47)).max_w(px(wide));
+                div().w_full().flex().items_start().gap(px(14.0)).child(shown).child(list)
+            }
+        }
+    }
+
+    /// The picture with its numbers, and how wide it is for its height. `None` if there is none.
+    fn shown(
+        &self,
+        key: &str,
+        title: String,
+        noted: Option<&NotedPicture>,
+        marked: Vec<String>,
+        first: usize,
+    ) -> Option<(f32, gpui::Stateful<Div>)> {
+        let th = self.th;
+        let cwd = self.cwd.to_string();
+        // Its numbers are drawn here, as those on the picture that was sent get too small. That one
+        // is all there is of what another Karas sent.
+        let copy = noted.map(|noted| (copy_of(noted), Some(noted)));
+        let sent = marked.iter().map(|image| (image.as_str().into(), None));
+        let mut sources = copy.into_iter().chain(sent);
+        let (image, numbers, state) = sources.find_map(|(image, noted): (Arc<str>, _)| {
+            let state = thumb(&image, &cwd, CARD);
+            (!matches!(state, Some(Thumb::Missing))).then_some((image, noted, state))
+        })?;
+        let known = noted.map(|noted| noted.size[0] as f32 / noted.size[1].max(1) as f32);
+        let (aspect, picture) = match state {
+            Some(Thumb::Ready(small)) => {
+                let aspect = small.width as f32 / small.height.max(1) as f32;
+                let picture = img(ImageSource::Render(small.render)).size_full().rounded(px(7.0));
+                (aspect, picture.object_fit(ObjectFit::Fill).into_any_element())
+            }
+            _ => (known.unwrap_or(1.6), ask_in_view(image, cwd.clone(), CARD)),
+        };
+        let numbers = numbers.cloned().map(|noted| {
+            let paint = canvas(
+                |_, _, _| {},
+                move |bounds, (), window, cx| {
+                    let whole = bounds.map(f32::from);
+                    let marks = Mark::all_of(&noted, [whole.size.width, whole.size.height]);
+                    for (shape, number) in Shape::small(&marks, whole).iter().zip(first + 1..) {
+                        shape.paint(number, false, window, cx);
+                    }
+                },
+            );
+            paint.absolute().inset_0()
+        });
+        let (open, original) = (self.on_open_lightbox.clone(), noted.cloned());
+        let shown = div()
+            .key(SharedString::from(format!("notes-picture-{key}")))
+            .relative()
+            .flex_shrink_0()
+            .rounded(px(8.0))
+            .overflow_hidden()
+            .border_1()
+            .border_color(with_alpha(th.border, 0.9))
+            .bg(th.code_bg)
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.border_color(th.primary))
+            .on_click(move |_, _, _| {
+                let whole = marked.iter().find_map(|image| load_any_image_ref(image, &cwd));
+                let item = whole.map(|whole| LightboxItem {
+                    title: title.clone(),
+                    render: whole.render,
+                    width: whole.width,
+                    height: whole.height,
+                    source_path: None,
+                    drawing: None,
+                });
+                if let Some(item) = item.or_else(|| notes::item_of(original.as_ref()?)) {
+                    open(item);
+                }
+            })
+            .child(picture)
+            .children(numbers);
+        Some((aspect.clamp(0.4, 8.0), shown))
+    }
+}
+
+/// A file that went with a message.
+pub fn file_chip(path: &str, th: KarasTheme) -> AnyElement {
+    let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+    div()
+        .key(SharedString::from(format!("msg-file-{name}")))
+        .max_w_full()
+        .px(px(8.0))
+        .py(px(4.0))
+        .rounded(px(7.0))
+        .bg(th.muted)
+        .border_1()
+        .border_color(with_alpha(th.border, 0.7))
+        .flex()
+        .items_center()
+        .gap(px(5.0))
+        .child(svg_icon("icons/paperclip.svg", 11.5, th.muted_fg))
+        .child(div().truncate().text_size(px(11.0)).text_color(th.muted_fg).child(name))
+        .into_any_element()
+}

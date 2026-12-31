@@ -273,8 +273,9 @@ pub fn strip_system_envelopes(raw: &str) -> String {
 
 /// A user turn. `None` if nothing is left of it without what agents and their harness add.
 fn user_message(raw: &str, images: Vec<String>) -> Option<ChatItemKind> {
-    let (text, sender, review) = match review_message(raw) {
-        Some(review) => (review.plain(), None, Some(Arc::new(review))),
+    // Before anything is taken out: the code in a review may look like an envelope.
+    let (text, sender, review) = match Review::told(raw, strip_system_envelopes) {
+        Some((review, text)) => (text, None, Some(Arc::new(review))),
         None => {
             let (text, sender) = told_message(raw);
             (text, sender, None)
@@ -282,14 +283,6 @@ fn user_message(raw: &str, images: Vec<String>) -> Option<ChatItemKind> {
     };
     let is_empty = text.is_empty() && images.is_empty();
     (!is_empty).then_some(ChatItemKind::User { text, images, sender, review })
-}
-
-/// The review that Karas sent, before anything is taken out: its code may look like an envelope.
-fn review_message(raw: &str) -> Option<Review> {
-    let (before, review, after) = Review::find(raw)?;
-    // With words around it, someone quotes such a message.
-    let alone = |s: &str| strip_system_envelopes(s).is_empty();
-    (alone(before) && alone(after)).then_some(review)
 }
 
 /// The text of a message, and who sent it if a person didn't type it.

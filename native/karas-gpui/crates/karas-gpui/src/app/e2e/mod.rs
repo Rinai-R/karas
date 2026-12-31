@@ -36,6 +36,7 @@ mod pictures;
 mod queue;
 mod selection;
 mod sends;
+mod sent_notes;
 mod sessions;
 mod settings;
 mod shown_pictures;

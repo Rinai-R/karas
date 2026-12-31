@@ -162,7 +162,7 @@ fn no_escape_or_stray_click_loses_a_note() {
 
         // First what was typed, then the mark, and back.
         t.click_at(point(px(900.0), px(500.0)));
-        let marks = |t: &mut E2e| t.app(|app, _| app.picture_notes.borrow().values().next().map_or(0, Vec::len));
+        let marks = |t: &mut E2e| kept(t).len();
         t.type_text("x");
         t.keys("cmd-z");
         assert!(t.sees("viewer-note") && marks(t) == 2);
@@ -347,37 +347,29 @@ fn notes_go_to_the_session_the_picture_is_from() {
             note(t, text);
         };
         mark(t, "Larger");
-        t.click("viewer-put-notes");
-        t.until("the viewer to go", |t| !t.sees("viewer"));
-        t.until("the picture", |t| chips(t) == 1);
-        t.shot("put");
-        let photo = t.home.join("work/photo.png").display().to_string();
-        let first = format!("Please\n\nNotes on {photo}:\n1. Larger");
-        assert_eq!(text_of_composer(t), first);
-        assert!(t.core.calls("terminal.send").is_empty() && t.clipboard().is_empty());
-        t.type_text("!");
-        assert_eq!(text_of_composer(t), format!("{first}!"));
-
-        // They are in the message now, and not on the picture anymore.
-        open(t);
-        t.click("viewer-notes");
-        assert!(on_picture(t, PICKED).is_none());
-        t.click_at(point(px(600.0), px(330.0)));
-        note(t, "Smaller");
         // Another session is shown below it meanwhile.
         t.app(|app, cx| app.select_pane("hc:t2".into(), cx));
         t.run(100);
+        t.click_at(point(px(600.0), px(330.0)));
+        note(t, "Smaller");
         t.click("viewer-put-notes");
         t.until("the viewer to go", |t| !t.sees("viewer"));
-        t.run(300);
-        assert_eq!((text_of_composer(t).as_str(), chips(t)), ("", 0));
+        assert!(text_of_composer(t).is_empty() && kept(t).is_empty() && !t.sees("composer-notes"));
         t.open_session("t1");
-        t.until("both pictures", |t| chips(t) == 2);
-        assert_eq!(text_of_composer(t), format!("{first}!\n\nNotes on {photo}:\n1. Smaller"));
-        t.click("composer-input");
-        t.keys("enter");
-        t.until("the message", |t| t.core.calls("terminal.send").len() == 1);
-        assert!(t.core.pasted("t1").matches("notes-photo-").count() == 2);
+        t.bounds("composer-notes-0");
+        assert_eq!((text_of_composer(t).as_str(), kept(t)), ("Please", vec!["Larger".into(), "Smaller".into()]));
+        assert!(t.core.calls("terminal.send").is_empty() && t.clipboard().is_empty());
+
+        // They are still on the picture, until none is left.
+        open(t);
+        t.click("viewer-notes");
+        t.click("viewer-number-0");
+        t.click("viewer-remove-note");
+        t.click("viewer-number-0");
+        t.click("viewer-remove-note");
+        assert!(kept(t).is_empty());
+        t.click("viewer-undo");
+        assert_eq!(kept(t), ["Smaller"]);
     });
 }
 
@@ -411,16 +403,47 @@ fn press_while_it_draws(t: &mut E2e, keys: &'static str) {
 
 fn kept(t: &mut E2e) -> Vec<String> {
     t.app(|app, _| {
-        let notes = app.picture_notes.borrow();
-        notes.values().flatten().map(|mark| mark.note.clone()).collect()
+        let here = app.notes.here.iter().flat_map(|picture| &picture.marks);
+        let marks = app.picture_marks.values().flatten().map(|mark| mark.note.clone());
+        here.map(|mark| mark.text.clone()).chain(marks).collect()
     })
+}
+
+/// Has a picture in the side chat, and opens it for notes.
+fn open_in_side(t: &mut E2e) {
+    t.keys("cmd-alt-s");
+    t.click("side-input");
+    t.type_text("Show me");
+    t.keys("enter");
+    t.until("the side chat", |t| t.core.calls("terminal.run").len() == 1);
+    t.core.reply("t2", "Look: ![photo](photo.png)");
+    reopen_in_side(t);
+}
+
+fn reopen_in_side(t: &mut E2e) {
+    let side = t.bounds("side-input").left();
+    t.until("its picture", |t| t.all("md-img-").iter().any(|id| t.find(id).is_some_and(|at| at.left() > side - px(40.0))));
+    t.run(300);
+    let of_side = |t: &E2e, id: &String| t.find(id).is_some_and(|at| at.left() > side - px(40.0));
+    let picture = t.all("md-img-").into_iter().find(|id| of_side(t, id)).unwrap();
+    t.click(&picture);
+    t.run(500);
+    t.click("viewer-notes");
+}
+
+fn text_of_side(t: &mut E2e) -> String {
+    t.app(|app, cx| app.side_input.read(cx).text().to_string())
+}
+
+fn nothing_shown(core: &FakeCore) {
+    a_photo(core);
+    core.reply("t1", "No picture here.");
 }
 
 #[test]
 fn no_note_is_lost_while_others_go_into_the_message() {
-    e2e(a_photo, |t| {
-        open(t);
-        t.click("viewer-notes");
+    e2e(nothing_shown, |t| {
+        open_in_side(t);
         let at = point(px(500.0), px(330.0));
         t.click_at(at);
         note(t, "Larger");
@@ -431,11 +454,10 @@ fn no_note_is_lost_while_others_go_into_the_message() {
         press_while_it_draws(t, "escape escape");
         t.until("the viewer to go", |t| !t.sees("viewer"));
         t.run(300);
-        assert_eq!((text_of_composer(t).as_str(), chips(t)), ("", 0));
+        assert_eq!(text_of_side(t), "");
         assert_eq!(kept(t), ["Larger"]);
 
-        open(t);
-        t.click("viewer-notes");
+        reopen_in_side(t);
         click_while_it_draws(t, put);
         click_while_it_draws(t, point(px(900.0), px(500.0)));
         press_while_it_draws(t, "x");
@@ -452,42 +474,24 @@ fn no_note_is_lost_while_others_go_into_the_message() {
         let pinch = gpui::PinchEvent { position: at, delta: 0.3, ..Default::default() };
         while_it_draws(t, PlatformInput::Pinch(pinch));
         assert!(t.find("viewer-picture").unwrap().size.width > before.size.width);
-        assert!(text_of_composer(t).is_empty(), "it was done before all that");
+        assert!(text_of_side(t).is_empty(), "it was done before all that");
 
         t.until("the viewer to go", |t| !t.sees("viewer"));
-        t.until("the picture", |t| chips(t) == 1);
-        assert!(text_of_composer(t).ends_with(":\n1. Larger"));
+        assert!(text_of_side(t).contains(":\n1. Larger\n"));
         assert!(kept(t).is_empty());
     });
 }
 
 #[test]
 fn notes_from_the_side_chat_go_there_with_the_path() {
-    let photo_of = |core: &FakeCore| {
-        a_photo(core);
-        core.reply("t1", "No picture here.");
-    };
-    e2e(photo_of, |t| {
-        t.keys("cmd-alt-s");
-        t.click("side-input");
-        t.type_text("Show me");
-        t.keys("enter");
-        t.until("the side chat", |t| t.core.calls("terminal.run").len() == 1);
-        t.core.reply("t2", "Look: ![photo](photo.png)");
-        let side = t.bounds("side-input").left();
-        t.until("its picture", |t| t.all("md-img-").iter().any(|id| t.find(id).is_some_and(|at| at.left() > side - px(40.0))));
-        t.run(300);
-        let of_side = |t: &E2e, id: &String| t.find(id).is_some_and(|at| at.left() > side - px(40.0));
-        let picture = t.all("md-img-").into_iter().find(|id| of_side(t, id)).unwrap();
-        t.click(&picture);
-        t.run(500);
-        t.click("viewer-notes");
+    e2e(nothing_shown, |t| {
+        open_in_side(t);
         t.click_at(point(px(500.0), px(330.0)));
         note(t, "Larger");
         t.click("viewer-put-notes");
         t.until("the viewer to go", |t| !t.sees("viewer"));
         t.type_text("!");
-        let text = t.app(|app, cx| app.side_input.read(cx).text().to_string());
+        let text = text_of_side(t);
         assert!(text.contains("\n1. Larger\nThe picture with the marks: /"), "{text}");
         assert!(text.ends_with(".png!"), "{text}");
         assert_eq!((text_of_composer(t).as_str(), chips(t)), ("", 0));

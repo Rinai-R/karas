@@ -23,6 +23,7 @@ use karas_core::openui::parse_openui_echo;
 use karas_core::outbox::{Attachment, View};
 use karas_core::prompt::PendingPrompt;
 use karas_core::review::Review;
+use karas_core::review_drafts::NotedPicture;
 use karas_core::sender::Sender;
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
@@ -48,6 +49,7 @@ use crate::motion::{
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
     tooltip_view, with_fold,
 };
+use crate::notes_view::{NotesCard, OnNotes, composer_notes, file_chip, own_images};
 use crate::rich_media::LightboxItem;
 use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
@@ -414,6 +416,7 @@ fn dictate_button(
 }
 
 pub struct ChatBodyCallbacks {
+    pub on_notes: OnNotes,
     /// Folds or unfolds a block: its key, and whether it is to be open.
     pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
     pub on_toggle_todos: Arc<dyn Fn() + 'static>,
@@ -516,6 +519,11 @@ pub struct ChatBodyProps<'a> {
     pub model_menu_open: bool,
     pub effort_menu_open: bool,
     pub attachments: &'a [Attachment],
+    pub notes: &'a [NotedPicture],
+    /// How many notes were just removed, which can be undone.
+    pub removed_notes: Option<usize>,
+    /// The pictures of notes that were sent, by the message.
+    pub noted: &'a HashMap<String, Vec<NotedPicture>>,
     pub find_open: bool,
     pub find_input: Entity<KarasTextInput>,
     pub find_query: &'a str,
@@ -1111,7 +1119,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         gaps.push(LETTER_GAP);
                         feed_els.push(message.render(&p, cwd, chat_font, find_state));
                     }
-                    ChatItemKind::User { text, review: Some(review), .. } => {
+                    ChatItemKind::User { text, images, review: Some(review), .. } => {
                         if after_letter && let Some(gap) = gaps.last_mut() {
                             *gap = FEED_GAP;
                         }
@@ -1128,12 +1136,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             None,
                         ))
                         .into_any_element();
-                        let card = ReviewCard {
-                            found: found_fill(find_state, th),
-                            actions: Some(actions),
-                            ..review_card(&p, review, chat_font)
-                        };
-                        feed_els.push(card.render());
+                        let found = found_fill(find_state, th);
+                        feed_els.push(review_message(
+                            &p, &item.id, review, (text, images), chat_font, found, Some(actions),
+                        ));
                     }
                     ChatItemKind::User { text, images, sender: None, .. } => {
                         if after_letter && let Some(gap) = gaps.last_mut() {
@@ -1264,8 +1270,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     if p.sent.is_some() && is_letter && let Some(gap) = gaps.last_mut() {
         *gap = FEED_GAP;
     }
-    if let Some(review) = p.sent.and_then(Review::read) {
-        let card = review_card(&p, &Arc::new(review), chat_font).render();
+    if let Some((review, text)) = p.sent.and_then(|sent| Review::told(sent, |s| s.trim().to_string())) {
+        let card = review_message(&p, "sent", &Arc::new(review), (&text, &[]), chat_font, None, None);
         feed_els.push(div().w_full().opacity(0.72).child(card).into_any_element());
     } else if let Some(text) = p.sent {
         let bubble = render_user_message(
@@ -1719,6 +1725,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         th,
         p.cb.on_remove_attachment.clone(),
     );
+    let notes_row = composer_notes(p.notes, p.removed_notes, th, lang, p.cb.on_notes.clone());
     // In a flex box the room below them counts.
     let below_composer = |list: AnyElement| div().flex().flex_col().child(list).into_any_element();
     let slash_popover = p.exits.here.commands.reveal("chat-slash-pop", |(commands, picked)| {
@@ -1783,7 +1790,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .child(div().size(px(9.0)).rounded(px(2.0)).bg(th.fg))
     });
 
-    let can_send = p.composer_has_text || !p.attachments.is_empty();
+    let can_send = p.composer_has_text || !p.attachments.is_empty() || !p.notes.is_empty();
     let on_compact = p.cb.on_compact_context.clone();
     let folder_disp = place_name(pane);
     let branch_disp = if !p.transcript.settings.git_branch.is_empty() {
@@ -1871,6 +1878,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .flex()
                         .flex_col()
                         .gap(px(8.0))
+                        .when_some(notes_row, |d, row| d.child(div().px(px(14.0)).child(row)))
                         .when_some(att_strip, |d, strip| {
                             d.child(div().px(px(14.0)).child(strip))
                         })
@@ -2729,6 +2737,47 @@ fn below_message(actions: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     actions.absolute().top(relative(1.0)).right(px(0.0))
 }
 
+/// A review with what came with it, which may have been left in the agent's input.
+fn review_message(
+    p: &ChatBodyProps<'_>,
+    id: &str,
+    review: &Arc<Review>,
+    (text, images): (&str, &[String]),
+    font: f32,
+    found: Option<gpui::Hsla>,
+    actions: Option<AnyElement>,
+) -> AnyElement {
+    let (th, lang) = (p.theme, p.lang);
+    let cwd = p.pane.map_or("", |pane| pane.cwd.as_str());
+    let others = &images[..images.len() - own_images(review, images)];
+    let (mut others, _) = render_message_images(id, others, cwd, th, lang, &p.cb.on_open_lightbox);
+    others.extend(review.files(text).into_iter().map(|file| file_chip(file, th)));
+    if !review.pictures.is_empty() {
+        let card = NotesCard {
+            review,
+            noted: p.noted.get(&review.id).map(Vec::as_slice),
+            images,
+            others,
+            cwd,
+            font,
+            found,
+            open_state: p.open_state,
+            on_set_open: p.cb.on_set_open.clone(),
+            on_open_lightbox: p.cb.on_open_lightbox.clone(),
+            actions,
+            th,
+            lang,
+        };
+        return card.render();
+    }
+    let card = ReviewCard { found, actions, ..review_card(p, review, font) }.render();
+    if others.is_empty() {
+        return card;
+    }
+    let others = div().flex().flex_wrap().justify_end().gap(px(8.0)).children(others);
+    div().w_full().flex().flex_col().gap(px(6.0)).child(others).child(card).into_any_element()
+}
+
 fn review_card<'a>(p: &'a ChatBodyProps<'_>, review: &'a Arc<Review>, font: f32) -> ReviewCard<'a> {
     ReviewCard {
         review,
@@ -3464,9 +3513,7 @@ fn render_unsent(
     lang: Lang,
     on_copy: Arc<dyn Fn(String) + 'static>,
 ) -> gpui::Div {
-    let files = unsent.attachments.iter().map(|a| format!("@{}", a.path));
-    let text = Some(unsent.text.clone()).filter(|text| !text.is_empty());
-    let text = text.into_iter().chain(files).collect::<Vec<_>>().join("\n");
+    let text = unsent.plain();
     let copied = text.clone();
     let head = div()
         .flex()

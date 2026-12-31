@@ -83,17 +83,18 @@ pub(super) fn over_picture<E: Styled>(el: E, radius: f32, th: KarasTheme) -> E {
     floating(el, radius, th).shadow(vec![BoxShadow::new(px(0.0), px(2.0), shade).blur_radius(px(8.0))])
 }
 
-fn disc(number: usize, mark: &Mark) -> gpui::Div {
+/// A number as the pictures have them.
+pub fn disc(number: usize, colour: u32, side: f32) -> gpui::Div {
     div()
-        .size(px(20.0))
+        .size(px(side))
         .flex_shrink_0()
         .rounded_full()
-        .bg(gpui::rgb(mark.colour()))
+        .bg(gpui::rgb(colour))
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(if number < 100 { 12.0 } else { 9.0 }))
-        .line_height(px(20.0))
+        .text_size(px(if number < 100 { side * 0.6 } else { side * 0.45 }))
+        .line_height(px(side))
         .font_weight(FontWeight::BOLD)
         .text_color(gpui::white())
         .child(number.to_string())
@@ -255,9 +256,19 @@ impl PictureViewer {
             .text_color(th.primary_fg)
             .font_weight(FontWeight::MEDIUM)
             .hover(move |s| s.bg(with_alpha(th.primary, 0.88)))
-            .when(!self.is_ready(), |d| d.opacity(0.45))
-            .on_click(cx.listener(|this, _, _, cx| this.hand_out(Way::Put, cx)))
-            .child(tr(self.lang, "Done", "完成"))
+            .map(|d| match self.desk {
+                // They are in the message already.
+                Desk::Composer(_) => d
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.close_field(cx);
+                        cx.emit(DismissEvent);
+                    }))
+                    .child(tr(self.lang, "Done", "完成")),
+                _ => d
+                    .when(!self.is_ready(), |d| d.opacity(0.45))
+                    .on_click(cx.listener(|this, _, _, cx| this.hand_out(Way::Put, cx)))
+                    .child(tr(self.lang, "Put into the message", "放进消息")),
+            })
     }
 
     fn remove_button(&self, mark: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -342,7 +353,7 @@ impl PictureViewer {
             .when(is_lit, |d| d.bg(with_alpha(colour, 0.35)))
             .on_hover(self.on_row(mark, cx))
             .on_click(cx.listener(move |this, _, _, cx| this.go_to_mark(mark, cx)))
-            .child(disc(mark + 1, &self.marks[mark]))
+            .child(disc(self.first + mark + 1, self.marks[mark].colour(), 20.0))
     }
 
     fn on_row(&self, mark: usize, cx: &mut Context<Self>) -> impl Fn(&bool, &mut Window, &mut App) + use<> {
@@ -498,7 +509,7 @@ impl PictureViewer {
             .flex()
             .items_start()
             .gap(px(9.0))
-            .child(disc(mark + 1, &self.marks[mark]))
+            .child(disc(self.first + mark + 1, self.marks[mark].colour(), 20.0))
             .child(match input {
                 Some(input) => div().flex_1().min_w_0().flex().child(input),
                 None => div().flex_1().min_w_0().child(self.words(&self.marks[mark])),

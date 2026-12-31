@@ -26,7 +26,7 @@ use crate::mark::Key;
 use crate::motion::{ease_out_expo, modal_backdrop_fade, tooltip_view};
 use crate::rich_media::{LightboxItem, rasterize_svg_cached, resolve_svg_theme_vars};
 use crate::theme::{KarasTheme, with_alpha};
-use notes::{Desk, Kept, Mark, Notes, Outgoing, Shape};
+use notes::{Desk, Mark, Marked, Notes, Outgoing, Shape};
 use noting::{Over, over_picture};
 
 pub mod notes;
@@ -290,6 +290,17 @@ enum Way {
     Put,
 }
 
+/// What is known of a picture when it is opened.
+#[derive(Default)]
+pub struct Opened {
+    pub id: Option<String>,
+    pub marks: Vec<Mark>,
+    pub first: usize,
+    /// It takes notes from the start.
+    pub is_noting: bool,
+    pub is_unfolded: bool,
+}
+
 pub struct PictureViewer {
     item: LightboxItem,
     th: KarasTheme,
@@ -317,9 +328,10 @@ pub struct PictureViewer {
     /// It takes notes now.
     is_noting: bool,
     marks: Vec<Mark>,
-    /// Keeps them for when the picture is opened again.
-    kept: Kept,
-    key: Option<u64>,
+    /// How many notes are before these in the message.
+    first: usize,
+    /// What the picture is known by, once that is needed.
+    id: Option<String>,
     /// How they were before each change, and what was undone.
     past: Vec<Vec<Mark>>,
     undone: Vec<Vec<Mark>>,
@@ -336,6 +348,8 @@ pub struct PictureViewer {
 
 impl EventEmitter<DismissEvent> for PictureViewer {}
 
+impl EventEmitter<Marked> for PictureViewer {}
+
 /// Notes that are to be put into the message at its desk.
 impl EventEmitter<Notes> for PictureViewer {}
 
@@ -349,15 +363,14 @@ impl PictureViewer {
     pub fn new(
         item: LightboxItem,
         desk: Desk,
-        kept: Kept,
-        is_unfolded: bool,
+        opened: Opened,
         th: KarasTheme,
         lang: Lang,
         cx: &mut Context<Self>,
     ) -> Self {
-        // Reading all of a picture to know it again is only worth it if any has notes.
-        let key = (!kept.borrow().is_empty()).then(|| notes::key_of(&item, &desk));
-        let marks = key.and_then(|key| kept.borrow().get(&key).cloned()).unwrap_or_default();
+        let Opened { id, marks, first, is_noting, is_unfolded } = opened;
+        // A copy of a diagram may have the colours of another theme.
+        let is_stale = is_noting && item.drawing.is_some();
         cx.on_release(|this, cx| {
             if let Some(drawn) = this.drawn.take() {
                 cx.drop_image(drawn.image, None);
@@ -369,7 +382,7 @@ impl PictureViewer {
             item,
             th,
             lang,
-            is_stale: false,
+            is_stale,
             drawn: None,
             drawing: None,
             window: Size::default(),
@@ -381,10 +394,10 @@ impl PictureViewer {
             was_pressed: false,
             focus: cx.focus_handle(),
             desk,
-            is_noting: false,
+            is_noting,
             marks,
-            kept,
-            key,
+            first,
+            id,
             past: Vec::new(),
             undone: Vec::new(),
             field: None,
@@ -738,17 +751,36 @@ impl PictureViewer {
     fn set_marks(&mut self, marks: Vec<Mark>, cx: &mut Context<Self>) {
         self.marks = marks;
         (self.said, self.over) = (None, None);
-        self.keep();
+        self.keep(cx);
         cx.notify();
     }
 
-    fn keep(&mut self) {
-        let key = *self.key.get_or_insert_with(|| notes::key_of(&self.item, &self.desk));
-        let mut kept = self.kept.borrow_mut();
-        if self.marks.is_empty() {
-            kept.remove(&key);
-        } else {
-            kept.insert(key, self.marks.clone());
+    fn keep(&mut self, cx: &mut Context<Self>) {
+        self.id.get_or_insert_with(|| notes::id_of(&self.item));
+        cx.emit(Marked);
+    }
+
+    pub fn item(&self) -> &LightboxItem {
+        &self.item
+    }
+
+    pub fn id(&self) -> &str {
+        self.id.as_deref().unwrap_or_default()
+    }
+
+    pub fn marks(&self) -> &[Mark] {
+        &self.marks
+    }
+
+    pub fn is_done_noting(&self) -> bool {
+        self.is_noting && !self.marks.is_empty()
+    }
+
+    /// The notes before these in the message are as many now.
+    pub fn count_from(&mut self, first: usize, cx: &mut Context<Self>) {
+        if self.first != first {
+            self.first = first;
+            cx.notify();
         }
     }
 
@@ -826,7 +858,7 @@ impl PictureViewer {
                 if let Some(mark) = this.field.as_ref().map(|field| field.mark) {
                     this.marks[mark].note = input.read(cx).text().to_string();
                     this.said = None;
-                    this.keep();
+                    this.keep(cx);
                 }
             }
             InputEvent::Submitted(_) => {
@@ -861,6 +893,7 @@ impl PictureViewer {
         let out = Outgoing {
             item: self.item.clone(),
             marks: self.marks.clone(),
+            first: self.first,
             th: self.th,
             lang: self.lang,
             renderer: cx.svg_renderer(),
@@ -1042,7 +1075,7 @@ impl Render for PictureViewer {
             };
             (image.clone(), at)
         });
-        let whole = self.whole.clone();
+        let (whole, first) = (self.whole.clone(), self.first);
         let is_held = self.press.is_some();
         let grabs = is_held && !self.is_fitted() && !self.is_noting;
         let shapes = if self.is_noting { self.shapes() } else { Vec::new() };
@@ -1060,13 +1093,13 @@ impl Render for PictureViewer {
             move |_, (), window, cx| {
                 paint(&whole, place, drawn, window);
                 // What is talked about is above the others.
-                let marks = || shapes.iter().zip(&lit).zip(1..);
+                let marks = || shapes.iter().zip(&lit).zip(first + 1..);
                 for is_lit in [false, true] {
                     marks().filter(|((_, lit), _)| **lit == is_lit).for_each(|((shape, _), number)| {
                         shape.paint(number, is_lit, window, cx);
                     });
                 }
-                notes::paint_line(&line, window);
+                notes::paint_line(&line, 1.0, window);
                 if !is_held {
                     return;
                 }

@@ -154,7 +154,9 @@ impl KarasApp {
             return;
         }
         let text = self.composer_input.read(cx).text().trim().to_string();
-        if text.is_empty() && self.attachments.is_empty() {
+        // A command is for the agent's program, which takes no notes with it.
+        let is_command = text.starts_with(['/', '!']);
+        if text.is_empty() && self.attachments.is_empty() && self.notes.here.is_empty() {
             return;
         }
         let Some(pane) = self.active_pane().cloned() else {
@@ -166,20 +168,30 @@ impl KarasApp {
         if pane.ended.is_some() || self.told_on_waking().is_some() {
             return;
         }
+        if self.notes.is_leaving(&pane.id) {
+            let wait = tr(self.lang, "The notes before this are still on their way", "前面的批注还在发送");
+            return self.flash_banner(wait.to_string(), cx);
+        }
         self.dictation = None;
         if !text.is_empty() {
             self.composer_mem.push_history(&pane.id, text.clone());
         }
-        let attachments = std::mem::take(&mut self.attachments);
-        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
+        let mut draft = ComposerDraft { text, ..self.take_composer(cx) };
+        if is_command {
+            self.notes.here = std::mem::take(&mut draft.notes);
+        }
         self.slash_idx = 0;
         self.file_mention_idx = 0;
         self.scroll_chat_to_bottom();
         cx.notify();
 
         if !pane.away.is_empty() {
-            return self.wake(pane.away, ComposerDraft { text, attachments }, cx);
+            return self.wake(pane.away, draft, cx);
         }
+        if !draft.notes.is_empty() {
+            return self.send_notes(&pane.id, draft, None, cx);
+        }
+        let ComposerDraft { text, attachments, .. } = draft;
         if self.has_to_wait(&pane) {
             if let Err(err) = self.outbox.post(&pane.address, Queued::new(text, attachments)) {
                 self.flash_error(err, cx);
@@ -343,23 +355,9 @@ impl KarasApp {
         origin: Origin,
         cx: &mut Context<Self>,
     ) {
-        let mut draft = ComposerDraft { text, attachments };
+        let mut draft = ComposerDraft::new(text, attachments);
         match origin {
-            // The composer has a queued message now, which this is no part of.
-            Origin::Composer if let Some(edit) = self.queue_edits.get_mut(pane_id) => {
-                draft.append(&edit.draft.text, &edit.draft.attachments);
-                edit.draft = draft;
-            }
-            Origin::Composer if self.composer_key().as_deref() == Some(pane_id) => {
-                draft.append(self.composer_input.read(cx).text(), &self.attachments);
-                self.attachments = draft.attachments;
-                self.composer_input.update(cx, |inp, cx| inp.set_text(draft.text, cx));
-            }
-            Origin::Composer => {
-                let later = self.composer_mem.take_draft(pane_id);
-                draft.append(&later.text, &later.attachments);
-                self.composer_mem.save_draft(pane_id, draft.text, draft.attachments);
-            }
+            Origin::Composer => self.put_back_draft(pane_id, draft, cx),
             Origin::Review => self.review_came_back(&draft.text, cx),
             Origin::SideChat => {
                 self.side_pending.retain(|_, p| p.address.as_deref() != pane_id.strip_prefix("hc:"));
@@ -371,6 +369,21 @@ impl KarasApp {
                 self.submitted_openui.remove(&key);
             }
             Origin::Trigger(_) => {}
+        }
+    }
+
+    /// Puts it before what was written since for the same session or bot.
+    pub(super) fn put_back_draft(&mut self, key: &str, mut draft: ComposerDraft, cx: &mut Context<Self>) {
+        if let Some(edit) = self.queue_edits.get_mut(key) {
+            // The composer has a queued message now, which this is no part of.
+            draft.append_draft(std::mem::take(&mut edit.draft));
+            edit.draft = draft;
+        } else if self.composer_key().as_deref() == Some(key) {
+            draft.append_draft(self.take_composer(cx));
+            self.fill_composer(draft, cx);
+        } else {
+            draft.append_draft(self.composer_mem.take_draft(key));
+            self.composer_mem.save_draft(key, draft);
         }
     }
 
@@ -404,7 +417,11 @@ impl KarasApp {
     /// Sends a queued message before its turn, as it is in the composer if it is being changed.
     pub(super) fn send_queued_now(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(pane) = self.active_pane().cloned() else { return };
-        if self.edited() == Some(id) && !self.save_edit(cx) {
+        if self.notes.is_leaving(id) {
+            return;
+        }
+        let is_edited = self.edited() == Some(id);
+        if is_edited && !self.save_edit_then(true, cx) || self.notes.is_leaving(id) {
             return;
         }
         if self.edited_review() == Some(id) {

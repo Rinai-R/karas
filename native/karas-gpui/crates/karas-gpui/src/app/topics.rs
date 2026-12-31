@@ -11,6 +11,7 @@ use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
 use karas_core::topic_cli::{Runner, agent_name, find_member};
 
 use super::{KarasApp, defer_win};
+use crate::composer_extras::ComposerDraft;
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
 use crate::macos_chrome::open_external_path;
@@ -213,7 +214,7 @@ impl KarasApp {
         }
         if let Some(open) = self.topics.open.take() {
             let text = self.topics.input.read(cx).text().to_string();
-            self.composer_mem.save_draft(&draft_key(&open), text, Vec::new());
+            self.composer_mem.save_draft(&draft_key(&open), ComposerDraft::new(text, Vec::new()));
         }
         clear_selection();
         self.sync_terminal(cx);

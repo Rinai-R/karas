@@ -214,6 +214,10 @@ impl KarasApp {
                             });
                         })
                     },
+                    on_notes: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |act| defer_app(&acx, &e, move |a, cx| a.act_on_notes(act, cx)))
+                    },
                     on_toggle_model_menu: cb_app(|a, cx| {
                         a.model_menu_open = !a.model_menu_open;
                         a.effort_menu_open = false;
@@ -548,6 +552,9 @@ impl KarasApp {
                         .filter(|p| p.ended.is_some())
                         .map(|p| self.unsent_words(&p.id, cx)),
                     attachments: &self.attachments,
+                    notes: &self.notes.here,
+                    removed_notes: self.notes.removed_here(),
+                    noted: &self.notes.sent,
                     cb,
                 });
                 // There the composer isn't shown, but has the focus, which shortcuts go by.

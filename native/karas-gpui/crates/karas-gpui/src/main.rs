@@ -22,6 +22,7 @@ mod markdown;
 mod mascot;
 mod mermaid;
 mod motion;
+mod notes_view;
 mod openui_view;
 mod phones_page;
 mod picture_viewer;

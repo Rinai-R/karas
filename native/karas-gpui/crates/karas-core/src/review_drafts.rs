@@ -1,18 +1,20 @@
 //! What is written about changes: reviews that weren't sent yet, and those that were. Karas keeps
 //! them in files of their own beside `drafts.json`.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::config::karas_config_dir;
+use crate::config::{karas_config_dir, write_file_atomic};
 use crate::i18n::Lang;
-use crate::outbox::{Extra, Queued};
-use crate::review::{Anchor, Comment, Line, Review, Verdict};
+use crate::outbox::{Attachment, Extra, Queued};
+use crate::review::{Anchor, Comment, Line, Picture, Review, Verdict};
 
 /// By session, like `drafts.json`.
 pub const REVIEW_DRAFTS_FILE: &str = "review-drafts.json";
@@ -93,6 +95,7 @@ impl ReviewDraft {
             verdict: self.verdict,
             opinion: self.opinion.trim().to_string(),
             comments: self.comments.iter().map(comment).collect(),
+            pictures: Vec::new(),
         }
     }
 
@@ -189,6 +192,9 @@ pub struct SentReview {
     /// Where the code of each comment was.
     #[serde(default)]
     pub places: Vec<(PathBuf, Anchor)>,
+    /// Its pictures as they were, if it is notes on pictures.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<NotedPicture>,
 }
 
 impl SentReview {
@@ -214,10 +220,105 @@ impl Outgoing {
         Ok(Queued { id: id.unwrap_or(new.id), text: new.text, extra: Some(extra), ..Queued::default() })
     }
 
+    /// Notes on `pictures`, which were drawn as `drawn` for the session `pane`.
+    pub fn of_notes(
+        id: &str,
+        text: &str,
+        pictures: Vec<NotedPicture>,
+        drawn: &[Attachment],
+        pane: &str,
+        session: &str,
+    ) -> Self {
+        let sent = |at: usize| drawn.get(at).map(|file| file.path.clone()).unwrap_or_default();
+        let review = Review {
+            id: id.to_string(),
+            opinion: text.trim().to_string(),
+            pictures: (0..).zip(&pictures).map(|(at, picture)| picture.as_sent(sent(at))).collect(),
+            ..Review::default()
+        };
+        let (pane, session) = (pane.to_string(), session.to_string());
+        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures };
+        Self { draft: ReviewDraft::default(), sent }
+    }
+
     /// The review that waits as this message.
     pub fn of(message: &Queued) -> Result<Self> {
         let extra = message.extra.as_ref().context("it is only text")?;
         Ok(Self::deserialize(&extra.data)?)
+    }
+}
+
+/// A picture that notes are being written on, or were.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotedPicture {
+    /// Tells it from others, and names the copy of it that [`keep_picture`] made.
+    pub id: String,
+    /// How it is called in the message.
+    pub name: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+    pub size: [u32; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_from: Option<DrawnFrom>,
+    pub marks: Vec<NoteMark>,
+}
+
+/// What a diagram is drawn from, which stays sharp.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DrawnFrom {
+    Mermaid(String),
+    Svg(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NoteMark {
+    /// What was drawn, or the only point that was clicked, as parts of the width and the height.
+    pub line: Vec<[f32; 2]>,
+    pub text: String,
+}
+
+impl NotedPicture {
+    /// The copy of it as it was, whatever became of the file.
+    pub fn copy(&self) -> PathBuf {
+        pictures_dir().join(format!("{}.png", self.id))
+    }
+
+    fn as_sent(&self, sent: String) -> Picture {
+        let notes = self.marks.iter().map(|mark| mark.text.trim().to_string()).collect();
+        Picture { name: self.name.split_whitespace().collect::<Vec<_>>().join(" "), sent, notes }
+    }
+}
+
+pub fn count_marks(pictures: &[NotedPicture]) -> usize {
+    pictures.iter().map(|picture| picture.marks.len()).sum()
+}
+
+fn pictures_dir() -> PathBuf {
+    karas_config_dir().join("note-pictures")
+}
+
+/// Keeps a PNG of a picture that notes are written on.
+pub fn keep_picture(id: &str, png: &[u8]) -> Result<()> {
+    write_file_atomic(&pictures_dir(), &format!("{id}.png"), png).map(|_| ())
+}
+
+/// Deletes the copies that no draft and no message needs any more. Recent ones stay: a file that
+/// can't be read just now may still name them.
+pub fn drop_pictures(needed: &HashSet<String>) {
+    const RECENT: Duration = Duration::from_secs(7 * 24 * 3600);
+    drop_pictures_in(&pictures_dir(), needed, SystemTime::now() - RECENT);
+}
+
+fn drop_pictures_in(dir: &Path, needed: &HashSet<String>, before: SystemTime) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let id = path.file_stem().unwrap_or_default().to_string_lossy();
+        let is_old = entry.metadata().and_then(|about| about.modified()).is_ok_and(|at| at < before);
+        if is_old && !needed.contains(&*id) {
+            let _ = fs::remove_file(&path);
+        }
     }
 }
 
@@ -338,11 +439,55 @@ mod tests {
             pane: "hc:t1".into(),
             session: String::new(),
             places: Vec::new(),
+            pictures: Vec::new(),
         };
         let mut history = Vec::new();
         for n in (0..MAX_HISTORY + 2).chain([MAX_HISTORY]) {
             keep_sent(&mut history, sent(n));
         }
         assert_eq!((history.len(), history[0].at), (MAX_HISTORY, 2));
+    }
+
+    /// As Karas 0.3.2 wrote them.
+    #[test]
+    fn what_was_written_before_there_were_notes_on_pictures_is_still_read() {
+        let anchor = r#"{"lines":[{"kind":"added","number":3,"text":"code"}],"before":[],"after":[],"at":2,"of":7}"#;
+        let comment = r#"{"file":"f","lines":[{"kind":"added","number":3,"text":"code"}],"is_outdated":false,"text":"Why?"}"#;
+        let draft = format!(
+            r#"{{"verdict":"changes","opinion":"Two things.","comments":[{{"id":"c1","path":"/work/f","file":"f","anchor":{anchor},"text":"Why?","at":5}}],"open":null}}"#
+        );
+        let sent = format!(
+            r#"{{"review":{{"id":"r1","verdict":"changes","opinion":"Two things.","comments":[{comment}]}},"at":9,"pane":"hc:t1","session":"s","places":[["/work/f",{anchor}]]}}"#
+        );
+        let dir = std::env::temp_dir().join(format!("karas-reviews-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(REVIEW_DRAFTS_FILE), format!(r#"{{"hc:t1":{draft}}}"#)).unwrap();
+        fs::write(dir.join(REVIEW_HISTORY_FILE), format!("[{sent}]")).unwrap();
+        let drafts: std::collections::HashMap<String, ReviewDraft> = load_from(&dir, REVIEW_DRAFTS_FILE);
+        assert_eq!(drafts["hc:t1"].comments[0].text, "Why?");
+        let history: Vec<SentReview> = load_from(&dir, REVIEW_HISTORY_FILE);
+        assert_eq!((history[0].review.comments.len(), history[0].places.len()), (1, 1));
+        assert_eq!(serde_json::to_string(&history).unwrap(), format!("[{sent}]"), "0.3.2 can't read it");
+        let data = format!(r#"{{"draft":{draft},"sent":{sent}}}"#);
+        let queued = format!(r#"{{"id":"q","text":"t","attachments":[],"extra":{{"title":"Review","data":{data}}}}}"#);
+        let out = Outgoing::of(&serde_json::from_str(&queued).unwrap()).unwrap();
+        assert_eq!((out.sent, out.draft), (history[0].clone(), drafts["hc:t1"].clone()));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_old_pictures_that_nobody_needs_are_deleted() {
+        let dir = std::env::temp_dir().join(format!("karas-pictures-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["needed.png", "not.png"] {
+            fs::write(dir.join(name), "x").unwrap();
+        }
+        let needed = HashSet::from(["needed".to_string()]);
+        let names = || fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
+        drop_pictures_in(&dir, &needed, SystemTime::now() - Duration::from_secs(60));
+        assert_eq!(names().len(), 2);
+        drop_pictures_in(&dir, &needed, SystemTime::now() + Duration::from_secs(60));
+        assert_eq!(names(), ["needed.png"]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

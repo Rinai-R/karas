@@ -11,8 +11,9 @@ use gpui::{
     prelude::*, px,
 };
 use karas_core::i18n::{Lang, tr};
-use karas_core::outbox::{Attachment, Editor, View};
+use karas_core::outbox::{Attachment, Editor, Queued, View};
 use karas_core::review::Review;
+use karas_core::review_drafts::{NotedPicture, Outgoing};
 
 use crate::mark::Key;
 use crate::command::{Command, Def};
@@ -103,11 +104,57 @@ pub fn render_slash_popover(
 pub struct ComposerDraft {
     pub text: String,
     pub attachments: Vec<Attachment>,
+    /// The pictures that have notes, in the order they are numbered.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<NotedPicture>,
 }
 
 impl ComposerDraft {
+    pub fn new(text: String, attachments: Vec<Attachment>) -> Self {
+        Self { text, attachments, notes: Vec::new() }
+    }
+
+    /// What a queued message was made from. `None` for a review of code, which the panel has.
+    pub fn of(queued: &Queued) -> Option<Self> {
+        let attachments = queued.attachments.clone();
+        if queued.extra.is_none() {
+            return Some(Self::new(queued.text.clone(), attachments));
+        }
+        let sent = Outgoing::of(queued).ok().filter(|out| !out.sent.pictures.is_empty())?.sent;
+        let is_drawn = |file: &Attachment| sent.review.pictures.iter().any(|p| p.sent == file.path);
+        let attachments = attachments.into_iter().filter(|file| !is_drawn(file)).collect();
+        Some(Self { text: sent.review.opinion, attachments, notes: sent.pictures })
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.text.trim().is_empty() && self.attachments.is_empty()
+        self.text.trim().is_empty() && self.attachments.is_empty() && self.notes.is_empty()
+    }
+
+    /// Adds what was written after it.
+    pub fn append_draft(&mut self, later: Self) {
+        self.append(&later.text, &later.attachments);
+        for picture in later.notes {
+            match self.notes.iter_mut().find(|known| known.id == picture.id) {
+                Some(known) => known.marks.extend(picture.marks),
+                None => self.notes.push(picture),
+            }
+        }
+    }
+
+    /// All of it as words.
+    pub fn plain(&self) -> String {
+        let mut lines = Vec::new();
+        lines.extend((!self.text.is_empty()).then(|| self.text.clone()));
+        lines.extend(self.attachments.iter().map(|a| format!("@{}", a.path)));
+        let mut number = 0;
+        for picture in &self.notes {
+            lines.push(format!("{}:", picture.name));
+            for mark in &picture.marks {
+                number += 1;
+                lines.push(format!("{number}. {}", mark.text.trim()));
+            }
+        }
+        lines.join("\n")
     }
 
     /// Adds what was written after it, as a paragraph of its own.
@@ -140,27 +187,19 @@ impl ComposerMemory {
         &self.drafts
     }
 
-    pub fn save_draft(
-        &mut self,
-        pane_id: &str,
-        text: String,
-        attachments: Vec<Attachment>,
-    ) {
-        if text.trim().is_empty() && attachments.is_empty() {
+    pub fn save_draft(&mut self, pane_id: &str, draft: ComposerDraft) {
+        if draft.is_empty() {
             self.drafts.remove(pane_id);
         } else {
-            self.drafts.insert(
-                pane_id.to_string(),
-                ComposerDraft { text, attachments },
-            );
+            self.drafts.insert(pane_id.to_string(), draft);
         }
     }
 
     pub fn take_draft(&mut self, pane_id: &str) -> ComposerDraft {
         self.drafts.remove(pane_id).unwrap_or_default()
     }
-    pub fn attachments_mut(&mut self, pane_id: &str) -> &mut Vec<Attachment> {
-        &mut self.drafts.entry(pane_id.to_string()).or_default().attachments
+    pub fn draft_mut(&mut self, pane_id: &str) -> &mut ComposerDraft {
+        self.drafts.entry(pane_id.to_string()).or_default()
     }
     #[allow(dead_code)]
     pub fn has_draft(&self, pane_id: &str) -> bool {
@@ -412,7 +451,9 @@ pub fn render_prompt_queue_strip(
         } else {
             tr(lang, "(empty prompt)", "(空消息)").to_string()
         };
-        let att_count = item.attachments.len();
+        // The pictures of notes are told of already.
+        let att_count = item.attachments.len()
+            - review.as_ref().map_or(0, |r| r.pictures.len()).min(item.attachments.len());
 
         let note = if elsewhere {
             Some(tr(lang, "Being edited on the phone", "正在手机上编辑"))
@@ -463,10 +504,17 @@ pub fn render_prompt_queue_strip(
                             .gap(px(5.0))
                             .text_size(px(11.5))
                             .text_color(th.muted_fg)
-                            .child(svg_icon("icons/file-diff.svg", 11.5, th.muted_fg))
-                            .child(div().text_color(th.fg).child(tr(lang, "Review", "代码评审")))
-                            .child(review.verdict.label(lang))
-                            .when(!review.comments.is_empty(), |d| d.child(review.summary(lang)))
+                            .map(|d| match review.pictures.is_empty() {
+                                true => d
+                                    .child(svg_icon("icons/file-diff.svg", 11.5, th.muted_fg))
+                                    .child(div().text_color(th.fg).child(tr(lang, "Review", "代码评审")))
+                                    .child(review.verdict.label(lang))
+                                    .when(!review.comments.is_empty(), |d| d.child(review.summary(lang))),
+                                false => d
+                                    .child(svg_icon("icons/image.svg", 11.5, th.muted_fg))
+                                    .child(div().text_color(th.fg).child(tr(lang, "Notes", "批注")))
+                                    .child(review.summary(lang)),
+                            })
                     }))
                     .child(
                         div()
@@ -828,14 +876,14 @@ mod tests {
         assert!(!mem.has_draft("pane-1"));
 
         // Saving whitespace-only text with no attachments removes / avoids storing draft.
-        mem.save_draft("pane-1", "   \n\t ".into(), vec![]);
+        mem.save_draft("pane-1", ComposerDraft::new("   \n\t ".into(), vec![]));
         assert!(!mem.has_draft("pane-1"));
 
         let att = Attachment {
             name: "shot.png".into(),
             path: "/tmp/shot.png".into(),
         };
-        mem.save_draft("pane-1", "draft body".into(), vec![att.clone()]);
+        mem.save_draft("pane-1", ComposerDraft::new("draft body".into(), vec![att.clone()]));
         assert!(mem.has_draft("pane-1"));
         assert!(!mem.has_draft("pane-2"));
 
@@ -846,9 +894,9 @@ mod tests {
         assert!(!mem.has_draft("pane-1"));
 
         // Attachment-only draft is preserved, then cleared when saved empty.
-        mem.save_draft("pane-1", String::new(), vec![att]);
+        mem.save_draft("pane-1", ComposerDraft::new(String::new(), vec![att]));
         assert!(mem.has_draft("pane-1"));
-        mem.save_draft("pane-1", "  ".into(), vec![]);
+        mem.save_draft("pane-1", ComposerDraft::new("  ".into(), vec![]));
         assert!(!mem.has_draft("pane-1"));
 
         let empty = mem.take_draft("pane-1");
