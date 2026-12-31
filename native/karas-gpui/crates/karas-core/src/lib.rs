@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod archive;
 pub mod asks;
 pub mod blobs;
 pub mod briefing;

@@ -247,7 +247,7 @@ impl Outgoing {
         let less = (MOST_SENT / (natural.width * natural.height)).sqrt().min(LONGEST / longest);
         let density = less.min((LEAST / longest).max(1.0));
         let part = Part { of: Bounds::new(Point::default(), natural), density };
-        let svg = self.item.drawing.as_ref().and_then(|drawing| drawing.svg(self.th));
+        let svg = self.item.drawing.as_ref().and_then(|drawing| drawing.svg(self.th, &self.renderer));
         let drawn = match svg {
             Some(svg) => {
                 part.draw_svg(&resolve_svg_theme_vars(&svg, self.th), natural, &self.renderer)

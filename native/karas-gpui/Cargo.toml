@@ -19,6 +19,14 @@ ghostty-vt = { version = "0.9.0", features = ["kitty-graphics", "png"] }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["runtime_shaders", "font-kit"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
+merman = { version = "0.14.0", default-features = false, features = [
+    "svg",
+    "parity-svg",
+    "layout-shoal",
+    "diagram-flowchart",
+    "diagram-sequence",
+    "diagram-state",
+] }
 parking_lot = "0.12"
 pulldown-cmark = "0.13"
 ratex-layout = "0.1.16"

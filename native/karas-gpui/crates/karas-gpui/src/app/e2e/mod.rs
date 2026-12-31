@@ -21,6 +21,7 @@ use crate::mark::PLACES;
 use core::FakeCore;
 
 mod agent_messages;
+mod archive;
 mod chat;
 mod column;
 mod core;

@@ -130,7 +130,8 @@ impl KarasApp {
     fn attach_files_for(&mut self, key: Option<String>, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let client = self.herdr.clone();
         let panes = &self.sessions.snapshot().panes;
-        let address = panes.iter().find(|p| Some(&p.id) == key.as_ref()).map(|p| p.address.clone());
+        let pane = panes.iter().find(|p| Some(&p.id) == key.as_ref() && p.away.is_empty());
+        let address = pane.map(|p| p.address.clone());
         let edited = key.as_ref().and_then(|key| self.queue_edits.get(key)).map(|edit| edit.id.clone());
         cx.spawn(async move |this, cx| {
             let upload = move |local: PathBuf| {
@@ -324,6 +325,9 @@ impl KarasApp {
     }
 
     pub(super) fn send_slash_command(&mut self, cmd: String, cx: &mut Context<Self>) {
+        if !self.is_awake(cx) {
+            return;
+        }
         let Some(pane) = self.active_pane().cloned() else {
             return;
         };

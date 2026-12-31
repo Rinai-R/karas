@@ -1610,11 +1610,47 @@ fn render_chat_page(p: &SettingsModalProps<'_>) -> Div {
             p.edit(|c| c.chat.expand.other = !c.chat.expand.other),
         ));
 
+    /// Up to a month.
+    const HOURS: [u32; 10] = [1, 3, 6, 12, 24, 48, 72, 168, 336, 720];
+    let archive = p.cfg.archive;
+    let after = match (archive.after_hours, lang) {
+        (hours, Lang::Zh) if hours >= 48 && hours % 24 == 0 => format!("{} 天", hours / 24),
+        (hours, Lang::Zh) => format!("{hours} 时"),
+        (hours, _) if hours >= 48 && hours % 24 == 0 => format!("{} d", hours / 24),
+        (hours, _) => format!("{hours} h"),
+    };
+    let shorter = |now: u32| HOURS.into_iter().rev().find(|hours| *hours < now).unwrap_or(now);
+    let longer = |now: u32| HOURS.into_iter().find(|hours| *hours > now).unwrap_or(now);
+    let mut archives = settings_group(th).child(switch_row(
+        "set-archive",
+        th,
+        tr(lang, "Archive quiet ones", "自动归档"),
+        Some(tr(
+            lang,
+            "Their agent is quit, and goes on when you write to them",
+            "没有动静的会话会退出智能体并收起来，发消息就能继续",
+        )),
+        archive.enabled,
+        p.edit(|c| c.archive.enabled = !c.archive.enabled),
+    ));
+    if archive.enabled {
+        archives = archives.child(row_sep(th)).child(stepper_row(
+            "set-archive-after",
+            th,
+            tr(lang, "After", "多久没有动静"),
+            after,
+            p.edit(move |c| c.archive.after_hours = shorter(c.archive.after_hours)),
+            p.edit(move |c| c.archive.after_hours = longer(c.archive.after_hours)),
+        ));
+    }
+
     page_container()
         .child(group_title(th, tr(lang, "Conversation text", "对话文字")))
         .child(text)
         .child(group_title(th, tr(lang, "Unfolded by default", "默认展开")))
         .child(expand)
+        .child(group_title(th, tr(lang, "Sessions of bots", "机器人的会话")))
+        .child(archives)
 }
 
 fn render_skills_page(p: &SettingsModalProps<'_>) -> Div {
@@ -2715,6 +2751,8 @@ pub enum PaletteAction {
     SelectPane(String),
     SelectBot(String),
     ApplyTheme(String),
+    /// By the id of its record.
+    OpenArchived(String),
 }
 
 #[derive(Debug, Clone)]
@@ -2724,6 +2762,8 @@ pub struct PaletteItem {
     pub title: String,
     pub subtitle: String,
     pub shortcut: Option<&'static str>,
+    /// When it was last at work, where that is told.
+    pub at: String,
     pub icon: &'static str,
     pub action: PaletteAction,
 }
@@ -2732,7 +2772,9 @@ pub struct PaletteItem {
 pub fn filter_palette_items<'a>(items: &'a [PaletteItem], query: &str) -> Vec<&'a PaletteItem> {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
-        return items.iter().take(24).collect();
+        // Archived sessions are found nowhere else.
+        let all = items.iter().any(|item| matches!(item.action, PaletteAction::OpenArchived(_)));
+        return items.iter().take(if all { usize::MAX } else { 24 }).collect();
     }
     let mut scored: Vec<(u8, usize, &'a PaletteItem)> = Vec::new();
     for (idx, it) in items.iter().enumerate() {
@@ -2776,6 +2818,8 @@ pub struct CommandPaletteProps<'a> {
     pub scroll: gpui::ScrollHandle,
     pub items: &'a [&'a PaletteItem],
     pub selected_idx: usize,
+    /// It lists archived sessions.
+    pub archived: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_close: Arc<dyn Fn() + 'static>,
@@ -2801,7 +2845,11 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                 .text_size(px(12.5))
                 .text_color(th.muted_fg)
                 .text_center()
-                .child(tr(lang, "No matching commands or sessions", "无匹配的命令或会话"))
+                .child(if p.archived {
+                    tr(lang, "No matching session", "没有匹配的会话")
+                } else {
+                    tr(lang, "No matching commands or sessions", "无匹配的命令或会话")
+                })
                 .into_any_element(),
         );
     } else {
@@ -2864,6 +2912,15 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                                 )
                             }),
                     )
+                    .when(!item.at.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(px(11.0))
+                                .text_color(with_alpha(th.muted_fg, 0.68))
+                                .child(item.at.clone()),
+                        )
+                    })
                     .when_some(item.shortcut, |d, kb| {
                         d.child(
                             div()
@@ -2937,8 +2994,12 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                 .justify_between()
                 .text_size(px(10.5))
                 .text_color(with_alpha(th.muted_fg, 0.65))
-                .child(tr(lang, "↑↓ Navigate · ↵ Run · Esc Close", "↑↓ 选择 · ↵ 执行 · Esc 关闭"))
-                .child(Command::Palette.shortcut()),
+                .map(|d| match p.archived {
+                    true => d.child(tr(lang, "↑↓ Navigate · ↵ Open · Esc Close", "↑↓ 选择 · ↵ 打开 · Esc 关闭")),
+                    false => d
+                        .child(tr(lang, "↑↓ Navigate · ↵ Run · Esc Close", "↑↓ 选择 · ↵ 执行 · Esc 关闭"))
+                        .child(Command::Palette.shortcut()),
+                }),
         );
 
     let backdrop = div()
@@ -2969,6 +3030,7 @@ mod palette_tests {
                 title: "Open Settings".into(),
                 subtitle: "preferences".into(),
                 shortcut: Some("⌘,"),
+                at: String::new(),
                 icon: "icons/settings.svg",
                 action: PaletteAction::Run(Command::Settings),
             },
@@ -2978,6 +3040,7 @@ mod palette_tests {
                 title: "Split View".into(),
                 subtitle: "chat terminal".into(),
                 shortcut: Some("⌘\\"),
+                at: String::new(),
                 icon: "icons/columns-2.svg",
                 action: PaletteAction::Run(Command::SplitView),
             },
@@ -2987,6 +3050,7 @@ mod palette_tests {
                 title: "Paper Light".into(),
                 subtitle: "theme".into(),
                 shortcut: None,
+                at: String::new(),
                 icon: "icons/sparkles.svg",
                 action: PaletteAction::ApplyTheme("paper".into()),
             },

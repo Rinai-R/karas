@@ -189,6 +189,11 @@ impl Reviews {
         let _ = save_state(VIEWED_FILE, &self.viewed);
     }
 
+    /// Something was written for this session and isn't sent.
+    pub(super) fn has_unsent(&self, pane: &str) -> bool {
+        !self.written(pane).is_empty() || self.edits.contains_key(pane)
+    }
+
     /// Everything written for a session that it doesn't have, with what is `waiting` for it.
     fn unsent(&self, pane: &str, waiting: &[Queued]) -> ReviewDraft {
         let mut unsent = self.drafts.get(pane).cloned().unwrap_or_default();
@@ -316,7 +321,7 @@ impl KarasApp {
     /// There is an agent to write to about a change.
     pub(super) fn can_review(&self) -> bool {
         !self.topics.is_shown()
-            && self.active_pane().is_some_and(|p| p.has_agent() && p.ended.is_none())
+            && self.active_pane().is_some_and(|p| p.has_agent() && p.ended.is_none() && p.away.is_empty())
     }
 
     pub(super) fn shows_changes(&self) -> bool {

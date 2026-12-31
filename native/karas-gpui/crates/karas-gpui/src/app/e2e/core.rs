@@ -277,10 +277,12 @@ impl FakeCore {
         if let Some((machine, _)) = address.split_once('/') {
             home.push(machine);
         }
+        let resumed = self.resumed(address);
         let name = cwd.strip_prefix(&home).unwrap().to_string_lossy().replace('/', "-");
         let folder = home.join(".omp/agent/sessions").join(format!("-{name}"));
         fs::create_dir_all(&folder).unwrap();
-        let file = folder.join(format!("session_{}.jsonl", address.replace('/', "-")));
+        let own = || format!("session_{}", address.replace('/', "-"));
+        let file = folder.join(format!("{}.jsonl", resumed.unwrap_or_else(own)));
         if !file.exists() {
             let head = json!({ "type": "session", "version": 3, "id": address, "cwd": cwd });
             fs::write(&file, format!("{head}\n")).unwrap();
@@ -304,7 +306,9 @@ impl FakeCore {
             if t["status"]["state"] == "working" && value["state"] != "working" {
                 t["turn"] = json!(t["turn"].as_u64().unwrap() + 1);
             }
-            t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+            if t["status"]["state"] != value["state"] {
+                t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+            }
         }
         t[key] = value;
         let now = t.clone();
@@ -356,6 +360,13 @@ impl FakeCore {
         terminal["status_ms"] = json!(1_700_000_000_000_i64);
         let record = terminal.clone();
         state.tell("restarted", Some(address), record);
+    }
+
+    /// The session its agent was started to go on with.
+    fn resumed(&self, address: &str) -> Option<String> {
+        let argv = self.terminal(address)["argv"].as_array()?.clone();
+        let at = argv.iter().position(|word| word == "--resume")?;
+        argv.get(at + 1)?.as_str().map(str::to_string)
     }
 
     /// The parameters of every call of `method` so far.
@@ -690,6 +701,15 @@ impl FakeCore {
             "terminal.keys" => {
                 if self.terminal(&address)["foreground"]["name"] == "sh" {
                     self.set(&address, "foreground", json!({ "name": "zsh", "argv": ["/bin/zsh", "-l"] }));
+                }
+                // An agent leaves at the second.
+                if params["keys"] == json!(["ctrl+c"]) {
+                    let presses = self.0.lock().calls.iter().filter(|(method, p)| {
+                        method == "terminal.keys" && p["terminal"] == address && p["keys"] == params["keys"]
+                    }).count();
+                    if presses == 2 {
+                        self.exit(&address, 0);
+                    }
                 }
                 json!({})
             }

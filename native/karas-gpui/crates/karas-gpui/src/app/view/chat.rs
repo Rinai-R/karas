@@ -77,6 +77,9 @@ impl KarasApp {
             let (e, acx) = (e.clone(), acx.clone());
             Arc::new(move |msg_id, block_line, form, label, values| {
                 defer_app(&acx, &e, move |a, cx| {
+                    if !a.is_awake(cx) {
+                        return;
+                    }
                     let key = format!("{msg_id}:{block_line}");
                     a.submitted_openui.insert(key.clone());
                     let payload = build_openui_submit_payload(
@@ -464,6 +467,7 @@ impl KarasApp {
                     .as_ref()
                     .filter(|_| self.active_pane_id.is_none())
                     .and_then(|id| self.starting_bots.get(id));
+                let waking = self.told_on_waking().filter(|text| !text.is_empty()).map(str::to_string);
                 let queue = self.queue_view();
                 let composer_has_text = !self.composer_input.read(cx).text().trim().is_empty();
                 let composer_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window);
@@ -503,7 +507,7 @@ impl KarasApp {
                     sessions: self.sessions.snapshot(),
                     workspace: &self.workspace,
                     transcript: &self.feed.snapshot,
-                    sent: self.sent_message().or(starting.map(String::as_str)),
+                    sent: self.sent_message().or(starting.map(String::as_str)).or(waking.as_deref()),
                     transcript_loading: self.feed.loading(),
                     shown_seq: self.feed.shown_seq,
                     launch: &launch,
@@ -526,7 +530,7 @@ impl KarasApp {
                     composer_focused,
                     dictating: self.dictation.is_some(),
                     working_elapsed_secs,
-                    told: starting.is_some() || self.is_open_told(),
+                    told: starting.is_some() || waking.is_some() || self.is_open_told(),
                     model_search_input: self.model_search_input.clone(),
                     model_search_query: &m_query,
                     model_menu_open: self.model_menu_open,
@@ -549,6 +553,10 @@ impl KarasApp {
                 // There the composer isn't shown, but has the focus, which shortcuts go by.
                 let composer = self.composer_input.read(cx).focus_handle(cx);
                 let chat_el = chat_el.when(active_pane.is_none(), |d| d.track_focus(&composer));
+                if let Some(note) = self.view_archived_note(cx) {
+                    let column = div().flex_1().min_w_0().min_h_0().flex().flex_col();
+                    return column.child(note).child(chat_el).into_any_element();
+                }
                 if self.shown_surface() == ActiveSurface::Split {
                     let (e_sp, a_sp) = (e.clone(), acx.clone());
                     let split_pct = self.split_ratio.clamp(0.28, 0.72);

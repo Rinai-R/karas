@@ -37,9 +37,10 @@ use crate::components::svg_icon;
 use crate::fade::FadingText;
 use crate::image_cache::{load_data_url_image, load_local_file_image};
 use crate::macos_chrome::open_external_path;
+use crate::mermaid::{Diagram, diagram};
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
 use crate::rich_media::{
-    Drawing, LightboxItem, latex_to_unicode, looks_like_currency, mermaid_to_svg,
+    Drawing, LightboxItem, latex_to_unicode, looks_like_currency,
     render_display_math_card, render_unified_diff_block, render_vector_diagram_card,
 };
 use crate::theme::{KarasTheme, with_alpha};
@@ -530,7 +531,7 @@ fn render_openui_segment(
         Err(err) => {
             let th = mctx.theme;
             let header_label = format!("openui · {err}");
-            let fallback_el = render_code_block("openui", code, Some(&header_label), mctx, id_counter);
+            let fallback_el = render_code_block("openui", code, true, Some(&header_label), mctx, id_counter);
             div()
                 .w_full()
                 .rounded(px(8.0))
@@ -656,6 +657,8 @@ enum Block {
     CodeBlock {
         lang: String,
         code: String,
+        /// Its end is there. An answer that is still written may lack it.
+        closed: bool,
     },
     List {
         start: Option<u64>,
@@ -689,6 +692,7 @@ enum Container {
     CodeBlock {
         lang: String,
         code: String,
+        closed: bool,
     },
     Table {
         headers: Vec<InlineBuf>,
@@ -1085,6 +1089,13 @@ fn unfinished_embed(input: &str, opts: Options) -> Option<usize> {
     None
 }
 
+/// Whether the fence of a piece of code has its end.
+fn is_closed(block: &str) -> bool {
+    let end = block.trim_end().lines().skip(1).last().unwrap_or_default();
+    let end = end.trim_start_matches([' ', '\t', '>']);
+    end.len() >= 3 && ['`', '~'].iter().any(|mark| end.chars().all(|c| c == *mark))
+}
+
 fn is_code(input: &str, at: usize, opts: Options) -> bool {
     Parser::new_ext(input, opts).into_offset_iter().any(|(event, range)| {
         matches!(event, Event::Code(_) | Event::Start(Tag::CodeBlock(_))) && range.contains(&at)
@@ -1155,6 +1166,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                     stack.push(Container::CodeBlock {
                         lang,
                         code: String::new(),
+                        closed: is_closed(&input[range]),
                     });
                 }
                 Tag::List(start) => {
@@ -1236,12 +1248,12 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                     }
                 }
                 TagEnd::CodeBlock => {
-                    if let Some(Container::CodeBlock { lang, code }) = stack.pop() {
+                    if let Some(Container::CodeBlock { lang, code, closed }) = stack.pop() {
                         let block = if indented {
                             let lines: Vec<_> = code.lines().map(|line| format!("    {line}")).collect();
                             Block::Paragraph(InlineBuf { text: lines.join("\n"), ..Default::default() })
                         } else {
-                            Block::CodeBlock { lang, code }
+                            Block::CodeBlock { lang, code, closed }
                         };
                         push_block(&mut stack, block);
                     }
@@ -1736,8 +1748,8 @@ fn render_block(
                     .map(|b| render_block(b, mctx, id_counter, true)),
             )
             .into_any_element(),
-        Block::CodeBlock { lang, code } => {
-            render_code_block(lang, code, None, mctx, id_counter)
+        Block::CodeBlock { lang, code, closed } => {
+            render_code_block(lang, code, *closed, None, mctx, id_counter)
         }
         Block::List { start, items } => {
             let mut list_el = div()
@@ -2008,6 +2020,7 @@ pub(crate) fn highlight_code_syntect(
 fn render_code_block(
     lang: &str,
     raw_code: &str,
+    closed: bool,
     header_override: Option<&str>,
     mctx: &MarkdownRenderCtx<'_>,
     id_counter: &mut usize,
@@ -2022,13 +2035,15 @@ fn render_code_block(
         selectable_block(format!("md-sel-{id_key}"), source, th, block)
     };
 
+    // While it is written its source shows, rather than another drawing with each word.
+    let diagram = (header_override.is_none() && closed && lang_low == "mermaid")
+        .then(|| diagram(raw_code, th, &mctx.svg_renderer));
     if header_override.is_none() {
-        if lang_low == "mermaid"
-            && let Some(svg_src) = mermaid_to_svg(raw_code, th)
+        if let Some(Diagram::Ready(svg_src)) = &diagram
             && let Some(el) = render_vector_diagram_card(
                 "mermaid",
                 Drawing::Mermaid(raw_code.into()),
-                &svg_src,
+                svg_src,
                 th,
                 mctx.lang,
                 &mctx.svg_renderer,
@@ -2162,7 +2177,7 @@ fn render_code_block(
                     th,
                 )),
         )
-        .when(unfinished, |d| d.child(look_again()))
+        .when(unfinished || matches!(diagram, Some(Diagram::Coming)), |d| d.child(look_again()))
         .into_any_element()
 }
 

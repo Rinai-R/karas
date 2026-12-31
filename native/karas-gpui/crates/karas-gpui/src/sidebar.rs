@@ -5,6 +5,7 @@
 //! - Smooth drag-to-resize right edge handle + minimal borderless footer
 
 use std::cell::Cell;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -99,6 +100,9 @@ pub struct SidebarCallbacks {
     pub on_copy_pane_cwd: Arc<dyn Fn(String) + 'static>,
     pub on_open_pane_context: Arc<dyn Fn(String, f32, f32) + 'static>,
     pub on_close_pane: Arc<dyn Fn(String) + 'static>,
+    pub on_archive_pane: Arc<dyn Fn(String) + 'static>,
+    /// Shows what is archived of a bot's.
+    pub on_list_archived: Arc<dyn Fn(String) + 'static>,
     pub on_rename_pane: Arc<dyn Fn(String) + 'static>,
     /// Files a session under a bot, or with `None` back among the chats.
     pub on_move_pane: Arc<dyn Fn(String, Option<String>) + 'static>,
@@ -136,6 +140,10 @@ pub struct SidebarViewData<'a> {
     /// What there is to say of a bot's triggers, by its id.
     pub trigger_notes: &'a HashMap<String, Note>,
     pub partition: &'a BotPartition,
+    /// How many sessions of each bot are archived, if any are.
+    pub archived: &'a HashMap<String, usize>,
+    /// The bot of the archived session that is open.
+    pub open_archived: Option<&'a str>,
     pub active_pane_id: Option<&'a str>,
     pub active_bot_id: Option<&'a str>,
     pub topics: &'a [Topic],
@@ -233,7 +241,7 @@ fn workspace_label_for_pane(pane: &HerdrPane) -> String {
     }
 }
 
-fn format_relative_time<Z: TimeZone>(ts_ms: i64, now_ms: i64, zone: &Z, lang: Lang) -> String
+pub fn format_relative_time<Z: TimeZone>(ts_ms: i64, now_ms: i64, zone: &Z, lang: Lang) -> String
 where
     Z::Offset: std::fmt::Display,
 {
@@ -336,6 +344,39 @@ fn empty_hint(text: &'static str, th: KarasTheme) -> AnyElement {
         .text_size(px(12.0))
         .text_color(with_alpha(th.muted_fg, 0.55))
         .child(text)
+        .into_any_element()
+}
+
+/// Ends what is listed below a bot with how much of it is archived, and leads there.
+fn archived_row(
+    bot: &str,
+    count: usize,
+    is_open: bool,
+    lang: Lang,
+    th: KarasTheme,
+    on_list: Arc<dyn Fn(String)>,
+) -> AnyElement {
+    let id = bot.to_string();
+    let color = with_alpha(th.muted_fg, if is_open { 1.0 } else { 0.62 });
+    div()
+        .key(SharedString::from(format!("sb-archived-{bot}")))
+        .ml(px(28.0))
+        .mr(px(8.0))
+        .h(px(28.0))
+        .px(px(8.0))
+        .rounded(px(8.0))
+        .flex()
+        .items_center()
+        .gap(px(9.0))
+        .cursor(CursorStyle::PointingHand)
+        .text_size(px(12.0))
+        .text_color(color)
+        .when(is_open, |d| d.bg(th.selected))
+        .hover(move |s| s.bg(th.hover).text_color(th.fg))
+        .active(|s| s.opacity(0.74))
+        .on_click(move |_, _, _| on_list(id.clone()))
+        .child(svg_icon("icons/archive.svg", 13.0, color))
+        .child(format!("{} {count}", tr(lang, "Archived", "已归档")))
         .into_any_element()
 }
 
@@ -659,7 +700,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .iter()
         .filter(|t| !t.archived || data.active_topic == Some(t.id.as_str()))
         .collect();
-    topics.sort_by_key(|t| std::cmp::Reverse(t.updated));
+    topics.sort_by_key(|t| Reverse(t.updated));
     let topic_fits = |t: &Topic| t.title.to_lowercase().contains(&q);
     let topics_of = |bot: &str| {
         let led = topics.iter().filter(|t| t.leader().is_some_and(|m| m.bot == bot));
@@ -739,25 +780,27 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 let grp_status = grp_name.clone();
                 let is_active = data.active_bot_id == Some(bot.id.as_str());
                 let below = data.exits.bot_rows.get(&bot.id).and_then(Exit::shown);
-                let workers = data
-                    .partition
-                    .worker_panes_by_bot
-                    .get(&bot.id)
-                    .map(|v| v.as_slice())
-                    .unwrap_or(&[]);
+                let ids = data.partition.worker_panes_by_bot.get(&bot.id).into_iter().flatten();
+                let mut workers: Vec<&HerdrPane> =
+                    ids.filter_map(|id| pane_map.get(id.as_str()).copied()).collect();
+                // The core's time only changes with the state, so one at work stays where it is.
+                workers.sort_by_key(|p| (PaneRowKind::of(p), Reverse(p.last_active_ms)));
                 let own_topics = topics_of(&bot.id);
                 let count = workers.len() + own_topics.len();
+                let archived = data.archived.get(&bot.id).copied().unwrap_or(0);
+                let folds_out = count + archived > 0;
                 let expanded = data.expanded_bots.contains(&bot.id);
                 // What a folded bot's workers and topics are up to shows on the bot itself.
-                let shown_workers: &[String] = if expanded { &[] } else { workers };
+                let shown_workers: &[&HerdrPane] = if expanded { &[] } else { &workers };
                 let folded_topics: &[&Topic] = if expanded { &[] } else { &own_topics };
                 let own: Vec<&HerdrPane> = data
                     .partition
                     .home_pane_by_bot
                     .get(&bot.id)
+                    .and_then(|id| pane_map.get(id.as_str()))
                     .into_iter()
                     .chain(shown_workers)
-                    .filter_map(|id| pane_map.get(id.as_str()).copied())
+                    .copied()
                     .chain(folded_topics.iter().flat_map(|t| topic_panes(t)))
                     .collect();
                 let status: Option<(&'static str, AnyElement)> =
@@ -901,7 +944,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                                 .absolute()
                                                 // At the end of the row, their icons line up with
                                                 // what ends the others.
-                                                .right(px(if count > 0 { 0.0 } else { -4.0 }))
+                                                .right(px(if folds_out { 0.0 } else { -4.0 }))
                                                 .flex()
                                                 .items_center()
                                                 .gap(px(1.0))
@@ -941,7 +984,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                                 ),
                                         ),
                                 )
-                                .when(count > 0, |d| {
+                                .when(folds_out, |d| {
                                     d.child(
                                         div()
                                             .key(SharedString::from(format!("sb-bot-exp-{}", bot.id)))
@@ -957,13 +1000,15 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                                 cx.stop_propagation();
                                                 on_exp_bot(bot_id_exp.clone());
                                             })
-                                            .child(
-                                                div()
-                                                    .text_size(px(10.5))
-                                                    .font_family("JetBrainsMono Nerd Font Mono")
-                                                    .text_color(with_alpha(th.muted_fg, 0.65))
-                                                    .child(format!("{count}")),
-                                            )
+                                            .when(count > 0, |d| {
+                                                d.child(
+                                                    div()
+                                                        .text_size(px(10.5))
+                                                        .font_family("JetBrainsMono Nerd Font Mono")
+                                                        .text_color(with_alpha(th.muted_fg, 0.65))
+                                                        .child(format!("{count}")),
+                                                )
+                                            })
                                             .child(rotating_chevron(
                                                 SharedString::from(format!("sb-bot-chev-{}", bot.id)),
                                                 expanded,
@@ -978,46 +1023,37 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
                 if let Some((_, folds)) = below {
                     let folds = folds || bots_fold;
-                    for wid in workers {
-                        if let Some(wp) = pane_map.get(wid.as_str()) {
-                            let is_w_active = data.active_pane_id == Some(wp.id.as_str());
-                            let show_addr = title_counts
-                                .get(&wp.conversation_title())
-                                .copied()
-                                .unwrap_or(0)
-                                > 1;
-                            let kind = if pane_needs_attention(wp) {
-                                PaneRowKind::NeedsYou
-                            } else if pane_is_working(wp) {
-                                PaneRowKind::Working
-                            } else {
-                                PaneRowKind::Settled
-                            };
-                            scroll_children.push_or_fold(wp.id.clone(), folds, render_pane_row(
-                                wp,
-                                kind,
-                                PaneRowFlags {
-                                    active: is_w_active,
-                                    indented: true,
-                                    show_address_tag: show_addr,
-                                    pinned: data.pinned_panes.contains(&wp.id),
-                                    muted: data.muted_panes.contains(&wp.id),
-                                    unread: data.unread_panes.contains(&wp.id),
-                                    has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
-                                    jump_num: None,
-                                    owned: true,
-                                },
-                                if folds { None } else { pane_anchor(wp) },
-                                now_ms,
-                                lang,
-                                th,
-                                data.cb.on_select_pane.clone(),
-                                data.cb.on_toggle_pin_pane.clone(),
-                                data.cb.on_toggle_mute_pane.clone(),
-                                data.cb.on_open_pane_context.clone(),
-                                data.cb.on_close_pane.clone(),
-                            ));
-                        }
+                    for wp in workers {
+                        let is_w_active = data.active_pane_id == Some(wp.id.as_str());
+                        let show_addr = title_counts
+                            .get(&wp.conversation_title())
+                            .copied()
+                            .unwrap_or(0)
+                            > 1;
+                        scroll_children.push_or_fold(wp.id.clone(), folds, render_pane_row(
+                            wp,
+                            PaneRowKind::of(wp),
+                            PaneRowFlags {
+                                active: is_w_active,
+                                indented: true,
+                                show_address_tag: show_addr,
+                                pinned: data.pinned_panes.contains(&wp.id),
+                                muted: data.muted_panes.contains(&wp.id),
+                                unread: data.unread_panes.contains(&wp.id),
+                                has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
+                                jump_num: None,
+                                owned: true,
+                            },
+                            if folds { None } else { pane_anchor(wp) },
+                            now_ms,
+                            lang,
+                            th,
+                            data.cb.on_select_pane.clone(),
+                            data.cb.on_toggle_pin_pane.clone(),
+                            data.cb.on_toggle_mute_pane.clone(),
+                            data.cb.on_open_pane_context.clone(),
+                            data.cb.on_close_pane.clone(),
+                        ));
                     }
                 }
                 // A search also finds the topics of a folded bot.
@@ -1028,6 +1064,15 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                         let row = topic_row(topic, true, folds);
                         scroll_children.push_or_fold(format!("topic-{}", topic.id), folds, row);
                     }
+                }
+                if let Some((_, folds)) = below.filter(|_| archived > 0) {
+                    let is_open = data.open_archived == Some(bot.id.as_str());
+                    let on_list = data.cb.on_list_archived.clone();
+                    scroll_children.push_or_fold(
+                        format!("archived-{}", bot.id),
+                        folds || bots_fold,
+                        archived_row(&bot.id, archived, is_open, lang, th, on_list),
+                    );
                 }
             }
         }
@@ -1248,16 +1293,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         scroll_children
             .push("label-pinned", status_sublabel(tr(lang, "Pinned", "已置顶"), 6.0, th));
         for pane in &pinned_list {
-            let kind = if pane_needs_attention(pane) {
-                PaneRowKind::NeedsYou
-            } else if pane_is_working(pane) {
-                PaneRowKind::Working
-            } else {
-                PaneRowKind::Settled
-            };
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
-                kind,
+                PaneRowKind::of(pane),
                 make_flags(pane),
                 pane_anchor(pane),
                 now_ms,
@@ -1574,6 +1612,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let on_reveal = data.cb.on_reveal_pane_folder.clone();
         let on_copy = data.cb.on_copy_pane_cwd.clone();
         let on_close = data.cb.on_close_pane.clone();
+        let (on_archive, pid_archive) = (data.cb.on_archive_pane.clone(), pane.id.clone());
+        // Only those of a bot are found again below it.
+        let can_be_archived = menu.owner.is_some() && pane.ended.is_none();
         let (on_rename, pid_rename) = (data.cb.on_rename_pane.clone(), pane.id.clone());
         // Nothing keeps the name of one that has ended.
         let can_be_named = pane.ended.is_none();
@@ -1607,7 +1648,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             + if pane.cwd.is_empty() { 0.0 } else { 41.0 }
             + if folder_here.is_some() { 31.0 } else { 0.0 }
             + if bot_rows.is_empty() { 0.0 } else { 36.0 + 30.0 * bot_rows.len().min(5) as f32 }
-            + if owned { 31.0 } else { 0.0 };
+            + if owned { 31.0 } else { 0.0 }
+            + if can_be_archived { 31.0 } else { 0.0 };
         // The sidebar cuts off what is below it, and has a gap above and below.
         let room = data.viewport_h - 2.0 * (data.cfg.pane_gap as f32).min(16.0);
         let top = (cy_pos - 8.0).min(room - menu_h - 8.0).max(48.0);
@@ -1733,6 +1775,18 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
             })
             .child(menu_sep(th))
+            .when(can_be_archived, |d| {
+                d.child(
+                    popover_menu_row(
+                        "sb-ctx-archive",
+                        "icons/archive.svg",
+                        tr(lang, "Archive", "归档"),
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_archive(pid_archive.clone())),
+                )
+            })
             .child(
                 danger_menu_row("sb-ctx-close", th)
                     .on_click(move |_, _, _| on_close(pid_close.clone()))
@@ -1788,11 +1842,24 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .child(resize_handle)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a session is up to, the most pressing first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum PaneRowKind {
     NeedsYou,
     Working,
     Settled,
+}
+
+impl PaneRowKind {
+    fn of(pane: &HerdrPane) -> Self {
+        if pane_needs_attention(pane) {
+            Self::NeedsYou
+        } else if pane_is_working(pane) {
+            Self::Working
+        } else {
+            Self::Settled
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

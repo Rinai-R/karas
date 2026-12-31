@@ -1,11 +1,9 @@
 //! Native GPUI Rich Media & Typography Suite:
 //! - LaTeX: display `$$...$$` typeset by RaTeX (KaTeX layout), inline `$...$` as Unicode
-//! - Native Mermaid diagram engine (`flowchart`/`graph` LR/TD, `sequenceDiagram`, `stateDiagram`) -> theme-aware SVG
 //! - Theme-aware SVG CSS-variable resolver (`var(--fg)`, `var(--accent)`, `currentColor`, ...) -> GPUI `SvgRenderer` Retina BGRA cache
 //! - Unified `diff` colored gutter block renderer (`+added` / `-removed` / `@@ hunk`)
 
-use std::borrow::Cow;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock};
 
@@ -25,6 +23,7 @@ use crate::chat_selection::tell_lines;
 use crate::mark::Key;
 use crate::components::svg_icon;
 use crate::image_cache::CachedImage;
+use crate::mermaid::diagram_now;
 use crate::theme::{KarasTheme, with_alpha};
 const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SVG_CACHE: usize = 256;
@@ -59,41 +58,26 @@ impl Drawing {
     }
 
     /// Its SVG, which may still name colours of the theme.
-    pub fn svg(&self, th: KarasTheme) -> Option<Cow<'_, str>> {
+    pub fn svg(&self, th: KarasTheme, renderer: &SvgRenderer) -> Option<Arc<str>> {
         match self {
-            Self::Mermaid(source) => mermaid_to_svg(source, th).map(Cow::Owned),
-            Self::Svg(source) => Some(Cow::Borrowed(source)),
+            Self::Mermaid(source) => diagram_now(source, th, renderer),
+            Self::Svg(source) => Some(source.clone()),
         }
     }
 }
 
-fn fast_hash(s: &str) -> u64 {
+pub fn fast_hash(s: &str) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     s.hash(&mut h);
     h.finish()
 }
 
-fn hsla_to_hex(c: Hsla) -> String {
+pub fn hsla_to_hex(c: Hsla) -> String {
     let rgb = c.to_rgb();
     let r = (rgb.r.clamp(0.0, 1.0) * 255.0).round() as u8;
     let g = (rgb.g.clamp(0.0, 1.0) * 255.0).round() as u8;
     let b = (rgb.b.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{r:02x}{g:02x}{b:02x}")
-}
-
-fn xml_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            _ => out.push(ch),
-        }
-    }
-    out
 }
 
 // =========================================================================
@@ -731,568 +715,8 @@ fn rasterize_cached(
 }
 
 // =========================================================================
-// 3. Native Mermaid -> Theme-Aware SVG Diagram Compiler
+// 3. Diagram Cards
 // =========================================================================
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NodeShape {
-    Rect,
-    Rounded,
-    Diamond,
-    Circle,
-}
-
-#[derive(Debug, Clone)]
-struct FlowNode {
-    id: String,
-    label: String,
-    shape: NodeShape,
-}
-
-#[derive(Debug, Clone)]
-struct FlowEdge {
-    from: String,
-    to: String,
-    label: String,
-    dashed: bool,
-}
-
-/// Compiles Mermaid `flowchart`/`graph`, `sequenceDiagram`, or `stateDiagram` into a crisp SVG.
-pub fn mermaid_to_svg(src: &str, th: KarasTheme) -> Option<String> {
-    let trimmed = src.trim();
-    let first_line = trimmed
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty() && !l.starts_with("%%"))?;
-    let lower = first_line.to_ascii_lowercase();
-    if lower.starts_with("sequencediagram") {
-        render_mermaid_sequence_svg(trimmed, th)
-    } else if lower.starts_with("statediagram") {
-        render_mermaid_flowchart_svg(trimmed, th, true)
-    } else if lower.starts_with("flowchart") || lower.starts_with("graph") {
-        render_mermaid_flowchart_svg(trimmed, th, false)
-    } else {
-        None
-    }
-}
-
-fn parse_node_token(raw: &str) -> (String, Option<(String, NodeShape)>) {
-    let t = raw.trim();
-    if let Some(pos) = t.find("([")
-        && let Some(end) = t.rfind("])")
-        && end > pos + 2
-    {
-        return (
-            t[..pos].trim().to_string(),
-            Some((t[pos + 2..end].trim_matches('"').to_string(), NodeShape::Rounded)),
-        );
-    }
-    if let Some(pos) = t.find("((")
-        && let Some(end) = t.rfind("))")
-        && end > pos + 2
-    {
-        return (
-            t[..pos].trim().to_string(),
-            Some((t[pos + 2..end].trim_matches('"').to_string(), NodeShape::Circle)),
-        );
-    }
-    if let Some(pos) = t.find('[')
-        && let Some(end) = t.rfind(']')
-        && end > pos + 1
-    {
-        return (
-            t[..pos].trim().to_string(),
-            Some((t[pos + 1..end].trim_matches('"').to_string(), NodeShape::Rect)),
-        );
-    }
-    if let Some(pos) = t.find('(')
-        && let Some(end) = t.rfind(')')
-        && end > pos + 1
-    {
-        return (
-            t[..pos].trim().to_string(),
-            Some((t[pos + 1..end].trim_matches('"').to_string(), NodeShape::Rounded)),
-        );
-    }
-    if let Some(pos) = t.find('{')
-        && let Some(end) = t.rfind('}')
-        && end > pos + 1
-    {
-        return (
-            t[..pos].trim().to_string(),
-            Some((t[pos + 1..end].trim_matches('"').to_string(), NodeShape::Diamond)),
-        );
-    }
-    let clean = t.trim_matches('"').to_string();
-    (clean, None)
-}
-
-fn split_edge_line(line: &str) -> Option<(String, String, String, bool)> {
-    // Support `-->`, `-.->`, `==>`, `---`, with optional `|label|` after arrow.
-    for (arrow, dashed) in [
-        ("-.->", true),
-        ("==>", false),
-        ("-->", false),
-        ("->", false),
-        ("---", false),
-    ] {
-        if let Some(pos) = line.find(arrow) {
-            let lhs = line[..pos].trim().to_string();
-            let mut rhs = line[pos + arrow.len()..].trim();
-            let mut label = String::new();
-            if let Some(rest) = rhs.strip_prefix('|')
-                && let Some(end_pipe) = rest.find('|')
-            {
-                label = rest[..end_pipe].trim().to_string();
-                rhs = rest[end_pipe + 1..].trim();
-            }
-            if !lhs.is_empty() && !rhs.is_empty() {
-                return Some((lhs, rhs.to_string(), label, dashed));
-            }
-        }
-    }
-    None
-}
-
-fn render_mermaid_flowchart_svg(src: &str, th: KarasTheme, is_state: bool) -> Option<String> {
-    let mut lines = src
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with("%%"));
-    let header = lines.next()?.to_ascii_lowercase();
-    let horizontal = header.contains(" lr") || header.contains(" rl");
-
-    let mut nodes: Vec<FlowNode> = Vec::new();
-    let mut node_idx: HashMap<String, usize> = HashMap::new();
-    let mut edges: Vec<FlowEdge> = Vec::new();
-
-    let mut upsert = |token: &str| -> String {
-        let (mut id, spec) = parse_node_token(token);
-        if is_state && id == "[*]" {
-            id = "START_END".to_string();
-        }
-        if let Some(&ix) = node_idx.get(&id) {
-            if let Some((lbl, shape)) = spec {
-                nodes[ix].label = lbl;
-                nodes[ix].shape = shape;
-            }
-            id
-        } else {
-            let (label, shape) = spec.unwrap_or_else(|| {
-                let lbl = if id == "START_END" {
-                    "●".to_string()
-                } else {
-                    id.clone()
-                };
-                let sh = if id == "START_END" {
-                    NodeShape::Circle
-                } else if is_state {
-                    NodeShape::Rounded
-                } else {
-                    NodeShape::Rect
-                };
-                (lbl, sh)
-            });
-            let ix = nodes.len();
-            nodes.push(FlowNode {
-                id: id.clone(),
-                label,
-                shape,
-            });
-            node_idx.insert(id.clone(), ix);
-            id
-        }
-    };
-
-    for raw in lines {
-        let line = raw.trim_end_matches(';').trim();
-        let low = line.to_ascii_lowercase();
-        if low.starts_with("subgraph")
-            || low == "end"
-            || low.starts_with("classdef")
-            || low.starts_with("class ")
-            || low.starts_with("style ")
-            || low.starts_with("direction ")
-        {
-            continue;
-        }
-        if let Some((lhs, rhs, mut label, dashed)) = split_edge_line(line) {
-            // stateDiagram `A --> B : transition`
-            let rhs_clean = if is_state && label.is_empty() {
-                if let Some((target, tr_lbl)) = rhs.split_once(':') {
-                    label = tr_lbl.trim().to_string();
-                    target.trim().to_string()
-                } else {
-                    rhs
-                }
-            } else {
-                rhs
-            };
-            let from = upsert(&lhs);
-            let to = upsert(&rhs_clean);
-            edges.push(FlowEdge {
-                from,
-                to,
-                label,
-                dashed,
-            });
-        } else if line.contains('[') || line.contains('(') || line.contains('{') {
-            let _ = upsert(line);
-        }
-    }
-
-    if nodes.is_empty() {
-        return None;
-    }
-
-    // Topological BFS layering.
-    let mut indeg: HashMap<String, usize> = nodes.iter().map(|n| (n.id.clone(), 0)).collect();
-    let mut adj: HashMap<String, Vec<String>> = HashMap::new();
-    for e in &edges {
-        *indeg.entry(e.to.clone()).or_default() += 1;
-        adj.entry(e.from.clone()).or_default().push(e.to.clone());
-    }
-    let mut layer_of: HashMap<String, usize> = HashMap::new();
-    let mut q: VecDeque<String> = nodes
-        .iter()
-        .filter(|n| indeg.get(&n.id).copied().unwrap_or(0) == 0)
-        .map(|n| n.id.clone())
-        .collect();
-    if q.is_empty() {
-        q.push_back(nodes[0].id.clone());
-    }
-    for id in &q {
-        layer_of.insert(id.clone(), 0);
-    }
-    let mut visited_guard = 0usize;
-    while let Some(u) = q.pop_front() {
-        visited_guard += 1;
-        if visited_guard > nodes.len() * 8 {
-            break;
-        }
-        let lu = layer_of.get(&u).copied().unwrap_or(0);
-        if let Some(nbrs) = adj.get(&u) {
-            for v in nbrs {
-                let next_l = lu + 1;
-                if layer_of.get(v).copied().unwrap_or(0) < next_l && next_l < nodes.len() {
-                    layer_of.insert(v.clone(), next_l);
-                    q.push_back(v.clone());
-                }
-            }
-        }
-    }
-    for n in &nodes {
-        layer_of.entry(n.id.clone()).or_insert(0);
-    }
-
-    let max_layer = layer_of.values().copied().max().unwrap_or(0);
-    let mut layers: Vec<Vec<usize>> = vec![Vec::new(); max_layer + 1];
-    for (ix, n) in nodes.iter().enumerate() {
-        let l = layer_of.get(&n.id).copied().unwrap_or(0);
-        layers[l].push(ix);
-    }
-
-    // Compute node boxes (x, y, w, h).
-    let mut rects: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, 0.0, 0.0); nodes.len()];
-    let pad = 28.0f32;
-    let node_h = 46.0f32;
-    let max_edge_lbl_w = edges
-        .iter()
-        .map(|e| {
-            if e.label.is_empty() {
-                0.0f32
-            } else {
-                e.label.chars().count() as f32 * 6.8 + 20.0
-            }
-        })
-        .fold(0.0f32, f32::max);
-    let gap_x = if horizontal {
-        (max_edge_lbl_w + 42.0).max(116.0)
-    } else {
-        40.0
-    };
-    let gap_y = if horizontal { 36.0 } else { 68.0 };
-
-    let node_width = |n: &FlowNode| -> f32 {
-        let chars: f32 = n
-            .label
-            .chars()
-            .map(|c| if c as u32 > 0x7F { 13.5 } else { 8.0 })
-            .sum();
-        let base = (chars + 34.0).clamp(100.0, 236.0);
-        if n.shape == NodeShape::Diamond {
-            base + 34.0
-        } else {
-            base
-        }
-    };
-
-    let (svg_w, svg_h) = if horizontal {
-        let mut x = pad;
-        let max_rows = layers.iter().map(Vec::len).max().unwrap_or(1);
-        let total_h = pad * 2.0 + max_rows as f32 * node_h + (max_rows.saturating_sub(1)) as f32 * gap_y;
-        for layer in &layers {
-            let col_w = layer
-                .iter()
-                .map(|&ix| node_width(&nodes[ix]))
-                .fold(100.0f32, f32::max);
-            let col_h = layer.len() as f32 * node_h + layer.len().saturating_sub(1) as f32 * gap_y;
-            let mut y = (total_h - col_h) * 0.5;
-            for &ix in layer {
-                let w = node_width(&nodes[ix]);
-                rects[ix] = (x + (col_w - w) * 0.5, y, w, node_h);
-                y += node_h + gap_y;
-            }
-            x += col_w + gap_x;
-        }
-        (x - gap_x + pad, total_h.max(120.0))
-    } else {
-        let mut y = pad;
-        let max_row_w = layers
-            .iter()
-            .map(|layer| {
-                let sum: f32 = layer.iter().map(|&ix| node_width(&nodes[ix])).sum();
-                sum + layer.len().saturating_sub(1) as f32 * gap_x
-            })
-            .fold(260.0f32, f32::max);
-        let total_w = max_row_w + pad * 2.0;
-        for layer in &layers {
-            let row_w: f32 = layer.iter().map(|&ix| node_width(&nodes[ix])).sum::<f32>()
-                + layer.len().saturating_sub(1) as f32 * gap_x;
-            let mut x = (total_w - row_w) * 0.5;
-            for &ix in layer {
-                let w = node_width(&nodes[ix]);
-                rects[ix] = (x, y, w, node_h);
-                x += w + gap_x;
-            }
-            y += node_h + gap_y;
-        }
-        (total_w, (y - gap_y + pad).max(120.0))
-    };
-
-    let fg = hsla_to_hex(th.fg);
-    let muted = hsla_to_hex(th.muted_fg);
-    let accent = hsla_to_hex(th.primary);
-    let card = hsla_to_hex(th.card);
-    let pill_bg = hsla_to_hex(th.muted);
-    let border = hsla_to_hex(th.border);
-
-    let mut svg = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0} {h:.0}" width="{w:.0}" height="{h:.0}">
-<defs>
-  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-    <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="{accent}" />
-  </marker>
-</defs>
-"##,
-        w = svg_w,
-        h = svg_h,
-    );
-
-    // Draw edges first so nodes sit cleanly on top.
-    for edge in &edges {
-        let (Some(&fi), Some(&ti)) = (node_idx.get(&edge.from), node_idx.get(&edge.to)) else {
-            continue;
-        };
-        let (fx, fy, fw, fh) = rects[fi];
-        let (tx, ty, tw, th_h) = rects[ti];
-        let (x1, y1, x2, y2, cx1, cy1, cx2, cy2) = if horizontal {
-            let x1 = fx + fw;
-            let y1 = fy + fh * 0.5;
-            let x2 = tx;
-            let y2 = ty + th_h * 0.5;
-            let mx = (x1 + x2) * 0.5;
-            (x1, y1, x2, y2, mx, y1, mx, y2)
-        } else {
-            let x1 = fx + fw * 0.5;
-            let y1 = fy + fh;
-            let x2 = tx + tw * 0.5;
-            let y2 = ty;
-            let my = (y1 + y2) * 0.5;
-            (x1, y1, x2, y2, x1, my, x2, my)
-        };
-        let dash = if edge.dashed {
-            r#" stroke-dasharray="5,4""#
-        } else {
-            ""
-        };
-        svg.push_str(&format!(
-            r#"<path d="M {x1:.1} {y1:.1} C {cx1:.1} {cy1:.1}, {cx2:.1} {cy2:.1}, {x2:.1} {y2:.1}" fill="none" stroke="{accent}" stroke-width="1.6"{dash} marker-end="url(#arrow)" />"#
-        ));
-        if !edge.label.is_empty() {
-            let lx = (x1 + x2) * 0.5;
-            let ly = (y1 + y2) * 0.5;
-            let lw = (edge.label.chars().count() as f32 * 6.8 + 14.0).max(38.0);
-            svg.push_str(&format!(
-                r#"<rect x="{:.1}" y="{:.1}" width="{lw:.1}" height="19" rx="6" fill="{pill_bg}" stroke="{border}" stroke-width="1" />"#,
-                lx - lw * 0.5,
-                ly - 9.5
-            ));
-            svg.push_str(&format!(
-                r#"<text x="{lx:.1}" y="{:.1}" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="{muted}">{}</text>"#,
-                ly + 3.5,
-                xml_escape(&edge.label)
-            ));
-        }
-    }
-
-    // Draw nodes.
-    let mut seen_ids = HashSet::new();
-    for (ix, node) in nodes.iter().enumerate() {
-        if !seen_ids.insert(&node.id) {
-            continue;
-        }
-        let (x, y, w, h) = rects[ix];
-        let cx = x + w * 0.5;
-        let cy = y + h * 0.5;
-        let stroke_col = if ix == 0 { &accent } else { &border };
-        match node.shape {
-            NodeShape::Diamond => {
-                svg.push_str(&format!(
-                    r#"<polygon points="{cx:.1},{y:.1} {:.1},{cy:.1} {cx:.1},{:.1} {x:.1},{cy:.1}" fill="{card}" stroke="{accent}" stroke-width="1.5" />"#,
-                    x + w,
-                    y + h
-                ));
-            }
-            NodeShape::Circle => {
-                let r = (h * 0.5).min(24.0);
-                svg.push_str(&format!(
-                    r#"<circle cx="{cx:.1}" cy="{cy:.1}" r="{r:.1}" fill="{card}" stroke="{accent}" stroke-width="1.6" />"#
-                ));
-            }
-            NodeShape::Rounded => {
-                svg.push_str(&format!(
-                    r#"<rect x="{x:.1}" y="{y:.1}" width="{w:.1}" height="{h:.1}" rx="18" fill="{card}" stroke="{stroke_col}" stroke-width="1.5" />"#
-                ));
-            }
-            NodeShape::Rect => {
-                svg.push_str(&format!(
-                    r#"<rect x="{x:.1}" y="{y:.1}" width="{w:.1}" height="{h:.1}" rx="8" fill="{card}" stroke="{stroke_col}" stroke-width="1.5" />"#
-                ));
-            }
-        }
-        svg.push_str(&format!(
-            r#"<text x="{cx:.1}" y="{:.1}" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="600" fill="{fg}">{}</text>"#,
-            cy + 4.2,
-            xml_escape(&node.label)
-        ));
-    }
-
-    svg.push_str("</svg>");
-    Some(svg)
-}
-
-fn render_mermaid_sequence_svg(src: &str, th: KarasTheme) -> Option<String> {
-    let mut actors: Vec<String> = Vec::new();
-    let mut actor_idx: HashMap<String, usize> = HashMap::new();
-    let mut msgs: Vec<(usize, usize, String, bool)> = Vec::new();
-
-    let mut get_actor = |name: &str| -> usize {
-        let clean = name.trim().to_string();
-        if let Some(&i) = actor_idx.get(&clean) {
-            i
-        } else {
-            let i = actors.len();
-            actors.push(clean.clone());
-            actor_idx.insert(clean, i);
-            i
-        }
-    };
-
-    for raw in src.lines().skip(1) {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with("%%") {
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("participant ").or_else(|| line.strip_prefix("actor ")) {
-            let name = rest.split(" as ").next().unwrap_or(rest).trim();
-            if !name.is_empty() {
-                get_actor(name);
-            }
-            continue;
-        }
-        for (arrow, dashed) in [("-->>", true), ("->>", false), ("-->", true), ("->", false)] {
-            if let Some(pos) = line.find(arrow) {
-                let from = line[..pos].trim();
-                let rhs = line[pos + arrow.len()..].trim();
-                let (to, msg) = rhs.split_once(':').unwrap_or((rhs, ""));
-                let fi = get_actor(from);
-                let ti = get_actor(to);
-                msgs.push((fi, ti, msg.trim().to_string(), dashed));
-                break;
-            }
-        }
-    }
-
-    if actors.is_empty() {
-        return None;
-    }
-
-    let col_step = 180.0f32;
-    let pad_x = 90.0f32;
-    let header_y = 20.0f32;
-    let row_step = 44.0f32;
-    let svg_w = pad_x * 2.0 + (actors.len().saturating_sub(1)) as f32 * col_step;
-    let svg_h = 90.0 + msgs.len() as f32 * row_step + 36.0;
-
-    let fg = hsla_to_hex(th.fg);
-    let accent = hsla_to_hex(th.primary);
-    let card = hsla_to_hex(th.card);
-    let border = hsla_to_hex(th.border);
-
-    let mut svg = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w:.0} {svg_h:.0}" width="{svg_w:.0}" height="{svg_h:.0}">
-<defs>
-  <marker id="seq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-    <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="{accent}" />
-  </marker>
-</defs>
-"##
-    );
-
-    for (i, actor) in actors.iter().enumerate() {
-        let cx = pad_x + i as f32 * col_step;
-        svg.push_str(&format!(
-            r#"<line x1="{cx:.1}" y1="{:.1}" x2="{cx:.1}" y2="{:.1}" stroke="{border}" stroke-width="1.3" stroke-dasharray="4,4" />"#,
-            header_y + 34.0,
-            svg_h - 18.0
-        ));
-        svg.push_str(&format!(
-            r#"<rect x="{:.1}" y="{header_y:.1}" width="128" height="34" rx="8" fill="{card}" stroke="{accent}" stroke-width="1.4" />"#,
-            cx - 64.0
-        ));
-        svg.push_str(&format!(
-            r#"<text x="{cx:.1}" y="{:.1}" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="600" fill="{fg}">{}</text>"#,
-            header_y + 21.0,
-            xml_escape(actor)
-        ));
-    }
-
-    for (idx, (fi, ti, msg, dashed)) in msgs.iter().enumerate() {
-        let y = 84.0 + idx as f32 * row_step;
-        let x1 = pad_x + *fi as f32 * col_step;
-        let x2 = pad_x + *ti as f32 * col_step;
-        let dash = if *dashed {
-            r#" stroke-dasharray="5,4""#
-        } else {
-            ""
-        };
-        svg.push_str(&format!(
-            r#"<line x1="{x1:.1}" y1="{y:.1}" x2="{x2:.1}" y2="{y:.1}" stroke="{accent}" stroke-width="1.5"{dash} marker-end="url(#seq-arrow)" />"#
-        ));
-        if !msg.is_empty() {
-            let mx = (x1 + x2) * 0.5;
-            svg.push_str(&format!(
-                r#"<text x="{mx:.1}" y="{:.1}" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="{fg}">{}</text>"#,
-                y - 7.0,
-                xml_escape(msg)
-            ));
-        }
-    }
-
-    svg.push_str("</svg>");
-    Some(svg)
-}
 
 /// Renders a Mermaid or inline SVG diagram card with Retina Metal preview, click-to-lightbox, and Copy.
 pub fn render_vector_diagram_card(
@@ -1309,9 +733,11 @@ pub fn render_vector_diagram_card(
     let cached = rasterize_svg_cached(svg_source, th, svg_renderer)?;
     let max_w = 720.0f32;
     let max_h = 380.0f32;
+    // It comes at twice its size. The letters of a diagram are as large as the text around it.
+    let largest = if matches!(drawing, Drawing::Mermaid(_)) { 0.5 } else { 1.0 };
     let scale = (max_w / cached.width as f32)
         .min(max_h / cached.height as f32)
-        .min(1.0);
+        .min(largest);
     let dw = (cached.width as f32 * scale).max(160.0);
     let dh = (cached.height as f32 * scale).max(64.0);
 
@@ -1598,21 +1024,6 @@ mod tests {
         );
         assert!(looks_like_currency("99 与 "));
         assert!(!looks_like_currency("4 \\times 2"));
-    }
-
-    #[test]
-    fn mermaid_compiles_flowchart_and_sequence_to_valid_svg() {
-        let cfg = KarasConfig::default();
-        let dark = KarasTheme::resolve(&cfg, WindowAppearance::Dark);
-
-        let flow = "flowchart LR\n  A[herdr-core] -->|RPC| B(libghostty-vt)\n  B --> C{GPUI Metal}";
-        let svg = mermaid_to_svg(flow, dark).expect("flowchart svg");
-        assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>"));
-        assert!(svg.contains("herdr-core") && svg.contains("libghostty-vt") && svg.contains("RPC"));
-
-        let seq = "sequenceDiagram\n  User->>Karas: Enter\n  Karas-->>herdr: terminal.send";
-        let ssvg = mermaid_to_svg(seq, dark).expect("sequence svg");
-        assert!(ssvg.contains("User") && ssvg.contains("terminal.send"));
     }
 
     #[test]
