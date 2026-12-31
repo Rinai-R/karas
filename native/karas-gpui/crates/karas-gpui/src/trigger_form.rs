@@ -520,8 +520,6 @@ pub fn render_triggers(triggers: &[Trigger], p: &Shown) -> AnyElement {
         .overflow_hidden()
         .rounded(px(8.0))
         .bg(th.muted)
-        .border_1()
-        .border_color(th.border)
         .children(rows);
     div()
         .flex()
