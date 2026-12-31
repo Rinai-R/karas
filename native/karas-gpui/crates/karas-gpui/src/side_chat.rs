@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -18,13 +19,15 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 
 use crate::mark::Key;
-use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
+use crate::chat_selection::{
+    SelectionSpan, Surface, selectable_plain_text, selection_surface,
+};
 use crate::chat_view::notice_label;
 use crate::components::{KarasTextInput, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{render_overlay_scrollbar, spinning_svg, tooltip_view};
 use crate::rich_media::LightboxItem;
-use crate::selection_bar::{Marked, SelectionAction, render_selection_bar};
+use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::theme::{KarasTheme, font_family, with_alpha};
 
 pub const SIDE_CHAT_W: f32 = 380.0;
@@ -88,7 +91,6 @@ pub struct SideChatCallbacks {
     pub on_promote: Arc<dyn Fn() + 'static>,
     pub on_remove_quote: Arc<dyn Fn(usize) + 'static>,
     pub on_quote_to_main: Arc<dyn Fn() + 'static>,
-    pub on_copy_selection: Arc<dyn Fn() + 'static>,
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_openui_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
@@ -112,7 +114,7 @@ pub struct SideChatProps<'a> {
     pub input: Entity<KarasTextInput>,
     pub scroll: ScrollHandle,
     /// What is selected, and whether its bar is on its way out.
-    pub selection_bar: Option<(&'a Marked, bool)>,
+    pub selection_bar: Option<(&'a Rc<SelectionSpan>, bool)>,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub cb: SideChatCallbacks,
@@ -288,8 +290,6 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
             label: tr(lang, "Quote in main chat", "引用到主会话"),
             run: p.cb.on_quote_to_main.clone(),
         }],
-        ("side-sel-copy", p.cb.on_copy_selection.clone()),
-        lang,
         th,
     );
 

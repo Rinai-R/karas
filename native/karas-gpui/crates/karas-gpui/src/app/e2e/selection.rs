@@ -1,10 +1,11 @@
-//! The bar beside a selection, and what says that something was copied.
+//! The bar beside a selection, and who may copy it.
 use serde_json::json;
 
 use super::diff::{a_change, code, open_panel, turn};
 use super::*;
+use crate::chat_selection::selected_text;
 use crate::components::InputCopy;
-use crate::macos_chrome::ASKED_BY_APP;
+use crate::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
 
 const ANSWER: &str = "A short line.\n\nThe receiver stays simple and needs no buffer. The price is that two good frames were sent twice, which costs a lot on a line that loses many of them, and the longer the line is the more of them are under way when one is lost, so the more are sent again for nothing.\n\n- One point\n- Another point\n- The last point\n\nThe end of it.";
 
@@ -131,7 +132,7 @@ fn the_bar_fits_into_the_panels_beside_the_conversation() {
         select(t, "whatever the order", "whatever the order");
         let view = t.app(|app, _| app.side_scroll.bounds());
         bar(t, view);
-        assert!(t.sees("side-sel-quote") && t.sees("side-sel-copy"));
+        assert!(t.sees("side-sel-quote"));
         t.shot("side");
         t.click("side-close");
         t.run(600);
@@ -143,63 +144,105 @@ fn the_bar_fits_into_the_panels_beside_the_conversation() {
         t.run(400);
         let view = t.app(|app, _| app.reviews.scroll.bounds());
         bar(t, view);
-        assert!(t.sees("diff-sel-comment") && t.sees("diff-sel-copy"));
+        assert!(t.sees("diff-sel-comment"));
         t.shot("changes");
     });
 }
 
+/// Tries every way to copy `text`, which is selected and has the focus if it can have it.
+#[track_caller]
+fn assert_only_the_person_copies(t: &mut E2e, text: &str) {
+    const KEY: Option<bool> = Some(false);
+    const POSTED: Option<bool> = Some(true);
+    let now = Duration::ZERO;
+    let later = Duration::from_millis(1500);
+    for (what, key_is_posted, menu_in_use, since_release, copies) in [
+        ("a tool in the menu bar right after selecting", None, false, now, false),
+        ("the key of a tool right after selecting", POSTED, false, now, false),
+        ("a tool in the menu bar later", None, false, later, true),
+        ("the key of a tool later", POSTED, false, later, true),
+        ("a pick in the menu bar right after selecting", None, true, now, true),
+        ("a pick there with the keyboard", KEY, true, now, true),
+        ("a pick there after a tool pressed a key", POSTED, true, now, true),
+        ("a pick there that no menu told of", None, false, later, true),
+        ("the keyboard right after selecting", KEY, false, now, true),
+    ] {
+        t.window(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into())));
+        COPY_SIGNS.set(Some(CopySigns { key_is_posted, menu_in_use }));
+        RELEASED.set(Some(Instant::now() - since_release));
+        if key_is_posted.is_some() && !menu_in_use {
+            t.keys("cmd-c");
+        } else {
+            // As from the menu bar.
+            t.window(|window, cx| window.dispatch_action(Box::new(InputCopy), cx));
+        }
+        COPY_SIGNS.set(None);
+        t.run(60);
+        assert_eq!(t.clipboard(), if copies { text } else { "before" }, "{what}");
+        assert_eq!(t.app(|app, _| app.status_banner.clone()), None, "{what}");
+    }
+}
+
 #[test]
-fn a_copy_is_told_by_a_check_mark_unless_another_app_asked_for_it() {
+fn a_tool_that_reads_a_selection_leaves_the_clipboard_alone() {
     e2e(answered, |t| {
         t.open_session("t1");
         t.until_text("The end of it.");
-        let told = |t: &mut E2e| t.app(|app, _| app.status_banner.clone());
-        let clear = |t: &mut E2e| t.window(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into())));
-        let pick = |t: &mut E2e| {
-            t.window(|window, cx| window.dispatch_action(Box::new(InputCopy), cx));
-            t.run(60);
-        };
         let view = feed(t);
         t.move_to(view.center(), None);
         t.wheel(5000.0);
+        t.run(300);
+        RELEASED.set(None);
         select(t, "The first short", "The first short");
-        for (n, copy) in [
-            (|t: &mut E2e| t.click("sel-copy")) as fn(&mut E2e),
-            |t| t.keys("cmd-c"),
-            // As from the menu bar.
-            |t| t.window(|window, cx| window.dispatch_action(Box::new(InputCopy), cx)),
-        ].into_iter().enumerate() {
-            clear(t);
-            assert!(!t.sees("selection-copied"));
-            copy(t);
-            t.until("the check mark", |t| t.sees("selection-copied"));
-            assert_eq!((t.clipboard().as_str(), told(t)), ("The first short line.", None), "{n}");
-            t.until("the check mark to go", |t| !t.sees("selection-copied"));
-            assert!(t.sees("selection-bar"));
-        }
+        assert!(RELEASED.get().is_some());
+        assert_only_the_person_copies(t, "The first short line.");
+        assert!(t.sees("selection-bar"));
+        // Also one that ends outside of the window.
+        RELEASED.set(None);
+        let from = t.text_bounds("The first short").center();
+        t.drag(from, point(view.center().x, px(950.0)));
+        assert!(RELEASED.get().is_some());
+        t.keys("escape");
 
-        // A tool that reads the selection gets it, and nothing says so.
-        ASKED_BY_APP.set(true);
-        for by_key in [true, false] {
-            clear(t);
-            if by_key { t.keys("cmd-c") } else { pick(t) }
-            assert_eq!((t.clipboard().as_str(), told(t)), ("The first short line.", None));
-            assert!(!t.sees("selection-copied") && t.sees("selection-bar"));
-        }
-        ASKED_BY_APP.set(false);
+        t.click("composer-input");
+        t.type_text("a draft");
+        t.keys("cmd-a");
+        assert_only_the_person_copies(t, "a draft");
+    });
+}
 
-        // The mark belongs to what was copied, not to what is selected next.
-        t.keys("cmd-c");
-        t.until("the check mark", |t| t.sees("selection-copied"));
-        select(t, "One point", "One point");
-        assert!(!t.sees("selection-copied"));
+#[test]
+fn a_tool_that_reads_the_terminal_leaves_the_clipboard_alone() {
+    e2e(super::terminal::with_screen, |t| {
+        super::terminal::show_terminal(t);
+        super::terminal::print(t, "wide");
+        t.keys("cmd-a");
+        assert_only_the_person_copies(t, "wide");
+    });
+}
 
-        // Where no bar shows, the line above the composer says it.
-        t.move_to(view.center(), None);
-        t.wheel(-5000.0);
-        t.run(200);
+#[test]
+fn a_triple_click_takes_a_line_and_blanks_offer_nothing() {
+    let code = |core: &FakeCore| {
+        let address = core.add_session("omp", "alpha");
+        core.reply(&address, "Run it:\n\n```sh\ncargo check\n    \ncargo test\n```\n");
+    };
+    e2e(code, |t| {
+        t.open_session("t1");
+        let block = t.text_bounds("cargo check");
+        let press = |t: &mut E2e, at: Point<Pixels>| {
+            t.move_to(at, None);
+            for n in 1..=3 {
+                t.press(MouseButton::Left, n);
+                t.release(MouseButton::Left, n);
+            }
+            t.run(300);
+        };
+        press(t, point(block.left() + px(20.0), block.bottom() - px(8.0)));
+        assert_eq!(selected_text().as_deref(), Some("cargo test"));
+        assert!(t.sees("selection-bar"));
+        press(t, point(block.left() + px(8.0), block.center().y));
+        assert_eq!(selected_text().as_deref(), Some("    "));
         assert!(!t.sees("selection-bar"));
-        t.keys("cmd-c");
-        assert_eq!((t.clipboard().as_str(), told(t).as_deref()), ("One point", Some("Copied selection")));
     });
 }

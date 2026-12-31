@@ -4,6 +4,9 @@
 //! - Native file picker dialog (NSOpenPanel) for Bot avatars and composer attachments
 //! - Window screenshot capture via macOS `screencapture` / CGWindowID for real Metal GPU verification
 
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
 #[cfg(target_os = "macos")]
 mod imp {
     use std::cell::Cell;
@@ -13,12 +16,10 @@ mod imp {
 
     use block2::RcBlock;
     use objc2::rc::Retained;
-    use objc2_core_graphics::{
-        CGEvent, CGEventField, CGEventSource, CGEventSourceStateID, CGEventType,
-    };
+    use objc2_core_graphics::{CGEvent, CGEventField};
     use objc2::{AnyThread, MainThreadMarker};
     use objc2_app_kit::{
-        NSApplication, NSEvent, NSEventType, NSImage, NSMenuDidBeginTrackingNotification,
+        NSApplication, NSEventType, NSImage, NSMenuDidBeginTrackingNotification,
         NSMenuDidEndTrackingNotification, NSStatusBar, NSStatusItem,
     };
     use objc2_foundation::{NSData, NSNotification, NSNotificationCenter, NSSize, NSString};
@@ -83,35 +84,12 @@ mod imp {
         tile.setBadgeLabel(label.map(|label| NSString::from_str(&label)).as_deref());
     }
 
-    /// Whether the ⌘C being handled comes from a selection toolbar such as Feishu's. Those
-    /// press it themselves to read what was just selected, which would also replace the
-    /// clipboard. Keys from a keyboard have no source process.
-    pub fn is_toolbar_copy() -> bool {
-        const AFTER_SELECTING_SECS: f64 = 1.0;
-        let Some(mtm) = MainThreadMarker::new() else {
-            return false;
-        };
-        let event = NSApplication::sharedApplication(mtm).currentEvent();
-        let since_release = CGEventSource::seconds_since_last_event_type(
-            CGEventSourceStateID::HIDSystemState,
-            CGEventType::LeftMouseUp,
-        );
-        event.is_some_and(|event| is_posted(&event)) && since_release < AFTER_SELECTING_SECS
-    }
-
-    /// Whether another process made this key press. Those of a keyboard have no source process.
-    fn is_posted(event: &NSEvent) -> bool {
-        let event = event.CGEvent();
-        let source = CGEventField::EventSourceUnixProcessID;
-        CGEvent::integer_value_field(event.as_deref(), source) != 0
-    }
-
     thread_local! {
         static MENU_IS_OPEN: Cell<bool> = const { Cell::new(false) };
         static MENU_CLOSED: Cell<Option<Instant>> = const { Cell::new(None) };
     }
 
-    /// Notes when a menu is open, for [`is_asked_by_app`].
+    /// Notes when a menu is open, for [`copy_signs`].
     pub fn watch_menus() {
         let center = NSNotificationCenter::defaultCenter();
         let opened = RcBlock::new(|_: NonNull<NSNotification>| MENU_IS_OPEN.set(true));
@@ -130,21 +108,17 @@ mod imp {
         }
     }
 
-    /// Whether the copy being handled was asked for by another app, not by the person. Feishu's
-    /// selection toolbar presses Copy in the menu bar through accessibility, which opens no menu,
-    /// and ⌘C only if that fails.
-    pub fn is_asked_by_app() -> bool {
-        const AFTER_CLOSING: Duration = Duration::from_secs(1);
-        let Some(mtm) = MainThreadMarker::new() else {
-            return false;
-        };
-        match NSApplication::sharedApplication(mtm).currentEvent() {
-            Some(event) if event.r#type() == NSEventType::KeyDown => is_posted(&event),
-            _ => {
-                let closed = MENU_CLOSED.get().is_some_and(|at| at.elapsed() < AFTER_CLOSING);
-                !MENU_IS_OPEN.get() && !closed
-            }
-        }
+    /// Those of the copy being handled.
+    pub fn copy_signs() -> Option<super::CopySigns> {
+        let event = NSApplication::sharedApplication(MainThreadMarker::new()?).currentEvent();
+        let key = event.filter(|event| event.r#type() == NSEventType::KeyDown);
+        let source = CGEventField::EventSourceUnixProcessID;
+        let closed = MENU_CLOSED.get().is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+        Some(super::CopySigns {
+            key_is_posted: key
+                .map(|key| CGEvent::integer_value_field(key.CGEvent().as_deref(), source) != 0),
+            menu_in_use: MENU_IS_OPEN.get() || closed,
+        })
     }
 }
 
@@ -153,28 +127,54 @@ mod imp {
     pub fn install_dock_and_tray_icons() {}
     pub fn open_external_path(_path: &str) {}
     pub fn set_dock_badge(_count: usize) {}
-    pub fn is_toolbar_copy() -> bool {
-        false
-    }
     pub fn watch_menus() {}
-    pub fn is_asked_by_app() -> bool {
-        false
+    pub fn copy_signs() -> Option<super::CopySigns> {
+        None
     }
 }
 
-#[cfg(not(test))]
-pub use imp::is_asked_by_app;
-pub use imp::{
-    install_dock_and_tray_icons, is_toolbar_copy, open_external_path, set_dock_badge, watch_menus,
-};
+pub use imp::{install_dock_and_tray_icons, open_external_path, set_dock_badge, watch_menus};
+
+/// What tells who asked for a copy.
+#[derive(Clone, Copy)]
+pub struct CopySigns {
+    /// `None` if it wasn't a key. Those of a keyboard have no source process.
+    pub key_is_posted: Option<bool>,
+    /// A menu is open, or was a moment ago.
+    pub menu_in_use: bool,
+}
+
+thread_local! {
+    /// When the window last got a release of the left mouse button. It gets none of those in menus.
+    pub static RELEASED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Whether the copy being handled comes from a selection toolbar such as Feishu's, which reads what
+/// was just selected that way and would replace the clipboard. It presses Copy in the menu bar
+/// through accessibility, which opens no menu, and ⌘C if that fails.
+pub fn is_toolbar_copy() -> bool {
+    const AFTER_SELECTING: Duration = Duration::from_secs(1);
+    let signs = imp::copy_signs();
+    #[cfg(test)]
+    let signs = COPY_SIGNS.get().or(signs);
+    let by_app = |signs: CopySigns| signs.key_is_posted.unwrap_or(true) && !signs.menu_in_use;
+    let just_selected = RELEASED.get().is_some_and(|at| at.elapsed() < AFTER_SELECTING);
+    just_selected && signs.is_some_and(by_app)
+}
+
+/// Drops the ⌘C of selection toolbars before anything gets it.
+pub fn ignore_toolbar_keys(cx: &mut gpui::App) {
+    cx.intercept_keystrokes(|event, _, cx| {
+        let ks = &event.keystroke;
+        if ks.key == "c" && ks.modifiers.platform && is_toolbar_copy() {
+            cx.stop_propagation();
+        }
+    })
+    .detach();
+}
 
 #[cfg(test)]
 thread_local! {
     /// Tests have no events of macOS.
-    pub static ASKED_BY_APP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-#[cfg(test)]
-pub fn is_asked_by_app() -> bool {
-    ASKED_BY_APP.get() || imp::is_asked_by_app()
+    pub static COPY_SIGNS: Cell<Option<CopySigns>> = const { Cell::new(None) };
 }

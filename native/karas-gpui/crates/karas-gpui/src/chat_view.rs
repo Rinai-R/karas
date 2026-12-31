@@ -454,7 +454,6 @@ pub struct ChatBodyCallbacks {
     pub on_quote_message: Arc<dyn Fn(String) + 'static>,
     pub on_quote_selection: Arc<dyn Fn() + 'static>,
     pub on_side_chat_selection: Arc<dyn Fn() + 'static>,
-    pub on_copy_selection: Arc<dyn Fn() + 'static>,
     pub on_resend_message: Arc<dyn Fn(String) + 'static>,
     pub on_wheel_up: Arc<dyn Fn() + 'static>,
     pub on_drop_paths: Arc<dyn Fn(Vec<PathBuf>) + 'static>,
@@ -2260,8 +2259,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 run: p.cb.on_side_chat_selection.clone(),
             },
         ],
-        ("sel-copy", p.cb.on_copy_selection.clone()),
-        lang,
         th,
     );
     div()

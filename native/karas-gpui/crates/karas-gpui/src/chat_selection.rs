@@ -271,8 +271,6 @@ struct ChatSelection {
     painting: Surface,
     walk: Walk,
     selected: Option<Selected>,
-    /// How many times something was selected.
-    count: usize,
     dragging: bool,
     /// Where each surface's scrolled content started (window y) when it last painted.
     content_top: [Pixels; 3],
@@ -289,7 +287,6 @@ thread_local! {
             painting: Surface::Main,
             walk: Walk::Before,
             selected: None,
-            count: 0,
             dragging: false,
             content_top: [Pixels::ZERO; 3],
             message: None,
@@ -341,7 +338,6 @@ impl ChatSelection {
         let Some(run) = hovered else {
             return self.selected.take().is_some();
         };
-        self.count += 1;
         let idx = run.index_at(ev.position, ev.click_count != 2);
         let at = |idx| Endpoint {
             key: run.key.clone(),
@@ -358,9 +354,8 @@ impl ChatSelection {
         let (range, dragging) = match ev.click_count {
             0 | 1 => (idx..idx, true),
             2 => (word_range_at(&run.text, idx), false),
-            // There a run is a whole file.
-            _ if surface == Surface::Changes => (line_range_at(&run.text, idx), false),
-            _ => (0..run.text.len(), false),
+            // A run may be a whole file or a block of code.
+            _ => (line_range_at(&run.text, idx), false),
         };
         self.selected = Some(Selected {
             surface,
@@ -527,12 +522,8 @@ impl SelectionSpan {
     }
 }
 
-/// Tells one selection from the next.
-pub fn selection_id() -> usize {
-    with_selection(|s| s.count)
-}
-
 /// `view` is where the feed is seen in the window.
+/// `None` also for one of nothing but blanks.
 pub fn selection_span(surface: Surface, view: Bounds<Pixels>) -> Option<SelectionSpan> {
     with_selection(|s| {
         if s.dragging || s.selected.as_ref()?.surface != surface {
@@ -540,6 +531,12 @@ pub fn selection_span(surface: Surface, view: Bounds<Pixels>) -> Option<Selectio
         }
         let content = point(view.left(), s.content_top[surface as usize]);
         let runs = s.selected_runs();
+        let blank = |(run, range): &(&Run, Range<usize>)| {
+            run.text.get(range.clone()).is_none_or(|text| text.trim().is_empty())
+        };
+        if runs.iter().all(blank) {
+            return None;
+        }
         let (first, from) = runs.first()?;
         let (last, to) = runs.last()?;
         // Either may lie between two parts.

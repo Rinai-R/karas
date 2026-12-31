@@ -6,15 +6,14 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, CursorStyle, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, LayoutId, Pixels, Point, ScrollHandle, Size, StyleRefinement, Window, div,
-    point, prelude::*, px, size,
+    InspectorElementId, LayoutId, Pixels, Point, ScrollHandle, Size, Window, div, point,
+    prelude::*, px, size,
 };
-use karas_core::i18n::{Lang, tr};
 
-use crate::chat_selection::{SelectionSpan, Surface, selection_span};
+use crate::chat_selection::SelectionSpan;
 use crate::components::{floating, svg_icon};
 use crate::mark::Key;
-use crate::motion::{come_and_go, tooltip_view};
+use crate::motion::come_and_go;
 use crate::theme::{KarasTheme, with_alpha};
 
 /// Little more than a line of text, to fit beside one without touching those around it.
@@ -23,18 +22,6 @@ const BAR_H: f32 = 28.0;
 const GAP: f32 = 7.0;
 /// Between the bar and the edges of the view.
 const MARGIN: f32 = 8.0;
-
-/// What a bar belongs to, and whether that was just copied.
-pub struct Marked {
-    pub span: Rc<SelectionSpan>,
-    pub copied: bool,
-}
-
-/// `None` while nothing is selected in `surface`.
-pub fn marked_in(surface: Surface, scroll: &ScrollHandle, copied: bool) -> Option<Marked> {
-    let span = selection_span(surface, scroll.bounds())?;
-    Some(Marked { span: Rc::new(span), copied })
-}
 
 /// One action of the bar.
 pub struct SelectionAction {
@@ -45,20 +32,20 @@ pub struct SelectionAction {
 }
 
 /// The bar beside what is `shown` as selected in what `scroll` tracks, and whether it is on its way
-/// out. The first of the `actions` leads, and copying comes last. Must be a child of the element
-/// that scrolls: it moves with the text.
+/// out. The first of the `actions` leads. Must be a child of the element that scrolls: it moves with
+/// the text.
 pub fn render_selection_bar(
-    shown: Option<(&Marked, bool)>,
+    shown: Option<(&Rc<SelectionSpan>, bool)>,
     scroll: &ScrollHandle,
     actions: Vec<SelectionAction>,
-    copy: (&'static str, Arc<dyn Fn() + 'static>),
-    lang: Lang,
     th: KarasTheme,
 ) -> Option<AnyElement> {
-    let (marked, gone) = shown?;
-    let button = |id: &'static str, run: Arc<dyn Fn() + 'static>| {
+    let (span, gone) = shown?;
+    let (tint, more) = if th.dark { (0.2, 0.32) } else { (0.13, 0.22) };
+    let actions = actions.into_iter().enumerate().map(|(n, action)| {
+        let (leads, run) = (n == 0, action.run);
         div()
-            .key(id)
+            .key(action.id)
             .h_full()
             .px(px(8.0))
             .rounded(px(6.0))
@@ -69,38 +56,20 @@ pub fn render_selection_bar(
             .text_size(px(12.5))
             .text_color(th.fg)
             .whitespace_nowrap()
+            .map(|d| match leads {
+                true => d
+                    .bg(with_alpha(th.primary, tint))
+                    .hover(move |s| s.bg(with_alpha(th.primary, more))),
+                false => d.hover(move |s| s.bg(with_alpha(th.fg, 0.09))),
+            })
             .active(|s| s.opacity(0.72))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 run();
             })
-    };
-    let (tint, more) = if th.dark { (0.2, 0.32) } else { (0.13, 0.22) };
-    let quiet = move |s: StyleRefinement| s.bg(with_alpha(th.fg, 0.09));
-    let alone = actions.is_empty();
-    let actions = actions.into_iter().enumerate().map(|(n, action)| {
-        let leads = n == 0;
-        button(action.id, action.run)
-            .map(|d| match leads {
-                true => d
-                    .bg(with_alpha(th.primary, tint))
-                    .hover(move |s| s.bg(with_alpha(th.primary, more))),
-                false => d.hover(quiet),
-            })
             .child(svg_icon(action.icon, 13.5, if leads { th.primary } else { th.muted_fg }))
             .child(action.label)
     });
-    let (id, run) = copy;
-    let label = tr(lang, "Copy", "复制");
-    let icon = match marked.copied {
-        true => div().key("selection-copied").child(svg_icon("icons/check.svg", 13.5, th.success)),
-        false => div().key("selection-copy").child(svg_icon("icons/copy.svg", 13.5, th.muted_fg)),
-    };
-    let copy = button(id, run).hover(quiet).child(icon).map(|d| match alone {
-        true => d.child(label),
-        false => d.tooltip(tooltip_view(label, Some("⌘C"), th)),
-    });
-    let line = div().w(px(1.0)).h(px(14.0)).mx(px(2.0)).bg(with_alpha(th.fg, 0.14));
     // That of a menu would darken the lines around it.
     let shade = gpui::hsla(0.0, 0.0, 0.0, if th.dark { 0.34 } else { 0.12 });
     let shade = BoxShadow::new(px(0.0), px(2.0), shade).blur_radius(px(7.0));
@@ -116,13 +85,11 @@ pub fn render_selection_bar(
         .flex()
         .items_center()
         .gap(px(2.0))
-        .children(actions)
-        .when(!alone, |d| d.child(line))
-        .child(copy);
+        .children(actions);
     let bar = come_and_go("selection-bar-anim", gone, 4.0, bar);
     Some(
         Beside {
-            span: marked.span.clone(),
+            span: span.clone(),
             scroll: scroll.clone(),
             bar: div().absolute().top_0().left_0().child(bar).into_any_element(),
         }

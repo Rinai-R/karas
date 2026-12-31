@@ -22,7 +22,7 @@ use karas_core::watch::{Watch, watch};
 use futures::StreamExt;
 
 use super::{KarasApp, Origin, defer_app, defer_win};
-use crate::chat_selection::{clear_selection, selected_text, selection_id};
+use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::is_model_selected;
 use crate::motion::{HDS_SPRING, Inert, REVEAL_CLOSE};
 use crate::side_chat::{
@@ -38,8 +38,6 @@ const GATHER: Duration = Duration::from_millis(60);
 const COMMANDS_EVERY: Duration = Duration::from_millis(120);
 /// How long after it stopped an agent may still write its last lines.
 const LAST_LINES: i64 = 8000;
-/// How long the bar beside a selection says that it was copied.
-const COPIED: Duration = Duration::from_millis(1600);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FeedSlot {
@@ -461,48 +459,12 @@ impl KarasApp {
         cx.notify();
     }
 
-    /// Copies what is selected, if anything is. `tells` says so for a moment.
-    pub(super) fn copy_selection(&mut self, tells: bool, cx: &mut Context<Self>) -> bool {
+    pub(super) fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(text) = selected_text() else {
             return false;
         };
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        if !tells {
-            return true;
-        }
-        if self.is_selection_in_view() {
-            let moment = cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(COPIED).await;
-                let _ = this.update(cx, |app, cx| {
-                    app.copied = None;
-                    cx.notify();
-                });
-            });
-            self.copied = Some((selection_id(), moment));
-            cx.notify();
-        } else {
-            let copied = tr(self.lang, "Copied selection", "已复制选中内容").to_string();
-            self.flash_banner(copied, cx);
-        }
         true
-    }
-
-    /// Whether the bar beside what is selected can be seen.
-    fn is_selection_in_view(&self) -> bool {
-        let here = &self.exits.here;
-        let changes = here.change_selection.shown().map(|((marked, _), gone)| (marked, gone));
-        [
-            (here.selection.shown(), &self.chat_scroll_handle),
-            (here.side_selection.shown(), &self.side_scroll),
-            (changes, &self.reviews.scroll),
-        ]
-        .into_iter()
-        .any(|(shown, scroll)| {
-            shown.is_some_and(|(marked, gone)| {
-                let (above, view) = (scroll.offset().y, scroll.bounds().size.height);
-                !gone && marked.span.end.y + above > px(0.0) && marked.span.start.y + above < view
-            })
-        })
     }
 
     /// Puts an already quoted `block` below what is typed in the composer, to write about it there.
@@ -771,9 +733,6 @@ impl KarasApp {
                 on_restart: act(|a, cx| a.restart_side_chat(cx)),
                 on_promote: act(|a, cx| a.promote_side_chat(cx)),
                 on_quote_to_main: act_win(|a, window, cx| a.quote_selection(window, cx)),
-                on_copy_selection: act(|a, cx| {
-                    a.copy_selection(true, cx);
-                }),
                 on_remove_quote: {
                     let (entity, acx) = (entity.clone(), acx.clone());
                     Arc::new(move |idx| {

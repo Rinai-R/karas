@@ -16,7 +16,7 @@ use crate::chat_view::header_icon_btn;
 use crate::column::ColumnDrag;
 use crate::command::{Command, Run};
 use crate::components::{InputCopy, InputPaste};
-use crate::macos_chrome::is_asked_by_app;
+use crate::macos_chrome::{RELEASED, is_toolbar_copy};
 use crate::mark::Key;
 use crate::motion::{REVEAL_CLOSE, tooltip_view, with_fold};
 use crate::side_chat::SIDE_CHAT_W;
@@ -118,9 +118,22 @@ impl Render for KarasApp {
             .on_action(cx.listener(|this, Run(command): &Run, window, cx| {
                 this.run(*command, window, cx);
             }))
+            // Wherever it is, also outside of the window.
+            .capture_any_mouse_up(|up, _, _| {
+                if up.button == MouseButton::Left {
+                    RELEASED.set(Some(Instant::now()));
+                }
+            })
+            .on_mouse_up_out(MouseButton::Left, |_, _, _| RELEASED.set(Some(Instant::now())))
+            // Before a text field or the terminal gets it.
+            .capture_action(|_: &InputCopy, _, cx| {
+                if is_toolbar_copy() {
+                    cx.stop_propagation();
+                }
+            })
             // Picked in the menu bar while no text field has the focus.
             .on_action(cx.listener(|this, _: &InputCopy, _, cx| {
-                this.copy_selection(!is_asked_by_app(), cx);
+                this.copy_selection(cx);
             }))
             .on_action(cx.listener(|this, _: &InputPaste, window, cx| {
                 this.paste_into_main_input(window, cx);
