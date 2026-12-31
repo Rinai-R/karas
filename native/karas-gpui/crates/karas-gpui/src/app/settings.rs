@@ -86,14 +86,7 @@ impl KarasApp {
                 tr(lang, "Optional default instructions…", "可选默认指令…"),
             ),
             (&self.chat_find_input, tr(lang, "Find in conversation…", "在会话中查找…")),
-            (
-                &self.palette_input,
-                tr(
-                    lang,
-                    "Jump to session, bot, theme, or action…",
-                    "快速跳转会话、机器人、主题或命令…",
-                ),
-            ),
+            (&self.palette_input, self.palette_hint()),
         ] {
             input.update(cx, |i, _| i.placeholder = text.into());
         }
@@ -197,7 +190,7 @@ impl KarasApp {
             && self.workspace_mtime != Some(mt)
         {
             match load_workspace() {
-                Ok((wf, mtime)) => self.take_workspace(wf, mtime),
+                Ok((wf, mtime)) => self.take_workspace(wf, mtime, cx),
                 Err(err) => {
                     // What was read last stays until the file is fixed.
                     self.workspace_mtime = Some(mt);

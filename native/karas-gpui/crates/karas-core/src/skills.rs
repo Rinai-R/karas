@@ -84,7 +84,9 @@ pub(crate) fn bot_note(on: &SkillsConfig) -> Option<String> {
          replace them: the user can't see those.\n\
          - Start independent work at the same time, each in a git worktree you make for it. What \
          follows from earlier work goes to the worker that knows it: `hc send <terminal> '<text>'` \
-         (it doesn't read stdin).\n\
+         (it doesn't read stdin). One that was quiet for long is archived: when the user names one \
+         you don't see, or work goes on that one did, look with `{karas} workspace archived` and \
+         have it go on with `{karas} workspace wake <id> - <<'EOF'`, the task and `EOF`.\n\
          - A worker knows nothing of this conversation. Tell it the goal, what you know, what to \
          change and what to leave alone, the limits, and what proves that it is done.\n\
          - Then say what you started and end your turn. A report wakes you, so don't wait or poll.\n\

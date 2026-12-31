@@ -31,6 +31,7 @@ use karas_core::workspace::{
     update_workspace, workspace_path,
 };
 
+mod archive;
 mod commands;
 mod composer;
 pub mod core_host;
@@ -51,6 +52,7 @@ mod triggers;
 pub mod updates;
 mod view;
 
+use archive::ArchiveState;
 use composer::DictationRun;
 use core_host::CoreHost;
 use exits::Exits;
@@ -263,6 +265,7 @@ pub struct KarasApp {
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
     triggers: TriggersState,
+    archive: ArchiveState,
     phones: PhonesState,
     core: CoreHost,
     update: updates::Update,
@@ -556,6 +559,7 @@ impl KarasApp {
         .detach();
         let phones = PhonesState::new(&theme, window, cx);
         let triggers = TriggersState::new(&theme, cx);
+        let archive = ArchiveState::default();
         let (outbox, outbox_events) = Outbox::open();
         let mut app = Self {
             focus_handle: cx.focus_handle(),
@@ -690,6 +694,7 @@ impl KarasApp {
             side_input,
             topics: TopicsState::new(topic_input),
             triggers,
+            archive,
             phones,
             _bg_tasks: Vec::new(),
         };
@@ -726,6 +731,7 @@ impl KarasApp {
 
         app.start_watching(outbox_events, cx);
         app.follow_triggers(cx);
+        app.follow_archive(cx);
         app.keep_up_to_date(cx);
         app.reach_paired_phones(cx);
 
@@ -907,7 +913,7 @@ impl KarasApp {
 
     fn active_pane(&self) -> Option<&HerdrPane> {
         let id = self.active_pane_id.as_deref()?;
-        self.sessions.snapshot().panes.iter().find(|p| p.id == id)
+        self.sessions.snapshot().panes.iter().chain(&self.archive.open).find(|p| p.id == id)
     }
 
     /// Stands in for the session of the open bot until its first message starts one.
@@ -1006,12 +1012,14 @@ impl KarasApp {
         self.partition.owned_panes.extend(in_topics);
     }
 
-    fn take_workspace(&mut self, wf: KarasWorkspaceFile, mtime: Option<SystemTime>) {
+    fn take_workspace(&mut self, wf: KarasWorkspaceFile, mtime: Option<SystemTime>, cx: &mut Context<Self>) {
         self.workspace = wf;
         self.workspace_mtime = mtime;
         self.sessions.arrange(&self.workspace.workspaces);
         self.drop_gone_workspace();
         self.recompute_partition();
+        self.follow_open_archived(cx);
+        self.heed_archive_asks(cx);
     }
 
     /// Changes `workspace.json`; `false` if that failed, which it says.
@@ -1026,7 +1034,7 @@ impl KarasApp {
         });
         match changed {
             Ok((wf, mtime, ())) => {
-                self.take_workspace(wf, mtime);
+                self.take_workspace(wf, mtime, cx);
                 true
             }
             Err(err) => {
@@ -1099,6 +1107,7 @@ impl KarasApp {
         set_dock_badge(panes.iter().filter(|p| pane_needs_attention(p)).count());
         self.drop_gone_workspace();
         self.recompute_partition();
+        self.follow_open_archived(cx);
         self.leave_gone_session(cx);
         // An agent started or left in the open terminal changes what is shown.
         self.sync_terminal(cx);
@@ -1107,7 +1116,7 @@ impl KarasApp {
     /// Opens another session if the open one isn't there anymore.
     fn leave_gone_session(&mut self, cx: &mut Context<Self>) {
         let gone = match &self.active_pane_id {
-            Some(cur) => !self.sessions.snapshot().panes.iter().any(|p| &p.id == cur),
+            Some(_) => self.active_pane().is_none(),
             None => self.active_bot_id.is_none(),
         };
         if gone {
@@ -1426,7 +1435,7 @@ impl KarasApp {
         }
         match self.active_pane() {
             // Nothing runs in its terminal anymore.
-            Some(pane) if pane.ended.is_some() => ActiveSurface::Chat,
+            Some(pane) if pane.ended.is_some() || !pane.away.is_empty() => ActiveSurface::Chat,
             Some(pane) if !pane.has_agent() => ActiveSurface::Terminal,
             Some(_) => self.surface,
             None => ActiveSurface::Chat,
@@ -1445,7 +1454,7 @@ impl KarasApp {
     }
 
     fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_pane().is_some_and(|p| !p.has_agent() || p.ended.is_some()) {
+        if self.active_pane().is_some_and(|p| !p.has_agent() || p.ended.is_some()) || !self.is_awake(cx) {
             return;
         }
         self.surface = surface;

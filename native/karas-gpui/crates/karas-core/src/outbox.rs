@@ -431,6 +431,11 @@ impl Outbox {
         self.0.trouble.as_ref()
     }
 
+    /// Whether this is the Karas whose queue is kept, of several that are open with the same folder.
+    pub fn is_kept(&self) -> bool {
+        self.0._lock.is_some()
+    }
+
     /// Hears what herdr-core tells.
     pub fn take(&self, update: &Update) {
         let mut state = self.0.state.lock();
@@ -1248,6 +1253,8 @@ pub(crate) mod tests {
         first.post("t1", message("a", "hello")).unwrap();
         let second = fake.open();
         assert!(second.trouble().is_some() && texts(&second).is_empty());
+        // Which of them may archive goes by that, too.
+        assert!(first.is_kept() && !second.is_kept());
         second.post("t1", message("b", "from the second")).unwrap();
         close(second);
         let kept = fs::read_to_string(fake.dir.join(FILE)).unwrap();

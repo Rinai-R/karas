@@ -44,6 +44,7 @@ impl AssetSource for KarasAssets {
             "panel-left",
             "panel-right",
             "message-square",
+            "archive",
             "bot",
             "refresh-cw",
             "chevron-left",

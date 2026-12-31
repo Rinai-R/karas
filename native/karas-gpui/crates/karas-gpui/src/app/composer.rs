@@ -123,7 +123,7 @@ impl KarasApp {
     /// Attaches these files, once they are on the machine of the open session.
     pub(super) fn attach_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let client = self.herdr.clone();
-        let address = self.active_pane().map(|p| p.address.clone());
+        let address = self.active_pane().filter(|p| p.away.is_empty()).map(|p| p.address.clone());
         let (key, edited) = (self.composer_key(), self.edited().map(str::to_string));
         cx.spawn(async move |this, cx| {
             let upload = move |local: PathBuf| {
@@ -250,6 +250,9 @@ impl KarasApp {
     }
 
     pub(super) fn send_slash_command(&mut self, cmd: String, cx: &mut Context<Self>) {
+        if !self.is_awake(cx) {
+            return;
+        }
         let Some(pane) = self.active_pane().cloned() else {
             return;
         };

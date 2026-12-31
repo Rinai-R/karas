@@ -426,6 +426,7 @@ impl KarasApp {
                     scroll: self.palette_scroll.clone(),
                     items: &filtered,
                     selected_idx: self.palette_idx,
+                    archived: self.archive.listed.is_some(),
                     theme: th,
                     lang,
                     on_close: cb_app(|a, cx| {
