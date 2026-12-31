@@ -59,8 +59,7 @@ pub struct SelectionAction {
 }
 
 /// The bar where the mouse left what is `shown` as selected in what `scroll` tracks, and whether it
-/// is on its way out. The first of the `actions` leads. Must be a child of the element that scrolls:
-/// it moves with the text.
+/// is on its way out. Must be a child of the element that scrolls: it moves with the text.
 pub fn render_selection_bar(
     shown: Option<(&Rc<SelectionEnd>, bool)>,
     scroll: &ScrollHandle,
@@ -68,14 +67,13 @@ pub fn render_selection_bar(
     th: KarasTheme,
 ) -> Option<AnyElement> {
     let (end, gone) = shown?;
-    let (tint, more) = if th.dark { (0.2, 0.32) } else { (0.13, 0.22) };
-    let actions = actions.into_iter().enumerate().map(|(n, action)| {
-        let (leads, run) = (n == 0, action.run);
+    let actions = actions.into_iter().map(|action| {
+        let run = action.run;
         div()
             .key(action.id)
             .h_full()
             .px(px(8.0))
-            .rounded(px(6.0))
+            .rounded(px(5.0))
             .flex()
             .items_center()
             .gap(px(6.0))
@@ -83,18 +81,13 @@ pub fn render_selection_bar(
             .text_size(px(12.5))
             .text_color(th.fg)
             .whitespace_nowrap()
-            .map(|d| match leads {
-                true => d
-                    .bg(with_alpha(th.primary, tint))
-                    .hover(move |s| s.bg(with_alpha(th.primary, more))),
-                false => d.hover(move |s| s.bg(with_alpha(th.fg, 0.09))),
-            })
+            .hover(move |s| s.bg(with_alpha(th.fg, 0.12)))
             .active(|s| s.opacity(0.72))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 run();
             })
-            .child(svg_icon(action.icon, 13.5, if leads { th.primary } else { th.muted_fg }))
+            .child(svg_icon(action.icon, 13.5, th.muted_fg))
             .child(action.label)
     });
     // That of a menu would darken the lines around it.
