@@ -22,6 +22,7 @@ use karas_core::openui::resolve_image_path;
 use crate::components::word_range_at;
 use crate::fade::faded;
 use crate::macos_chrome::open_external_path;
+use crate::selection_bar::Side;
 use crate::theme::{KarasTheme, with_alpha};
 
 /// The feed a run belongs to. A selection never crosses from one feed into another.
@@ -44,6 +45,25 @@ struct Selected {
     surface: Surface,
     anchor: Endpoint,
     head: Endpoint,
+    pressed: Spot,
+    /// Once the button is.
+    let_go: Option<LetGo>,
+}
+
+/// A line of text the mouse was on, or as much around the mouse where there is none.
+struct Spot {
+    key: SharedString,
+    /// From the top of its run, which had this `width`.
+    line: Range<Pixels>,
+    width: Pixels,
+}
+
+struct LetGo {
+    at: Spot,
+    /// From the left of its run.
+    x: Pixels,
+    /// Kept while it is scrolled, for as long as there is room.
+    side: Side,
 }
 
 impl Selected {
@@ -103,6 +123,9 @@ pub struct LineNumber {
 
 /// How far numbers are from their lines.
 pub const NUMBER_GAP: f32 = 10.0;
+
+/// Of a line around the mouse where there is no text.
+const HALF_LINE: f32 = 10.0;
 
 /// How wide a digit is in the monospaced font.
 pub fn digit_width(font_size: f32) -> f32 {
@@ -183,36 +206,31 @@ impl Run {
         }
     }
 
-    /// Goes through the letters of each row it is drawn as, of the lines that touch `near`.
-    fn each_row(&self, near: &Range<Pixels>, mut row: impl FnMut(Bounds<Pixels>)) {
-        let Some(body) = &self.body else {
-            return row(self.bounds);
-        };
-        for layout in body.parts.iter().map(|part| &part.layout) {
-            let (bounds, height) = (layout.bounds(), layout.line_height());
-            let mut top = bounds.top();
-            for line in layout.line_layouts() {
-                if top > near.end {
-                    break;
-                }
-                let bottom = top + line.size(height).height;
-                if bottom > near.start {
-                    let whole = &line.unwrapped_layout;
-                    let em = line.font_size();
-                    let baseline = (height + line.ascent() - line.descent()) / 2.0;
-                    let up = baseline - em * 0.88;
-                    let mut from = px(0.0);
-                    let ends = line.wrap_boundaries().iter();
-                    let ends = ends.map(|at| whole.runs[at.run_ix].glyphs[at.glyph_ix].position.x);
-                    for (n, end) in ends.chain([whole.width]).enumerate() {
-                        let at = point(bounds.left(), top + height * n + up);
-                        row(Bounds::new(at, size(end - from, em * 1.12)));
-                        from = end;
-                    }
-                }
-                top = bottom;
-            }
+    fn spot_at(&self, position: Point<Pixels>) -> Spot {
+        let rows = self.body.iter().flat_map(|body| &body.parts).find_map(|part| {
+            let (bounds, height) = (part.layout.bounds(), part.layout.line_height());
+            let rows = ((position.y - bounds.top()) / height).floor();
+            let is_in = position.y >= bounds.top() && position.y < bounds.bottom();
+            is_in.then(|| bounds.top() + height * rows..bounds.top() + height * (rows + 1.0))
+        });
+        let line = rows.unwrap_or(position.y - px(HALF_LINE)..position.y + px(HALF_LINE));
+        let top = self.bounds.top();
+        Spot {
+            key: self.key.clone(),
+            line: line.start - top..line.end - top,
+            width: self.bounds.size.width,
         }
+    }
+
+    fn line_of(&self, spot: &Spot) -> Range<Pixels> {
+        self.bounds.top() + spot.line.start..self.bounds.top() + spot.line.end
+    }
+
+    /// Where the letter at `at` begins, and how high its line is.
+    fn letter_at(&self, at: usize) -> Option<(Point<Pixels>, Pixels)> {
+        let parts = &self.body.as_ref()?.parts;
+        let part = parts.iter().find(|part| part.line_at(at).is_some())?;
+        Some((part.position_of(at)?, part.layout.line_height()))
     }
 }
 
@@ -330,8 +348,37 @@ impl ChatSelection {
         }
     }
 
+    /// Notes where the mouse left the selection, which is done with that.
+    fn let_go(&mut self, position: Point<Pixels>, view: Bounds<Pixels>) {
+        self.dragging = false;
+        let Some(sel) = &self.selected else { return };
+        let position = position.clamp(&view.origin, &view.bottom_right());
+        let Some(run) = self.run(sel.surface, &sel.head.key) else { return };
+        let at = run.spot_at(position);
+        let line = run.line_of(&at);
+        let pressed = self.run(sel.surface, &sel.pressed.key).map(|run| run.line_of(&sel.pressed));
+        // On in the direction of the drag, so as not to cover what was just selected.
+        let went_down = pressed.is_some_and(|from| line.start >= from.end - px(1.0));
+        let side = if went_down { Side::Below } else { Side::Above };
+        let side = side.with_room(&line, &(view.top()..view.bottom()));
+        let let_go = LetGo { at, x: position.x - run.bounds.left(), side };
+        if let Some(sel) = &mut self.selected {
+            sel.let_go = Some(let_go);
+        }
+    }
+
+    fn run(&self, surface: Surface, key: &SharedString) -> Option<&Run> {
+        self.runs.iter().find(|run| run.surface == surface && run.key == *key)
+    }
+
     /// Returns whether anything changed.
-    fn press(&mut self, surface: Surface, ev: &MouseDownEvent, window: &Window) -> bool {
+    fn press(
+        &mut self,
+        surface: Surface,
+        view: Bounds<Pixels>,
+        ev: &MouseDownEvent,
+        window: &Window,
+    ) -> bool {
         let hovered = self.runs.iter().find(|r| {
             r.surface == surface && r.body.as_ref().is_some_and(|b| b.hitbox.is_hovered(window))
         });
@@ -361,14 +408,24 @@ impl ChatSelection {
             surface,
             anchor: at(range.start),
             head: at(range.end),
+            pressed: run.spot_at(ev.position),
+            let_go: None,
         });
         self.dragging = dragging;
+        if !dragging {
+            self.let_go(ev.position, view);
+        }
         true
     }
 
     /// Ends a drag. A plain click selects nothing and returns the link under it.
-    fn release(&mut self, ev: &MouseUpEvent, window: &Window) -> Option<(String, SharedString)> {
-        self.dragging = false;
+    fn release(
+        &mut self,
+        view: Bounds<Pixels>,
+        ev: &MouseUpEvent,
+        window: &Window,
+    ) -> Option<(String, SharedString)> {
+        self.let_go(ev.position, view);
         if self.selected.as_ref().is_some_and(|s| s.anchor != s.head) {
             return None;
         }
@@ -492,84 +549,37 @@ pub fn clear_change_selection(key: Option<&str>) {
     }
 }
 
-/// Where a finished selection is, for placing actions beside it. From the left of the view, and from
-/// the top of what scrolls in it.
-pub struct SelectionSpan {
-    /// The left of its first character, and the bottom of its last line.
-    pub start: Point<Pixels>,
-    pub end: Point<Pixels>,
-    /// All lines of text around it that may be seen, selected or not.
-    pub lines: Vec<TextRow>,
-}
-
-pub struct TextRow {
-    /// Without the room above and below them.
-    pub letters: Bounds<Pixels>,
-    /// At least some of it is.
-    pub selected: bool,
-}
-
-impl SelectionSpan {
-    /// The part of this line that is selected.
-    pub fn marked(&self, line: &TextRow) -> Option<Bounds<Pixels>> {
-        let at = line.letters;
-        let starts = at.top() <= self.start.y + at.size.height;
-        let ends = at.bottom() >= self.end.y - at.size.height;
-        let left = if starts { at.left().max(self.start.x) } else { at.left() };
-        let right = if ends { at.right().min(self.end.x) } else { at.right() };
-        let marked = Bounds::from_corners(point(left, at.top()), point(right, at.bottom()));
-        (line.selected && right > left).then_some(marked)
-    }
+/// Where the mouse left a finished selection, for placing actions there. From the left of the view,
+/// and from the top of what scrolls in it.
+pub struct SelectionEnd {
+    pub x: Pixels,
+    pub line: Range<Pixels>,
+    pub side: Side,
 }
 
 /// `view` is where the feed is seen in the window.
-/// `None` also for one of nothing but blanks.
-pub fn selection_span(surface: Surface, view: Bounds<Pixels>) -> Option<SelectionSpan> {
+/// `None` also for a selection of nothing but blanks.
+pub fn selection_end(surface: Surface, view: Bounds<Pixels>) -> Option<SelectionEnd> {
     with_selection(|s| {
-        if s.dragging || s.selected.as_ref()?.surface != surface {
-            return None;
-        }
-        let content = point(view.left(), s.content_top[surface as usize]);
-        let runs = s.selected_runs();
-        let blank = |(run, range): &(&Run, Range<usize>)| {
+        let sel = s.selected.as_ref().filter(|sel| !s.dragging && sel.surface == surface)?;
+        let let_go = sel.let_go.as_ref()?;
+        let is_blank = |(run, range): &(&Run, Range<usize>)| {
             run.text.get(range.clone()).is_none_or(|text| text.trim().is_empty())
         };
-        if runs.iter().all(blank) {
+        if s.selected_runs().iter().all(is_blank) {
             return None;
         }
-        let (first, from) = runs.first()?;
-        let (last, to) = runs.last()?;
-        // Either may lie between two parts.
-        let start = first
-            .body
-            .as_ref()
-            .and_then(|b| {
-                b.parts.iter().find(|p| p.line_at(from.start).is_some())?.position_of(from.start)
-            })
-            .unwrap_or(first.bounds.origin);
-        let end = last
-            .body
-            .as_ref()
-            .and_then(|b| {
-                let begins = |p: &&Part| p.lines.first().is_some_and(|l| l.shows.start <= to.end);
-                let part = b.parts.iter().rfind(begins)?;
-                let end = part.lines.last()?.shows.end.min(to.end);
-                Some(part.position_of(end)? + point(px(0.0), part.layout.line_height()))
-            })
-            .unwrap_or(last.bounds.bottom_right());
-        // It is scrolled a little further by the time this is used.
-        let near = view.top() - view.size.height..view.bottom() + view.size.height;
-        let mut lines = Vec::new();
-        let on = |run: &Run| run.surface == surface && run.shown.size.height > px(0.0);
-        for run in s.runs.iter().filter(|run| on(run)) {
-            run.each_row(&near, |letters| {
-                let middle = letters.center().y;
-                let selected = middle > start.y && middle < end.y;
-                let letters = Bounds::new(letters.origin - content, letters.size);
-                lines.push(TextRow { letters, selected });
-            });
+        let run = s.run(surface, &let_go.at.key)?;
+        let (mut x, mut line) = (run.bounds.left() + let_go.x, run.line_of(&let_go.at));
+        // The text was wrapped anew, so its line is another one.
+        if run.bounds.size.width != let_go.at.width
+            && let Some((at, height)) = run.letter_at(sel.head.idx)
+        {
+            (x, line) = (at.x, at.y..at.y + height);
         }
-        Some(SelectionSpan { start: start - content, end: end - content, lines })
+        let top = s.content_top[surface as usize];
+        let line = line.start - top..line.end - top;
+        Some(SelectionEnd { x: x - view.left(), line, side: let_go.side })
     })
 }
 
@@ -620,7 +630,7 @@ pub fn selection_surface(
                 if phase == DispatchPhase::Bubble
                     && ev.button == MouseButton::Left
                     && viewport.contains(&ev.position)
-                    && with_selection(|s| s.press(surface, ev, window))
+                    && with_selection(|s| s.press(surface, viewport, ev, window))
                 {
                     window.refresh();
                 }
@@ -638,7 +648,7 @@ pub fn selection_surface(
                     if ev.pressed_button == Some(MouseButton::Left) {
                         s.drag_to(ev.position)
                     } else {
-                        s.dragging = false;
+                        s.let_go(ev.position, viewport);
                         true
                     }
                 });
@@ -653,7 +663,7 @@ pub fn selection_surface(
                 {
                     return;
                 }
-                if let Some((url, cwd)) = with_selection(|s| s.release(ev, window)) {
+                if let Some((url, cwd)) = with_selection(|s| s.release(viewport, ev, window)) {
                     match resolve_image_path(&url, &cwd) {
                         Some(local) => open_external_path(&local.to_string_lossy()),
                         None => open_external_path(&url),

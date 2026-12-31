@@ -791,7 +791,7 @@ fn comments_and_what_was_sent_are_there_after_a_restart_until_deleted() {
         t.click_at(line);
         t.bounds("review-comment-input");
         t.type_text("Unfinished");
-        is(t, "idle");
+        // Never idle in between, or the one that waits would go.
         t.core.set("t1", "status", json!({ "state": "blocked", "kind": "question" }));
     };
     e2e_and_again(a_change_by_omp, first, |t| {

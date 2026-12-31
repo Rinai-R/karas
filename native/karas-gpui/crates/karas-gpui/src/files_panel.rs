@@ -22,7 +22,7 @@ use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
 use crate::mark::Key;
 use crate::browser::BrowserPane;
 use crate::chat_selection::{
-    NUMBER_GAP, Part, PartLine, SelectionSpan, Surface, digit_width, selectable_parts,
+    NUMBER_GAP, Part, PartLine, SelectionEnd, Surface, digit_width, selectable_parts,
     selected_change, selection_surface,
 };
 use crate::chat_view::{OpenState, resolve_open};
@@ -609,7 +609,7 @@ pub struct FilesPanelProps<'a> {
     /// There is an agent to write to about a change.
     pub can_review: bool,
     /// What is selected and can be commented on, and whether its bar is on its way out.
-    pub selection_bar: Option<(&'a Rc<SelectionSpan>, bool)>,
+    pub selection_bar: Option<(&'a Rc<SelectionEnd>, bool)>,
     pub review: ReviewProps<'a>,
     /// Of the changes, or what is in their place.
     pub scroll: ScrollHandle,
