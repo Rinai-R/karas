@@ -24,6 +24,38 @@
 //! the structure. `17x3` are three lines from 17 on, and `d` marks code with signs. `sum` is over
 //! all but the white space, which terminals and agents may change. A message that doesn't add up is
 //! shown as it is.
+//!
+//! Notes on pictures go the same way, and never together with comments on code:
+//!
+//! ```text
+//! <karas-review id="4f1c22ab" verdict="comment" shape="1;p:1,2;p:0" sum="9d3f01c7">
+//! Notes on 2 pictures: 3 notes. Their numbers are drawn on the pictures, which come with this.
+//!
+//! Before Friday, please.
+//!
+//! Picture 1: /work/home.png
+//! With the numbers: /files/t1/notes-home.png
+//! 1. Too pale.
+//! 2. …
+//! …
+//! ```
+//!
+//! After `p:` is how many lines each note on a picture has. Without words it has none.
+//!
+//! What is changed about them later is another message, whose `follows` has the id of the first:
+//!
+//! ```text
+//! <karas-review id="77ab01cd" follows="4f1c22ab" verdict="comment" shape="0;c:1x1x1,3x1x-" sum="…">
+//! Changes to my notes: 1 changed, 1 taken back. The others stay as they are.
+//!
+//! Picture 1: /work/home.png
+//! With the numbers: /files/t1/notes-home-2.png
+//! 1. now says: Darker.
+//! Before: Too pale.
+//! 3. is taken back. It said: Why here?
+//! ```
+//!
+//! After `c:` is the number of each, and how many lines it had and has, or `-`.
 
 use std::fmt::Write;
 use std::ops::RangeInclusive;
@@ -95,6 +127,28 @@ pub struct Comment {
     pub text: String,
 }
 
+/// Notes on a picture, which is sent with their numbers drawn on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    /// What it is of: a file, or how a diagram begins.
+    pub name: String,
+    /// The file with the numbers, on the machine of the session.
+    pub sent: String,
+    /// They are numbered through all pictures of a message.
+    pub notes: Vec<String>,
+    /// What is changed about notes that were sent before, in place of new ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
+}
+
+/// One that wasn't there before is new, and one that isn't anymore is taken back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Change {
+    pub number: usize,
+    pub was: Option<String>,
+    pub now: Option<String>,
+}
+
 /// What a review comes to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -144,6 +198,11 @@ pub struct Review {
     #[serde(default)]
     pub opinion: String,
     pub comments: Vec<Comment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<Picture>,
+    /// The notes that this changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<String>,
 }
 
 const OUTDATED: &str = " (as it was, changed since)";
@@ -151,23 +210,54 @@ const REMOVED: &str = " (removed)";
 
 static RE_TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"^<karas-review id="([0-9a-z-]+)" verdict="([a-z]+)" shape="([0-9dx,:;]+)" sum="([0-9a-f]{8})">\s*$"#,
+        r#"^<karas-review id="([0-9a-z-]+)"(?: follows="([0-9a-z-]+)")? verdict="([a-z]+)" shape="([0-9cdpx,:;-]+)" sum="([0-9a-f]{8})">\s*$"#,
     )
     .expect("valid regex")
 });
 
 const END: &str = "</karas-review>";
+const PICTURE_SENT: &str = "With the numbers: ";
+const NO_WORDS: &str = "(see the picture)";
+const NONE_LEFT: &str = "(none are left)";
+const NOW: &str = "now says: ";
+const BEFORE: &str = "Before: ";
+const TAKEN_BACK: &str = "is taken back. It said: ";
+const NEW: &str = "is new: ";
+
+/// What omp leaves in the text for a picture that was pasted before it.
+static RE_PASTED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\[Image #\d+(?:, \d+x\d+)?\]").expect("valid regex"));
 
 impl Review {
     /// There is nothing in it to send. Approving says enough by itself.
     pub fn is_empty(&self) -> bool {
-        self.verdict != Verdict::Approve && self.comments.is_empty() && self.opinion.trim().is_empty()
+        self.verdict != Verdict::Approve
+            && self.comments.is_empty()
+            && self.pictures.is_empty()
+            && self.opinion.trim().is_empty()
+    }
+
+    fn note_count(&self) -> usize {
+        self.pictures.iter().map(|picture| picture.notes.len()).sum()
+    }
+
+    /// How many of its pictures go with it. One of which all notes were taken back doesn't.
+    pub fn sent_pictures(&self) -> usize {
+        self.pictures.iter().filter(|picture| !picture.sent.is_empty()).count()
+    }
+
+    pub fn changes(&self) -> impl Iterator<Item = &Change> {
+        self.pictures.iter().flat_map(|picture| &picture.changes)
     }
 
     /// The first words of it, if there are any.
     pub fn excerpt(&self) -> &str {
-        let comment = self.comments.first().map_or("", |c| &c.text);
-        if self.opinion.is_empty() { comment } else { &self.opinion }
+        let comments = self.comments.iter().map(|c| c.text.as_str());
+        let notes = self.pictures.iter().flat_map(|picture| &picture.notes).map(String::as_str);
+        let changes = self.changes().filter_map(|change| change.now.as_ref().or(change.was.as_ref()));
+        let notes = notes.chain(changes.map(String::as_str));
+        let said = std::iter::once(self.opinion.as_str()).chain(comments).chain(notes);
+        said.into_iter().find(|words| !words.is_empty()).unwrap_or_default()
     }
 
     pub fn file_count(&self) -> usize {
@@ -178,6 +268,12 @@ impl Review {
 
     /// `3 comments · 2 files`
     pub fn summary(&self, lang: Lang) -> String {
+        if self.follows.is_some() {
+            return count_changes(self.changes(), lang);
+        }
+        if !self.pictures.is_empty() {
+            return count_notes(self.note_count(), self.pictures.len(), lang);
+        }
         let (comments, files) = (self.comments.len(), self.file_count());
         if comments == 0 {
             return tr(lang, "No comments", "没有评论").to_string();
@@ -191,8 +287,12 @@ impl Review {
 
     /// What lists show of it in place of the message, as those on a phone do.
     pub fn title(&self, lang: Lang) -> String {
-        let mut title = format!("{} · {}", tr(lang, "Review", "代码评审"), self.verdict.label(lang));
-        if !self.comments.is_empty() {
+        let mut title = match self.pictures.is_empty() {
+            true => format!("{} · {}", tr(lang, "Review", "代码评审"), self.verdict.label(lang)),
+            false if self.follows.is_some() => tr(lang, "Changed notes", "修改了批注").to_string(),
+            false => tr(lang, "Notes", "批注").to_string(),
+        };
+        if !self.comments.is_empty() || !self.pictures.is_empty() {
             let _ = write!(title, " · {}", self.summary(lang));
         }
         let excerpt = self.excerpt();
@@ -211,13 +311,18 @@ impl Review {
     pub fn message(&self) -> String {
         let (body, shape) = self.lay_out();
         let (id, verdict) = (&self.id, self.verdict.name());
-        let sum = checksum(&[id, verdict, &shape, &body]);
+        let follows = self.follows.as_deref().unwrap_or_default();
+        let sum = checksum(&[id, follows, verdict, &shape, &body]);
+        let follows = self.follows.as_ref().map(|id| format!(" follows=\"{id}\"")).unwrap_or_default();
         format!(
-            "<karas-review id=\"{id}\" verdict=\"{verdict}\" shape=\"{shape}\" sum=\"{sum:08x}\">\n{body}\n{END}"
+            "<karas-review id=\"{id}\"{follows} verdict=\"{verdict}\" shape=\"{shape}\" sum=\"{sum:08x}\">\n{body}\n{END}"
         )
     }
 
     fn lay_out(&self) -> (String, String) {
+        if !self.pictures.is_empty() {
+            return self.lay_out_notes();
+        }
         let (comments, files) = (self.comments.len(), self.file_count());
         let many = |n: usize| if n == 1 { "" } else { "s" };
         let mut body = "Review of your changes".to_string();
@@ -243,12 +348,62 @@ impl Review {
         (body, shape)
     }
 
+    fn lay_out_notes(&self) -> (String, String) {
+        let on = match (self.pictures.len(), self.note_count()) {
+            (1, 1) => "a picture: 1 note".to_string(),
+            (1, notes) => format!("a picture: {notes} notes"),
+            (pictures, notes) => format!("{pictures} pictures: {notes} notes"),
+        };
+        let mut body = match self.follows {
+            Some(_) => {
+                let counts = count_changes(self.changes(), Lang::En).replace(" · ", ", ");
+                format!("Changes to my notes: {counts}. The others stay as they are.")
+            }
+            None => format!("Notes on {on}. Their numbers are drawn on the pictures, which come with this."),
+        };
+        let opinion = self.opinion.trim();
+        let mut shape = line_count(opinion).to_string();
+        if !opinion.is_empty() {
+            let _ = write!(body, "\n\n{opinion}");
+        }
+        let mut number = 0;
+        for (at, picture) in self.pictures.iter().enumerate() {
+            let Picture { name, sent, notes, changes } = picture;
+            let sent = if sent.is_empty() { NONE_LEFT } else { sent };
+            let _ = write!(body, "\n\nPicture {}: {name}\n{PICTURE_SENT}{sent}", at + 1);
+            let mut lines = Vec::new();
+            for Change { number, was, now } in changes {
+                let [was, now] = [was, now].map(|words| words.as_deref().map(str::trim));
+                let said = |words: &str| if words.is_empty() { NO_WORDS } else { words }.to_string();
+                let _ = match (was.map(said), now.map(said)) {
+                    (Some(was), Some(now)) => write!(body, "\n{number}. {NOW}{now}\n{BEFORE}{was}"),
+                    (Some(was), None) => write!(body, "\n{number}. {TAKEN_BACK}{was}"),
+                    (None, now) => write!(body, "\n{number}. {NEW}{}", now.unwrap_or_default()),
+                };
+                let count = |words: Option<&str>| words.map_or("-".into(), |words| line_count(words).to_string());
+                lines.push(format!("{number}x{}x{}", count(was), count(now)));
+            }
+            if self.follows.is_some() {
+                let _ = write!(shape, ";c:{}", lines.join(","));
+                continue;
+            }
+            for note in notes.iter().map(|note| note.trim()) {
+                number += 1;
+                let _ = write!(body, "\n{number}. {}", if note.is_empty() { NO_WORDS } else { note });
+                lines.push(line_count(note).to_string());
+            }
+            let _ = write!(shape, ";p:{}", lines.join(","));
+        }
+        (body, shape)
+    }
+
     /// Finds the review that a message is. `raw` begins with its tag; also gives what is after it.
     fn parse(raw: &str) -> Option<(Self, &str)> {
         let (tag, mut rest) = raw.split_once('\n')?;
         let tag = RE_TAG.captures(tag)?;
-        let (id, shape) = (&tag[1], &tag[3]);
-        let verdict = Verdict::ALL.into_iter().find(|verdict| verdict.name() == &tag[2])?;
+        let (id, shape) = (&tag[1], &tag[4]);
+        let follows = tag.get(2).map(|id| id.as_str());
+        let verdict = Verdict::ALL.into_iter().find(|verdict| verdict.name() == &tag[3])?;
         let from = rest;
         let mut next = || {
             let (line, after) = rest.split_once('\n')?;
@@ -259,13 +414,43 @@ impl Review {
         let mut parts = shape.split(';');
         let opinion: usize = parts.next()?.parse().ok()?;
         next()?;
-        let mut review = Self { id: id.to_string(), verdict, ..Self::default() };
+        let follows = follows.map(str::to_string);
+        let mut review = Self { id: id.to_string(), verdict, follows, ..Self::default() };
         if opinion > 0 {
             next()?;
             review.opinion = take_lines(opinion, &mut next)?.join("\n");
         }
+        let mut number = 0;
         for part in parts {
             let (code, text) = part.split_once(':')?;
+            if code == "p" || code == "c" {
+                next()?;
+                let name = next()?.strip_prefix(&format!("Picture {}: ", review.pictures.len() + 1))?;
+                let sent = next()?.strip_prefix(PICTURE_SENT)?;
+                let sent = if sent == NONE_LEFT { "" } else { sent };
+                let mut picture = Picture {
+                    name: name.to_string(),
+                    sent: sent.to_string(),
+                    notes: Vec::new(),
+                    changes: Vec::new(),
+                };
+                if code == "c" {
+                    for change in text.split(',') {
+                        picture.changes.push(Change::parse(change, &mut next)?);
+                    }
+                    review.pictures.push(picture);
+                    continue;
+                }
+                for count in text.split(',') {
+                    number += 1;
+                    let count: usize = count.parse().ok()?;
+                    let note = take_lines(count.max(1), &mut next)?.join("\n");
+                    let note = note.strip_prefix(&format!("{number}. "))?;
+                    picture.notes.push(if count == 0 { String::new() } else { note.to_string() });
+                }
+                review.pictures.push(picture);
+                continue;
+            }
             let numbers = read_numbers(code.strip_prefix('d').unwrap_or(code))?;
             let signs = code.starts_with('d');
             next()?;
@@ -282,15 +467,19 @@ impl Review {
         }
         let body = &from[..from.len() - rest.len()];
         let (end, after) = rest.split_once('\n').unwrap_or((rest, ""));
-        let sum = checksum(&[id, verdict.name(), shape, body]);
-        let adds_up = sum == u32::from_str_radix(&tag[4], 16).ok()?;
+        let sum = checksum(&[id, review.follows.as_deref().unwrap_or_default(), verdict.name(), shape, body]);
+        let adds_up = sum == u32::from_str_radix(&tag[5], 16).ok()?;
         (end.trim_end() == END && adds_up && !review.is_empty()).then_some((review, after))
     }
 
     /// The review in `raw` with what is before and after it, if there is one.
     pub fn find(raw: &str) -> Option<(&str, Self, &str)> {
         let tags = raw.match_indices("<karas-review ").map(|(at, _)| at);
-        let mut whole_lines = tags.filter(|&at| at == 0 || raw.as_bytes()[at - 1] == b'\n');
+        // omp puts a picture that was left in its input before it, and nothing else may be there.
+        let mut whole_lines = tags.filter(|&at| {
+            let line = raw[..at].rfind('\n').map_or(0, |end| end + 1);
+            RE_PASTED.replace_all(&raw[line..at], "").trim().is_empty()
+        });
         whole_lines.find_map(|at| {
             let (review, after) = Self::parse(&raw[at..])?;
             Some((&raw[..at], review, after))
@@ -299,9 +488,91 @@ impl Review {
 
     /// The review that a message Karas itself wrote is.
     pub fn read(message: &str) -> Option<Self> {
-        let (before, review, after) = Self::find(message)?;
-        (before.trim().is_empty() && after.trim().is_empty()).then_some(review)
+        Self::told(message, |around| around.trim().to_string()).map(|(review, _)| review)
     }
+
+    /// The review that a message is, and what the message says without the tag. `strip` takes out
+    /// what a harness adds around it. With other words there someone quotes a review, or wrote them
+    /// in the terminal: that is none, so that they show.
+    pub fn told(message: &str, strip: impl Fn(&str) -> String) -> Option<(Self, String)> {
+        let (before, review, after) = Self::find(message)?;
+        let around = [strip(&RE_PASTED.replace_all(before, "")), strip(after)];
+        let lines = around.iter().flat_map(|around| around.lines());
+        let files: Vec<&str> = lines.map(str::trim).filter(|line| !line.is_empty()).collect();
+        if !files.iter().all(|line| is_file(line)) {
+            return None;
+        }
+        let plain = review.plain();
+        let text = files.into_iter().chain([plain.as_str()]).collect::<Vec<_>>().join("\n");
+        Some((review, text))
+    }
+
+    /// The files that went with it, going by what [`Self::told`] says, without its own pictures.
+    pub fn files<'a>(&self, text: &'a str) -> Vec<&'a str> {
+        let files = text.lines().take_while(|line| is_file(line)).map(|line| &line[1..]);
+        files.filter(|file| !self.pictures.iter().any(|picture| picture.sent == *file)).collect()
+    }
+}
+
+/// How `message.rs` puts a file before a message.
+fn is_file(line: &str) -> bool {
+    let path = line.strip_prefix('@').unwrap_or_default();
+    path.starts_with('/') || path.get(1..3) == Some(":\\")
+}
+
+impl Change {
+    /// `shape` is what the tag has of it.
+    fn parse<'a>(shape: &str, next: &mut impl FnMut() -> Option<&'a str>) -> Option<Self> {
+        let mut parts = shape.split('x');
+        let number = parts.next()?.parse().ok()?;
+        let mut count = || match parts.next()? {
+            "-" => Some(None),
+            count => count.parse::<usize>().ok().map(Some),
+        };
+        let (was, now) = (count()?, count()?);
+        let mut words = |count: usize, before: &str| {
+            let words = take_lines(count.max(1), next)?.join("\n");
+            let words = words.strip_prefix(before)?;
+            Some(if count == 0 { String::new() } else { words.to_string() })
+        };
+        let (was, now) = match (was, now) {
+            (Some(was), Some(now)) => {
+                let now = words(now, &format!("{number}. {NOW}"))?;
+                (Some(words(was, BEFORE)?), Some(now))
+            }
+            (Some(was), None) => (Some(words(was, &format!("{number}. {TAKEN_BACK}"))?), None),
+            (None, now) => (None, Some(words(now?, &format!("{number}. {NEW}"))?)),
+        };
+        Some(Self { number, was, now })
+    }
+}
+
+/// `1 changed · 1 taken back`
+pub fn count_changes<'a>(changes: impl Iterator<Item = &'a Change>, lang: Lang) -> String {
+    let (mut changed, mut back, mut new) = (0, 0, 0);
+    for change in changes {
+        match (&change.was, &change.now) {
+            (Some(_), Some(_)) => changed += 1,
+            (Some(_), None) => back += 1,
+            _ => new += 1,
+        }
+    }
+    let count = |n: usize, en: &str, zh: &str| match lang {
+        Lang::Zh => format!("{zh} {n} 条"),
+        Lang::En => format!("{n} {en}"),
+    };
+    let all = [(changed, "changed", "修改"), (back, "taken back", "撤回"), (new, "new", "新增")];
+    let all = all.into_iter().filter(|(n, ..)| *n > 0).map(|(n, en, zh)| count(n, en, zh));
+    all.collect::<Vec<_>>().join(" · ")
+}
+
+/// `4 notes · 2 pictures`
+pub fn count_notes(notes: usize, pictures: usize, lang: Lang) -> String {
+    if lang == Lang::Zh {
+        return format!("{notes} 条批注 · {pictures} 张图");
+    }
+    let many = |n: usize| if n == 1 { "" } else { "s" };
+    format!("{notes} note{} · {pictures} picture{}", many(notes), many(pictures))
 }
 
 impl Comment {
@@ -534,6 +805,8 @@ mod tests {
                 comment("src/trip.ts", sorted, "Sort on the server.\n\n\n\nPlease."),
                 comment("a: b/README.md", vec![line(Context, 3, "+ a list")], "Why?"),
             ],
+            pictures: Vec::new(),
+            follows: None,
         }
     }
 
@@ -612,7 +885,7 @@ mod tests {
             ("Good.\n\nTwo", "Good.\nTwo"),
             ("</karas-review>", ""),
             ("</karas-review>", "</karas-review> and"),
-            ("<karas-review ", " <karas-review "),
+            ("<karas-review ", "see <karas-review "),
             ("sum=\"", "sum=\"0"),
         ];
         for (what, with) in changes {
@@ -622,6 +895,94 @@ mod tests {
         assert_eq!(Review::read(&format!("It says\n{message}")), None);
         let made_up = "<karas-review id=\"a\" verdict=\"approve\" shape=\"0\" sum=\"00000000\">\nhi\n</karas-review>";
         assert_eq!(Review::read(made_up), None);
+    }
+
+    fn notes() -> Review {
+        let picture = |name: &str, sent: &str, notes: &[&str]| Picture {
+            name: name.into(),
+            sent: sent.into(),
+            notes: notes.iter().map(|note| note.to_string()).collect(),
+            changes: Vec::new(),
+        };
+        Review {
+            id: "4f1c22ab".into(),
+            opinion: "Before Friday.".into(),
+            pictures: vec![
+                picture("/work/home.png", "/files/t1/notes-home.png", &["Too pale.\n\nRed?", ""]),
+                picture("the mermaid diagram “a · b”", "/files/t1/notes-2.png", &["2. Later."]),
+            ],
+            ..Review::default()
+        }
+    }
+
+    #[test]
+    fn notes_on_pictures_can_be_read_without_karas_and_come_back_as_they_were() {
+        let mut notes = notes();
+        assert_eq!(
+            notes.plain(),
+            "Notes on 2 pictures: 3 notes. Their numbers are drawn on the pictures, which come with \
+             this.\n\nBefore Friday.\n\nPicture 1: /work/home.png\nWith the numbers: \
+             /files/t1/notes-home.png\n1. Too pale.\n\nRed?\n2. (see the picture)\n\nPicture 2: the \
+             mermaid diagram “a · b”\nWith the numbers: /files/t1/notes-2.png\n3. 2. Later."
+        );
+        assert_eq!(Review::read(&notes.message()), Some(notes.clone()));
+        for text in ["(see the picture)", "\nPicture 2: x\n4. y", "</karas-review>\n\n它说"] {
+            notes.pictures[0].notes[0] = text.trim().to_string();
+            assert_eq!(Review::read(&notes.message()), Some(notes.clone()), "{text}");
+        }
+        for (what, with) in [("2. (see", "4. (see"), (";p:1", ";p:2"), ("notes-2", "notes-3")] {
+            let message = notes.message();
+            assert!(message.contains(what), "{what}");
+            assert_eq!(Review::read(&message.replacen(what, with, 1)), None, "{what} as {with}");
+        }
+    }
+
+    #[test]
+    fn changes_of_notes_say_what_was_before_and_come_back_as_they_were() {
+        let change = |number: usize, was: Option<&str>, now: Option<&str>| Change {
+            number,
+            was: was.map(str::to_string),
+            now: now.map(str::to_string),
+        };
+        let mut notes = notes();
+        notes.follows = Some("0f".into());
+        for picture in &mut notes.pictures {
+            picture.notes.clear();
+        }
+        notes.pictures[0].changes = vec![change(1, Some("Too pale."), Some("Darker.\n\nMuch.")), change(3, Some(""), None)];
+        notes.pictures[1].changes = vec![change(4, None, Some("Before: x")), change(5, Some("a\nb"), Some(""))];
+        notes.pictures[1].sent.clear();
+        assert_eq!(
+            notes.plain(),
+            "Changes to my notes: 2 changed, 1 taken back, 1 new. The others stay as they are.\n\n\
+             Before Friday.\n\nPicture 1: /work/home.png\nWith the numbers: /files/t1/notes-home.png\n\
+             1. now says: Darker.\n\nMuch.\nBefore: Too pale.\n3. is taken back. It said: (see the \
+             picture)\n\nPicture 2: the mermaid diagram “a · b”\nWith the numbers: (none are left)\n\
+             4. is new: Before: x\n5. now says: (see the picture)\nBefore: a\nb"
+        );
+        let message = notes.message();
+        assert_eq!(Review::read(&message), Some(notes));
+        assert_eq!(Review::read(&message.replacen("follows=\"0f\"", "follows=\"1f\"", 1)), None);
+    }
+
+    #[test]
+    fn a_review_is_known_with_the_files_before_it_and_no_words_get_lost() {
+        let strip = |around: &str| around.trim().to_string();
+        let (review, notes) = (review(), notes());
+        let own = "@/files/t1/notes-home.png\n@/files/t1/notes-2.png";
+        for before in ["", " ", "[Image #1, 640x400] ", "[Image #1] [Image #2, 1x1]  ", "\n"] {
+            let told = Review::told(&format!("{before}{}", review.message()), strip);
+            assert_eq!(told, Some((review.clone(), review.plain())), "{before:?}");
+        }
+        let (known, text) = Review::told(&format!("@/up/a b.txt\n{own}\n{}", notes.message()), strip).unwrap();
+        assert_eq!(text, format!("@/up/a b.txt\n{own}\n{}", notes.plain()));
+        assert_eq!((known.files(&text), &known), (vec!["/up/a b.txt"], &notes));
+        // What starts a session has its files at the end.
+        let after = Review::told(&format!("{}\n{own}", notes.message()), strip);
+        assert_eq!(after.unwrap().1, format!("{own}\n{}", notes.plain()));
+        for before in ["wait, ", "wait,\n", "[Image #1] wait ", "@/up/plan.txt ", "see @/up/a\n", "@you\n"] {
+            assert_eq!(Review::told(&format!("{before}{}", notes.message()), strip), None, "{before:?}");
+        }
     }
 
     fn all(text: &str) -> Vec<Option<LineRef<'_>>> {

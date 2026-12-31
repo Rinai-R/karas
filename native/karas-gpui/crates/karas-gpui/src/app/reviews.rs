@@ -34,6 +34,7 @@ use crate::files_panel::{
     same_lines, selected_rows,
 };
 use crate::motion::{LEAVE, REVEAL_CLOSE};
+use crate::picture_viewer::notes::Desk;
 use crate::review_view::{
     ClosedForm, Field, Finish, Jump, Look, OnReview, ReviewAct, ReviewPage, ReviewProps, ReviewText,
     box_key, lines_of, said_key,
@@ -188,6 +189,11 @@ impl Reviews {
         let _ = save_state(VIEWED_FILE, &self.viewed);
     }
 
+    /// Something was written for this session and isn't sent.
+    pub(super) fn has_unsent(&self, pane: &str) -> bool {
+        !self.written(pane).is_empty() || self.edits.contains_key(pane)
+    }
+
     /// Everything written for a session that it doesn't have, with what is `waiting` for it.
     fn unsent(&self, pane: &str, waiting: &[Queued]) -> ReviewDraft {
         let mut unsent = self.drafts.get(pane).cloned().unwrap_or_default();
@@ -197,7 +203,9 @@ impl Reviews {
             unsent.put_before(changed);
         }
         let others = waiting.iter().rev().filter(|q| edit.is_none_or(|edit| edit.queued != q.id));
-        for out in others.filter_map(|q| Outgoing::of(q).ok()) {
+        // Notes on pictures go back to the composer.
+        let on_code = others.filter_map(|q| Outgoing::of(q).ok()).filter(|out| out.sent.pictures.is_empty());
+        for out in on_code {
             unsent.take_back(out.draft, &out.sent.review.id);
         }
         self.take_back_out(pane, unsent)
@@ -315,7 +323,7 @@ impl KarasApp {
     /// There is an agent to write to about a change.
     pub(super) fn can_review(&self) -> bool {
         !self.topics.is_shown()
-            && self.active_pane().is_some_and(|p| p.has_agent() && p.ended.is_none())
+            && self.active_pane().is_some_and(|p| p.has_agent() && p.ended.is_none() && p.away.is_empty())
     }
 
     pub(super) fn shows_changes(&self) -> bool {
@@ -344,7 +352,9 @@ impl KarasApp {
                 });
             }),
             on_open_lightbox: Arc::new(move |item| {
-                defer_app(&acx, &e, move |app, cx| app.open_picture(item, cx));
+                defer_app(&acx, &e, move |app, cx| {
+                    app.open_picture(item, Desk::Composer(app.composer_key()), cx);
+                });
             }),
         }
     }
@@ -360,7 +370,7 @@ impl KarasApp {
         let reviews = &self.reviews;
         let field = |input: &Entity<KarasTextInput>| (input.clone(), input.read(cx).focus_handle(cx));
         let history = self.active_pane().map_or_else(Vec::new, |pane| {
-            let of_it = |sent: &&SentReview| sent.is_of(&pane.id, &pane.session_id);
+            let of_it = |sent: &&SentReview| sent.pictures.is_empty() && sent.is_of(&pane.id, &pane.session_id);
             reviews.history.iter().rev().filter(of_it).collect()
         });
         ReviewProps {
@@ -496,7 +506,7 @@ impl KarasApp {
         self.leave_review_page();
         let pane = self.active_pane().map(|p| (p.id.clone(), p.session_id.clone()));
         let is_left = |(pane, session): (String, String)| {
-            self.reviews.history.iter().any(|sent| sent.is_of(&pane, &session))
+            self.reviews.history.iter().any(|sent| sent.pictures.is_empty() && sent.is_of(&pane, &session))
         };
         if !pane.is_some_and(is_left) {
             self.reviews.page = None;
@@ -862,6 +872,8 @@ impl KarasApp {
             pane: pane.id.clone(),
             session: pane.session_id.clone(),
             places,
+            pictures: Vec::new(),
+            follows: None,
         };
         let out = Outgoing { draft, sent };
         let waits = is_queued || self.has_to_wait(&pane);
@@ -938,8 +950,11 @@ impl KarasApp {
         }
     }
 
-    fn keep_review(&mut self, out: Outgoing) {
+    pub(super) fn keep_review(&mut self, out: Outgoing) {
         let sent = SentReview { at: chrono::Utc::now().timestamp_millis(), ..out.sent };
+        if !sent.pictures.is_empty() {
+            self.notes.sent.insert(sent.review.id.clone(), sent.shown());
+        }
         keep_sent(&mut self.reviews.history, sent);
         // It is logged if this fails. The conversation has it all the same.
         let _ = save_state(REVIEW_HISTORY_FILE, &self.reviews.history);
@@ -974,7 +989,8 @@ impl KarasApp {
     /// Takes a queued review of the open session into the panel to change it. `false` if it is
     /// another message.
     pub(super) fn edit_queued_review(&mut self, queued: &str, cx: &mut Context<Self>) -> bool {
-        if !self.queue_view().waiting.iter().any(|q| q.id == queued && q.extra.is_some()) {
+        let is_it = |q: &Queued| q.id == queued && ComposerDraft::of(q).is_none();
+        if !self.queue_view().waiting.iter().any(is_it) {
             return false;
         }
         let Some(pane_id) = self.active_pane_id.clone() else { return true };
@@ -1075,6 +1091,8 @@ impl KarasApp {
                 pane: pane_id.clone(),
                 session: self.active_pane().map(|p| p.session_id.clone()).unwrap_or_default(),
                 places,
+                pictures: Vec::new(),
+                follows: None,
             };
             keep_sent(&mut self.reviews.history, sent);
             let _ = save_state(REVIEW_HISTORY_FILE, &self.reviews.history);
@@ -1118,6 +1136,8 @@ impl KarasApp {
             pane: pane.id.clone(),
             session: pane.session_id.clone(),
             places: Vec::new(),
+            pictures: Vec::new(),
+            follows: None,
         });
         let (path, anchor) = sent.places.get(at).cloned().unwrap_or_else(|| {
             let path = Path::new(pane.local_folder().unwrap_or(&pane.cwd)).join(&comment.file);
@@ -1151,6 +1171,6 @@ impl KarasApp {
     }
 }
 
-fn short_id() -> String {
+pub(super) fn short_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()[..8].to_string()
 }

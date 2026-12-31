@@ -31,6 +31,7 @@ use karas_core::workspace::{
     update_workspace, workspace_path,
 };
 
+mod archive;
 mod commands;
 mod composer;
 pub mod core_host;
@@ -42,6 +43,7 @@ mod inspector;
 mod launch;
 mod notices;
 pub mod phones;
+mod picture_notes;
 mod queue_edit;
 mod reviews;
 mod sends;
@@ -51,6 +53,7 @@ mod triggers;
 pub mod updates;
 mod view;
 
+use archive::ArchiveState;
 use composer::DictationRun;
 use core_host::CoreHost;
 use exits::Exits;
@@ -59,6 +62,7 @@ use queue_edit::QueueEdit;
 use reviews::Reviews;
 use sends::{Asked, Origin, says_it_asks};
 use phones::PhonesState;
+use picture_notes::Notes;
 use topics::{TopicsState, bot_key};
 use triggers::TriggersState;
 
@@ -72,10 +76,10 @@ use crate::column::ColumnDrag;
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
-use crate::macos_chrome::set_dock_badge;
+use crate::macos_chrome::{hide_app, set_dock_badge};
 use crate::markdown::openui_cards;
 use crate::picture_viewer::PictureViewer;
-use crate::rich_media::LightboxItem;
+use crate::picture_viewer::notes::{Desk, Mark};
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
 use crate::background::{Background, Place};
@@ -148,6 +152,8 @@ pub struct KarasApp {
     activity: ActivityTracker,
     /// Karas is the app in front.
     window_active: bool,
+    /// The window was closed, and hasn't been in front since.
+    put_away: bool,
     /// Tags of the notifications that may still be there.
     notices: HashSet<String>,
     composer_mem: ComposerMemory,
@@ -217,12 +223,16 @@ pub struct KarasApp {
     model_menu_open: bool,
     effort_menu_open: bool,
     attachments: Vec<Attachment>,
+    /// The notes on pictures that go with what is in the composer.
+    notes: Notes,
     status_banner: Option<String>,
     active_modal: ActiveModal,
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
     exits: Exits,
     viewer: Option<Entity<PictureViewer>>,
+    /// Marks on pictures that go elsewhere than to a composer, until they are put there.
+    picture_marks: HashMap<(Desk, String), Vec<Mark>>,
     /// What had the keyboard before the viewer took it.
     focus_before_viewer: Option<FocusHandle>,
     settings_page: SettingsPage,
@@ -263,6 +273,7 @@ pub struct KarasApp {
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
     triggers: TriggersState,
+    archive: ArchiveState,
     phones: PhonesState,
     core: CoreHost,
     update: updates::Update,
@@ -301,6 +312,7 @@ impl KarasApp {
 
         let composer_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
+            inp.takes_files = true;
             inp.font_size = theme.ui_font(cfg.ui.font_size);
             inp.apply_theme(&theme);
             inp
@@ -474,6 +486,7 @@ impl KarasApp {
                     this.insert_file_mention(&picked, cx);
                 }
             }
+            InputEvent::NothingToUndo => {}
         });
         let sub_search = cx.subscribe(&search_input, |_, _, ev, cx| {
             if matches!(ev, InputEvent::Changed(_)) {
@@ -556,6 +569,7 @@ impl KarasApp {
         .detach();
         let phones = PhonesState::new(&theme, window, cx);
         let triggers = TriggersState::new(&theme, cx);
+        let archive = ArchiveState::default();
         let (outbox, outbox_events) = Outbox::open();
         let mut app = Self {
             focus_handle: cx.focus_handle(),
@@ -596,6 +610,7 @@ impl KarasApp {
             refreshed_agents: HashSet::new(),
             activity: ActivityTracker::load(),
             window_active: window.is_window_active(),
+            put_away: false,
             notices: HashSet::new(),
             composer_mem: ComposerMemory::default(),
             saved_drafts: HashMap::new(),
@@ -650,11 +665,13 @@ impl KarasApp {
             model_menu_open: false,
             effort_menu_open: false,
             attachments: Vec::new(),
+            notes: Notes::default(),
             status_banner: None,
             active_modal: ActiveModal::None,
             modal_shown: ActiveModal::None,
             exits: Exits::default(),
             viewer: None,
+            picture_marks: HashMap::new(),
             focus_before_viewer: None,
             settings_page: SettingsPage::Home,
             settings_page_seq: 0,
@@ -690,6 +707,7 @@ impl KarasApp {
             side_input,
             topics: TopicsState::new(topic_input),
             triggers,
+            archive,
             phones,
             _bg_tasks: Vec::new(),
         };
@@ -698,8 +716,16 @@ impl KarasApp {
         app.ensure_active_models_loaded(cx);
         app.refresh_inspector(cx);
         app.listen_for_notices(window.window_handle(), cx);
+        // Everything Karas does hangs on its window, also what goes on without anyone looking.
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let _ = this.update(cx, |app, _| app.put_away = true);
+            hide_app();
+            false
+        });
         cx.observe_window_activation(window, |app, window, _| {
             app.window_active = window.is_window_active();
+            app.put_away &= !app.window_active;
         })
         .detach();
 
@@ -726,6 +752,7 @@ impl KarasApp {
 
         app.start_watching(outbox_events, cx);
         app.follow_triggers(cx);
+        app.follow_archive(cx);
         app.keep_up_to_date(cx);
         app.reach_paired_phones(cx);
 
@@ -743,6 +770,13 @@ impl KarasApp {
         self.reviews.load();
         self.saved_drafts = load_state(DRAFTS_FILE);
         self.composer_mem = ComposerMemory::with_drafts(self.saved_drafts.clone());
+        self.load_notes(cx);
+        // The first session is open already. Left as it is, its empty composer would take the place
+        // of its draft.
+        if let Some(key) = self.composer_key() {
+            let draft = self.composer_mem.take_draft(&key);
+            self.fill_composer(draft, cx);
+        }
         let drafts_task = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(500)).await;
@@ -907,7 +941,7 @@ impl KarasApp {
 
     fn active_pane(&self) -> Option<&HerdrPane> {
         let id = self.active_pane_id.as_deref()?;
-        self.sessions.snapshot().panes.iter().find(|p| p.id == id)
+        self.sessions.snapshot().panes.iter().chain(&self.archive.open).find(|p| p.id == id)
     }
 
     /// Stands in for the session of the open bot until its first message starts one.
@@ -1006,12 +1040,14 @@ impl KarasApp {
         self.partition.owned_panes.extend(in_topics);
     }
 
-    fn take_workspace(&mut self, wf: KarasWorkspaceFile, mtime: Option<SystemTime>) {
+    fn take_workspace(&mut self, wf: KarasWorkspaceFile, mtime: Option<SystemTime>, cx: &mut Context<Self>) {
         self.workspace = wf;
         self.workspace_mtime = mtime;
         self.sessions.arrange(&self.workspace.workspaces);
         self.drop_gone_workspace();
         self.recompute_partition();
+        self.follow_open_archived(cx);
+        self.heed_archive_asks(cx);
     }
 
     /// Changes `workspace.json`; `false` if that failed, which it says.
@@ -1026,7 +1062,7 @@ impl KarasApp {
         });
         match changed {
             Ok((wf, mtime, ())) => {
-                self.take_workspace(wf, mtime);
+                self.take_workspace(wf, mtime, cx);
                 true
             }
             Err(err) => {
@@ -1099,6 +1135,7 @@ impl KarasApp {
         set_dock_badge(panes.iter().filter(|p| pane_needs_attention(p)).count());
         self.drop_gone_workspace();
         self.recompute_partition();
+        self.follow_open_archived(cx);
         self.leave_gone_session(cx);
         // An agent started or left in the open terminal changes what is shown.
         self.sync_terminal(cx);
@@ -1107,7 +1144,7 @@ impl KarasApp {
     /// Opens another session if the open one isn't there anymore.
     fn leave_gone_session(&mut self, cx: &mut Context<Self>) {
         let gone = match &self.active_pane_id {
-            Some(cur) => !self.sessions.snapshot().panes.iter().any(|p| &p.id == cur),
+            Some(_) => self.active_pane().is_none(),
             None => self.active_bot_id.is_none(),
         };
         if gone {
@@ -1244,24 +1281,15 @@ impl KarasApp {
         cx.notify();
     }
 
-    fn open_picture(&mut self, item: LightboxItem, cx: &mut Context<Self>) {
-        let viewer = cx.new(|cx| PictureViewer::new(item, self.theme, self.lang, cx));
-        cx.subscribe(&viewer, |app, _, _: &gpui::DismissEvent, cx| {
-            app.viewer = None;
-            cx.notify();
-        })
-        .detach();
-        self.viewer = Some(viewer);
-        cx.notify();
-    }
-
     /// Shortcuts only arrive while something shown has the focus. At launch nothing has, and a
     /// closed modal leaves it with an input that is gone.
     fn keep_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(viewer) = &self.viewer {
             let viewer = viewer.read(cx).focus_handle(cx);
             if !viewer.is_focused(window) {
-                self.focus_before_viewer = self.focus_before_viewer.take().or(window.focused(cx));
+                let before = self.focus_before_viewer.take().or(window.focused(cx));
+                // Something always: what it finds later may be a field of the viewer itself.
+                self.focus_before_viewer = before.or_else(|| Some(self.focus_handle.clone()));
                 window.focus(&viewer, cx);
             }
             return;
@@ -1357,9 +1385,7 @@ impl KarasApp {
             self.stash_draft(cx);
         }
         let restored = self.composer_mem.take_draft(&pane_id);
-        self.attachments = restored.attachments;
-        self.composer_input
-            .update(cx, |inp, cx| inp.set_text(restored.text, cx));
+        self.fill_composer(restored, cx);
         self.slash_idx = 0;
         // Opened by itself while the user is elsewhere, it stays news until they are back.
         if self.window_active {
@@ -1402,8 +1428,7 @@ impl KarasApp {
         } else {
             self.stash_draft(cx);
             let draft = self.composer_mem.take_draft(&bot_key(&bot_id));
-            self.attachments = draft.attachments;
-            self.composer_input.update(cx, |i, cx| i.set_text(draft.text, cx));
+            self.fill_composer(draft, cx);
             self.active_pane_id = None;
             self.start_model.clear();
             self.start_effort.clear();
@@ -1426,7 +1451,7 @@ impl KarasApp {
         }
         match self.active_pane() {
             // Nothing runs in its terminal anymore.
-            Some(pane) if pane.ended.is_some() => ActiveSurface::Chat,
+            Some(pane) if pane.ended.is_some() || !pane.away.is_empty() => ActiveSurface::Chat,
             Some(pane) if !pane.has_agent() => ActiveSurface::Terminal,
             Some(_) => self.surface,
             None => ActiveSurface::Chat,
@@ -1445,7 +1470,7 @@ impl KarasApp {
     }
 
     fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_pane().is_some_and(|p| !p.has_agent() || p.ended.is_some()) {
+        if self.active_pane().is_some_and(|p| !p.has_agent() || p.ended.is_some()) || !self.is_awake(cx) {
             return;
         }
         self.surface = surface;

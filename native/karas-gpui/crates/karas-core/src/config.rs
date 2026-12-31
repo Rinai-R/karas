@@ -22,6 +22,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
     "paneGap",
     "voice",
     "skills",
+    "archive",
     "updates",
     "relay",
 ];
@@ -302,6 +303,21 @@ impl Default for SkillsConfig {
     }
 }
 
+/// When workers of bots are put away by themselves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ArchiveConfig {
+    pub enabled: bool,
+    /// How long nothing has happened in them by then.
+    pub after_hours: u32,
+}
+
+impl Default for ArchiveConfig {
+    fn default() -> Self {
+        Self { enabled: true, after_hours: 24 }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KarasConfig {
@@ -317,6 +333,7 @@ pub struct KarasConfig {
     pub pane_gap: u32,
     pub voice: VoiceConfig,
     pub skills: SkillsConfig,
+    pub archive: ArchiveConfig,
     /// Karas looks for new versions of itself and installs them.
     pub updates: bool,
     /// The DSH relay that phones are paired through.
@@ -337,6 +354,7 @@ impl Default for KarasConfig {
             pane_gap: 8,
             voice: VoiceConfig::default(),
             skills: SkillsConfig::default(),
+            archive: ArchiveConfig::default(),
             updates: true,
             relay: "https://dsh.r2049.cn".to_string(),
         }
@@ -637,6 +655,15 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
             lang,
             "chat.width expects 480–2400",
             "chat.width 应为 480–2400",
+        )
+        .to_string());
+    }
+
+    if !(1..=8760).contains(&cfg.archive.after_hours) {
+        return Err(tr(
+            lang,
+            "archive.afterHours expects 1–8760",
+            "archive.afterHours 应为 1–8760",
         )
         .to_string());
     }

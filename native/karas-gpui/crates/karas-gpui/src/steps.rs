@@ -938,7 +938,7 @@ impl Steps<'_> {
             _ => format!("{} #{}", tr(self.lang, "Image", "图片"), n + 1),
         };
         let frame = div().flex().flex_col().gap(px(2.0));
-        let (width, picture) = match thumb(&image, self.cwd) {
+        let (width, picture) = match thumb(&image, self.cwd, THUMB_HEIGHT) {
             Some(Thumb::Missing) => {
                 let text = format!("{name} · {}", tr(self.lang, "can't be shown", "图片无法显示"));
                 let text = selectable_plain_text(format!("tool-text-{key}:pic"), text, th);
@@ -982,22 +982,10 @@ impl Steps<'_> {
             }
             // As high as it will be, so nothing moves when it comes.
             Some(Thumb::Coming) | None => {
-                let (cwd, width) = (self.cwd.to_string(), height * 1.6);
-                let ask = canvas(
-                    move |bounds, window, cx| {
-                        // Only what is in view is read, or a long conversation would read hundreds.
-                        if !window.content_mask().bounds.intersects(&bounds) {
-                            return;
-                        }
-                        if let Some(old) = ask_for_thumb(&image, &cwd) {
-                            cx.drop_image(old, Some(window));
-                        }
-                        window.request_animation_frame();
-                    },
-                    |_, _, _, _| {},
-                );
+                let width = height * 1.6;
+                let ask = ask_in_view(image, self.cwd.to_string(), THUMB_HEIGHT);
                 let place = div().w(px(width)).h(px(height)).rounded(px(9.0)).bg(th.code_bg);
-                (width, place.child(ask.size_full()).into_any_element())
+                (width, place.child(ask).into_any_element())
             }
         };
         frame.child(picture).when(named, |d| {
@@ -1426,6 +1414,24 @@ impl Steps<'_> {
         let more = (hidden > 0 || is_cut).then(|| self.more_below(id.to_string(), hidden, all));
         div().child(body).children(more)
     }
+}
+
+/// Asks for the thumbnail of a picture where that will be. Only what is in view is read, or a long
+/// conversation would read hundreds.
+pub(crate) fn ask_in_view(image: Arc<str>, cwd: String, height: f32) -> AnyElement {
+    let ask = canvas(
+        move |bounds, window, cx| {
+            if !window.content_mask().bounds.intersects(&bounds) {
+                return;
+            }
+            if let Some(old) = ask_for_thumb(&image, &cwd, height) {
+                cx.drop_image(old, Some(window));
+            }
+            window.request_animation_frame();
+        },
+        |_, _, _, _| {},
+    );
+    ask.size_full().into_any_element()
 }
 
 #[cfg(test)]

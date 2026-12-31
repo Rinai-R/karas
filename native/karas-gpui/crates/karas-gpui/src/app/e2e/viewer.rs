@@ -8,7 +8,7 @@ use super::*;
 const LONG: &str = "```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1200 160\"><rect width=\"1200\" height=\"160\" fill=\"#e02020\"/></svg>\n```\n";
 
 /// Tells by its colour which part of it is where.
-fn a_photo(core: &FakeCore) {
+pub(super) fn a_photo(core: &FakeCore) {
     let address = core.add_session("omp", "work");
     let cwd = core.terminal(&address)["cwd"].as_str().unwrap().to_string();
     let photo = image::RgbImage::from_fn(1800, 1200, |x, y| {
@@ -18,7 +18,7 @@ fn a_photo(core: &FakeCore) {
     core.reply(&address, "Look: ![photo](photo.png)");
 }
 
-fn drawing(svg: &'static str) -> impl Fn(&FakeCore) {
+pub(super) fn drawing(svg: &'static str) -> impl Fn(&FakeCore) {
     move |core| {
         let address = core.add_session("omp", "work");
         core.reply(&address, svg);
@@ -26,7 +26,7 @@ fn drawing(svg: &'static str) -> impl Fn(&FakeCore) {
 }
 
 /// Opens the only picture and waits until it rests.
-fn open(t: &mut E2e) {
+pub(super) fn open(t: &mut E2e) {
     let is_picture = |id: &String| id.starts_with("md-img-") || id.starts_with("diag-body-");
     t.until("a picture", |t| t.all("").iter().any(is_picture));
     t.run(300);
@@ -44,14 +44,14 @@ fn colour(t: &mut E2e, at: Point<Pixels>) -> [u8; 3] {
 
 /// Which part of the photo is there, from 0 to 1 along and down.
 #[track_caller]
-fn part(t: &mut E2e, at: Point<Pixels>) -> (f32, f32) {
+pub(super) fn part(t: &mut E2e, at: Point<Pixels>) -> (f32, f32) {
     let [x, y, b] = colour(t, at);
     assert!(b.abs_diff(40) < 6, "the photo isn't at {at:?}");
     (f32::from(x) / 255.0, f32::from(y) / 255.0)
 }
 
 #[track_caller]
-fn assert_part(t: &mut E2e, at: Point<Pixels>, wanted: (f32, f32)) {
+pub(super) fn assert_part(t: &mut E2e, at: Point<Pixels>, wanted: (f32, f32)) {
     let is = part(t, at);
     let off = (is.0 - wanted.0).abs().max((is.1 - wanted.1).abs());
     assert!(off < 0.012, "{is:?} is at {at:?} and not {wanted:?}");
@@ -63,12 +63,12 @@ fn across(t: &mut E2e) -> f32 {
     right - left
 }
 
-fn pinch(t: &mut E2e, at: Point<Pixels>, delta: f32) {
+pub(super) fn pinch(t: &mut E2e, at: Point<Pixels>, delta: f32) {
     t.move_to(at, None);
     t.input(PlatformInput::Pinch(PinchEvent { position: at, delta, ..Default::default() }));
 }
 
-fn scroll(t: &mut E2e, delta: ScrollDelta, modifiers: Modifiers) {
+pub(super) fn scroll(t: &mut E2e, delta: ScrollDelta, modifiers: Modifiers) {
     let position = t.mouse;
     t.input(PlatformInput::Scroll(ScrollEvent { position, delta, modifiers, ..Default::default() }));
 }

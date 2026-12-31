@@ -1,0 +1,518 @@
+//! Notes on pictures as a part of what is being written: they are in the draft of the composer from
+//! the first mark on, and go with it as one message, with their numbers drawn on the pictures.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::time::Duration;
+
+use anyhow::{Context as _, Result};
+use gpui::{AppContext, Context, Entity};
+use karas_core::herdr::{HerdrClient, HerdrPane};
+use karas_core::i18n::{Trouble, tr};
+use karas_core::outbox::{Attachment, Editor, Queued};
+use karas_core::review_drafts::{
+    Base, NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
+};
+
+use super::launch::{OFFLINE, Starter};
+use super::reviews::short_id;
+use super::topics::bot_key;
+use super::{KarasApp, address_in};
+use crate::composer_extras::ComposerDraft;
+use crate::image_cache::forget_thumb;
+use crate::notes_view::NotesAct;
+use crate::picture_viewer::notes::{self, Desk, Mark, Marked, Notes as Words, Outgoing as Marks};
+use crate::picture_viewer::noting::Unfolded;
+use crate::picture_viewer::{Opened, PictureViewer};
+use crate::rich_media::LightboxItem;
+
+/// How long what was removed can be had back.
+const UNDO_FOR: Duration = Duration::from_secs(12);
+const NOT_DRAWN: Trouble = Trouble("a picture with notes could not be drawn", "有一张带批注的图没能生成");
+
+/// A picture with what it takes to draw its marks. The picture itself may have to be read first.
+type Drawing = (NotedPicture, Option<LightboxItem>, Marks);
+
+/// Notes whose pictures are being drawn for the message they go with.
+struct Leaving {
+    /// The one of the review they become.
+    id: String,
+    /// The session, or the bot that is started with them.
+    key: String,
+    draft: ComposerDraft,
+    /// The queued message they take the place of, and whether that goes at once then.
+    queued: Option<(String, bool)>,
+}
+
+#[derive(Default)]
+pub(super) struct Notes {
+    /// Those in the composer.
+    pub here: Vec<NotedPicture>,
+    /// What these change, if they were sent before.
+    pub follows: Option<Base>,
+    /// Those just removed from it, and the how manieth time that was.
+    removed: (Vec<NotedPicture>, Option<Base>),
+    removals: usize,
+    leaving: Vec<Leaving>,
+    /// The pictures of messages that were sent, by review.
+    pub sent: HashMap<String, Vec<NotedPicture>>,
+    /// Pictures that were marked since Karas runs, which needn't be read again.
+    items: HashMap<String, LightboxItem>,
+}
+
+impl Notes {
+    pub fn load(&mut self, history: &[SentReview]) {
+        let noted = history.iter().filter(|sent| !sent.pictures.is_empty());
+        self.sent = noted.map(|sent| (sent.review.id.clone(), sent.shown())).collect();
+    }
+
+    pub fn fill(&mut self, notes: Vec<NotedPicture>, follows: Option<Base>) {
+        (self.here, self.follows) = (notes, follows);
+        self.removed = Default::default();
+    }
+
+    /// How many were removed. With none of them changes were.
+    pub fn removed_here(&self) -> Option<usize> {
+        let (notes, follows) = &self.removed;
+        (!notes.is_empty()).then(|| if follows.is_some() { 0 } else { count_marks(notes) })
+    }
+
+    /// The pictures of notes for a session, or of a queued message, are being drawn.
+    pub fn is_leaving(&self, id: &str) -> bool {
+        let is_it = |l: &Leaving| l.key == id || l.queued.as_ref().is_some_and(|(queued, _)| queued == id);
+        self.leaving.iter().any(is_it)
+    }
+
+    pub fn leaving_from(&self) -> impl Iterator<Item = String> {
+        self.leaving.iter().map(|leaving| leaving.key.clone())
+    }
+
+    /// What is on its way from there, which may still come back.
+    pub fn leaving(&self, key: &str) -> ComposerDraft {
+        let mut all = ComposerDraft::default();
+        self.leaving.iter().filter(|l| l.key == key).for_each(|l| all.append_draft(l.draft.clone()));
+        all
+    }
+}
+
+impl KarasApp {
+    /// Reads what was sent, and deletes the copies of pictures that nothing names any more.
+    pub(super) fn load_notes(&mut self, cx: &mut Context<Self>) {
+        self.notes.load(&self.reviews.history);
+        let waiting = self.outbox.waiting().into_iter();
+        let waiting = waiting.flat_map(|(address, _)| self.outbox.view(&address).waiting);
+        let waiting: Vec<_> = waiting.filter_map(|queued| ComposerDraft::of(&queued)).collect();
+        let drafts = self.composer_mem.drafts().values().chain(&waiting).flat_map(|draft| &draft.notes);
+        let history = self.reviews.history.iter().flat_map(|sent| &sent.pictures);
+        let needed = drafts.chain(history);
+        let needed: HashSet<String> = needed.map(|picture| picture.id.clone()).collect();
+        cx.background_spawn(async move { drop_pictures(&needed) }).detach();
+    }
+
+    /// Notes on it go to `desk`.
+    pub(super) fn open_picture(&mut self, item: LightboxItem, desk: Desk, cx: &mut Context<Self>) {
+        // Going through all of a picture to know it again is only worth it if any has notes.
+        let has_any = match &desk {
+            Desk::Composer(key) => self.with_notes(key.as_deref(), |all, _| !all.is_empty()),
+            _ => !self.picture_marks.is_empty(),
+        };
+        let id = has_any.then(|| notes::id_of(&item));
+        self.open_viewer(item, desk, id, false, cx);
+    }
+
+    fn open_viewer(
+        &mut self,
+        item: LightboxItem,
+        desk: Desk,
+        id: Option<String>,
+        is_noting: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let (marks, first) = match (&desk, &id) {
+            (Desk::Composer(key), _) => {
+                let size = [item.width as f32, item.height as f32];
+                self.with_notes(key.as_deref(), |all, follows| {
+                    let at = all.iter().position(|picture| Some(&picture.id) == id.as_ref());
+                    let marks = at.map(|at| Mark::all_of(&all[at], size)).unwrap_or_default();
+                    (marks, last_before(&all[..at.unwrap_or(all.len())], follows))
+                })
+            }
+            (_, Some(id)) => {
+                let marks = self.picture_marks.get(&(desk.clone(), id.clone())).cloned();
+                (marks.unwrap_or_default(), 0)
+            }
+            _ => Default::default(),
+        };
+        let opened = Opened { id, marks, first, is_noting, is_unfolded: self.activity.lists_notes() };
+        let viewer = cx.new(|cx| PictureViewer::new(item, desk, opened, self.theme, self.lang, cx));
+        cx.subscribe(&viewer, |app, _, unfolded: &Unfolded, _| app.activity.set_lists_notes(unfolded.0))
+            .detach();
+        cx.subscribe(&viewer, |app, viewer, _: &Marked, cx| app.keep_marks(&viewer, cx)).detach();
+        cx.subscribe(&viewer, |app, viewer, words: &Words, cx| app.put_words(&viewer, words, cx)).detach();
+        cx.subscribe(&viewer, |app, viewer, _: &gpui::DismissEvent, cx| {
+            let viewer = viewer.read(cx);
+            // The message is what comes next.
+            if viewer.is_done_noting() && viewer.desk == Desk::Composer(app.composer_key()) {
+                app.focus_before_viewer = Some(gpui::Focusable::focus_handle(app.composer_input.read(cx), cx));
+            }
+            app.viewer = None;
+            cx.notify();
+        })
+        .detach();
+        self.viewer = Some(viewer);
+        cx.notify();
+    }
+
+    /// The marks on the open picture are others now. They are part of the draft at once.
+    fn keep_marks(&mut self, viewer: &Entity<PictureViewer>, cx: &mut Context<Self>) {
+        let (desk, item, id, marks) = {
+            let viewer = viewer.read(cx);
+            (viewer.desk.clone(), viewer.item().clone(), viewer.id().to_string(), viewer.marks().to_vec())
+        };
+        let Desk::Composer(key) = desk else {
+            match marks.is_empty() {
+                true => self.picture_marks.remove(&(desk, id)),
+                false => self.picture_marks.insert((desk, id), marks),
+            };
+            return;
+        };
+        // Another session may have been opened below it meanwhile, and gets none of them.
+        let Some(key) = key.and_then(|key| self.goes_on_as(&key)) else {
+            return self.say_it_is_gone(viewer, cx);
+        };
+        let (first, new) = self.with_notes(Some(&key), |all, follows| {
+            let at = all.iter().position(|picture| picture.id == id);
+            let first = last_before(&all[..at.unwrap_or(all.len())], follows);
+            // One of which all notes are taken back stays, as they may be written again.
+            let was_sent = follows.is_some_and(|base| base.pictures.iter().any(|was| was.id == id));
+            match at {
+                Some(at) if marks.is_empty() && !was_sent => {
+                    all.remove(at);
+                }
+                Some(at) => all[at].marks = Mark::to_notes(&marks, &item),
+                None if marks.is_empty() => {}
+                None => all.push(notes::noted(&item, &id, &marks)),
+            }
+            (first, at.is_none().then(|| all.last().cloned()).flatten().filter(|_| !marks.is_empty()))
+        });
+        if let Some(picture) = new {
+            self.keep_copy(picture, item, cx);
+        }
+        viewer.update(cx, |viewer, cx| viewer.count_from(first, cx));
+        cx.notify();
+    }
+
+    /// The agent may change the file, and the notes are on what it was.
+    fn keep_copy(&mut self, picture: NotedPicture, item: LightboxItem, cx: &mut Context<Self>) {
+        self.notes.items.insert(picture.id.clone(), item.clone());
+        cx.spawn(async move |this, cx| {
+            let kept = cx.background_spawn(async move {
+                let copy = picture.copy();
+                if !copy.exists() {
+                    // It is logged where it is written if this fails. The notes stay, and Karas still
+                    // has the picture until it is quit.
+                    let _ = notes::png_of(&item).map(|png| keep_picture(&picture.id, &png));
+                }
+                forget_thumb(&copy.to_string_lossy());
+            });
+            kept.await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+    }
+
+    fn say_it_is_gone(&self, viewer: &Entity<PictureViewer>, cx: &mut Context<Self>) {
+        let gone = tr(
+            self.lang,
+            "That conversation isn't open anymore. Copy still works.",
+            "那个会话已经不在了，仍可以复制。",
+        );
+        viewer.update(cx, |viewer, cx| viewer.say(gone, cx));
+    }
+
+    /// Puts notes into a side chat or a topic, which take words only, and closes the viewer.
+    fn put_words(&mut self, viewer: &Entity<PictureViewer>, words: &Words, cx: &mut Context<Self>) {
+        // Closed meanwhile, it is only still seen going. The marks stay with the picture.
+        if self.viewer.as_ref() != Some(viewer) {
+            return;
+        }
+        let input = match &viewer.read(cx).desk {
+            Desk::Side(main) if *main == self.active_pane_id && self.side_open => self.side_input.clone(),
+            Desk::Topic(id) if self.topics.open.as_ref() == Some(id) => self.topics.input.clone(),
+            _ => return self.say_it_is_gone(viewer, cx),
+        };
+        let mut draft = ComposerDraft::default();
+        draft.append(input.read(cx).text().trim_end(), &[]);
+        draft.append(&words.with_path, &[]);
+        self.focus_before_viewer = Some(gpui::Focusable::focus_handle(input.read(cx), cx));
+        input.update(cx, |input, cx| input.set_text(draft.text, cx));
+        viewer.update(cx, |viewer, cx| viewer.forget(cx));
+        self.viewer = None;
+        cx.notify();
+    }
+
+    pub(super) fn act_on_notes(&mut self, act: NotesAct, cx: &mut Context<Self>) {
+        match act {
+            NotesAct::Open(at) => {
+                let Some(picture) = self.notes.here.get(at).cloned() else { return };
+                let item = self.notes.items.get(&picture.id).cloned().or_else(|| notes::item_of(&picture));
+                let Some(item) = item else {
+                    let gone = tr(self.lang, "The picture can't be read", "图片读不出来");
+                    return self.flash_banner(gone.to_string(), cx);
+                };
+                self.open_viewer(item, Desk::Composer(self.composer_key()), Some(picture.id), true, cx);
+            }
+            NotesAct::Remove => {
+                self.notes.removed = (std::mem::take(&mut self.notes.here), self.notes.follows.take());
+                self.notes.removals += 1;
+                let removal = self.notes.removals;
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(UNDO_FOR).await;
+                    let _ = this.update(cx, |app, cx| {
+                        if app.notes.removals == removal {
+                            app.notes.removed = Default::default();
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+            NotesAct::Undo => {
+                let of = |(notes, follows)| ComposerDraft { notes, follows, ..ComposerDraft::default() };
+                let mut draft = of(std::mem::take(&mut self.notes.removed));
+                draft.append_draft(of((std::mem::take(&mut self.notes.here), self.notes.follows.take())));
+                (self.notes.here, self.notes.follows) = (draft.notes, draft.follows);
+            }
+            NotesAct::Change(id) => return self.change_notes(&id, cx),
+        }
+        cx.notify();
+    }
+
+    /// Takes notes that were sent back into the composer, as they are by now.
+    fn change_notes(&mut self, id: &str, cx: &mut Context<Self>) {
+        let of_it = |sent: &SentReview| {
+            sent.review.id == id || sent.follows.as_ref().is_some_and(|base| base.id == id)
+        };
+        let is_of_it = |queued: &Queued| Outgoing::of(queued).is_ok_and(|out| of_it(&out.sent));
+        let queue = self.queue_view();
+        // The history has them only once they arrived and the window was told.
+        let is_leaving = self.composer_key().is_some_and(|key| self.notes.is_leaving(&key))
+            || queue.sending.iter().chain(&queue.arrived).any(is_of_it);
+        let refused = if self.edited().is_some() || !self.notes.here.is_empty() {
+            Some(("Send or remove the notes in the composer first", "先发送或移除输入框里的批注"))
+        } else if is_leaving {
+            Some(("The notes before this are still on their way", "前面的批注还在发送"))
+        } else if queue.waiting.iter().any(is_of_it) {
+            Some(("They still wait in the queue. Edit them there", "它们还在排队，请在队列里编辑"))
+        } else {
+            None
+        };
+        let last = self.reviews.history.iter().rev().find(|sent| of_it(sent)).map(Base::of);
+        let base = match (refused, last) {
+            (None, Some(base)) if !base.pictures.is_empty() => base,
+            (refused, _) => {
+                let gone = ("There is nothing left to change", "没有可以修改的批注了");
+                let (en, zh) = refused.unwrap_or(gone);
+                return self.flash_banner(tr(self.lang, en, zh).to_string(), cx);
+            }
+        };
+        self.notes.fill(base.pictures.clone(), Some(base));
+        cx.notify();
+        if self.notes.here.len() == 1 {
+            self.act_on_notes(NotesAct::Open(0), cx);
+        }
+    }
+
+    /// What it takes to draw the pictures of a message.
+    fn drawings_of(&self, draft: &ComposerDraft, cx: &Context<Self>) -> Vec<Drawing> {
+        let mut first = 0;
+        let drawing = |picture: &NotedPicture| {
+            let item = self.notes.items.get(&picture.id).cloned();
+            let count = picture.marks.len();
+            first += count;
+            let drawing = Marks {
+                item: item.clone().unwrap_or_else(|| notes::nothing(picture)),
+                marks: Mark::all_of(picture, picture.size.map(|side| side as f32)),
+                first: first - count,
+                th: self.theme,
+                lang: self.lang,
+                renderer: cx.svg_renderer(),
+            };
+            (picture.clone(), item, drawing)
+        };
+        to_draw(&draft.notes, draft.follows.as_ref()).iter().map(drawing).collect()
+    }
+
+    /// What the conversation shows of a message with notes until it is there, and the id of these.
+    pub(super) fn shown_with_notes(&mut self, draft: &ComposerDraft) -> (String, String) {
+        let id = short_id();
+        let out = outgoing(&id, draft, &[], "", "");
+        self.notes.sent.insert(id.clone(), out.sent.shown());
+        let files = draft.attachments.iter().map(|file| format!("@{}\n", file.path));
+        (id, files.chain([out.sent.review.message()]).collect())
+    }
+
+    /// Sends a message with notes, or puts it in the place of a queued one. It goes through the
+    /// queue, also to a session that is free, where it goes at once.
+    pub(super) fn send_notes(
+        &mut self,
+        pane_id: &str,
+        draft: ComposerDraft,
+        queued: Option<(String, bool)>,
+        cx: &mut Context<Self>,
+    ) {
+        let pane = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id).cloned();
+        let (Some(pane), Some(client)) = (pane, self.herdr.clone()) else {
+            self.notes_came_back(pane_id, draft, queued.map(|(id, _)| id), cx);
+            return self.flash_banner(tr(self.lang, OFFLINE.0, OFFLINE.1).to_string(), cx);
+        };
+        let (id, shown) = self.shown_with_notes(&draft);
+        if queued.is_none() && !self.has_to_wait(&pane) {
+            self.note_sent(&pane.address, &shown);
+        }
+        let drawings = self.drawings_of(&draft, cx);
+        self.notes.leaving.push(Leaving { id: id.clone(), key: pane.id.clone(), draft, queued });
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let to = pane.clone();
+            let drawn = cx.background_spawn(async move { draw_all(drawings, Some((&client, &to))) }).await;
+            let _ = this.update(cx, |app, cx| app.land_notes(&id, &pane, drawn, cx));
+        })
+        .detach();
+    }
+
+    fn land_notes(
+        &mut self,
+        id: &str,
+        pane: &HerdrPane,
+        drawn: Result<Vec<Attachment>>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(at) = self.notes.leaving.iter().position(|leaving| leaving.id == id) else { return };
+        let Leaving { draft, queued, .. } = self.notes.leaving.remove(at);
+        cx.notify();
+        let place = queued.as_ref().map(|(queued, _)| queued.clone());
+        let put = drawn.and_then(|drawn| {
+            let out = outgoing(id, &draft, &drawn, &pane.id, &pane.session_id);
+            let mut message = out.queued(place.clone(), self.lang)?;
+            message.attachments = draft.attachments.iter().cloned().chain(drawn).collect();
+            match &place {
+                Some(_) => self.outbox.save(&pane.address, Editor::Window, message),
+                None => self.outbox.post(&pane.address, message),
+            }
+        });
+        if let Err(err) = put {
+            self.sent.remove(&pane.id);
+            let failed = match &place {
+                Some(_) => tr(self.lang, "The change isn't saved", "修改没有保存"),
+                None => tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回"),
+            };
+            self.notes_came_back(&pane.id, draft, place, cx);
+            return self.show_error(failed, &err, cx);
+        }
+        for picture in &draft.notes {
+            self.notes.items.remove(&picture.id);
+        }
+        if let Some((queued, true)) = queued
+            && let Err(err) = self.outbox.send_now(&pane.address, &queued, Editor::Window)
+        {
+            self.show_error(tr(self.lang, "It still waits", "这条仍在排队"), &err, cx);
+        }
+    }
+
+    /// Puts a message back that didn't get to the queue. One that waits there is being changed again.
+    fn notes_came_back(
+        &mut self,
+        pane_id: &str,
+        draft: ComposerDraft,
+        queued: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let address = address_in(pane_id);
+        let is_free = !self.queue_edits.contains_key(pane_id);
+        match queued {
+            Some(id) if is_free && self.outbox.edit(address, &id, Editor::Window).is_ok() => {
+                self.take_up_edit(pane_id, id, draft, cx);
+            }
+            queued => {
+                queued.iter().for_each(|id| self.outbox.leave(address, id, Editor::Window));
+                self.put_back_draft(pane_id, draft, cx);
+            }
+        }
+    }
+
+    /// Starts the bot's session with notes, which has no place for files yet.
+    pub(super) fn start_bot_with_notes(
+        &mut self,
+        bot_id: String,
+        draft: ComposerDraft,
+        cx: &mut Context<Self>,
+    ) {
+        let (key, (id, shown)) = (bot_key(&bot_id), self.shown_with_notes(&draft));
+        self.starting_bots.insert(bot_id.clone(), shown);
+        let drawings = self.drawings_of(&draft, cx);
+        self.notes.leaving.push(Leaving { id: id.clone(), key: key.clone(), draft, queued: None });
+        cx.spawn(async move |this, cx| {
+            let drawn = cx.background_spawn(async move { draw_all(drawings, None) }).await;
+            let _ = this.update(cx, |app, cx| {
+                let Some(at) = app.notes.leaving.iter().position(|leaving| leaving.id == id) else { return };
+                let Leaving { draft, .. } = app.notes.leaving.remove(at);
+                let drawn = match drawn {
+                    Ok(drawn) => drawn,
+                    Err(err) => {
+                        app.starting_bots.remove(&bot_id);
+                        app.put_back_draft(&key, draft, cx);
+                        let failed = tr(app.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+                        return app.show_error(failed, &err, cx);
+                    }
+                };
+                let out = outgoing(&id, &draft, &drawn, &key, "");
+                // After it: what a program is started with is a file if it begins with one.
+                let files = draft.attachments.iter().chain(&drawn).map(|file| format!("@{}", file.path));
+                let message = std::iter::once(out.sent.review.message()).chain(files);
+                let message = message.collect::<Vec<_>>().join("\n");
+                app.keep_review(out);
+                app.launch_bot_session(bot_id, true, message, Starter::User(draft), cx);
+            });
+        })
+        .detach();
+    }
+}
+
+fn outgoing(id: &str, draft: &ComposerDraft, drawn: &[Attachment], pane: &str, session: &str) -> Outgoing {
+    let (notes, follows) = (draft.notes.clone(), draft.follows.clone());
+    Outgoing::of_notes(id, &draft.text, notes, follows, drawn, pane, session)
+}
+
+/// The highest number that is taken before a picture that comes after these.
+fn last_before(pictures: &[NotedPicture], follows: Option<&Base>) -> usize {
+    let marks = pictures.iter().flat_map(|picture| &picture.marks);
+    follows.map_or(0, |base| base.used) + marks.filter(|mark| mark.number.is_none()).count()
+}
+
+/// Draws the notes on their pictures and puts these beside the session, or in a folder of this
+/// computer.
+fn draw_all(
+    drawings: Vec<Drawing>,
+    to: Option<(&HerdrClient, &HerdrPane)>,
+) -> Result<Vec<Attachment>> {
+    let draw = |(picture, item, drawing): Drawing| {
+        let item = item.or_else(|| notes::item_of(&picture)).context(NOT_DRAWN)?;
+        let (name, bytes) = Marks { item, ..drawing }.file().context(NOT_DRAWN)?;
+        let here = || -> Result<String> {
+            let path = std::env::temp_dir().join(&name);
+            std::fs::write(&path, &bytes)?;
+            Ok(path.to_string_lossy().into_owned())
+        };
+        let path = match to {
+            None => here()?,
+            Some((client, pane)) => match client.put_file(&pane.address, &name, &bytes) {
+                Err(_) if pane.machine().is_none() => here()?,
+                put => put?,
+            },
+        };
+        let name = Path::new(&path).file_name().map_or(name, |name| name.to_string_lossy().into_owned());
+        Ok(Attachment { name, path })
+    };
+    drawings.into_iter().map(draw).collect()
+}

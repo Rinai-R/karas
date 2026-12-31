@@ -27,7 +27,7 @@ The app is not notarized. Built like this it is ad-hoc signed as well, and doesn
 
 ## Releases
 
-Pushing a tag such as `v0.3.1`, the version in `Cargo.toml`, runs the tests and publishes a zip signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
+Pushing a tag such as `v0.3.2`, the version in `Cargo.toml`, runs the tests and publishes a zip signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
 
 ## Settings
 
@@ -59,6 +59,7 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "paneGap": 8, // 0, 4, 8, 12
   "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
   "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
+  "archive": { "enabled": true, "afterHours": 24 }, // 1 to 8760
   "updates": true,
   "relay": "https://dsh.r2049.cn" // what phones are paired through
 }
@@ -96,6 +97,18 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 - Whatever a bot's session starts is listed under the bot, with `Karas workspace run` as well as with `hc run`. Move it to another bot or to the chats from its menu and it stays there.
 - `Karas workspace run` uses the model and effort of the session it is called from, unless `--model` and `--effort` say otherwise or it starts another agent. If that session is in a Herdr space, the new one gets a tab in the same space. Herdr doesn't show sessions that are in no space, such as those of a bot started in Karas.
 - If herdr-core or the computer goes down, a worker comes back in its conversation with its instructions and goes on with what it was doing. omp does that by itself, unless the bot's prompt has an `@` in it. Other agents, and such a bot, come back once you write to them.
+
+### Archived workers
+
+A bot's worker that was quiet for a day is archived: its agent is quit and its row goes. **Archived** below the bot's sessions lists them, with search. Opening one shows its conversation and starts nothing. A message or **Wake** has it go on where it was, in a new terminal. The time, and whether this happens at all, is in Settings > Conversation.
+
+- One stays if it works, asks something, has something running in the background, has a message waiting or something you wrote and didn't send, is pinned, is open, has a side chat or an open session it started, or is in an open topic. So do sessions on other machines, and agents that can't go on with an earlier conversation.
+- **Archive** in a worker's menu does it at once, also for one that is pinned or open.
+- What starts it again is written down before its agent is quit. If that fails, nothing is closed. If waking fails, it stays archived and what you wrote is back in the composer.
+- After Karas was started, or the Mac slept, nothing is archived for 10 minutes. With several copies of Karas on the same settings, only the first one archives.
+- Bots do the same with `Karas workspace archived`, `archive` and `wake`. `archive` needs an open Karas, as only that knows what you haven't sent.
+- Options that a worker was started with beyond its model, effort and permissions are not kept.
+- Phones don't show archived sessions.
 
 ### What a bot remembers
 

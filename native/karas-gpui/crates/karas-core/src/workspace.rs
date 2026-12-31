@@ -12,6 +12,7 @@ use image::{GenericImageView, ImageFormat};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+use crate::archive::{Ask, Kept};
 use crate::config::{karas_config_dir, write_file_atomic};
 use crate::herdr::{HerdrPane, HerdrSnapshot, HerdrWorkspace};
 
@@ -90,9 +91,15 @@ pub struct KarasProfileSession {
     pub effort: String,
     pub base_prompt: String,
     pub archived: bool,
+    /// What starts it again while it is archived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<Kept>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub dock_of: String,
     pub address: String,
+    /// Its terminals before it was archived. What it started there still names them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<String>,
     pub created: i64,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub source: String,
@@ -177,6 +184,9 @@ pub struct KarasWorkspaceFile {
     pub bots: Vec<KarasBot>,
     #[serde(default, deserialize_with = "null_as_default")]
     pub sessions: Vec<KarasProfileSession>,
+    /// Sessions an agent asked to have archived.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<Ask>,
 }
 
 impl KarasWorkspaceFile {
@@ -355,12 +365,23 @@ pub fn partition_bot_panes<'a>(
             records.insert(address, session);
         }
     }
+    for session in &wf.sessions {
+        for address in &session.was {
+            records.entry(address).or_insert(session);
+        }
+    }
+
+    let kept = wf.sessions.iter().filter_map(|s| Some((s.kept()?.session.as_str(), s)));
+    let waking: HashMap<&str, &KarasProfileSession> = kept.filter(|(id, _)| !id.is_empty()).collect();
 
     let mut partition = BotPartition::default();
     let mut home_created: HashMap<&str, i64> = HashMap::new();
 
     for pane in live {
-        let own = records.get(pane.address.as_str());
+        // One that was put away left its address, which the core may give again. While it is woken
+        // its new one isn't written down yet.
+        let own = records.get(pane.address.as_str()).filter(|r| r.kept().is_none() || r.is_still(pane));
+        let own = own.or_else(|| waking.get(pane.session_id.as_str()));
         let from = || pane.started_by.iter().find_map(|address| records.get(address.as_str()));
         let Some(record) = own.or_else(from).filter(|r| !r.owner.is_empty()) else {
             continue;
@@ -434,6 +455,7 @@ mod tests {
                 local_only: true,
                 ..Default::default()
             }],
+            asks: vec![],
         };
 
         let (_, saved_mtime, ()) = update_workspace_in(&dir, |file| {
@@ -544,6 +566,7 @@ mod tests {
                     ..Default::default()
                 },
             ],
+            asks: vec![],
         };
 
         let live = [

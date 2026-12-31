@@ -8,14 +8,15 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
 
+use crate::archive::{ask_to_put_away, bring_back};
 use crate::config::karas_config_dir;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
 use crate::memory::{domain_name, repository_of};
 use crate::memory_cli::from_memory;
 use crate::transcript::{TranscriptLoad, TranscriptStore};
 use crate::workspace::{
-    KarasWorkspace, KarasWorkspaceFile, arrange_workspaces, load_workspace, partition_bot_panes,
-    update_workspace,
+    KarasBot, KarasProfileSession, KarasWorkspace, KarasWorkspaceFile, arrange_workspaces,
+    load_workspace, partition_bot_panes, update_workspace,
 };
 
 pub(crate) const HELP: &str = "\
@@ -40,9 +41,16 @@ Usage: Karas workspace <command>
                                     that has the domain gets the task, else a new one, which has it
                                     from then on. A model or effort makes it a new one
       --new                         a new one in any case
+  archived                          the workers that were put away, those of the bot this runs in or
+                                    of all, with what each is about and said last (JSON)
+  archive <terminal>                put a worker away: its agent is quit and its row goes. Not one
+                                    that works, asks something or has a message waiting
+  wake <id> [<task>]                have an archived worker go on where it was, in a new terminal,
+                                    which this prints; - reads the task from stdin
 
-A worker that a bot starts is also told what the bot's memory has on the domain, which is the
-folder's repository if none is given.
+Karas archives workers by itself that were quiet for long. `run` never wakes one, but says so if one
+had the domain. A worker that a bot starts is also told what the bot's memory has on the domain,
+which is the folder's repository if none is given.
 
 <terminal> is an address such as t7, as `list` prints it. Quote names with spaces.
 
@@ -195,7 +203,7 @@ pub fn run(args: &[String]) -> Result<String> {
             let own = own_terminal();
             // A person at a shell isn't told what becomes of it.
             let caller = snapshot.panes.iter().find(|p| Some(&p.address) == own.as_ref() && p.has_agent());
-            let mut busy = String::new();
+            let mut others = String::new();
             // Held until it is dropped: of two tasks given at once, the second has to see that the
             // first keeps the worker busy.
             let _dispatch;
@@ -207,13 +215,7 @@ pub fn run(args: &[String]) -> Result<String> {
                         "" => repository_of(Path::new(&start.cwd)).unwrap_or_default(),
                         domain => domain.to_string(),
                     };
-                    let told = format!(
-                        "{}\n\nWhen you are done or stuck, report with \
-                         `hc send {} '<result or blocker>'`: what you did, what you checked and \
-                         what is open.",
-                        from_memory(bot, &domain),
-                        caller.address
-                    );
+                    let told = told_with(bot, &domain, caller);
                     if !start.domain.is_empty() {
                         let lock = std::fs::File::create(karas_config_dir().join("dispatch.lock"))?;
                         lock.lock()?;
@@ -233,7 +235,15 @@ pub fn run(args: &[String]) -> Result<String> {
                         }
                         let all: Vec<_> = has_it.iter().filter(|w| !w.1).map(|w| w.0.address.as_str()).collect();
                         if !all.is_empty() {
-                            busy = format!("; {} has {domain} too and is busy", all.join(", "));
+                            others = format!("; {} has {domain} too and is busy", all.join(", "));
+                        }
+                        let away = file.archived_of(&bot.id, &now.panes);
+                        let had = away.iter().find(|s| had_domain(s).is_some_and(|d| d == domain));
+                        if let Some(had) = had {
+                            others += &format!(
+                                "; {:?} had {domain} and is archived, `workspace wake {}` brings it back",
+                                had.title, had.id
+                            );
                         }
                     }
                     start.task += &told;
@@ -244,14 +254,107 @@ pub fn run(args: &[String]) -> Result<String> {
             let or_default = |set: &str| if set.is_empty() { "default" } else { set }.to_string();
             let has = if start.domain.is_empty() { String::new() } else { format!(", has {}", start.domain) };
             Ok(format!(
-                "started {address} in {name:?}: {}, model {}, effort {}{has}{busy}",
+                "started {address} in {name:?}: {}, model {}, effort {}{has}{others}",
                 start.agent,
                 or_default(&start.model),
                 or_default(&start.effort)
             ))
         }
+        "archived" => {
+            args.done()?;
+            let (_, snapshot) = current()?;
+            let file = load_workspace()?.0;
+            let own = own_terminal().and_then(|own| file.bot_itself_at(&own));
+            archived(&snapshot, &file, own)
+        }
+        "archive" => {
+            let terminal = args.next().context("which session?")?;
+            args.done()?;
+            let (_, snapshot) = current()?;
+            let address = live(&snapshot, &terminal)?;
+            ask_to_put_away(address)?;
+            let file = load_workspace()?.0;
+            let record = file.sessions.iter().find(|s| s.address == address && s.archived);
+            let id = record.map(|s| format!(", `workspace wake {}` brings it back", s.id));
+            Ok(format!("archived {address}{}", id.unwrap_or_default()))
+        }
+        "wake" => {
+            let id = args.next().context("which one? `archived` lists them")?;
+            let mut task = args.rest().join(" ");
+            if task == "-" {
+                task = std::io::read_to_string(std::io::stdin())?;
+            }
+            let (client, snapshot) = current()?;
+            let file = load_workspace()?.0;
+            let named = |s: &&KarasProfileSession| s.id == id || s.address == id;
+            let record = file.sessions.iter().filter(|s| s.kept().is_some()).find(named);
+            let record = record.with_context(|| format!("no archived session {id:?}; `archived` lists them"))?;
+            let own = own_terminal();
+            let caller = snapshot.panes.iter().find(|p| Some(&p.address) == own.as_ref() && p.has_agent());
+            let bot = caller.and_then(|caller| Some((caller, file.bot_itself_at(&caller.address)?)));
+            let parent = bot.map_or("", |(caller, _)| caller.address.as_str());
+            let pane = bring_back(&client, &record.id, parent)?;
+            let runs = format!("{:?} goes on in {}", record.title, pane.address);
+            if task.trim().is_empty() {
+                return Ok(runs);
+            }
+            if let Some((caller, bot)) = bot {
+                task += &told_with(bot, &had_domain(record).unwrap_or_default(), caller);
+            }
+            let from = caller.map_or("", |caller| caller.address.as_str());
+            let sent = client.send_from(from, &pane.address, &task);
+            sent.with_context(|| format!("{runs}, but it wasn't told the task"))?;
+            Ok(format!("{runs} and has the task"))
+        }
         other => bail!("unknown command {other:?}\n\n{HELP}"),
     }
+}
+
+/// What a worker is told beside its task: what `bot` knows of the domain, and whom to report to.
+fn told_with(bot: &KarasBot, domain: &str, caller: &HerdrPane) -> String {
+    format!(
+        "{}\n\nWhen you are done or stuck, report with `hc send {} '<result or blocker>'`: what you \
+         did, what you checked and what is open.",
+        from_memory(bot, domain),
+        caller.address
+    )
+}
+
+/// The domain an archived session looked after, as [`domain_of`] one that is there.
+fn had_domain(session: &KarasProfileSession) -> Option<String> {
+    let kept = session.kept()?;
+    if kept.domain.is_empty() {
+        return repository_of(Path::new(&kept.folder));
+    }
+    Some(kept.domain.clone())
+}
+
+fn archived(snapshot: &HerdrSnapshot, file: &KarasWorkspaceFile, own: Option<&KarasBot>) -> Result<String> {
+    let bots = file.bots.iter().filter(|bot| own.is_none_or(|own| own.id == bot.id));
+    let away = bots.flat_map(|bot| file.archived_of(&bot.id, &snapshot.panes).into_iter().map(move |s| (bot, s)));
+    let (away, mut panes): (Vec<_>, Vec<_>) =
+        away.filter_map(|(bot, s)| Some(((bot, s), s.stand_in()?))).unzip();
+    TranscriptStore::default().mark_last_turns(&mut panes);
+    let when = |ms| chrono::DateTime::from_timestamp_millis(ms).map(|at| at.to_rfc3339());
+    let list: Vec<_> = away
+        .iter()
+        .zip(&panes)
+        .map(|((bot, session), pane)| {
+            json!({
+                "id": session.id,
+                "title": pane.conversation_title(),
+                "bot": bot.name,
+                "domain": had_domain(session),
+                "workspace": session.workspace,
+                "agent": session.agent,
+                "folder": pane.cwd,
+                "lastActive": when(pane.last_active_ms),
+                "said": pane.say,
+                "wasIn": session.address,
+            })
+        })
+        .collect();
+    Ok(serde_json::to_string_pretty(&list)?)
 }
 
 fn bare(folder: &str) -> &str {

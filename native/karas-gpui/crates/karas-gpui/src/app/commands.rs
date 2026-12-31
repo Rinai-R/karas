@@ -6,6 +6,7 @@ use karas_core::i18n::tr;
 use karas_core::logging::log_path;
 use karas_core::models::compact_command;
 
+use super::notices::come_forward;
 use super::{ActiveModal, KarasApp};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::ActiveSurface;
@@ -18,6 +19,19 @@ use crate::settings_modal::{
 use crate::sidebar::{ordered_quick_jump_panes, pane_needs_attention};
 
 impl KarasApp {
+    /// Runs the command of a link. An agent's leaves the window where it is, unless it was closed.
+    pub(crate) fn follow_link(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.put_away {
+            come_forward(window, cx);
+        }
+        self.run(command, window, cx);
+    }
+
     pub(crate) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::Compact => self.compact_session(cx),
@@ -224,8 +238,11 @@ impl KarasApp {
 
     /// Closes what lies on top, if anything does.
     fn close_topmost(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.viewer.take().is_some() {
-            // It gives the keyboard back.
+        if let Some(viewer) = self.viewer.clone() {
+            if !viewer.update(cx, |viewer, cx| viewer.step_back(cx)) {
+                // It gives the keyboard back.
+                self.viewer = None;
+            }
         } else if self.active_modal == ActiveModal::Trigger {
             // It was opened from there.
             self.active_modal = ActiveModal::BotEditor;
@@ -348,12 +365,38 @@ impl KarasApp {
             self.active_modal = ActiveModal::None;
             return;
         }
+        self.open_palette(None, window, cx);
+    }
+
+    /// With the archived sessions of a bot, or with everything else.
+    pub(super) fn open_palette(
+        &mut self,
+        archived_of: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.archive.listed = archived_of;
         self.active_modal = ActiveModal::CommandPalette;
         self.palette_idx = 0;
         self.palette_scroll.set_offset(Default::default());
-        self.palette_input.update(cx, |i, cx| i.clear(cx));
+        let hint = self.palette_hint();
+        self.palette_input.update(cx, |i, cx| {
+            i.placeholder = hint.into();
+            i.clear(cx);
+        });
         let fh = self.palette_input.read(cx).focus_handle(cx);
         window.focus(&fh, cx);
+    }
+
+    pub(super) fn palette_hint(&self) -> &'static str {
+        match self.archive.listed {
+            Some(_) => tr(self.lang, "Search archived sessions…", "搜索已归档的会话…"),
+            None => tr(
+                self.lang,
+                "Jump to session, bot, theme, or action…",
+                "快速跳转会话、机器人、主题或命令…",
+            ),
+        }
     }
 
     pub(super) fn step_palette(&mut self, by: isize, cx: &mut Context<Self>) {
@@ -378,6 +421,9 @@ impl KarasApp {
     }
 
     pub(super) fn build_palette_items(&self) -> Vec<PaletteItem> {
+        if let Some(bot) = &self.archive.listed {
+            return self.archived_items(bot);
+        }
         const JUMPS: [&str; 9] = ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7", "⌘8", "⌘9"];
         let lang = self.lang;
         let mut out = Vec::new();
@@ -394,6 +440,7 @@ impl KarasApp {
                     p.display_agent().to_string()
                 },
                 shortcut: JUMPS.get(idx).copied(),
+                at: String::new(),
                 icon: "icons/message-square.svg",
                 action: PaletteAction::SelectPane(p.id.clone()),
             });
@@ -406,6 +453,7 @@ impl KarasApp {
                 title: bot.name.clone(),
                 subtitle: tr(lang, "Bot", "机器人").to_string(),
                 shortcut: None,
+                at: String::new(),
                 icon: "icons/sparkles.svg",
                 action: PaletteAction::SelectBot(bot.id.clone()),
             });
@@ -425,6 +473,7 @@ impl KarasApp {
                 title: title.to_string(),
                 subtitle: String::new(),
                 shortcut: Some(def.command.shortcut()).filter(|keys| !keys.is_empty()),
+                at: String::new(),
                 icon: def.icon,
                 action: PaletteAction::Run(def.command),
             });
@@ -442,6 +491,7 @@ impl KarasApp {
                 }
                 .to_string(),
                 shortcut: None,
+                at: String::new(),
                 icon: "icons/sparkles.svg",
                 action: PaletteAction::ApplyTheme(preset.id.to_string()),
             });
@@ -461,6 +511,7 @@ impl KarasApp {
             PaletteAction::Run(command) => self.run(command, window, cx),
             PaletteAction::SelectPane(pid) => self.select_pane(pid, cx),
             PaletteAction::SelectBot(bid) => self.select_bot(bid, cx),
+            PaletteAction::OpenArchived(record) => self.open_archived(&record, cx),
             PaletteAction::ApplyTheme(tid) => {
                 self.mutate_config(window, cx, |c| {
                     c.theme = tid.clone();

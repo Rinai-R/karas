@@ -16,6 +16,8 @@ pub struct UiPrefsState {
     pub group_by_workspace: bool,
     /// The agent last started from the new session picker.
     pub last_agent: String,
+    /// The notes on a picture are listed beside it.
+    pub lists_notes: bool,
 }
 
 /// High-level notification emitted when a tracked pane transitions state.
@@ -140,6 +142,15 @@ impl ActivityTracker {
 
     pub fn set_last_agent(&mut self, agent: &str) {
         self.prefs.last_agent = agent.to_string();
+        self.save();
+    }
+
+    pub fn lists_notes(&self) -> bool {
+        self.prefs.lists_notes
+    }
+
+    pub fn set_lists_notes(&mut self, lists: bool) {
+        self.prefs.lists_notes = lists;
         self.save();
     }
 

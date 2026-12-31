@@ -1,7 +1,7 @@
 //! Who is behind a message that came with `hc send`.
 
 use crate::herdr::{HerdrPane, HerdrSnapshot};
-use crate::workspace::{KarasBot, KarasWorkspaceFile};
+use crate::workspace::{KarasBot, KarasProfileSession, KarasWorkspaceFile};
 
 /// Another session or a bot that sent a message.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +31,15 @@ impl<'a> Sender<'a> {
             // A third machine, which may go by another name here.
             (Some(_), Some(_)) => None,
         };
-        let pane = sessions.panes.iter().find(|p| Some(&p.address) == address.as_ref());
+        let at = |address: &str| sessions.panes.iter().find(|p| p.address == address);
+        let here = address.as_deref().and_then(at);
+        // It may have been archived since, and woken in another terminal.
+        let known = |s: &&KarasProfileSession| {
+            let is_it = |known: &str| Some(known.strip_prefix("hc:").unwrap_or(known)) == address.as_deref();
+            is_it(&s.address) && s.kept().is_some() || s.was.iter().any(|was| is_it(was))
+        };
+        let moved = if here.is_none() { workspace.sessions.iter().find(known) } else { None };
+        let pane = here.or_else(|| at(moved?.address.strip_prefix("hc:").unwrap_or(&moved?.address)));
         // Bots start new sessions now and then, so the one that sent this may be over.
         let bot = workspace
             .sessions
@@ -46,6 +54,7 @@ impl<'a> Sender<'a> {
         let name = match (bot, pane) {
             (Some(bot), _) => bot.name.clone(),
             (None, Some(pane)) => pane.conversation_title(),
+            (None, None) if let Some(moved) = moved => moved.title.clone(),
             (None, None) if !called.is_empty() => called.to_string(),
             (None, None) => told.to_string(),
         };
@@ -56,7 +65,6 @@ impl<'a> Sender<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::KarasProfileSession;
 
     #[test]
     fn a_sender_is_named_by_its_bot_its_title_or_else_its_terminal() {

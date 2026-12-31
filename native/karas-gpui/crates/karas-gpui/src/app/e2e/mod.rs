@@ -21,6 +21,7 @@ use crate::mark::PLACES;
 use core::FakeCore;
 
 mod agent_messages;
+mod archive;
 mod chat;
 mod column;
 mod core;
@@ -30,10 +31,12 @@ mod exits;
 mod memory;
 mod notices;
 mod phones;
+mod picture_notes;
 mod pictures;
 mod queue;
 mod selection;
 mod sends;
+mod sent_notes;
 mod sessions;
 mod settings;
 mod shown_pictures;
@@ -43,6 +46,7 @@ mod terminal_pictures;
 mod topics;
 mod triggers;
 mod viewer;
+mod window;
 
 /// What a test's process is told by the environment.
 const HOME_VAR: &str = "KARAS_E2E_HOME";

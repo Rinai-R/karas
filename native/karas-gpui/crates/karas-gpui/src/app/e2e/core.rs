@@ -33,8 +33,12 @@ struct State {
     failures: HashMap<String, String>,
     /// The next call of this gets no answer: the connection breaks.
     unanswered: Option<String>,
+    /// Calls of this wait until it is let go.
+    held: Option<String>,
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
+    /// Files are really put, and omp has the pictures it was given in its transcript.
+    keeps_files: bool,
     screens: HashMap<String, Screen>,
     /// How often the screen of each terminal was read.
     reads: HashMap<String, usize>,
@@ -66,6 +70,8 @@ struct Screen {
     typed: Vec<u8>,
     /// What came in without counting as typed.
     pasted: Vec<u8>,
+    /// What is in the agent's input, which goes with the next message.
+    input: Vec<u8>,
     focused: bool,
     viewers: Vec<UnixStream>,
     /// The size of each viewer that types, the last active one last. The terminal has that one's.
@@ -200,7 +206,9 @@ impl FakeCore {
         // The first message is what neither is an option nor its value.
         let (mut words, mut task) = (argv.iter().skip(1), None);
         while let Some(word) = words.next() {
-            if word.starts_with('-') {
+            if *word == "--auto-approve" {
+                // It has no value.
+            } else if word.starts_with('-') {
                 words.next();
             } else {
                 task = Some(word.trim().to_string());
@@ -218,11 +226,45 @@ impl FakeCore {
         if text.starts_with('/') {
             return;
         }
-        self.record(address, json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
+        let (before, pictures) = self.take_input(address);
+        let mut content = vec![json!({ "type": "text", "text": format!("{before}{text}") })];
+        content.extend(pictures);
+        self.record(address, json!({ "role": "user", "content": content }));
         // Some agents never say what they do.
         if !self.terminal(address)["status"].is_null() {
             self.set(address, "status", json!({ "state": "working" }));
         }
+    }
+
+    /// What was in the input before a message, as omp writes it down: words, and pictures of which
+    /// only a space is left in the text.
+    fn take_input(&self, address: &str) -> (String, Vec<Value>) {
+        let mut state = self.0.lock();
+        let keeps_files = state.keeps_files;
+        let input = state.screens.get_mut(address).map(|screen| std::mem::take(&mut screen.input));
+        let input = String::from_utf8(input.filter(|_| keeps_files).unwrap_or_default()).unwrap();
+        let (mut words, mut pictures) = (String::new(), Vec::new());
+        for part in input.split("\x1b[200~").flat_map(|part| part.split("\x1b[201~")) {
+            let file = part.strip_prefix('\'').and_then(|part| part.strip_suffix('\''));
+            match file.and_then(|file| fs::read(file).ok()) {
+                Some(bytes) => {
+                    let kind = if bytes.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
+                    pictures.push(json!({ "type": "image", "mimeType": kind, "data": BASE64.encode(bytes) }));
+                    words.push(' ');
+                }
+                None => words += part,
+            }
+        }
+        (words, pictures)
+    }
+
+    pub fn keep_files(&self) {
+        self.0.lock().keeps_files = true;
+    }
+
+    /// Something was typed in the terminal and not sent.
+    pub fn leave_in_input(&self, address: &str, words: &str) {
+        self.0.lock().screens.get_mut(address).unwrap().input.extend_from_slice(words.as_bytes());
     }
 
     /// The agent answers and is done.
@@ -277,10 +319,12 @@ impl FakeCore {
         if let Some((machine, _)) = address.split_once('/') {
             home.push(machine);
         }
+        let resumed = self.resumed(address);
         let name = cwd.strip_prefix(&home).unwrap().to_string_lossy().replace('/', "-");
         let folder = home.join(".omp/agent/sessions").join(format!("-{name}"));
         fs::create_dir_all(&folder).unwrap();
-        let file = folder.join(format!("session_{}.jsonl", address.replace('/', "-")));
+        let own = || format!("session_{}", address.replace('/', "-"));
+        let file = folder.join(format!("{}.jsonl", resumed.unwrap_or_else(own)));
         if !file.exists() {
             let head = json!({ "type": "session", "version": 3, "id": address, "cwd": cwd });
             fs::write(&file, format!("{head}\n")).unwrap();
@@ -304,7 +348,9 @@ impl FakeCore {
             if t["status"]["state"] == "working" && value["state"] != "working" {
                 t["turn"] = json!(t["turn"].as_u64().unwrap() + 1);
             }
-            t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+            if t["status"]["state"] != value["state"] {
+                t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+            }
         }
         t[key] = value;
         let now = t.clone();
@@ -358,6 +404,13 @@ impl FakeCore {
         state.tell("restarted", Some(address), record);
     }
 
+    /// The session its agent was started to go on with.
+    fn resumed(&self, address: &str) -> Option<String> {
+        let argv = self.terminal(address)["argv"].as_array()?.clone();
+        let at = argv.iter().position(|word| word == "--resume")?;
+        argv.get(at + 1)?.as_str().map(str::to_string)
+    }
+
     /// The parameters of every call of `method` so far.
     pub fn calls(&self, method: &str) -> Vec<Value> {
         let state = self.0.lock();
@@ -377,6 +430,11 @@ impl FakeCore {
     /// Breaks the connection at the next call of `method`, so that nobody knows what became of it.
     pub fn break_at_next(&self, method: &str) {
         self.0.lock().unanswered = Some(method.to_string());
+    }
+
+    /// Has calls of `method` take until this is called with `None`.
+    pub fn hold(&self, method: Option<&str>) {
+        self.0.lock().held = method.map(str::to_string);
     }
 
     /// Its agent runs for long and never says what it does, as omp's settings may have it.
@@ -483,6 +541,9 @@ impl FakeCore {
                 self.0.lock().calls.push((method, request["params"].clone()));
                 return;
             }
+            while self.0.lock().held.as_deref().is_some_and(|method| request["method"] == *method) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             let framed = request["params"]["framed"] == true;
             let mut reply = self.answer(request["method"].as_str().unwrap(), &request["params"]);
             if framed {
@@ -574,7 +635,10 @@ impl FakeCore {
                         screen.typed.extend_from_slice(&frame.payload);
                         screen.touch(viewer, None);
                     }
-                    FRAME_AUTOMATIC_INPUT => screen.pasted.extend_from_slice(&frame.payload),
+                    FRAME_AUTOMATIC_INPUT => {
+                        screen.pasted.extend_from_slice(&frame.payload);
+                        screen.input.extend_from_slice(&frame.payload);
+                    }
                     FRAME_FOCUS => {
                         screen.focused = frame.payload == [1];
                         if screen.focused {
@@ -691,9 +755,24 @@ impl FakeCore {
                 if self.terminal(&address)["foreground"]["name"] == "sh" {
                     self.set(&address, "foreground", json!({ "name": "zsh", "argv": ["/bin/zsh", "-l"] }));
                 }
+                // An agent leaves at the second.
+                if params["keys"] == json!(["ctrl+c"]) {
+                    let presses = self.0.lock().calls.iter().filter(|(method, p)| {
+                        method == "terminal.keys" && p["terminal"] == address && p["keys"] == params["keys"]
+                    }).count();
+                    if presses == 2 {
+                        self.exit(&address, 0);
+                    }
+                }
                 json!({})
             }
             "terminal.read" => json!({ "text": self.terminal(&address)["screen"] }),
+            "terminal.put" if self.0.lock().keeps_files => {
+                let file = self.0.lock().home.join("uploads").join(params["name"].as_str().unwrap());
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(&file, BASE64.decode(params["data"].as_str().unwrap()).unwrap()).unwrap();
+                json!({ "path": file })
+            }
             "terminal.put" => json!({ "path": format!("/uploads/{}", params["name"].as_str().unwrap()) }),
             "doc.get" => {
                 let state = self.0.lock();

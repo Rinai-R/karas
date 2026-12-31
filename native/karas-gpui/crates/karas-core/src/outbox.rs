@@ -226,6 +226,9 @@ struct Line {
     /// The one from here that is on its way.
     sending: Option<Queued>,
     done: Vec<Done>,
+    /// Those with more to them than text that arrived, until the window has taken note of them.
+    #[serde(skip)]
+    arrived: Vec<Queued>,
     #[serde(skip)]
     edits: Vec<Edit>,
     /// How many messages are on their way, those from elsewhere included, and since when.
@@ -325,6 +328,8 @@ pub struct View {
     pub waiting: Vec<Queued>,
     pub held: bool,
     pub sending: Option<Queued>,
+    /// Those that arrived with [`Event::Arrived`] still on its way to the window.
+    pub arrived: Vec<Queued>,
     /// What the one on its way waits for, if it takes long, or the next one if it has to be tried again.
     pub slow: Option<Slow>,
     pub done: Vec<Done>,
@@ -431,6 +436,11 @@ impl Outbox {
         self.0.trouble.as_ref()
     }
 
+    /// Whether this is the Karas whose queue is kept, of several that are open with the same folder.
+    pub fn is_kept(&self) -> bool {
+        self.0._lock.is_some()
+    }
+
     /// Hears what herdr-core tells.
     pub fn take(&self, update: &Update) {
         let mut state = self.0.state.lock();
@@ -469,6 +479,7 @@ impl Outbox {
             waiting: line.waiting.clone(),
             held: line.held,
             sending: line.sending.clone(),
+            arrived: line.arrived.clone(),
             slow: line.slow.or(line.starts.map(|_| Slow::Wakes)),
             done: line.done.clone(),
             edited: line.edits.iter().map(|edit| (edit.id.clone(), edit.by)).collect(),
@@ -509,6 +520,13 @@ impl Outbox {
             }
             Ok(())
         })
+    }
+
+    /// The window has taken note of a message that arrived.
+    pub fn note_arrival(&self, address: &str, id: &str) {
+        if let Some(line) = self.0.state.lock().lines.get_mut(address) {
+            line.arrived.retain(|message| message.id != id);
+        }
     }
 
     /// Has a message go before its turn.
@@ -834,6 +852,7 @@ impl Inner {
                     line.land(Some(turn));
                     line.starts = None;
                     line.finish(message.id.clone(), true, Some(shown));
+                    line.arrived.extend(message.extra.is_some().then(|| message.clone()));
                     event = Some(Event::Arrived { address: address.to_string(), message });
                 }
                 Trip::NotYet => {
@@ -888,9 +907,10 @@ impl Inner {
         let message = message.message(Some(&pane));
         let shown = message.shown();
         let _ = self.events.send(Event::Went { address: address.to_string(), shown: shown.clone() });
+        // The conversation has a review without its tag.
+        let told = Review::told(&shown, |around| around.trim().to_string()).map(|(_, text)| text);
         Ok(match message.send(client, address) {
-            // The conversation has a review without its tag.
-            (Ok(turn), _) => Trip::Arrived(turn, Review::read(&shown).map_or(shown, |review| review.plain())),
+            (Ok(turn), _) => Trip::Arrived(turn, told.unwrap_or(shown)),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
     }
@@ -1248,6 +1268,8 @@ pub(crate) mod tests {
         first.post("t1", message("a", "hello")).unwrap();
         let second = fake.open();
         assert!(second.trouble().is_some() && texts(&second).is_empty());
+        // Which of them may archive goes by that, too.
+        assert!(first.is_kept() && !second.is_kept());
         second.post("t1", message("b", "from the second")).unwrap();
         close(second);
         let kept = fs::read_to_string(fake.dir.join(FILE)).unwrap();

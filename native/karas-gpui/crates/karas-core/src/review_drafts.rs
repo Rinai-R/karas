@@ -1,18 +1,20 @@
 //! What is written about changes: reviews that weren't sent yet, and those that were. Karas keeps
 //! them in files of their own beside `drafts.json`.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::config::karas_config_dir;
+use crate::config::{karas_config_dir, write_file_atomic};
 use crate::i18n::Lang;
-use crate::outbox::{Extra, Queued};
-use crate::review::{Anchor, Comment, Line, Review, Verdict};
+use crate::outbox::{Attachment, Extra, Queued};
+use crate::review::{Anchor, Change, Comment, Line, Picture, Review, Verdict};
 
 /// By session, like `drafts.json`.
 pub const REVIEW_DRAFTS_FILE: &str = "review-drafts.json";
@@ -93,6 +95,8 @@ impl ReviewDraft {
             verdict: self.verdict,
             opinion: self.opinion.trim().to_string(),
             comments: self.comments.iter().map(comment).collect(),
+            pictures: Vec::new(),
+            follows: None,
         }
     }
 
@@ -189,9 +193,24 @@ pub struct SentReview {
     /// Where the code of each comment was.
     #[serde(default)]
     pub places: Vec<(PathBuf, Anchor)>,
+    /// Its pictures as they were, if it is notes on pictures. With `follows` these are all, also
+    /// those that weren't changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<NotedPicture>,
+    /// The notes that it changes, as they were before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Base>,
 }
 
 impl SentReview {
+    /// The pictures that its review tells of, in that order.
+    pub fn shown(&self) -> Vec<NotedPicture> {
+        match &self.follows {
+            Some(base) => base.changed(&self.pictures).into_iter().map(|(picture, _)| picture).collect(),
+            None => self.pictures.clone(),
+        }
+    }
+
     pub fn is_of(&self, pane: &str, session: &str) -> bool {
         self.pane == pane || (!session.is_empty() && self.session == session)
     }
@@ -214,10 +233,200 @@ impl Outgoing {
         Ok(Queued { id: id.unwrap_or(new.id), text: new.text, extra: Some(extra), ..Queued::default() })
     }
 
+    /// Notes on `pictures`, or changes of those in `follows`. `drawn` are the files of [`to_draw`],
+    /// for the session `pane`.
+    pub fn of_notes(
+        id: &str,
+        text: &str,
+        pictures: Vec<NotedPicture>,
+        follows: Option<Base>,
+        drawn: &[Attachment],
+        pane: &str,
+        session: &str,
+    ) -> Self {
+        let mut drawn = drawn.iter().map(|file| file.path.clone());
+        let mut as_sent = |(picture, changes): (NotedPicture, Vec<Change>)| {
+            let sent = if picture.marks.is_empty() { None } else { drawn.next() };
+            picture.as_sent(sent.unwrap_or_default(), changes)
+        };
+        let told = match &follows {
+            Some(base) => base.changed(&pictures).into_iter().map(&mut as_sent).collect(),
+            None => pictures.iter().map(|picture| as_sent((picture.clone(), Vec::new()))).collect(),
+        };
+        let review = Review {
+            id: id.to_string(),
+            opinion: text.trim().to_string(),
+            pictures: told,
+            follows: follows.as_ref().map(|base| base.id.clone()),
+            ..Review::default()
+        };
+        let (pane, session) = (pane.to_string(), session.to_string());
+        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures, follows };
+        Self { draft: ReviewDraft::default(), sent }
+    }
+
     /// The review that waits as this message.
     pub fn of(message: &Queued) -> Result<Self> {
         let extra = message.extra.as_ref().context("it is only text")?;
         Ok(Self::deserialize(&extra.data)?)
+    }
+}
+
+/// A picture that notes are being written on, or were.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotedPicture {
+    /// Tells it from others, and names the copy of it that [`keep_picture`] made.
+    pub id: String,
+    /// How it is called in the message.
+    pub name: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+    pub size: [u32; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_from: Option<DrawnFrom>,
+    pub marks: Vec<NoteMark>,
+}
+
+/// What a diagram is drawn from, which stays sharp.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DrawnFrom {
+    Mermaid(String),
+    Svg(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NoteMark {
+    /// What was drawn, or the only point that was clicked, as parts of the width and the height.
+    pub line: Vec<[f32; 2]>,
+    pub text: String,
+    /// The number that the agent knows it by, once it was sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<usize>,
+}
+
+impl NotedPicture {
+    /// The copy of it as it was, whatever became of the file.
+    pub fn copy(&self) -> PathBuf {
+        pictures_dir().join(format!("{}.png", self.id))
+    }
+
+    fn as_sent(&self, sent: String, changes: Vec<Change>) -> Picture {
+        let notes = match changes.is_empty() {
+            true => self.marks.iter().map(|mark| mark.text.trim().to_string()).collect(),
+            false => Vec::new(),
+        };
+        let name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
+        Picture { name, sent, notes, changes }
+    }
+}
+
+/// Notes that were sent, while they are being changed. A number keeps its note, and that of one
+/// that was taken back isn't used again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Base {
+    /// That of the review they were first sent with.
+    pub id: String,
+    /// The highest number there ever was.
+    pub used: usize,
+    pub pictures: Vec<NotedPicture>,
+}
+
+impl Base {
+    /// What was `sent` last, to be changed from there.
+    pub fn of(sent: &SentReview) -> Self {
+        let mut pictures = sent.pictures.clone();
+        let used = sent.follows.as_ref().map_or(0, |base| base.used);
+        let used = give_numbers(&mut pictures, used);
+        pictures.retain(|picture| !picture.marks.is_empty());
+        let id = sent.follows.as_ref().map_or(&sent.review.id, |base| &base.id).clone();
+        Self { id, used, pictures }
+    }
+
+    /// The pictures on which `now` has other notes, and what is changed about these.
+    pub fn changed(&self, now: &[NotedPicture]) -> Vec<(NotedPicture, Vec<Change>)> {
+        let mut now = now.to_vec();
+        let gone = self.pictures.iter().filter(|was| !now.iter().any(|picture| picture.id == was.id));
+        let gone: Vec<_> = gone.map(|was| NotedPicture { marks: Vec::new(), ..was.clone() }).collect();
+        now.extend(gone);
+        give_numbers(&mut now, self.used);
+        let all = now.into_iter().map(|picture| {
+            let was = self.pictures.iter().find(|was| was.id == picture.id).map_or(&[][..], |was| &was.marks);
+            let changes = changes(was, &picture.marks);
+            (picture, changes)
+        });
+        all.filter(|(_, changes)| !changes.is_empty()).collect()
+    }
+}
+
+fn changes(was: &[NoteMark], now: &[NoteMark]) -> Vec<Change> {
+    let words = |marks: &[NoteMark], number: usize| {
+        marks.iter().find(|mark| mark.number == Some(number)).map(|mark| mark.text.trim().to_string())
+    };
+    let mut numbers: Vec<usize> = was.iter().chain(now).filter_map(|mark| mark.number).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let changes = numbers.into_iter().map(|number| {
+        Change { number, was: words(was, number), now: words(now, number) }
+    });
+    changes.filter(|change| change.was != change.now).collect()
+}
+
+/// The numbers of marks, of which some have theirs already. `first` is the highest one before.
+pub fn numbers(given: impl IntoIterator<Item = Option<usize>>, first: usize) -> Vec<usize> {
+    let mut last = first;
+    let next = |given: Option<usize>| given.unwrap_or_else(|| { last += 1; last });
+    given.into_iter().map(next).collect()
+}
+
+/// Gives a number to those that have none, and returns the highest.
+pub fn give_numbers(pictures: &mut [NotedPicture], used: usize) -> usize {
+    let given = pictures.iter().flat_map(|picture| &picture.marks).map(|mark| mark.number);
+    let numbers = numbers(given.collect::<Vec<_>>(), used);
+    let marks = pictures.iter_mut().flat_map(|picture| &mut picture.marks);
+    marks.zip(&numbers).for_each(|(mark, number)| mark.number = Some(*number));
+    numbers.into_iter().max().unwrap_or_default().max(used)
+}
+
+/// The pictures that go with a message, in this order.
+pub fn to_draw(pictures: &[NotedPicture], follows: Option<&Base>) -> Vec<NotedPicture> {
+    let mut pictures = match follows {
+        Some(base) => base.changed(pictures).into_iter().map(|(picture, _)| picture).collect(),
+        None => pictures.to_vec(),
+    };
+    pictures.retain(|picture| !picture.marks.is_empty());
+    pictures
+}
+
+pub fn count_marks(pictures: &[NotedPicture]) -> usize {
+    pictures.iter().map(|picture| picture.marks.len()).sum()
+}
+
+fn pictures_dir() -> PathBuf {
+    karas_config_dir().join("note-pictures")
+}
+
+/// Keeps a PNG of a picture that notes are written on.
+pub fn keep_picture(id: &str, png: &[u8]) -> Result<()> {
+    write_file_atomic(&pictures_dir(), &format!("{id}.png"), png).map(|_| ())
+}
+
+/// Deletes the copies that no draft and no message needs any more. Recent ones stay: a file that
+/// can't be read just now may still name them.
+pub fn drop_pictures(needed: &HashSet<String>) {
+    const RECENT: Duration = Duration::from_secs(7 * 24 * 3600);
+    drop_pictures_in(&pictures_dir(), needed, SystemTime::now() - RECENT);
+}
+
+fn drop_pictures_in(dir: &Path, needed: &HashSet<String>, before: SystemTime) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let id = path.file_stem().unwrap_or_default().to_string_lossy();
+        let is_old = entry.metadata().and_then(|about| about.modified()).is_ok_and(|at| at < before);
+        if is_old && !needed.contains(&*id) {
+            let _ = fs::remove_file(&path);
+        }
     }
 }
 
@@ -338,11 +547,100 @@ mod tests {
             pane: "hc:t1".into(),
             session: String::new(),
             places: Vec::new(),
+            pictures: Vec::new(),
+            follows: None,
         };
         let mut history = Vec::new();
         for n in (0..MAX_HISTORY + 2).chain([MAX_HISTORY]) {
             keep_sent(&mut history, sent(n));
         }
         assert_eq!((history.len(), history[0].at), (MAX_HISTORY, 2));
+    }
+
+    /// As Karas 0.3.2 wrote them.
+    #[test]
+    fn what_was_written_before_there_were_notes_on_pictures_is_still_read() {
+        let anchor = r#"{"lines":[{"kind":"added","number":3,"text":"code"}],"before":[],"after":[],"at":2,"of":7}"#;
+        let comment = r#"{"file":"f","lines":[{"kind":"added","number":3,"text":"code"}],"is_outdated":false,"text":"Why?"}"#;
+        let draft = format!(
+            r#"{{"verdict":"changes","opinion":"Two things.","comments":[{{"id":"c1","path":"/work/f","file":"f","anchor":{anchor},"text":"Why?","at":5}}],"open":null}}"#
+        );
+        let sent = format!(
+            r#"{{"review":{{"id":"r1","verdict":"changes","opinion":"Two things.","comments":[{comment}]}},"at":9,"pane":"hc:t1","session":"s","places":[["/work/f",{anchor}]]}}"#
+        );
+        let dir = std::env::temp_dir().join(format!("karas-reviews-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(REVIEW_DRAFTS_FILE), format!(r#"{{"hc:t1":{draft}}}"#)).unwrap();
+        fs::write(dir.join(REVIEW_HISTORY_FILE), format!("[{sent}]")).unwrap();
+        let drafts: std::collections::HashMap<String, ReviewDraft> = load_from(&dir, REVIEW_DRAFTS_FILE);
+        assert_eq!(drafts["hc:t1"].comments[0].text, "Why?");
+        let history: Vec<SentReview> = load_from(&dir, REVIEW_HISTORY_FILE);
+        assert_eq!((history[0].review.comments.len(), history[0].places.len()), (1, 1));
+        assert_eq!(serde_json::to_string(&history).unwrap(), format!("[{sent}]"), "0.3.2 can't read it");
+        let data = format!(r#"{{"draft":{draft},"sent":{sent}}}"#);
+        let queued = format!(r#"{{"id":"q","text":"t","attachments":[],"extra":{{"title":"Review","data":{data}}}}}"#);
+        let out = Outgoing::of(&serde_json::from_str(&queued).unwrap()).unwrap();
+        assert_eq!((out.sent, out.draft), (history[0].clone(), drafts["hc:t1"].clone()));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_number_keeps_its_note_through_all_changes() {
+        let mark = |text: &str| NoteMark { line: vec![[0.5, 0.5]], text: text.into(), number: None };
+        let picture = |id: &str, marks: &[&str]| NotedPicture {
+            id: id.into(),
+            name: id.into(),
+            title: id.into(),
+            source_path: None,
+            size: [10, 10],
+            drawn_from: None,
+            marks: marks.iter().map(|text| mark(text)).collect(),
+        };
+        let file = |path: &str| Attachment { name: path.into(), path: path.into() };
+        let first = vec![picture("a", &["one", "two"]), picture("b", &["three"])];
+        let sent = Outgoing::of_notes("r1", "", first, None, &[file("/1"), file("/2")], "p", "s").sent;
+        let base = Base::of(&sent);
+        assert_eq!((base.id.as_str(), base.used), ("r1", 3));
+        assert!(base.changed(&base.pictures).is_empty());
+
+        // The second is changed, the last taken back, and there is a new one before both.
+        let mut now = base.pictures.clone();
+        now[0].marks.insert(0, mark("new"));
+        now[0].marks[2].text = "zwei".into();
+        now[1].marks.clear();
+        assert_eq!(to_draw(&now, Some(&base)).iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a"]);
+        let sent = Outgoing::of_notes("r2", "", now, Some(base), &[file("/3")], "p", "s").sent;
+        let changes: Vec<_> = sent.review.changes().map(|c| (c.number, c.was.as_deref(), c.now.as_deref())).collect();
+        let two = (2, Some("two"), Some("zwei"));
+        assert_eq!(changes, [two, (4, None, Some("new")), (3, Some("three"), None)]);
+        assert_eq!((sent.review.pictures[0].sent.as_str(), sent.review.pictures[1].sent.as_str()), ("/3", ""));
+        assert_eq!(sent.shown().len(), 2);
+        assert_eq!(Review::read(&sent.review.message()), Some(sent.review.clone()));
+
+        // The one that was taken back and the new one leave their numbers to nobody.
+        let base = Base::of(&sent);
+        assert_eq!((base.id.as_str(), base.used, base.pictures.len()), ("r1", 4, 1));
+        let mut now = base.pictures.clone();
+        now[0].marks.remove(0);
+        let sent = Outgoing::of_notes("r3", "", now, Some(base), &[file("/4")], "p", "s").sent;
+        let mut now = Base::of(&sent).pictures;
+        now[0].marks.push(mark("last"));
+        assert_eq!(Base::of(&sent).changed(&now)[0].1[0].number, 5);
+    }
+
+    #[test]
+    fn only_old_pictures_that_nobody_needs_are_deleted() {
+        let dir = std::env::temp_dir().join(format!("karas-pictures-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["needed.png", "not.png"] {
+            fs::write(dir.join(name), "x").unwrap();
+        }
+        let needed = HashSet::from(["needed".to_string()]);
+        let names = || fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
+        drop_pictures_in(&dir, &needed, SystemTime::now() - Duration::from_secs(60));
+        assert_eq!(names().len(), 2);
+        drop_pictures_in(&dir, &needed, SystemTime::now() + Duration::from_secs(60));
+        assert_eq!(names(), ["needed.png"]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

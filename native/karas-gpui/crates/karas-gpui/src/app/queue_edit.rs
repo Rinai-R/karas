@@ -4,6 +4,8 @@
 use gpui::{Context, Focusable, Window};
 use karas_core::i18n::tr;
 use karas_core::outbox::{Attachment, Editor, Queued};
+use karas_core::review_drafts::{Base, NotedPicture};
+use karas_core::workspace::KarasProfileSession;
 
 use super::{KarasApp, address_in};
 use crate::chat_view::ActiveSurface;
@@ -47,6 +49,9 @@ impl KarasApp {
         if self.edit_queued_review(id, cx) {
             return;
         }
+        if self.notes.is_leaving(id) {
+            return;
+        }
         if self.edited() != Some(id) {
             if !self.save_edit(cx) {
                 return;
@@ -66,17 +71,33 @@ impl KarasApp {
     }
 
     fn take_for_edit(&mut self, pane_id: String, queued: Queued, cx: &mut Context<Self>) {
-        self.dictation = None;
-        let mut draft = self.composer_mem.take_draft(&pane_id);
-        draft.append(self.composer_input.read(cx).text(), &self.attachments);
-        self.queue_edits.insert(pane_id, QueueEdit { id: queued.id, draft });
-        let mut text = queued.text;
-        if extract_at_mention_query(&text).is_some() {
-            // Or enter would pick a file for the mention at its end instead of saving.
-            text.push(' ');
+        let changed = ComposerDraft::of(&queued).unwrap_or_default();
+        self.take_up_edit(&pane_id, queued.id, changed, cx);
+    }
+
+    /// Has the composer of `pane_id` change the queued message `id`, which is `changed` by now.
+    pub(super) fn take_up_edit(
+        &mut self,
+        pane_id: &str,
+        id: String,
+        mut changed: ComposerDraft,
+        cx: &mut Context<Self>,
+    ) {
+        let mut draft = self.composer_mem.take_draft(pane_id);
+        let is_open = self.composer_key().as_deref() == Some(pane_id);
+        if is_open {
+            self.dictation = None;
+            draft.append_draft(self.take_composer(cx));
         }
-        self.attachments = queued.attachments;
-        self.composer_input.update(cx, |input, cx| input.set_text(text, cx));
+        self.queue_edits.insert(pane_id.to_string(), QueueEdit { id, draft });
+        if !is_open {
+            return self.composer_mem.save_draft(pane_id, changed);
+        }
+        if extract_at_mention_query(&changed.text).is_some() {
+            // Or enter would pick a file for the mention at its end instead of saving.
+            changed.text.push(' ');
+        }
+        self.fill_composer(changed, cx);
     }
 
     /// Takes the last queued message, or the one before the one that is being changed.
@@ -96,9 +117,16 @@ impl KarasApp {
     /// Puts the changed message in its place in the queue, if one is being changed. `false` if
     /// there is nothing left of it, and it is still being changed.
     pub(super) fn save_edit(&mut self, cx: &mut Context<Self>) -> bool {
+        self.save_edit_then(false, cx)
+    }
+
+    /// `sends`: one with notes goes before its turn once it is saved.
+    pub(super) fn save_edit_then(&mut self, sends: bool, cx: &mut Context<Self>) -> bool {
         let Some(id) = self.edited().map(str::to_string) else { return true };
-        let text = self.composer_input.read(cx).text().trim().to_string();
-        if text.is_empty() && self.attachments.is_empty() {
+        let mut draft = self.in_composer(cx);
+        draft.settle();
+        draft.text = draft.text.trim().to_string();
+        if draft.is_empty() {
             let empty = tr(
                 self.lang,
                 "An empty message can't be saved. Esc cancels, × removes it from the queue",
@@ -107,8 +135,15 @@ impl KarasApp {
             self.flash_banner(empty.to_string(), cx);
             return false;
         }
+        if !draft.notes.is_empty() && let Some(pane_id) = self.active_pane_id.clone() {
+            // It is held in the queue until its pictures are drawn.
+            self.drop_edit(&pane_id, cx);
+            self.send_notes(&pane_id, draft, Some((id, sends)), cx);
+            return true;
+        }
         let address = self.active_pane_id.as_deref().map(address_in).unwrap_or_default();
-        let changed = Queued { id, text, attachments: self.attachments.clone(), ..Queued::default() };
+        let ComposerDraft { text, attachments, .. } = draft;
+        let changed = Queued { id, text, attachments, ..Queued::default() };
         if let Err(err) = self.outbox.save(address, Editor::Window, changed) {
             // It is in the composer still.
             let failed = tr(self.lang, "The change isn't saved", "修改没有保存");
@@ -137,10 +172,9 @@ impl KarasApp {
         let Some(QueueEdit { draft, .. }) = self.queue_edits.remove(pane_id) else { return };
         if self.composer_key().as_deref() == Some(pane_id) {
             self.dictation = None;
-            self.attachments = draft.attachments;
-            self.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
+            self.fill_composer(draft, cx);
         } else {
-            self.composer_mem.save_draft(pane_id, draft.text, draft.attachments);
+            self.composer_mem.save_draft(pane_id, draft);
         }
         cx.notify();
     }
@@ -150,31 +184,30 @@ impl KarasApp {
         let changed = self.changed(key, cx);
         let mut unsent = ComposerDraft::default();
         let waiting = self.outbox.view(address_in(key)).waiting.into_iter();
-        // Those that are more than words are reviews, which the panel takes back.
-        for queued in waiting.filter(|q| q.extra.is_none()) {
+        // The panel takes back the reviews of code.
+        for (id, queued) in waiting.filter_map(|q| Some((q.id.clone(), ComposerDraft::of(&q)?))) {
             match &changed {
-                Some((id, new)) if *id == queued.id => unsent.append(&new.text, &new.attachments),
-                _ => unsent.append(&queued.text, &queued.attachments),
+                Some((changed, new)) if *changed == id => unsent.append_draft(new.clone()),
+                _ => unsent.append_draft(queued),
             }
         }
-        let draft = self.draft(key, cx);
-        unsent.append(&draft.text, &draft.attachments);
+        unsent.append_draft(self.draft(key, cx));
         unsent
     }
 
     /// What of that isn't in the queue: a draft, and before it what became of a queued message that
     /// isn't saved yet.
     pub(super) fn written(&self, key: &str, cx: &Context<Self>) -> ComposerDraft {
-        let mut written = ComposerDraft::default();
+        let mut written = self.notes.leaving(key);
         if let Some((id, new)) = self.changed(key, cx) {
             let waiting = self.outbox.view(address_in(key)).waiting;
-            let old = waiting.iter().find(|q| q.id == id);
-            if old.is_none_or(|q| q.text != new.text.trim() || q.attachments != new.attachments) {
-                written = new;
+            let old = waiting.iter().find(|q| q.id == id).and_then(ComposerDraft::of);
+            let new = ComposerDraft { text: new.text.trim().to_string(), ..new };
+            if old.as_ref() != Some(&new) {
+                written.append_draft(new);
             }
         }
-        let draft = self.draft(key, cx);
-        written.append(&draft.text, &draft.attachments);
+        written.append_draft(self.draft(key, cx));
         written
     }
 
@@ -182,7 +215,7 @@ impl KarasApp {
     fn composed(&self, key: &str, cx: &Context<Self>) -> ComposerDraft {
         let mut composed = self.composer_mem.drafts().get(key).cloned().unwrap_or_default();
         if self.composer_key().as_deref() == Some(key) {
-            composed.append(self.composer_input.read(cx).text(), &self.attachments);
+            composed.append_draft(self.in_composer(cx));
         }
         composed
     }
@@ -217,7 +250,45 @@ impl KarasApp {
         match self.queue_edits.get_mut(key) {
             Some(edit) if edited != Some(&edit.id) => &mut edit.draft.attachments,
             _ if open => &mut self.attachments,
-            _ => self.composer_mem.attachments_mut(key),
+            _ => &mut self.composer_mem.draft_mut(key).attachments,
+        }
+    }
+
+    /// Whose composer has now what was written in that of `key`: a bot's goes on as that of the
+    /// session it starts, and an archived session's as that of its new terminal. `None` if it is gone.
+    pub(super) fn goes_on_as(&self, key: &str) -> Option<String> {
+        if self.composer_key().as_deref() == Some(key) {
+            return Some(key.to_string());
+        }
+        if let Some(bot) = key.strip_prefix("bot:") {
+            let known = self.workspace.bots.iter().any(|b| b.id == bot).then(|| key.to_string());
+            return self.partition.home_pane_by_bot.get(bot).cloned().or(known);
+        }
+        let of_it = |s: &&KarasProfileSession| KarasProfileSession::stand_in_id(&s.id) == key;
+        let awake = match self.workspace.sessions.iter().find(of_it) {
+            Some(record) if record.kept().is_some() => return Some(key.to_string()),
+            Some(record) => format!("hc:{}", address_in(&record.address)),
+            None => key.to_string(),
+        };
+        let panes = &self.sessions.snapshot().panes;
+        panes.iter().any(|p| p.id == awake && p.ended.is_none()).then_some(awake)
+    }
+
+    /// Has `change` the notes that go with what is written for `key`, which is open or put away. It
+    /// also gets what they change, if they were sent before.
+    pub(super) fn with_notes<R>(
+        &mut self,
+        key: Option<&str>,
+        change: impl FnOnce(&mut Vec<NotedPicture>, Option<&Base>) -> R,
+    ) -> R {
+        match key {
+            Some(key) if self.composer_key().as_deref() != Some(key) => {
+                let mut draft = self.composer_mem.take_draft(key);
+                let done = change(&mut draft.notes, draft.follows.as_ref());
+                self.composer_mem.save_draft(key, draft);
+                done
+            }
+            _ => change(&mut self.notes.here, self.notes.follows.as_ref()),
         }
     }
 
