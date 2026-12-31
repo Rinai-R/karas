@@ -19,6 +19,7 @@ import { ComputerPage } from './screens/computer'
 import { PairPage } from './screens/pair'
 import { RootPage } from './screens/root'
 import { TopicPage } from './screens/topic'
+import { WebPage } from './screens/web-page'
 import { useSettings, type TextSize } from './settings'
 import { ThemeContext, themes } from './theme'
 import { Viewer } from './ui/picture'
@@ -71,6 +72,12 @@ export function App() {
                 <Stack.Screen name="NewBot" component={NewBotPage} />
                 <Stack.Screen name="Topic" component={TopicPage} />
                 <Stack.Screen name="Computer" component={ComputerPage} />
+                <Stack.Screen
+                  name="Page"
+                  component={WebPage}
+                  // A swipe from the edge goes back within the page.
+                  options={{ animation: still ? 'fade' : 'slide_from_bottom', gestureEnabled: false }}
+                />
                 <Stack.Screen
                   name="Pair"
                   component={PairPage}

@@ -9,9 +9,9 @@ import type { Home } from './types'
 export type Reach = 'connecting' | 'online' | 'offline' | 'over'
 
 /** An error may also be told in Chinese. */
-type Answer = { ok?: unknown; error?: string; zh?: string }
+export type Answer = { ok?: unknown; error?: string; zh?: string }
 
-const whyOf = (error: string, zh = error): string => tr(error, zh)
+export const whyOf = (error: string, zh = error): string => tr(error, zh)
 
 /** A request that goes on: it is made again whenever the computer is connected again. */
 type Follow = {
@@ -195,6 +195,21 @@ export class Computer {
       stream.send(JSON.stringify({ method, params }))
       more.forEach((piece) => stream.send(piece))
     })
+  }
+
+  /** Asks for something that goes on in bytes, which whoever asks reads. */
+  open(method: string, params: object): RemoteStream {
+    let stream: RemoteStream | undefined
+    try {
+      stream = this.reach === 'online' ? this.streams?.open() : undefined
+    } catch {
+      // Too many at once, or the connection ended just now.
+    }
+    if (!stream) {
+      throw new Lost()
+    }
+    stream.send(JSON.stringify({ method, params }))
+    return stream
   }
 
   /** Puts a file beside a session, and gives its path there. */
