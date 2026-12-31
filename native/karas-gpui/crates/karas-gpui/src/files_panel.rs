@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -21,8 +22,8 @@ use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
 use crate::mark::Key;
 use crate::browser::BrowserPane;
 use crate::chat_selection::{
-    NUMBER_GAP, Part, PartLine, Surface, digit_width, selectable_parts, selected_change,
-    selection_surface,
+    NUMBER_GAP, Part, PartLine, SelectionSpan, Surface, digit_width, selectable_parts,
+    selected_change, selection_surface,
 };
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
@@ -33,7 +34,7 @@ use crate::motion::{
     tooltip_view,
 };
 use crate::review_view::{Placed, ReviewAct, ReviewProps, framed, head_ground};
-use crate::side_chat::{SelectionAction, render_selection_bar};
+use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::theme::{KarasTheme, with_alpha};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -607,9 +608,8 @@ pub struct FilesPanelProps<'a> {
     pub picked: Option<&'a PickedLines>,
     /// There is an agent to write to about a change.
     pub can_review: bool,
-    /// Where the bar beside a selection is, whether that can be commented on, and whether the bar
-    /// is on its way out.
-    pub selection_bar: Option<(&'a ((f32, f32), bool), bool)>,
+    /// What is selected and can be commented on, and whether its bar is on its way out.
+    pub selection_bar: Option<(&'a Rc<SelectionSpan>, bool)>,
     pub review: ReviewProps<'a>,
     /// Of the changes, or what is in their place.
     pub scroll: ScrollHandle,
@@ -1391,22 +1391,17 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
         let on = p.review.on.clone();
         Arc::new(move || on(act.clone()))
     };
-    let mut actions = vec![SelectionAction {
-        id: "diff-sel-copy",
-        icon: "icons/copy.svg",
-        label: tr(lang, "Copy", "复制"),
-        run: on(ReviewAct::CopySelection),
-    }];
-    if p.selection_bar.is_some_and(|((_, is_code), _)| *is_code) {
-        let comment = SelectionAction {
+    let selection_bar = render_selection_bar(
+        p.selection_bar,
+        &p.scroll,
+        vec![SelectionAction {
             id: "diff-sel-comment",
             icon: "icons/message-square.svg",
             label: tr(lang, "Comment", "评论"),
             run: on(ReviewAct::Comment),
-        };
-        actions.insert(0, comment);
-    }
-    let selection_bar = p.selection_bar.map(|((place, _), gone)| (place, gone));
+        }],
+        th,
+    );
     let list = div()
         .relative()
         .flex_1()
@@ -1425,7 +1420,7 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
                 .overflow_y_scroll()
                 .children(groups)
                 .children(lost)
-                .children(render_selection_bar(selection_bar, actions, th)),
+                .children(selection_bar),
         );
     div()
         .relative()

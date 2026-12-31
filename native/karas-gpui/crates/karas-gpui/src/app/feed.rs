@@ -464,8 +464,6 @@ impl KarasApp {
             return false;
         };
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        let copied = tr(self.lang, "Copied selection", "已复制选中内容").to_string();
-        self.flash_banner(copied, cx);
         true
     }
 
@@ -735,9 +733,6 @@ impl KarasApp {
                 on_restart: act(|a, cx| a.restart_side_chat(cx)),
                 on_promote: act(|a, cx| a.promote_side_chat(cx)),
                 on_quote_to_main: act_win(|a, window, cx| a.quote_selection(window, cx)),
-                on_copy_selection: act(|a, cx| {
-                    a.copy_selection(cx);
-                }),
                 on_remove_quote: {
                     let (entity, acx) = (entity.clone(), acx.clone());
                     Arc::new(move |idx| {

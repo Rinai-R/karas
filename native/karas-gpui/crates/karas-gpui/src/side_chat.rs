@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -19,13 +20,14 @@ use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 
 use crate::mark::Key;
 use crate::chat_selection::{
-    Surface, selectable_plain_text, selection_span, selection_surface,
+    SelectionSpan, Surface, selectable_plain_text, selection_surface,
 };
 use crate::chat_view::notice_label;
 use crate::components::{KarasTextInput, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
-use crate::motion::{come_and_go, render_overlay_scrollbar, spinning_svg, tooltip_view};
+use crate::motion::{render_overlay_scrollbar, spinning_svg, tooltip_view};
 use crate::rich_media::LightboxItem;
+use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::theme::{KarasTheme, font_family, with_alpha};
 
 pub const SIDE_CHAT_W: f32 = 380.0;
@@ -82,90 +84,6 @@ pub fn first_message(items: &[ChatItem], transcript: Option<&Path>, question: &s
     )
 }
 
-/// One action of the bar shown beside a finished selection.
-pub struct SelectionAction {
-    pub id: &'static str,
-    pub icon: &'static str,
-    pub label: &'static str,
-    pub run: Arc<dyn Fn() + 'static>,
-}
-
-const BAR_H: f32 = 32.0;
-
-/// Where the bar beside the selection in `surface`'s feed goes, from the left and the top of what
-/// `scroll` tracks. `None` while nothing is selected.
-pub fn selection_bar_place(surface: Surface, scroll: &ScrollHandle) -> Option<(f32, f32)> {
-    const BAR_W: f32 = 250.0;
-    let span = selection_span(surface)?;
-    let view = scroll.bounds();
-    let above = f32::from(span.top) - BAR_H - 6.0;
-    let first_line_visible = above + f32::from(scroll.offset().y) >= 4.0;
-    let top = if first_line_visible {
-        above
-    } else {
-        f32::from(span.bottom) + 6.0
-    };
-    let max_left = (f32::from(view.size.width) - BAR_W).max(8.0);
-    Some((f32::from(span.left - view.left()).clamp(8.0, max_left), top))
-}
-
-/// The bar beside a selection, at its place, and whether it is on its way out. Must be a child of
-/// the element that scrolls: it moves with the text.
-pub fn render_selection_bar(
-    shown: Option<(&(f32, f32), bool)>,
-    actions: Vec<SelectionAction>,
-    th: KarasTheme,
-) -> Option<AnyElement> {
-    let (&(left, top), gone) = shown?;
-    let mut bar = div()
-        .key("selection-bar")
-        .occlude()
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .h(px(BAR_H))
-        .p(px(3.0))
-        .rounded(px(9.0))
-        .bg(th.popover)
-        .border_1()
-        .border_color(with_alpha(th.border, 0.9))
-        .shadow_lg()
-        .flex()
-        .items_center()
-        .gap(px(1.0));
-    for action in actions {
-        let run = action.run;
-        bar = bar.child(
-            div()
-                .key(action.id)
-                .h_full()
-                .px(px(8.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(5.0))
-                .cursor(CursorStyle::PointingHand)
-                .text_size(px(12.0))
-                .text_color(th.fg)
-                .whitespace_nowrap()
-                .hover(move |s| s.bg(th.hover))
-                .active(|s| s.opacity(0.7))
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    run();
-                })
-                .child(svg_icon(action.icon, 12.0, th.muted_fg))
-                .child(action.label),
-        );
-    }
-    Some(
-        div()
-            .absolute()
-            .top(px(top))
-            .left(px(left))
-            .child(come_and_go("selection-bar-anim", gone, 4.0, bar))
-            .into_any_element(),
-    )
-}
-
 pub struct SideChatCallbacks {
     pub on_send: Arc<dyn Fn() + 'static>,
     pub on_close: Arc<dyn Fn() + 'static>,
@@ -173,7 +91,6 @@ pub struct SideChatCallbacks {
     pub on_promote: Arc<dyn Fn() + 'static>,
     pub on_remove_quote: Arc<dyn Fn(usize) + 'static>,
     pub on_quote_to_main: Arc<dyn Fn() + 'static>,
-    pub on_copy_selection: Arc<dyn Fn() + 'static>,
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_openui_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
@@ -196,8 +113,8 @@ pub struct SideChatProps<'a> {
     pub quotes: &'a [String],
     pub input: Entity<KarasTextInput>,
     pub scroll: ScrollHandle,
-    /// Where the bar beside the selection is, and whether it is on its way out.
-    pub selection_bar: Option<(&'a (f32, f32), bool)>,
+    /// What is selected, and whether its bar is on its way out.
+    pub selection_bar: Option<(&'a Rc<SelectionSpan>, bool)>,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub cb: SideChatCallbacks,
@@ -366,20 +283,13 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
 
     let selection_bar = render_selection_bar(
         p.selection_bar,
-        vec![
-            SelectionAction {
-                id: "side-sel-quote",
-                icon: "icons/message-square.svg",
-                label: tr(lang, "Quote in main chat", "引用到主会话"),
-                run: p.cb.on_quote_to_main.clone(),
-            },
-            SelectionAction {
-                id: "side-sel-copy",
-                icon: "icons/copy.svg",
-                label: tr(lang, "Copy", "复制"),
-                run: p.cb.on_copy_selection.clone(),
-            },
-        ],
+        &p.scroll,
+        vec![SelectionAction {
+            id: "side-sel-quote",
+            icon: "icons/quote.svg",
+            label: tr(lang, "Quote in main chat", "引用到主会话"),
+            run: p.cb.on_quote_to_main.clone(),
+        }],
         th,
     );
 

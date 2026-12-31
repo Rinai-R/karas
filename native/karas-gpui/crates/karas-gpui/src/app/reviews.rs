@@ -425,9 +425,6 @@ impl KarasApp {
     fn act_on_review(&mut self, act: ReviewAct, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             ReviewAct::Comment => self.comment_on_selection(window, cx),
-            ReviewAct::CopySelection => {
-                self.copy_selection(cx);
-            }
             ReviewAct::Preview(field, shows) => {
                 self.reviews.previewed.retain(|previewed| *previewed != field);
                 if shows {

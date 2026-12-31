@@ -182,6 +182,38 @@ impl Run {
             None => self.text.len(),
         }
     }
+
+    /// Goes through the letters of each row it is drawn as, of the lines that touch `near`.
+    fn each_row(&self, near: &Range<Pixels>, mut row: impl FnMut(Bounds<Pixels>)) {
+        let Some(body) = &self.body else {
+            return row(self.bounds);
+        };
+        for layout in body.parts.iter().map(|part| &part.layout) {
+            let (bounds, height) = (layout.bounds(), layout.line_height());
+            let mut top = bounds.top();
+            for line in layout.line_layouts() {
+                if top > near.end {
+                    break;
+                }
+                let bottom = top + line.size(height).height;
+                if bottom > near.start {
+                    let whole = &line.unwrapped_layout;
+                    let em = line.font_size();
+                    let baseline = (height + line.ascent() - line.descent()) / 2.0;
+                    let up = baseline - em * 0.88;
+                    let mut from = px(0.0);
+                    let ends = line.wrap_boundaries().iter();
+                    let ends = ends.map(|at| whole.runs[at.run_ix].glyphs[at.glyph_ix].position.x);
+                    for (n, end) in ends.chain([whole.width]).enumerate() {
+                        let at = point(bounds.left(), top + height * n + up);
+                        row(Bounds::new(at, size(end - from, em * 1.12)));
+                        from = end;
+                    }
+                }
+                top = bottom;
+            }
+        }
+    }
 }
 
 fn line_range_at(text: &str, at: usize) -> Range<usize> {
@@ -322,9 +354,8 @@ impl ChatSelection {
         let (range, dragging) = match ev.click_count {
             0 | 1 => (idx..idx, true),
             2 => (word_range_at(&run.text, idx), false),
-            // There a run is a whole file.
-            _ if surface == Surface::Changes => (line_range_at(&run.text, idx), false),
-            _ => (0..run.text.len(), false),
+            // A run may be a whole file or a block of code.
+            _ => (line_range_at(&run.text, idx), false),
         };
         self.selected = Some(Selected {
             surface,
@@ -461,21 +492,51 @@ pub fn clear_change_selection(key: Option<&str>) {
     }
 }
 
-/// First and last selected line of a finished selection, for placing actions beside it.
+/// Where a finished selection is, for placing actions beside it. From the left of the view, and from
+/// the top of what scrolls in it.
 pub struct SelectionSpan {
-    pub left: Pixels,
-    /// Relative to the feed's scrolled content.
-    pub top: Pixels,
-    pub bottom: Pixels,
+    /// The left of its first character, and the bottom of its last line.
+    pub start: Point<Pixels>,
+    pub end: Point<Pixels>,
+    /// All lines of text around it that may be seen, selected or not.
+    pub lines: Vec<TextRow>,
 }
 
-pub fn selection_span(surface: Surface) -> Option<SelectionSpan> {
+pub struct TextRow {
+    /// Without the room above and below them.
+    pub letters: Bounds<Pixels>,
+    /// At least some of it is.
+    pub selected: bool,
+}
+
+impl SelectionSpan {
+    /// The part of this line that is selected.
+    pub fn marked(&self, line: &TextRow) -> Option<Bounds<Pixels>> {
+        let at = line.letters;
+        let starts = at.top() <= self.start.y + at.size.height;
+        let ends = at.bottom() >= self.end.y - at.size.height;
+        let left = if starts { at.left().max(self.start.x) } else { at.left() };
+        let right = if ends { at.right().min(self.end.x) } else { at.right() };
+        let marked = Bounds::from_corners(point(left, at.top()), point(right, at.bottom()));
+        (line.selected && right > left).then_some(marked)
+    }
+}
+
+/// `view` is where the feed is seen in the window.
+/// `None` also for one of nothing but blanks.
+pub fn selection_span(surface: Surface, view: Bounds<Pixels>) -> Option<SelectionSpan> {
     with_selection(|s| {
         if s.dragging || s.selected.as_ref()?.surface != surface {
             return None;
         }
-        let content_top = s.content_top[surface as usize];
+        let content = point(view.left(), s.content_top[surface as usize]);
         let runs = s.selected_runs();
+        let blank = |(run, range): &(&Run, Range<usize>)| {
+            run.text.get(range.clone()).is_none_or(|text| text.trim().is_empty())
+        };
+        if runs.iter().all(blank) {
+            return None;
+        }
         let (first, from) = runs.first()?;
         let (last, to) = runs.last()?;
         // Either may lie between two parts.
@@ -486,21 +547,29 @@ pub fn selection_span(surface: Surface) -> Option<SelectionSpan> {
                 b.parts.iter().find(|p| p.line_at(from.start).is_some())?.position_of(from.start)
             })
             .unwrap_or(first.bounds.origin);
-        let bottom = last
+        let end = last
             .body
             .as_ref()
             .and_then(|b| {
                 let begins = |p: &&Part| p.lines.first().is_some_and(|l| l.shows.start <= to.end);
                 let part = b.parts.iter().rfind(begins)?;
                 let end = part.lines.last()?.shows.end.min(to.end);
-                Some(part.position_of(end)?.y + part.layout.line_height())
+                Some(part.position_of(end)? + point(px(0.0), part.layout.line_height()))
             })
-            .unwrap_or(last.bounds.bottom());
-        Some(SelectionSpan {
-            left: start.x,
-            top: start.y - content_top,
-            bottom: bottom - content_top,
-        })
+            .unwrap_or(last.bounds.bottom_right());
+        // It is scrolled a little further by the time this is used.
+        let near = view.top() - view.size.height..view.bottom() + view.size.height;
+        let mut lines = Vec::new();
+        let on = |run: &Run| run.surface == surface && run.shown.size.height > px(0.0);
+        for run in s.runs.iter().filter(|run| on(run)) {
+            run.each_row(&near, |letters| {
+                let middle = letters.center().y;
+                let selected = middle > start.y && middle < end.y;
+                let letters = Bounds::new(letters.origin - content, letters.size);
+                lines.push(TextRow { letters, selected });
+            });
+        }
+        Some(SelectionSpan { start: start - content, end: end - content, lines })
     })
 }
 

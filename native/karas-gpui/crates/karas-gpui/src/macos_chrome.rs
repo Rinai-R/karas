@@ -4,17 +4,25 @@
 //! - Native file picker dialog (NSOpenPanel) for Bot avatars and composer attachments
 //! - Window screenshot capture via macOS `screencapture` / CGWindowID for real Metal GPU verification
 
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
 #[cfg(target_os = "macos")]
 mod imp {
+    use std::cell::Cell;
+    use std::ptr::NonNull;
     use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
 
+    use block2::RcBlock;
     use objc2::rc::Retained;
-    use objc2_core_graphics::{
-        CGEvent, CGEventField, CGEventSource, CGEventSourceStateID, CGEventType,
-    };
+    use objc2_core_graphics::{CGEvent, CGEventField};
     use objc2::{AnyThread, MainThreadMarker};
-    use objc2_app_kit::{NSApplication, NSImage, NSStatusBar, NSStatusItem};
-    use objc2_foundation::{NSData, NSSize, NSString};
+    use objc2_app_kit::{
+        NSApplication, NSEventType, NSImage, NSMenuDidBeginTrackingNotification,
+        NSMenuDidEndTrackingNotification, NSStatusBar, NSStatusItem,
+    };
+    use objc2_foundation::{NSData, NSNotification, NSNotificationCenter, NSSize, NSString};
     use crate::assets::{app_icon_png, tray_template_png};
 
     // Keep NSStatusItem alive for the lifetime of the app.
@@ -76,26 +84,41 @@ mod imp {
         tile.setBadgeLabel(label.map(|label| NSString::from_str(&label)).as_deref());
     }
 
-    /// Whether the ⌘C being handled comes from a selection toolbar such as Feishu's. Those
-    /// press it themselves to read what was just selected, which would also replace the
-    /// clipboard. Keys from a keyboard have no source process.
-    pub fn is_toolbar_copy() -> bool {
-        const AFTER_SELECTING_SECS: f64 = 1.0;
-        let Some(mtm) = MainThreadMarker::new() else {
-            return false;
-        };
-        let event = NSApplication::sharedApplication(mtm)
-            .currentEvent()
-            .and_then(|event| event.CGEvent());
-        let source = CGEvent::integer_value_field(
-            event.as_deref(),
-            CGEventField::EventSourceUnixProcessID,
-        );
-        let since_release = CGEventSource::seconds_since_last_event_type(
-            CGEventSourceStateID::HIDSystemState,
-            CGEventType::LeftMouseUp,
-        );
-        source != 0 && since_release < AFTER_SELECTING_SECS
+    thread_local! {
+        static MENU_IS_OPEN: Cell<bool> = const { Cell::new(false) };
+        static MENU_CLOSED: Cell<Option<Instant>> = const { Cell::new(None) };
+    }
+
+    /// Notes when a menu is open, for [`copy_signs`].
+    pub fn watch_menus() {
+        let center = NSNotificationCenter::defaultCenter();
+        let opened = RcBlock::new(|_: NonNull<NSNotification>| MENU_IS_OPEN.set(true));
+        let closed = RcBlock::new(|_: NonNull<NSNotification>| {
+            MENU_IS_OPEN.set(false);
+            MENU_CLOSED.set(Some(Instant::now()));
+        });
+        // SAFETY: menus are only open on the main thread, where this is called too.
+        unsafe {
+            for (name, block) in [
+                (NSMenuDidBeginTrackingNotification, &opened),
+                (NSMenuDidEndTrackingNotification, &closed),
+            ] {
+                center.addObserverForName_object_queue_usingBlock(Some(name), None, None, block);
+            }
+        }
+    }
+
+    /// Those of the copy being handled.
+    pub fn copy_signs() -> Option<super::CopySigns> {
+        let event = NSApplication::sharedApplication(MainThreadMarker::new()?).currentEvent();
+        let key = event.filter(|event| event.r#type() == NSEventType::KeyDown);
+        let source = CGEventField::EventSourceUnixProcessID;
+        let closed = MENU_CLOSED.get().is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+        Some(super::CopySigns {
+            key_is_posted: key
+                .map(|key| CGEvent::integer_value_field(key.CGEvent().as_deref(), source) != 0),
+            menu_in_use: MENU_IS_OPEN.get() || closed,
+        })
     }
 }
 
@@ -104,9 +127,54 @@ mod imp {
     pub fn install_dock_and_tray_icons() {}
     pub fn open_external_path(_path: &str) {}
     pub fn set_dock_badge(_count: usize) {}
-    pub fn is_toolbar_copy() -> bool {
-        false
+    pub fn watch_menus() {}
+    pub fn copy_signs() -> Option<super::CopySigns> {
+        None
     }
 }
 
-pub use imp::{install_dock_and_tray_icons, is_toolbar_copy, open_external_path, set_dock_badge};
+pub use imp::{install_dock_and_tray_icons, open_external_path, set_dock_badge, watch_menus};
+
+/// What tells who asked for a copy.
+#[derive(Clone, Copy)]
+pub struct CopySigns {
+    /// `None` if it wasn't a key. Those of a keyboard have no source process.
+    pub key_is_posted: Option<bool>,
+    /// A menu is open, or was a moment ago.
+    pub menu_in_use: bool,
+}
+
+thread_local! {
+    /// When the window last got a release of the left mouse button. It gets none of those in menus.
+    pub static RELEASED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Whether the copy being handled comes from a selection toolbar such as Feishu's, which reads what
+/// was just selected that way and would replace the clipboard. It presses Copy in the menu bar
+/// through accessibility, which opens no menu, and ⌘C if that fails.
+pub fn is_toolbar_copy() -> bool {
+    const AFTER_SELECTING: Duration = Duration::from_secs(1);
+    let signs = imp::copy_signs();
+    #[cfg(test)]
+    let signs = COPY_SIGNS.get().or(signs);
+    let by_app = |signs: CopySigns| signs.key_is_posted.unwrap_or(true) && !signs.menu_in_use;
+    let just_selected = RELEASED.get().is_some_and(|at| at.elapsed() < AFTER_SELECTING);
+    just_selected && signs.is_some_and(by_app)
+}
+
+/// Drops the ⌘C of selection toolbars before anything gets it.
+pub fn ignore_toolbar_keys(cx: &mut gpui::App) {
+    cx.intercept_keystrokes(|event, _, cx| {
+        let ks = &event.keystroke;
+        if ks.key == "c" && ks.modifiers.platform && is_toolbar_copy() {
+            cx.stop_propagation();
+        }
+    })
+    .detach();
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests have no events of macOS.
+    pub static COPY_SIGNS: Cell<Option<CopySigns>> = const { Cell::new(None) };
+}

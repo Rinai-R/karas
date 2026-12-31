@@ -381,9 +381,6 @@ impl KarasApp {
                             });
                         })
                     },
-                    on_copy_selection: cb_app(|a, cx| {
-                        a.copy_selection(cx);
-                    }),
                     on_resend_message: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |raw| {

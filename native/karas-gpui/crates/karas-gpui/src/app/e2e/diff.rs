@@ -1015,7 +1015,7 @@ fn comments_follow_their_code_and_say_so_when_it_is_gone() {
         comment(t, "trip.ts", "分钟", "分钟", "Goes.");
         let from = code(t, "trip.ts", "const found", 2.0);
         t.drag(from, from + point(px(60.0), px(0.0)));
-        assert!(t.sees("diff-sel-copy"));
+        assert!(t.sees("diff-sel-comment"));
 
         // The agent goes on with the file.
         let home = t.home.clone();
@@ -1025,7 +1025,7 @@ fn comments_follow_their_code_and_say_so_when_it_is_gone() {
         let gone = |t: &E2e| t.all("review-outdated-");
         t.until("the change", |t| gone(t).len() == 1);
         assert!(selected_text().is_none());
-        t.until("the bar to go", |t| !t.sees("diff-sel-copy"));
+        t.until("the bar to go", |t| !t.sees("diff-sel-comment"));
         said_at(t, "Stays.");
         let row = number(t, "trip.ts", "found.sort");
         let (_, stays) = said_at(t, "Stays.");
@@ -1115,9 +1115,9 @@ fn without_an_agent_code_can_only_be_copied() {
         // What was said isn't lost with the session.
         assert!(t.text().contains("Not sent."), "{}", t.text());
         t.drag(from, from + point(px(6.6 * 11.0), px(0.0)));
-        t.bounds("diff-sel-copy");
-        assert!(!t.sees("diff-sel-comment") && t.all("chg-line-").is_empty() && !t.sees("review-finish"));
-        t.click("diff-sel-copy");
+        t.run(300);
+        assert!(!t.sees("selection-bar") && t.all("chg-line-").is_empty() && !t.sees("review-finish"));
+        t.keys("cmd-c");
         assert_eq!(t.clipboard(), "const found");
     });
 }

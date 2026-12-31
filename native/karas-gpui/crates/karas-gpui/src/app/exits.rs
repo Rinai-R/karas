@@ -2,22 +2,22 @@
 //! only drawing asks here.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::Context;
+use gpui::{Context, ScrollHandle};
 use karas_core::prompt::PendingPrompt;
 use karas_core::topic::Member;
 use karas_core::transcript::ChatItemKind;
 use karas_core::triggers::Trigger;
 
 use super::{ActiveModal, KarasApp};
-use crate::chat_selection::Surface;
+use crate::chat_selection::{SelectionSpan, Surface, selection_span};
 use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
 use crate::command::Def;
 use crate::files_panel::is_code_selected;
 use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
 use crate::rich_media::LightboxItem;
-use crate::side_chat::selection_bar_place;
 use crate::sidebar::PaneMenu;
 
 #[derive(Default)]
@@ -60,11 +60,11 @@ pub struct Here {
     /// The messages from other sessions that are unfolded because of what is searched for.
     pub found: HashMap<String, Exit>,
     pub jump: Exit,
-    /// Where the bars beside a selection are.
-    pub selection: Exit<(f32, f32)>,
-    pub side_selection: Exit<(f32, f32)>,
-    /// With whether it is code that can be commented on.
-    pub change_selection: Exit<((f32, f32), bool)>,
+    /// What the bars beside a selection belong to.
+    pub selection: Exit<Rc<SelectionSpan>>,
+    pub side_selection: Exit<Rc<SelectionSpan>>,
+    /// Only of code that can be commented on.
+    pub change_selection: Exit<Rc<SelectionSpan>>,
     pub side: Exit,
     pub topic_panel: Exit,
 }
@@ -148,13 +148,12 @@ impl KarasApp {
             && !self.chat_pinned_bottom
             && is_away_from_end(&self.chat_scroll_handle);
         here.jump.follow(away.then_some(()), LEAVE, cx);
-        let bar = selection_bar_place(Surface::Main, &self.chat_scroll_handle);
-        here.selection.follow(bar, LEAVE, cx);
-        let bar = selection_bar_place(Surface::Side, &self.side_scroll);
-        here.side_selection.follow(bar, LEAVE, cx);
-        let bar = selection_bar_place(Surface::Changes, &self.reviews.scroll);
-        let bar = bar.map(|place| (place, self.can_review() && is_code_selected()));
-        here.change_selection.follow(bar, LEAVE, cx);
+        let span = |surface, scroll: &ScrollHandle| selection_span(surface, scroll.bounds()).map(Rc::new);
+        here.selection.follow(span(Surface::Main, &self.chat_scroll_handle), LEAVE, cx);
+        here.side_selection.follow(span(Surface::Side, &self.side_scroll), LEAVE, cx);
+        let change = span(Surface::Changes, &self.reviews.scroll);
+        let change = change.filter(|_| self.can_review() && is_code_selected());
+        here.change_selection.follow(change, LEAVE, cx);
         here.side.follow(self.side_open.then_some(()), REVEAL_CLOSE, cx);
         here.topic_panel.follow(self.is_topic_panel_open().then_some(()), REVEAL_CLOSE, cx);
         self.exits = exits;

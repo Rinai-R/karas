@@ -25,6 +25,7 @@ mod openui_view;
 mod phones_page;
 mod review_view;
 mod rich_media;
+mod selection_bar;
 mod settings_modal;
 mod side_chat;
 mod sidebar;
@@ -47,7 +48,7 @@ use crate::app::{KarasApp, Quit};
 use crate::assets::{KarasAssets, bundled_fonts};
 use crate::command::Command;
 use crate::components::register_input_keybindings;
-use crate::macos_chrome::{install_dock_and_tray_icons, is_toolbar_copy};
+use crate::macos_chrome::{ignore_toolbar_keys, install_dock_and_tray_icons, watch_menus};
 
 const HELP: &str = "\
 Karas shows and starts sessions of coding agents. Without a command it opens its window.
@@ -104,13 +105,8 @@ fn main() {
         command::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         install_dock_and_tray_icons();
-        cx.intercept_keystrokes(|event, _, cx| {
-            let ks = &event.keystroke;
-            if ks.key == "c" && ks.modifiers.platform && is_toolbar_copy() {
-                cx.stop_propagation();
-            }
-        })
-        .detach();
+        watch_menus();
+        ignore_toolbar_keys(cx);
 
         let (init_cfg, _, _) = karas_core::config::load_config_checked(karas_core::i18n::detect_lang());
         let init_gap = (init_cfg.map(|c| c.pane_gap).unwrap_or(0) as f32).min(16.0);

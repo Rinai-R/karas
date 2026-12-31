@@ -45,7 +45,6 @@ pub enum Field {
 pub enum ReviewAct {
     /// Writes about the selected code.
     Comment,
-    CopySelection,
     /// Shows what is written the way it will look, or the field again.
     Preview(Field, bool),
     Add,

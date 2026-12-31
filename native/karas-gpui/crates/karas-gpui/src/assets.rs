@@ -52,6 +52,7 @@ impl AssetSource for KarasAssets {
             "search",
             "square-pen",
             "plus",
+            "quote",
             "pencil",
             "settings",
             "smartphone",

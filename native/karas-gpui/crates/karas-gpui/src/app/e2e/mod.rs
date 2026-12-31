@@ -31,6 +31,7 @@ mod notices;
 mod phones;
 mod pictures;
 mod queue;
+mod selection;
 mod sends;
 mod sessions;
 mod settings;
@@ -182,6 +183,7 @@ impl E2e {
             cx.text_system().add_fonts(bundled_fonts()).unwrap();
             crate::components::register_input_keybindings(cx);
             crate::command::bind_keys(cx);
+            crate::macos_chrome::ignore_toolbar_keys(cx);
         });
         let window = cx
             .open_window(size(px(1440.0), px(900.0)), |window, cx| {
