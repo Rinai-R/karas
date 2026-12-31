@@ -475,6 +475,64 @@ fn notes_that_were_sent_are_changed_with_another_message() {
     });
 }
 
+#[test]
+fn notes_are_not_changed_again_while_a_change_is_on_its_way() {
+    e2e(two_pictures, |t| {
+        let history = |t: &mut E2e| t.app(|app, _| app.reviews.history.len());
+        let write = |t: &mut E2e, words: &str| {
+            t.bounds("viewer-picture");
+            t.run(500);
+            t.click("viewer-number-0");
+            t.keys("cmd-a backspace");
+            t.type_text(words);
+            t.keys("enter");
+            done(t);
+            t.click("composer-input");
+            t.keys("enter");
+        };
+        note(t, 0, &[(0.3, 0.4, "Too pale")]);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the message", |t| cards(t).len() == 1 && history(t) == 1);
+        t.core.reply("t1", "On it.");
+        t.until_text("On it.");
+        t.run(600);
+
+        t.core.hold(Some("terminal.send"));
+        change(t, 0);
+        write(t, "Darker");
+        t.until("it to go", |t| t.app(|app, _| app.queue_view().sending.is_some()));
+        change(t, 0);
+        assert!(noted(t).is_empty() && !t.sees("viewer"), "it would start from before the change");
+        assert!(t.app(|app, _| app.status_banner.clone()).unwrap().contains("still on their way"));
+
+        // It arrived, and the window gets no turn to hear of that.
+        t.core.hold(None);
+        t.app(|app, cx| {
+            let since = Instant::now();
+            while app.queue_view().sending.is_some() {
+                assert!(since.elapsed() < Duration::from_secs(20), "it never arrived");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(app.reviews.history.len(), 1);
+            let first = app.reviews.history[0].review.id.clone();
+            app.act_on_notes(crate::notes_view::NotesAct::Change(first), cx);
+            assert!(app.notes.here.is_empty(), "it would start from before the change");
+        });
+
+        t.until("the change", |t| history(t) == 2 && cards(t).len() == 2);
+        t.core.reply("t1", "Done.");
+        t.until_text("Done.");
+        t.run(600);
+        change(t, 0);
+        write(t, "Black");
+        t.until("the next change", |t| cards(t).len() == 3);
+        let review = cards(t).remove(2).0;
+        let change = review.changes().next().unwrap();
+        assert_eq!((change.was.as_deref(), change.now.as_deref()), (Some("Darker"), Some("Black")));
+    });
+}
+
 /// Has the only small picture in the composer open for notes.
 fn open_noted(t: &mut E2e) {
     t.click("composer-notes-0");

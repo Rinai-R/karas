@@ -306,9 +306,10 @@ impl KarasApp {
         match event {
             Event::Changed => {}
             Event::Went { address, shown } => self.note_sent(&address, &shown),
-            Event::Arrived { message, .. } => {
+            Event::Arrived { address, message } => {
                 self.status_banner = None;
                 self.keep_queued_review(&message);
+                self.outbox.note_arrival(&address, &message.id);
             }
             Event::Closed { address } => {
                 let pane_id = format!("hc:{address}");

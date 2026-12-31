@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Entity};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::i18n::{Trouble, tr};
-use karas_core::outbox::{Attachment, Editor};
+use karas_core::outbox::{Attachment, Editor, Queued};
 use karas_core::review_drafts::{
     Base, NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
 };
@@ -290,22 +290,24 @@ impl KarasApp {
 
     /// Takes notes that were sent back into the composer, as they are by now.
     fn change_notes(&mut self, id: &str, cx: &mut Context<Self>) {
-        let is_leaving = self.composer_key().is_some_and(|key| self.notes.is_leaving(&key));
-        let waiting = self.queue_view().waiting;
-        let mut waiting = waiting.iter().filter_map(ComposerDraft::of).filter_map(|draft| draft.follows);
-        let of_it = |sent: &&SentReview| {
+        let of_it = |sent: &SentReview| {
             sent.review.id == id || sent.follows.as_ref().is_some_and(|base| base.id == id)
         };
+        let is_of_it = |queued: &Queued| Outgoing::of(queued).is_ok_and(|out| of_it(&out.sent));
+        let queue = self.queue_view();
+        // The history has them only once they arrived and the window was told.
+        let is_leaving = self.composer_key().is_some_and(|key| self.notes.is_leaving(&key))
+            || queue.sending.iter().chain(&queue.arrived).any(is_of_it);
         let refused = if self.edited().is_some() || !self.notes.here.is_empty() {
             Some(("Send or remove the notes in the composer first", "先发送或移除输入框里的批注"))
         } else if is_leaving {
             Some(("The notes before this are still on their way", "前面的批注还在发送"))
-        } else if waiting.any(|base| base.id == id) {
-            Some(("Changes to them wait in the queue. Edit those", "对它们的修改还在排队，请编辑排队的那条"))
+        } else if queue.waiting.iter().any(is_of_it) {
+            Some(("They still wait in the queue. Edit them there", "它们还在排队，请在队列里编辑"))
         } else {
             None
         };
-        let last = self.reviews.history.iter().rev().find(of_it).map(Base::of);
+        let last = self.reviews.history.iter().rev().find(|sent| of_it(sent)).map(Base::of);
         let base = match (refused, last) {
             (None, Some(base)) if !base.pictures.is_empty() => base,
             (refused, _) => {
