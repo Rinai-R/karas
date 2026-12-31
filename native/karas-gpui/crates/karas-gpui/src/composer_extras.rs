@@ -13,7 +13,7 @@ use gpui::{
 use karas_core::i18n::{Lang, tr};
 use karas_core::outbox::{Attachment, Editor, Queued, View};
 use karas_core::review::Review;
-use karas_core::review_drafts::{NotedPicture, Outgoing};
+use karas_core::review_drafts::{Base, NotedPicture, Outgoing};
 
 use crate::mark::Key;
 use crate::command::{Command, Def};
@@ -107,11 +107,14 @@ pub struct ComposerDraft {
     /// The pictures that have notes, in the order they are numbered.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<NotedPicture>,
+    /// They were sent before and are being changed, and only what is changed goes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Base>,
 }
 
 impl ComposerDraft {
     pub fn new(text: String, attachments: Vec<Attachment>) -> Self {
-        Self { text, attachments, notes: Vec::new() }
+        Self { text, attachments, ..Self::default() }
     }
 
     /// What a queued message was made from. `None` for a review of code, which the panel has.
@@ -123,7 +126,15 @@ impl ComposerDraft {
         let sent = Outgoing::of(queued).ok().filter(|out| !out.sent.pictures.is_empty())?.sent;
         let is_drawn = |file: &Attachment| sent.review.pictures.iter().any(|p| p.sent == file.path);
         let attachments = attachments.into_iter().filter(|file| !is_drawn(file)).collect();
-        Some(Self { text: sent.review.opinion, attachments, notes: sent.pictures })
+        Some(Self { text: sent.review.opinion, attachments, notes: sent.pictures, follows: sent.follows })
+    }
+
+    /// Forgets notes that were to be changed and are as they were sent.
+    pub fn settle(&mut self) {
+        if self.follows.as_ref().is_some_and(|base| base.changed(&self.notes).is_empty()) {
+            self.follows = None;
+            self.notes.clear();
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -131,8 +142,15 @@ impl ComposerDraft {
     }
 
     /// Adds what was written after it.
-    pub fn append_draft(&mut self, later: Self) {
+    pub fn append_draft(&mut self, mut later: Self) {
         self.append(&later.text, &later.attachments);
+        if self.notes.is_empty() {
+            self.follows = later.follows;
+        } else if later.follows.is_some() && later.follows != self.follows {
+            // Only one message can be changed at a time. The others are new ones, then.
+            let marks = later.notes.iter_mut().flat_map(|picture| &mut picture.marks);
+            marks.for_each(|mark| mark.number = None);
+        }
         for picture in later.notes {
             match self.notes.iter_mut().find(|known| known.id == picture.id) {
                 Some(known) => known.marks.extend(picture.marks),
@@ -453,7 +471,7 @@ pub fn render_prompt_queue_strip(
         };
         // The pictures of notes are told of already.
         let att_count = item.attachments.len()
-            - review.as_ref().map_or(0, |r| r.pictures.len()).min(item.attachments.len());
+            - review.as_ref().map_or(0, |r| r.sent_pictures()).min(item.attachments.len());
 
         let note = if elsewhere {
             Some(tr(lang, "Being edited on the phone", "正在手机上编辑"))
@@ -512,7 +530,10 @@ pub fn render_prompt_queue_strip(
                                     .when(!review.comments.is_empty(), |d| d.child(review.summary(lang))),
                                 false => d
                                     .child(svg_icon("icons/image.svg", 11.5, th.muted_fg))
-                                    .child(div().text_color(th.fg).child(tr(lang, "Notes", "批注")))
+                                    .child(div().text_color(th.fg).child(match review.follows {
+                                        Some(_) => tr(lang, "Changed notes", "修改了批注"),
+                                        None => tr(lang, "Notes", "批注"),
+                                    }))
                                     .child(review.summary(lang)),
                             })
                     }))

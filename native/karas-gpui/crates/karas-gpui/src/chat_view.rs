@@ -23,7 +23,7 @@ use karas_core::openui::parse_openui_echo;
 use karas_core::outbox::{Attachment, View};
 use karas_core::prompt::PendingPrompt;
 use karas_core::review::Review;
-use karas_core::review_drafts::NotedPicture;
+use karas_core::review_drafts::{Base, NotedPicture};
 use karas_core::sender::Sender;
 use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
@@ -49,7 +49,7 @@ use crate::motion::{
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
     tooltip_view, with_fold,
 };
-use crate::notes_view::{NotesCard, OnNotes, composer_notes, file_chip, own_images};
+use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images};
 use crate::rich_media::LightboxItem;
 use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
@@ -520,6 +520,8 @@ pub struct ChatBodyProps<'a> {
     pub effort_menu_open: bool,
     pub attachments: &'a [Attachment],
     pub notes: &'a [NotedPicture],
+    /// What they change, if they were sent before.
+    pub follows: Option<&'a Base>,
     /// How many notes were just removed, which can be undone.
     pub removed_notes: Option<usize>,
     /// The pictures of notes that were sent, by the message.
@@ -933,6 +935,15 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let marked = if p.find_open { matched_block_indices.as_slice() } else { &[] };
     let active_block_idx = marked.get(find_active_pos).copied();
     let matched_block_set: HashSet<usize> = marked.iter().copied().collect();
+    let mut changed = Changed::new();
+    for item in &p.transcript.items {
+        if let ChatItemKind::User { review: Some(review), .. } = &item.kind
+            && let Some(first) = &review.follows
+        {
+            let last = changed.entry(first.clone()).or_default();
+            last.extend(review.changes().map(|change| (change.number, change.clone())));
+        }
+    }
     let mut feed_els: Vec<AnyElement> = Vec::new();
     // The room below each of them, where it isn't the usual.
     let mut gaps: Vec<f32> = Vec::new();
@@ -1123,6 +1134,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         if after_letter && let Some(gap) = gaps.last_mut() {
                             *gap = FEED_GAP;
                         }
+                        let first = review.follows.as_ref().unwrap_or(&review.id);
+                        // Only where the pictures are known without their numbers.
+                        let on_change = p.noted.contains_key(first).then(|| {
+                            let (on, first) = (p.cb.on_notes.clone(), first.clone());
+                            Arc::new(move || on(NotesAct::Change(first.clone()))) as Arc<dyn Fn()>
+                        });
                         let actions = below_message(render_msg_actions(
                             &item.id,
                             &item.time,
@@ -1134,11 +1151,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             p.cb.on_copy_message.clone(),
                             p.cb.on_quote_message.clone(),
                             None,
+                            on_change,
                         ))
                         .into_any_element();
                         let found = found_fill(find_state, th);
                         feed_els.push(review_message(
-                            &p, &item.id, review, (text, images), chat_font, found, Some(actions),
+                            &p, &item.id, review, (text, images), &changed, chat_font, found, Some(actions),
                         ));
                     }
                     ChatItemKind::User { text, images, sender: None, .. } => {
@@ -1186,6 +1204,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 lang,
                                 p.cb.on_copy_message.clone(),
                                 p.cb.on_quote_message.clone(),
+                                None,
                                 None,
                             )))
                             .into_any_element(),
@@ -1271,7 +1290,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         *gap = FEED_GAP;
     }
     if let Some((review, text)) = p.sent.and_then(|sent| Review::told(sent, |s| s.trim().to_string())) {
-        let card = review_message(&p, "sent", &Arc::new(review), (&text, &[]), chat_font, None, None);
+        let card = review_message(&p, "sent", &Arc::new(review), (&text, &[]), &changed, chat_font, None, None);
         feed_els.push(div().w_full().opacity(0.72).child(card).into_any_element());
     } else if let Some(text) = p.sent {
         let bubble = render_user_message(
@@ -1725,7 +1744,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         th,
         p.cb.on_remove_attachment.clone(),
     );
-    let notes_row = composer_notes(p.notes, p.removed_notes, th, lang, p.cb.on_notes.clone());
+    let notes_row = composer_notes(p.notes, p.follows, p.removed_notes, th, lang, p.cb.on_notes.clone());
     // In a flex box the room below them counts.
     let below_composer = |list: AnyElement| div().flex().flex_col().child(list).into_any_element();
     let slash_popover = p.exits.here.commands.reveal("chat-slash-pop", |(commands, picked)| {
@@ -2620,6 +2639,7 @@ fn render_msg_actions(
     on_copy: Arc<dyn Fn(String, String) + 'static>,
     on_quote: Arc<dyn Fn(String) + 'static>,
     on_resend: Option<Arc<dyn Fn(String) + 'static>>,
+    on_change: Option<Arc<dyn Fn() + 'static>>,
 ) -> gpui::Stateful<Div> {
     let time_label = format_msg_time(time, &Local);
     let copy_id = msg_id.to_string();
@@ -2676,6 +2696,26 @@ fn render_msg_actions(
                 })
                 .child(svg_icon("icons/message-square.svg", 11.0, th.muted_fg)),
         )
+        .when_some(on_change, |d, change| {
+            d.child(
+                div()
+                    .key(SharedString::from(format!("msg-change-{msg_id}")))
+                    .px(px(4.0))
+                    .py(px(1.5))
+                    .rounded(px(5.0))
+                    .flex()
+                    .items_center()
+                    .cursor(CursorStyle::PointingHand)
+                    .hover(move |s| s.bg(th.hover))
+                    .active(|s| s.opacity(0.68))
+                    .tooltip(tooltip_view(tr(lang, "Change the notes", "修改批注"), None, th))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        change();
+                    })
+                    .child(svg_icon("icons/pencil.svg", 11.0, th.muted_fg)),
+            )
+        })
         .when_some(on_resend, |d, cb| {
             d.child(
                 div()
@@ -2743,6 +2783,7 @@ fn review_message(
     id: &str,
     review: &Arc<Review>,
     (text, images): (&str, &[String]),
+    changed: &Changed,
     font: f32,
     found: Option<gpui::Hsla>,
     actions: Option<AnyElement>,
@@ -2756,6 +2797,8 @@ fn review_message(
         let card = NotesCard {
             review,
             noted: p.noted.get(&review.id).map(Vec::as_slice),
+            first: review.follows.as_ref().and_then(|first| p.noted.get(first)).map(Vec::as_slice),
+            changed: changed.get(review.follows.as_ref().unwrap_or(&review.id)),
             images,
             others,
             cwd,
@@ -2868,6 +2911,7 @@ impl SessionMessage<'_> {
                 p.lang,
                 p.cb.on_copy_message.clone(),
                 p.cb.on_quote_message.clone(),
+                None,
                 None,
             ),
             copied: p.copied_msg_id == Some(id.as_str()),
@@ -3283,6 +3327,7 @@ fn render_user_message(
                         on_copy_message,
                         on_quote_message,
                         Some(on_resend_message),
+                        None,
                     ))),
             )
             .into_any_element();
@@ -3343,6 +3388,7 @@ fn render_user_message(
                     on_copy_message,
                     on_quote_message,
                     Some(on_resend_message),
+                    None,
                 ))),
         )
         .into_any_element()

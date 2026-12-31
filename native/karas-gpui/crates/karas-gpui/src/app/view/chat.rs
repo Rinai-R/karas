@@ -553,6 +553,7 @@ impl KarasApp {
                         .map(|p| self.unsent_words(&p.id, cx)),
                     attachments: &self.attachments,
                     notes: &self.notes.here,
+                    follows: self.notes.follows.as_ref(),
                     removed_notes: self.notes.removed_here(),
                     noted: &self.notes.sent,
                     cb,

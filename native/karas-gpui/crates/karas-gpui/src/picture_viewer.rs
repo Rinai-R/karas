@@ -328,7 +328,7 @@ pub struct PictureViewer {
     /// It takes notes now.
     is_noting: bool,
     marks: Vec<Mark>,
-    /// How many notes are before these in the message.
+    /// The highest number before them in the message.
     first: usize,
     /// What the picture is known by, once that is needed.
     id: Option<String>,
@@ -776,6 +776,10 @@ impl PictureViewer {
         self.is_noting && !self.marks.is_empty()
     }
 
+    fn number_of(&self, mark: usize) -> usize {
+        Mark::numbers(&self.marks[..=mark], self.first)[mark]
+    }
+
     /// The notes before these in the message are as many now.
     pub fn count_from(&mut self, first: usize, cx: &mut Context<Self>) {
         if self.first != first {
@@ -800,7 +804,7 @@ impl PictureViewer {
             return;
         }
         self.remember(self.marks.clone());
-        let mark = Mark { line, note: String::new() };
+        let mark = Mark { line, note: String::new(), number: None };
         self.set_marks([self.marks.as_slice(), &[mark]].concat(), cx);
         self.open_field(self.marks.len() - 1, true, cx);
     }
@@ -1075,7 +1079,7 @@ impl Render for PictureViewer {
             };
             (image.clone(), at)
         });
-        let (whole, first) = (self.whole.clone(), self.first);
+        let (whole, numbers) = (self.whole.clone(), Mark::numbers(&self.marks, self.first));
         let is_held = self.press.is_some();
         let grabs = is_held && !self.is_fitted() && !self.is_noting;
         let shapes = if self.is_noting { self.shapes() } else { Vec::new() };
@@ -1093,7 +1097,7 @@ impl Render for PictureViewer {
             move |_, (), window, cx| {
                 paint(&whole, place, drawn, window);
                 // What is talked about is above the others.
-                let marks = || shapes.iter().zip(&lit).zip(first + 1..);
+                let marks = || shapes.iter().zip(&lit).zip(numbers.iter().copied());
                 for is_lit in [false, true] {
                     marks().filter(|((_, lit), _)| **lit == is_lit).for_each(|((shape, _), number)| {
                         shape.paint(number, is_lit, window, cx);

@@ -38,6 +38,7 @@ impl KarasApp {
                 text: self.composer_input.read(cx).text().to_string(),
                 attachments: std::mem::take(&mut self.attachments),
                 notes: std::mem::take(&mut self.notes.here),
+                follows: self.notes.follows.take(),
             };
             self.composer_mem.save_draft(&key, draft);
         }
@@ -49,6 +50,7 @@ impl KarasApp {
             text: self.composer_input.read(cx).text().to_string(),
             attachments: self.attachments.clone(),
             notes: self.notes.here.clone(),
+            follows: self.notes.follows.clone(),
         }
     }
 
@@ -60,7 +62,7 @@ impl KarasApp {
 
     pub(super) fn fill_composer(&mut self, draft: ComposerDraft, cx: &mut Context<Self>) {
         self.attachments = draft.attachments;
-        self.notes.fill(draft.notes);
+        self.notes.fill(draft.notes, draft.follows);
         self.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
     }
 

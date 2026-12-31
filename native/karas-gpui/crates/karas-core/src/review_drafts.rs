@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{karas_config_dir, write_file_atomic};
 use crate::i18n::Lang;
 use crate::outbox::{Attachment, Extra, Queued};
-use crate::review::{Anchor, Comment, Line, Picture, Review, Verdict};
+use crate::review::{Anchor, Change, Comment, Line, Picture, Review, Verdict};
 
 /// By session, like `drafts.json`.
 pub const REVIEW_DRAFTS_FILE: &str = "review-drafts.json";
@@ -96,6 +96,7 @@ impl ReviewDraft {
             opinion: self.opinion.trim().to_string(),
             comments: self.comments.iter().map(comment).collect(),
             pictures: Vec::new(),
+            follows: None,
         }
     }
 
@@ -192,12 +193,24 @@ pub struct SentReview {
     /// Where the code of each comment was.
     #[serde(default)]
     pub places: Vec<(PathBuf, Anchor)>,
-    /// Its pictures as they were, if it is notes on pictures.
+    /// Its pictures as they were, if it is notes on pictures. With `follows` these are all, also
+    /// those that weren't changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<NotedPicture>,
+    /// The notes that it changes, as they were before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Base>,
 }
 
 impl SentReview {
+    /// The pictures that its review tells of, in that order.
+    pub fn shown(&self) -> Vec<NotedPicture> {
+        match &self.follows {
+            Some(base) => base.changed(&self.pictures).into_iter().map(|(picture, _)| picture).collect(),
+            None => self.pictures.clone(),
+        }
+    }
+
     pub fn is_of(&self, pane: &str, session: &str) -> bool {
         self.pane == pane || (!session.is_empty() && self.session == session)
     }
@@ -220,24 +233,35 @@ impl Outgoing {
         Ok(Queued { id: id.unwrap_or(new.id), text: new.text, extra: Some(extra), ..Queued::default() })
     }
 
-    /// Notes on `pictures`, which were drawn as `drawn` for the session `pane`.
+    /// Notes on `pictures`, or changes of those in `follows`. `drawn` are the files of [`to_draw`],
+    /// for the session `pane`.
     pub fn of_notes(
         id: &str,
         text: &str,
         pictures: Vec<NotedPicture>,
+        follows: Option<Base>,
         drawn: &[Attachment],
         pane: &str,
         session: &str,
     ) -> Self {
-        let sent = |at: usize| drawn.get(at).map(|file| file.path.clone()).unwrap_or_default();
+        let mut drawn = drawn.iter().map(|file| file.path.clone());
+        let mut as_sent = |(picture, changes): (NotedPicture, Vec<Change>)| {
+            let sent = if picture.marks.is_empty() { None } else { drawn.next() };
+            picture.as_sent(sent.unwrap_or_default(), changes)
+        };
+        let told = match &follows {
+            Some(base) => base.changed(&pictures).into_iter().map(&mut as_sent).collect(),
+            None => pictures.iter().map(|picture| as_sent((picture.clone(), Vec::new()))).collect(),
+        };
         let review = Review {
             id: id.to_string(),
             opinion: text.trim().to_string(),
-            pictures: (0..).zip(&pictures).map(|(at, picture)| picture.as_sent(sent(at))).collect(),
+            pictures: told,
+            follows: follows.as_ref().map(|base| base.id.clone()),
             ..Review::default()
         };
         let (pane, session) = (pane.to_string(), session.to_string());
-        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures };
+        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures, follows };
         Self { draft: ReviewDraft::default(), sent }
     }
 
@@ -277,6 +301,9 @@ pub struct NoteMark {
     /// What was drawn, or the only point that was clicked, as parts of the width and the height.
     pub line: Vec<[f32; 2]>,
     pub text: String,
+    /// The number that the agent knows it by, once it was sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<usize>,
 }
 
 impl NotedPicture {
@@ -285,10 +312,91 @@ impl NotedPicture {
         pictures_dir().join(format!("{}.png", self.id))
     }
 
-    fn as_sent(&self, sent: String) -> Picture {
-        let notes = self.marks.iter().map(|mark| mark.text.trim().to_string()).collect();
-        Picture { name: self.name.split_whitespace().collect::<Vec<_>>().join(" "), sent, notes }
+    fn as_sent(&self, sent: String, changes: Vec<Change>) -> Picture {
+        let notes = match changes.is_empty() {
+            true => self.marks.iter().map(|mark| mark.text.trim().to_string()).collect(),
+            false => Vec::new(),
+        };
+        let name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
+        Picture { name, sent, notes, changes }
     }
+}
+
+/// Notes that were sent, while they are being changed. A number keeps its note, and that of one
+/// that was taken back isn't used again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Base {
+    /// That of the review they were first sent with.
+    pub id: String,
+    /// The highest number there ever was.
+    pub used: usize,
+    pub pictures: Vec<NotedPicture>,
+}
+
+impl Base {
+    /// What was `sent` last, to be changed from there.
+    pub fn of(sent: &SentReview) -> Self {
+        let mut pictures = sent.pictures.clone();
+        let used = sent.follows.as_ref().map_or(0, |base| base.used);
+        let used = give_numbers(&mut pictures, used);
+        pictures.retain(|picture| !picture.marks.is_empty());
+        let id = sent.follows.as_ref().map_or(&sent.review.id, |base| &base.id).clone();
+        Self { id, used, pictures }
+    }
+
+    /// The pictures on which `now` has other notes, and what is changed about these.
+    pub fn changed(&self, now: &[NotedPicture]) -> Vec<(NotedPicture, Vec<Change>)> {
+        let mut now = now.to_vec();
+        let gone = self.pictures.iter().filter(|was| !now.iter().any(|picture| picture.id == was.id));
+        let gone: Vec<_> = gone.map(|was| NotedPicture { marks: Vec::new(), ..was.clone() }).collect();
+        now.extend(gone);
+        give_numbers(&mut now, self.used);
+        let all = now.into_iter().map(|picture| {
+            let was = self.pictures.iter().find(|was| was.id == picture.id).map_or(&[][..], |was| &was.marks);
+            let changes = changes(was, &picture.marks);
+            (picture, changes)
+        });
+        all.filter(|(_, changes)| !changes.is_empty()).collect()
+    }
+}
+
+fn changes(was: &[NoteMark], now: &[NoteMark]) -> Vec<Change> {
+    let words = |marks: &[NoteMark], number: usize| {
+        marks.iter().find(|mark| mark.number == Some(number)).map(|mark| mark.text.trim().to_string())
+    };
+    let mut numbers: Vec<usize> = was.iter().chain(now).filter_map(|mark| mark.number).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let changes = numbers.into_iter().map(|number| {
+        Change { number, was: words(was, number), now: words(now, number) }
+    });
+    changes.filter(|change| change.was != change.now).collect()
+}
+
+/// The numbers of marks, of which some have theirs already. `first` is the highest one before.
+pub fn numbers(given: impl IntoIterator<Item = Option<usize>>, first: usize) -> Vec<usize> {
+    let mut last = first;
+    let next = |given: Option<usize>| given.unwrap_or_else(|| { last += 1; last });
+    given.into_iter().map(next).collect()
+}
+
+/// Gives a number to those that have none, and returns the highest.
+pub fn give_numbers(pictures: &mut [NotedPicture], used: usize) -> usize {
+    let given = pictures.iter().flat_map(|picture| &picture.marks).map(|mark| mark.number);
+    let numbers = numbers(given.collect::<Vec<_>>(), used);
+    let marks = pictures.iter_mut().flat_map(|picture| &mut picture.marks);
+    marks.zip(&numbers).for_each(|(mark, number)| mark.number = Some(*number));
+    numbers.into_iter().max().unwrap_or_default().max(used)
+}
+
+/// The pictures that go with a message, in this order.
+pub fn to_draw(pictures: &[NotedPicture], follows: Option<&Base>) -> Vec<NotedPicture> {
+    let mut pictures = match follows {
+        Some(base) => base.changed(pictures).into_iter().map(|(picture, _)| picture).collect(),
+        None => pictures.to_vec(),
+    };
+    pictures.retain(|picture| !picture.marks.is_empty());
+    pictures
 }
 
 pub fn count_marks(pictures: &[NotedPicture]) -> usize {
@@ -440,6 +548,7 @@ mod tests {
             session: String::new(),
             places: Vec::new(),
             pictures: Vec::new(),
+            follows: None,
         };
         let mut history = Vec::new();
         for n in (0..MAX_HISTORY + 2).chain([MAX_HISTORY]) {
@@ -473,6 +582,50 @@ mod tests {
         let out = Outgoing::of(&serde_json::from_str(&queued).unwrap()).unwrap();
         assert_eq!((out.sent, out.draft), (history[0].clone(), drafts["hc:t1"].clone()));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_number_keeps_its_note_through_all_changes() {
+        let mark = |text: &str| NoteMark { line: vec![[0.5, 0.5]], text: text.into(), number: None };
+        let picture = |id: &str, marks: &[&str]| NotedPicture {
+            id: id.into(),
+            name: id.into(),
+            title: id.into(),
+            source_path: None,
+            size: [10, 10],
+            drawn_from: None,
+            marks: marks.iter().map(|text| mark(text)).collect(),
+        };
+        let file = |path: &str| Attachment { name: path.into(), path: path.into() };
+        let first = vec![picture("a", &["one", "two"]), picture("b", &["three"])];
+        let sent = Outgoing::of_notes("r1", "", first, None, &[file("/1"), file("/2")], "p", "s").sent;
+        let base = Base::of(&sent);
+        assert_eq!((base.id.as_str(), base.used), ("r1", 3));
+        assert!(base.changed(&base.pictures).is_empty());
+
+        // The second is changed, the last taken back, and there is a new one before both.
+        let mut now = base.pictures.clone();
+        now[0].marks.insert(0, mark("new"));
+        now[0].marks[2].text = "zwei".into();
+        now[1].marks.clear();
+        assert_eq!(to_draw(&now, Some(&base)).iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a"]);
+        let sent = Outgoing::of_notes("r2", "", now, Some(base), &[file("/3")], "p", "s").sent;
+        let changes: Vec<_> = sent.review.changes().map(|c| (c.number, c.was.as_deref(), c.now.as_deref())).collect();
+        let two = (2, Some("two"), Some("zwei"));
+        assert_eq!(changes, [two, (4, None, Some("new")), (3, Some("three"), None)]);
+        assert_eq!((sent.review.pictures[0].sent.as_str(), sent.review.pictures[1].sent.as_str()), ("/3", ""));
+        assert_eq!(sent.shown().len(), 2);
+        assert_eq!(Review::read(&sent.review.message()), Some(sent.review.clone()));
+
+        // The one that was taken back and the new one leave their numbers to nobody.
+        let base = Base::of(&sent);
+        assert_eq!((base.id.as_str(), base.used, base.pictures.len()), ("r1", 4, 1));
+        let mut now = base.pictures.clone();
+        now[0].marks.remove(0);
+        let sent = Outgoing::of_notes("r3", "", now, Some(base), &[file("/4")], "p", "s").sent;
+        let mut now = Base::of(&sent).pictures;
+        now[0].marks.push(mark("last"));
+        assert_eq!(Base::of(&sent).changed(&now)[0].1[0].number, 5);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 use gpui::{Context, Focusable, Window};
 use karas_core::i18n::tr;
 use karas_core::outbox::{Attachment, Editor, Queued};
-use karas_core::review_drafts::NotedPicture;
+use karas_core::review_drafts::{Base, NotedPicture};
 use karas_core::workspace::KarasProfileSession;
 
 use super::{KarasApp, address_in};
@@ -123,9 +123,10 @@ impl KarasApp {
     /// `sends`: one with notes goes before its turn once it is saved.
     pub(super) fn save_edit_then(&mut self, sends: bool, cx: &mut Context<Self>) -> bool {
         let Some(id) = self.edited().map(str::to_string) else { return true };
-        let ComposerDraft { text, attachments, notes } = self.in_composer(cx);
-        let text = text.trim().to_string();
-        if text.is_empty() && attachments.is_empty() && notes.is_empty() {
+        let mut draft = self.in_composer(cx);
+        draft.settle();
+        draft.text = draft.text.trim().to_string();
+        if draft.is_empty() {
             let empty = tr(
                 self.lang,
                 "An empty message can't be saved. Esc cancels, × removes it from the queue",
@@ -134,13 +135,14 @@ impl KarasApp {
             self.flash_banner(empty.to_string(), cx);
             return false;
         }
-        if !notes.is_empty() && let Some(pane_id) = self.active_pane_id.clone() {
+        if !draft.notes.is_empty() && let Some(pane_id) = self.active_pane_id.clone() {
             // It is held in the queue until its pictures are drawn.
             self.drop_edit(&pane_id, cx);
-            self.send_notes(&pane_id, ComposerDraft { text, attachments, notes }, Some((id, sends)), cx);
+            self.send_notes(&pane_id, draft, Some((id, sends)), cx);
             return true;
         }
         let address = self.active_pane_id.as_deref().map(address_in).unwrap_or_default();
+        let ComposerDraft { text, attachments, .. } = draft;
         let changed = Queued { id, text, attachments, ..Queued::default() };
         if let Err(err) = self.outbox.save(address, Editor::Window, changed) {
             // It is in the composer still.
@@ -200,10 +202,8 @@ impl KarasApp {
         if let Some((id, new)) = self.changed(key, cx) {
             let waiting = self.outbox.view(address_in(key)).waiting;
             let old = waiting.iter().find(|q| q.id == id).and_then(ComposerDraft::of);
-            let same = |old: &ComposerDraft| {
-                old.text == new.text.trim() && old.attachments == new.attachments && old.notes == new.notes
-            };
-            if !old.as_ref().is_some_and(same) {
+            let new = ComposerDraft { text: new.text.trim().to_string(), ..new };
+            if old.as_ref() != Some(&new) {
                 written.append_draft(new);
             }
         }
@@ -274,20 +274,21 @@ impl KarasApp {
         panes.iter().any(|p| p.id == awake && p.ended.is_none()).then_some(awake)
     }
 
-    /// Has `change` the notes that go with what is written for `key`, which is open or put away.
+    /// Has `change` the notes that go with what is written for `key`, which is open or put away. It
+    /// also gets what they change, if they were sent before.
     pub(super) fn with_notes<R>(
         &mut self,
         key: Option<&str>,
-        change: impl FnOnce(&mut Vec<NotedPicture>) -> R,
+        change: impl FnOnce(&mut Vec<NotedPicture>, Option<&Base>) -> R,
     ) -> R {
         match key {
             Some(key) if self.composer_key().as_deref() != Some(key) => {
                 let mut draft = self.composer_mem.take_draft(key);
-                let done = change(&mut draft.notes);
+                let done = change(&mut draft.notes, draft.follows.as_ref());
                 self.composer_mem.save_draft(key, draft);
                 done
             }
-            _ => change(&mut self.notes.here),
+            _ => change(&mut self.notes.here, self.notes.follows.as_ref()),
         }
     }
 

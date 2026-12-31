@@ -178,7 +178,11 @@ impl KarasApp {
         }
         let mut draft = ComposerDraft { text, ..self.take_composer(cx) };
         if is_command {
-            self.notes.here = std::mem::take(&mut draft.notes);
+            self.notes.fill(std::mem::take(&mut draft.notes), draft.follows.take());
+        }
+        draft.settle();
+        if draft.is_empty() {
+            return cx.notify();
         }
         self.slash_idx = 0;
         self.file_mention_idx = 0;
