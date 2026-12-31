@@ -277,7 +277,9 @@ export function useMarkup({ computer, session, web, view, size, name }: {
         const { size, places } = now.current
         const [found, uri] = await Promise.all([
           asked,
-          captureRef(view, { format: 'jpg', quality: 0.92 }).then((from) => keepShot(from, id), () => undefined)
+          captureRef(view, { format: 'jpg', quality: 0.92 })
+            .then((from) => keepShot(from, id))
+            .catch(() => undefined)
         ])
         asks.current.delete(ask)
         if (!found || !uri) {
@@ -423,13 +425,14 @@ export function useMarkup({ computer, session, web, view, size, name }: {
     try {
       const files: { name: string; uri: string }[] = []
       for (const shot of shotsOf(all)) {
-        const uri = await new Promise<string | undefined>((done) => setPrint({ shot, marks: all, done }))
+        const made = await new Promise<string | undefined>((done) => setPrint({ shot, marks: all, done }))
+        const uri = made && (await keepShot(made, `sent-${randomUUID()}`).catch(() => undefined))
         if (!uri) {
           // The notes speak of it.
           toast(tr('A picture could not be made. Your marks are still here.', '有一张图没能生成，标注都还在。'))
           return
         }
-        files.push({ name: `page-${files.length + 1}.jpg`, uri: keepShot(uri, `sent-${randomUUID()}`) })
+        files.push({ name: `page-${files.length + 1}.jpg`, uri })
       }
       sendMessage(computer, session, messageOf(all), files, key)
       past.current = []

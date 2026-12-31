@@ -82,10 +82,10 @@ function trimPictures(): void {
 /** Pictures of pages that were marked up. They wait to be sent, so the phone may not delete them. */
 const SHOTS = 'marks'
 
-export function keepShot(from: string, name: string): string {
+export async function keepShot(from: string, name: string): Promise<string> {
   new Directory(Paths.document, SHOTS).create({ idempotent: true })
   const file = new File(Paths.document, SHOTS, `${name}.jpg`)
-  new File(from).move(file)
+  await new File(from).move(file)
   return new File(Paths.document, SHOTS, `${name}.jpg`).uri
 }
 
