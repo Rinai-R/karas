@@ -20,7 +20,9 @@ use ghostty_vt::key::{
     Action as VtKeyAction, Encoder as VtKeyEncoder, Event as VtKeyEvent, Key as VtKey,
     Mods as VtMods, OptionAsAlt,
 };
-use ghostty_vt::kitty::graphics::{ImageFormat as KittyImageFormat, RustPngDecoder, set_png_decoder};
+use ghostty_vt::kitty::graphics::{
+    ImageFormat as KittyImageFormat, PlacementIterator, RustPngDecoder, set_png_decoder,
+};
 use ghostty_vt::mouse::{
     Action as VtMouseAction, Button as VtMouseButton, Encoder as VtMouseEncoder,
     EncoderSize as VtMouseEncoderSize, Event as VtMouseEvent, Position as VtMousePos,
@@ -88,6 +90,13 @@ const RESIZE_SETTLE: Duration = Duration::from_millis(160);
 const SYNC_HOLD_MAX: Duration = Duration::from_millis(150);
 /// Longest the previous frame stays after a resize for the program to draw itself anew.
 const REDRAW_HOLD_MAX: Duration = Duration::from_millis(120);
+/// Pictures a terminal holds, as raw pixels. omp keeps the last 8, of up to 1568x1568 each.
+const PICTURE_LIMIT: usize = 128 * 1024 * 1024;
+/// How many sessions that aren't on screen keep their terminal, and the pictures in all of them.
+const KEPT_SESSIONS: usize = 16;
+const KEPT_PICTURES: usize = 256 * 1024 * 1024;
+/// How long what those sessions print may hold up a frame.
+const LISTEN_SLICE: Duration = Duration::from_millis(4);
 
 thread_local! {
     static PNG_DECODER_INSTALLED: StdCell<bool> = const { StdCell::new(false) };
@@ -302,6 +311,64 @@ struct GridFrame {
     bg: Option<RgbColor>,
 }
 
+/// A session that was on screen before. The core sends a picture once, when the program draws it,
+/// so its terminal goes on listening. That way it also hears when an id gets another picture.
+struct Kept {
+    pane_id: String,
+    terminal: Terminal,
+    /// Only watches: the size is another's.
+    stream: AttachSession,
+    cols: u16,
+    rows: u16,
+    /// The size of its pictures, and the state of the storage it was reckoned for.
+    pictures: (u64, usize),
+}
+
+impl Kept {
+    /// Feeds what arrived to the emulator until `end`. False once the session is over.
+    fn listen(&mut self, end: Instant, cell: (u32, u32)) -> bool {
+        for event in self.stream.try_events() {
+            match event {
+                AttachEvent::Data(bytes) => self.terminal.vt_write(&bytes),
+                AttachEvent::Resize(cols, rows) => {
+                    if cols > 0 && rows > 0 {
+                        (self.cols, self.rows) = (cols, rows);
+                        let _ = self.terminal.resize(cols, rows, cell.0, cell.1);
+                    }
+                }
+                AttachEvent::Closed => return false,
+            }
+            // Whoever has it on screen answers the program.
+            self.terminal.events().for_each(drop);
+            if Instant::now() >= end {
+                break;
+            }
+        }
+        true
+    }
+
+    fn picture_bytes(&mut self) -> usize {
+        let Ok(storage) = self.terminal.kitty_graphics() else { return 0 };
+        let generation = storage.generation().unwrap_or(0);
+        if generation != self.pictures.0 {
+            let mut sizes = HashMap::new();
+            if let Ok(mut places) = PlacementIterator::new()
+                && let Ok(mut places) = places.update(&storage)
+            {
+                while let Some(place) = places.next() {
+                    if let Ok(id) = place.image_id()
+                        && let Some(image) = storage.image(id)
+                    {
+                        sizes.insert(id, image.data().map_or(0, <[u8]>::len));
+                    }
+                }
+            }
+            self.pictures = (generation, sizes.values().sum());
+        }
+        self.pictures.1
+    }
+}
+
 /// A mouse button that went down on the terminal and is still held.
 struct Press {
     button: MouseButton,
@@ -316,6 +383,8 @@ pub struct GhosttyTerminalView {
     folder: Option<String>,
     stream: Option<AttachSession>,
     terminal: Terminal,
+    /// The last one shown comes last.
+    kept: Vec<Kept>,
     render_state: RenderState,
     row_iter: RowIterator,
     cell_iter: CellIterator,
@@ -398,17 +467,7 @@ impl GhosttyTerminalView {
         ensure_png_decoder();
         let cols = 100u16;
         let rows = 32u16;
-        let mut terminal = Terminal::new(TerminalOptions {
-            cols,
-            rows,
-            max_scrollback: 10_000_000,
-        })
-        .expect("libghostty-vt Terminal::new");
-
-        let _ = terminal.set_kitty_image_storage_limit(64 * 1024 * 1024);
-        let _ = terminal.set_kitty_image_from_file_allowed(true);
-        let _ = terminal.set_kitty_image_from_shared_mem_allowed(true);
-        Self::apply_terminal_palette(&mut terminal, theme);
+        let terminal = Self::new_terminal(cols, rows, (1, 1), theme);
 
         let render_state = RenderState::new().expect("ghostty RenderState::new");
         let row_iter = RowIterator::new().expect("ghostty RowIterator::new");
@@ -428,6 +487,7 @@ impl GhosttyTerminalView {
                         view.apply_fit();
                     }
                     let news = view.drain_stream(cx);
+                    view.listen_to_kept();
                     if view.autoscroll() | view.search_on() | news {
                         cx.notify();
                     }
@@ -461,6 +521,7 @@ impl GhosttyTerminalView {
             folder: None,
             stream: None,
             terminal,
+            kept: Vec::new(),
             render_state,
             row_iter,
             cell_iter,
@@ -520,6 +581,18 @@ impl GhosttyTerminalView {
     pub fn screen(&self) -> Vec<String> {
         let text = |row: &Vec<CachedCell>| row.iter().map(|cell| cell.text.as_str()).collect::<String>();
         self.frame.rows.iter().map(|row| text(row).trim_end().to_string()).collect()
+    }
+
+    /// The pictures shown: the id, the column and the row of each part.
+    #[cfg(test)]
+    pub fn pictures(&self) -> Vec<(u32, i32, i32)> {
+        let frame = &self.frame;
+        let shown = [&frame.below_bg, &frame.below_text, &frame.above_text].into_iter().flatten();
+        let place = |image: &ResolvedKittyImage| {
+            let at = &image.placement;
+            (at.image_id, at.viewport_col as i32, at.viewport_row as i32)
+        };
+        shown.map(place).collect()
     }
 
     /// The middle of a cell, in the window.
@@ -633,6 +706,22 @@ impl GhosttyTerminalView {
         shown
     }
 
+    fn new_terminal(cols: u16, rows: u16, cell: (u32, u32), theme: KarasTheme) -> Terminal {
+        let mut terminal = Terminal::new(TerminalOptions {
+            cols,
+            rows,
+            max_scrollback: 10_000_000,
+        })
+        .expect("libghostty-vt Terminal::new");
+        // Pictures have no size without the cell's.
+        let _ = terminal.resize(cols, rows, cell.0, cell.1);
+        let _ = terminal.set_kitty_image_storage_limit(PICTURE_LIMIT as u64);
+        let _ = terminal.set_kitty_image_from_file_allowed(true);
+        let _ = terminal.set_kitty_image_from_shared_mem_allowed(true);
+        Self::apply_terminal_palette(&mut terminal, theme);
+        terminal
+    }
+
     fn apply_terminal_palette(terminal: &mut Terminal, theme: KarasTheme) {
         let _ = terminal.set_default_fg_color(Some(hsla_to_rgb(theme.fg)));
         let _ = terminal.set_default_bg_color(Some(hsla_to_rgb(theme.canvas_bg)));
@@ -659,6 +748,8 @@ impl GhosttyTerminalView {
     }
 
     pub fn set_herdr(&mut self, herdr: Option<HerdrClient>) {
+        // Another core has other sessions at the same addresses.
+        self.kept.clear();
         self.herdr = herdr;
     }
 
@@ -671,16 +762,27 @@ impl GhosttyTerminalView {
         if same && (pane_id.is_none() || self.attach_when_fit || self.stream.is_some()) {
             return;
         }
-        self.stream = None;
-        self.pane_id = pane_id.map(str::to_string);
         self.gesture.reset(&self.terminal);
+        let searched = self.search.take().is_some();
+        self.put_away();
+        self.pane_id = pane_id.map(str::to_string);
+        let before = self.kept.iter().position(|kept| Some(kept.pane_id.as_str()) == pane_id);
+        if let Some(kept) = before.map(|at| self.kept.remove(at)) {
+            (self.cols, self.rows) = (kept.cols, kept.rows);
+            self.terminal = kept.terminal;
+            self.stream = Some(kept.stream);
+            Self::apply_terminal_palette(&mut self.terminal, self.theme);
+        }
+        if searched {
+            self.search = Search::new(&self.terminal).ok();
+        }
+        // What it knows is of the other terminal.
+        self.render_state = RenderState::new().expect("ghostty RenderState::new");
         self.press = None;
         self.scrolled_up_lines = 0;
         self.scrollbar_state = None;
         self.session_exited = false;
         self.ime_preedit.clear();
-        self.image_cache.clear();
-        self.terminal.reset();
         self.start_search(cx);
         self.connected = false;
         self.status_line = None;
@@ -700,6 +802,34 @@ impl GhosttyTerminalView {
         cx.notify();
     }
 
+    /// Makes room for another session's terminal, and keeps this one's if it can go on listening.
+    fn put_away(&mut self) {
+        let empty = Self::new_terminal(self.cols, self.rows, self.vt_cell(), self.theme);
+        let mut terminal = std::mem::replace(&mut self.terminal, empty);
+        let (Some(pane_id), Some(mut stream)) = (self.pane_id.take(), self.stream.take()) else {
+            return;
+        };
+        if stream.watch() {
+            let _ = terminal.set_selection(None);
+            terminal.scroll_viewport(ScrollViewport::Bottom);
+            let (cols, rows) = (self.cols, self.rows);
+            self.kept.push(Kept { pane_id, terminal, stream, cols, rows, pictures: (0, 0) });
+        }
+    }
+
+    fn listen_to_kept(&mut self) {
+        if self.kept.is_empty() {
+            return;
+        }
+        ensure_png_decoder();
+        let (end, cell) = (Instant::now() + LISTEN_SLICE, self.vt_cell());
+        self.kept.retain_mut(|kept| kept.listen(end, cell));
+        let mut pictures: usize = self.kept.iter_mut().map(Kept::picture_bytes).sum();
+        while self.kept.len() > KEPT_SESSIONS || pictures > KEPT_PICTURES {
+            pictures -= self.kept.remove(0).pictures.1;
+        }
+    }
+
     fn open_stream(&mut self) {
         self.attach_when_fit = false;
         let (Some(id), Some((cols, rows))) = (self.pane_id.clone(), self.fit) else {
@@ -713,7 +843,11 @@ impl GhosttyTerminalView {
             self.terminal.vt_write(msg.as_bytes());
             return;
         };
-        match AttachSession::attach(client.socket(), &id, cols, rows, 4096) {
+        let attached = match self.stream.take() {
+            Some(mut watching) => watching.take_over(cols, rows).map(|()| watching),
+            None => AttachSession::attach(client.socket(), &id, cols, rows, 4096),
+        };
+        match attached {
             Ok(stream) => {
                 self.asked = (cols, rows);
                 self.stream = Some(stream);
@@ -731,6 +865,7 @@ impl GhosttyTerminalView {
     }
 
     pub fn reconnect(&mut self, cx: &mut Context<Self>) {
+        self.stream = None;
         let (target, folder) = (self.pane_id.take(), self.folder.take());
         self.attach_pane(target.as_deref(), folder.as_deref(), cx);
     }
@@ -765,6 +900,9 @@ impl GhosttyTerminalView {
                     }
                     AttachEvent::Resize(cols, rows) => {
                         self.grid_is_ours = (cols, rows) == self.asked;
+                        if (cols, rows) == (self.cols, self.rows) {
+                            self.tell_size();
+                        }
                         resized = self.grid_is_ours
                             && self.drawn
                             && (cols, rows) != (self.cols, self.rows);
@@ -833,12 +971,8 @@ impl GhosttyTerminalView {
         }
         self.cols = cols;
         self.rows = rows;
-        let _ = self.terminal.resize(
-            cols,
-            rows,
-            self.cell_w.round() as u32,
-            self.cell_h.round() as u32,
-        );
+        let (cell_w, cell_h) = self.vt_cell();
+        let _ = self.terminal.resize(cols, rows, cell_w, cell_h);
     }
 
     /// Takes note of how many cells the laid-out pane has room for.
@@ -881,6 +1015,20 @@ impl GhosttyTerminalView {
             .clamp(0.4, 1.0)
     }
 
+    /// Has the last word on the size with programs that take it from the terminal rather than the
+    /// system (mode 2048). herdr-core up to 0.1.23 passes such reports on from every window that
+    /// has the session open, also from one whose size the program doesn't have.
+    fn tell_size(&self) {
+        if let Some(stream) = &self.stream
+            && self.grid_is_ours
+            && self.terminal.mode(Mode::IN_BAND_RESIZE).unwrap_or(false)
+        {
+            let ((w, h), cols, rows) = (self.vt_cell(), u32::from(self.cols), u32::from(self.rows));
+            let report = format!("\x1b[48;{rows};{cols};{};{}t", rows * h, cols * w);
+            stream.write_automatic(report.as_bytes());
+        }
+    }
+
     /// Tells the core when the user comes to this terminal or leaves it, so the program follows
     /// the size of the client in use.
     fn sync_focus(&mut self, focused: bool) {
@@ -889,6 +1037,9 @@ impl GhosttyTerminalView {
         {
             stream.focus(focused);
             self.was_focused = focused;
+            if focused {
+                self.tell_size();
+            }
         }
     }
 
@@ -993,6 +1144,7 @@ impl GhosttyTerminalView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
+        self.tell_size();
         // With ⌘ either button opens what is under it, also in programs that take the mouse.
         if event.modifiers.platform
             && matches!(event.button, MouseButton::Left | MouseButton::Right)
@@ -1694,7 +1846,7 @@ impl gpui::Element for GhosttyCanvasElement {
             term_rows,
             find_matches,
             link,
-        ) = self.view.update(cx, |view, _| {
+        ) = self.view.update(cx, |view, cx| {
             view.last_bounds = Some(Bounds::new(origin, size(px(inner_w), px(inner_h))));
             view.cell_w = cell_w;
             view.cell_h = cell_h;
@@ -1868,6 +2020,15 @@ impl gpui::Element for GhosttyCanvasElement {
                 }
             }
             if !held {
+                // Only those on screen stay, or every redraw would leave its pictures behind.
+                let shown = |key: &(u32, u64)| {
+                    [&below_bg, &below_text, &above_text].into_iter().flatten().any(|image| {
+                        (image.placement.image_id, image.placement.image_generation) == *key
+                    })
+                };
+                for (_, (gone, ..)) in view.image_cache.extract_if(|key, _| !shown(key)) {
+                    cx.drop_image(gone, Some(window));
+                }
                 view.frame = Rc::new(GridFrame {
                     rows: grid_rows,
                     cursor: cursor_out,

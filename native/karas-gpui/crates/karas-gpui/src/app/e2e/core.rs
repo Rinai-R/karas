@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -18,6 +19,8 @@ use parking_lot::Mutex;
 use serde_json::{Value, json};
 
 const CHANNEL: u32 = 1;
+/// How big a terminal is that nobody types in.
+const HEADLESS: (u16, u16) = (200, 120);
 
 #[derive(Default)]
 struct State {
@@ -65,6 +68,10 @@ struct Screen {
     pasted: Vec<u8>,
     focused: bool,
     viewers: Vec<UnixStream>,
+    /// The size of each viewer that types, the last active one last. The terminal has that one's.
+    typists: Vec<(u64, (u16, u16))>,
+    /// What the first paint has at its end, as from a core that sends pictures again.
+    replayed: Vec<u8>,
 }
 
 impl Screen {
@@ -72,6 +79,46 @@ impl Screen {
         let bytes = encode_frame(CHANNEL, frame, payload);
         self.viewers.retain_mut(|viewer| viewer.write_all(&bytes).is_ok());
     }
+
+    /// The viewer types, comes to the terminal or changes its size, so its size counts.
+    fn touch(&mut self, viewer: u64, size: Option<(u16, u16)>) {
+        let before = self.typists.iter().position(|(id, _)| *id == viewer);
+        let before = before.map(|at| self.typists.remove(at).1);
+        self.typists.extend(size.or(before).map(|size| (viewer, size)));
+        self.follow();
+    }
+
+    fn follow(&mut self) {
+        let new = self.typists.last().map_or(HEADLESS, |(_, size)| *size);
+        if new == self.size {
+            return;
+        }
+        self.size = new;
+        self.resized_at = Some(Instant::now());
+        self.show(FRAME_RESIZE, &size(new.0, new.1));
+        let mut repaint = b"\x18\x1b[!p\x1b[2J\x1b[3J\x1b[H".to_vec();
+        match &self.reflowed {
+            Some(shown) => {
+                repaint.extend_from_slice(shown);
+                repaint.extend_from_slice(new.0.to_string().as_bytes());
+            }
+            None => repaint.extend(without_pictures(&self.output)),
+        }
+        self.show(FRAME_DATA, &repaint);
+    }
+}
+
+/// What the core paints of an output: the cells of a picture, but not the picture.
+fn without_pictures(mut output: &[u8]) -> Vec<u8> {
+    let mut paint = Vec::new();
+    let find = |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).position(|part| part == needle);
+    while let Some(start) = find(output, b"\x1b_G") {
+        paint.extend_from_slice(&output[..start]);
+        let end = find(&output[start..], b"\x1b\\").expect("the picture's end");
+        output = &output[start + end + 2..];
+    }
+    paint.extend_from_slice(output);
+    paint
 }
 
 /// What the agent that `run` started is told besides its task, also if that is in a file.
@@ -373,6 +420,36 @@ impl FakeCore {
         self.0.lock().screens[address].size
     }
 
+    /// Another window comes to the terminal, or leaves it with `None`.
+    pub fn other_window(&self, address: &str, size: Option<(u16, u16)>) {
+        let mut state = self.0.lock();
+        let screen = state.screens.get_mut(address).unwrap();
+        screen.typists.retain(|(id, _)| *id != 0);
+        match size {
+            Some(size) => screen.touch(0, Some(size)),
+            None => screen.follow(),
+        }
+    }
+
+    /// Another window tells the program its size, whether the terminal has that or not.
+    pub fn other_window_reports(&self, address: &str, cols: u16, rows: u16) {
+        let report = format!("\x1b[48;{rows};{cols};1;1t");
+        self.0.lock().screens.get_mut(address).unwrap().pasted.extend(report.bytes());
+    }
+
+    /// The size a program has that takes it from the terminals' reports.
+    pub fn reported_size(&self, address: &str) -> Option<(u16, u16)> {
+        let pasted = self.pasted(address);
+        let mut parts = pasted.rsplit_once("\x1b[48;")?.1.split(';');
+        let rows = parts.next()?.parse().ok()?;
+        Some((parts.next()?.parse().ok()?, rows))
+    }
+
+    /// From now on the first paint of the terminal ends with this.
+    pub fn replay(&self, address: &str, pictures: &str) {
+        self.0.lock().screens.get_mut(address).unwrap().replayed = pictures.into();
+    }
+
     /// The terminal's width, and since when.
     pub fn resized(&self, address: &str) -> Option<(u16, Instant)> {
         let state = self.0.lock();
@@ -422,15 +499,35 @@ impl FakeCore {
         }
     }
 
-    fn serve_frames(&self, mut reader: BufReader<UnixStream>, mut writer: UnixStream) {
+    fn serve_frames(&self, reader: BufReader<UnixStream>, writer: UnixStream) {
+        static VIEWERS: AtomicU64 = AtomicU64::new(1);
+        let viewer = VIEWERS.fetch_add(1, Ordering::Relaxed);
+        let mut attached = None;
+        self.serve_viewer(viewer, &mut attached, reader, writer);
+        if let Some(address) = attached {
+            let mut state = self.0.lock();
+            let screen = state.screens.get_mut(&address).unwrap();
+            if screen.typists.iter().any(|(id, _)| *id == viewer) {
+                screen.typists.retain(|(id, _)| *id != viewer);
+                screen.follow();
+            }
+        }
+    }
+
+    fn serve_viewer(
+        &self,
+        viewer: u64,
+        attached: &mut Option<String>,
+        mut reader: BufReader<UnixStream>,
+        mut writer: UnixStream,
+    ) {
         let mut buf = Vec::new();
         let mut chunk = [0u8; 4096];
-        let mut attached: Option<String> = None;
         loop {
             let (frames, used) = decode_frames(&buf);
             buf.drain(..used);
             for frame in frames {
-                let Some(address) = &attached else {
+                let Some(address) = &*attached else {
                     let request: Value = serde_json::from_slice(&frame.payload).unwrap();
                     let params = &request["params"];
                     let address = params["terminal"].as_str().unwrap().to_string();
@@ -444,18 +541,20 @@ impl FakeCore {
                     let mut state = self.0.lock();
                     let screen = state.screens.get_mut(&address).unwrap();
                     if params["observe"] == true {
-                        let viewer = writer.try_clone().unwrap();
+                        let shown = writer.try_clone().unwrap();
                         let (cols, rows) = screen.size;
-                        let output = screen.output.clone();
+                        let mut output = b"\x18\x1b[!p\x1b[H\x1b[2J".to_vec();
+                        output.extend(without_pictures(&screen.output));
+                        output.extend_from_slice(&screen.replayed);
                         let _ = writer.write_all(&encode_frame(CHANNEL, FRAME_RESIZE, &size(cols, rows)));
                         let _ = writer.write_all(&encode_frame(CHANNEL, FRAME_DATA, &output));
-                        screen.viewers.push(viewer);
+                        screen.viewers.push(shown);
                     } else {
                         let of = |key: &str| params[key].as_u64().unwrap() as u16;
-                        screen.size = (of("cols"), of("rows"));
+                        screen.touch(viewer, Some((of("cols"), of("rows"))));
                     }
                     drop(state);
-                    attached = Some(address);
+                    *attached = Some(address);
                     continue;
                 };
                 if frame.frame_type == FRAME_AUTOMATIC_INPUT {
@@ -471,26 +570,21 @@ impl FakeCore {
                     FRAME_CLOSE => {
                         let _ = writer.write_all(&encode_frame(CHANNEL, FRAME_CLOSE, b""));
                     }
-                    FRAME_DATA => screen.typed.extend_from_slice(&frame.payload),
+                    FRAME_DATA => {
+                        screen.typed.extend_from_slice(&frame.payload);
+                        screen.touch(viewer, None);
+                    }
                     FRAME_AUTOMATIC_INPUT => screen.pasted.extend_from_slice(&frame.payload),
-                    FRAME_FOCUS => screen.focused = frame.payload == [1],
+                    FRAME_FOCUS => {
+                        screen.focused = frame.payload == [1];
+                        if screen.focused {
+                            screen.touch(viewer, None);
+                        }
+                    }
                     FRAME_RESIZE => {
                         let p = &frame.payload;
                         let new = (u16::from_le_bytes([p[0], p[1]]), u16::from_le_bytes([p[2], p[3]]));
-                        if new != screen.size {
-                            screen.size = new;
-                            screen.resized_at = Some(Instant::now());
-                            screen.show(FRAME_RESIZE, &size(new.0, new.1));
-                            let mut repaint = b"\x1b[2J\x1b[3J\x1b[H".to_vec();
-                            match &screen.reflowed {
-                                Some(shown) => {
-                                    repaint.extend_from_slice(shown);
-                                    repaint.extend_from_slice(new.0.to_string().as_bytes());
-                                }
-                                None => repaint.extend_from_slice(&screen.output),
-                            }
-                            screen.show(FRAME_DATA, &repaint);
-                        }
+                        screen.touch(viewer, Some(new));
                     }
                     _ => {}
                 }

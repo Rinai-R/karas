@@ -967,8 +967,10 @@ pub enum AttachEvent {
 }
 
 struct AttachWriter {
-    /// `None` once closed.
+    /// `None` once closed or lost.
     stream: Option<UnixStream>,
+    /// This end let go of it.
+    closed: bool,
     channel: Option<u32>,
     automatic_input: bool,
     /// Frames sent before the core assigned a channel.
@@ -979,6 +981,7 @@ impl AttachWriter {
     fn new(stream: UnixStream) -> Self {
         Self {
             stream: Some(stream),
+            closed: false,
             channel: None,
             automatic_input: false,
             pending: Vec::new(),
@@ -1023,6 +1026,7 @@ impl AttachWriter {
     }
 
     fn shutdown(&mut self) {
+        self.closed = true;
         if let Some(mut stream) = self.stream.take() {
             if let Some(channel) = self.channel {
                 let _ = stream.write_all(&encode_frame(channel, FRAME_CLOSE, &[]));
@@ -1038,10 +1042,14 @@ impl AttachWriter {
 /// Two connections. The input one types, focuses and resizes, which makes it a viewer whose size
 /// the program may follow. The display one only observes: the core tells observers, and nobody
 /// else, when another viewer changes the size, so what is drawn always has the right width.
+/// Without the input one it goes on hearing what the program prints, and the size is another's.
 pub struct AttachSession {
+    socket: PathBuf,
+    address: String,
     rx: Receiver<AttachEvent>,
     tx: mpsc::Sender<AttachEvent>,
-    input: Arc<Mutex<AttachWriter>>,
+    /// `None` while it only watches.
+    input: Option<Arc<Mutex<AttachWriter>>>,
     display: Arc<Mutex<AttachWriter>>,
     /// The core announces size changes itself. Older ones don't, so `resize` has to.
     core_announces_size: Arc<AtomicBool>,
@@ -1056,87 +1064,74 @@ impl AttachSession {
         rows: u16,
         history: u32,
     ) -> Result<Self> {
-        let (input_reader, input) = open_attach_link(socket)?;
-        let (display_reader, display) = open_attach_link(socket)?;
         let (tx, rx) = mpsc::channel();
-        let _ = tx.send(AttachEvent::Resize(cols, rows));
-        let core_announces_size = Arc::new(AtomicBool::new(false));
         // The display attaches once the input has set the size, so its first paint is the final one.
         let (ready_tx, ready_rx) = mpsc::channel::<()>();
-
-        {
-            let (input, display, tx) = (Arc::clone(&input), Arc::clone(&display), tx.clone());
-            let params = json!({
-                "terminal": address,
-                "cols": cols,
-                "rows": rows,
-                "history": 0,
-                "observe": false,
-            });
-            std::thread::Builder::new()
-                .name(format!("herdr-input-{address}"))
-                .spawn(move || {
-                    run_attach_link(input_reader, &input, &params, |event| {
-                        if let LinkEvent::Ready(_) = event {
-                            let _ = ready_tx.send(());
-                        }
-                        true
-                    });
-                    input.lock().shutdown();
-                    display.lock().shutdown();
-                    let _ = tx.send(AttachEvent::Closed);
-                })
-                .context("failed to spawn herdr-core input thread")?;
-        }
-        {
-            let (input, display, tx) = (Arc::clone(&input), Arc::clone(&display), tx.clone());
-            let announces = Arc::clone(&core_announces_size);
-            let params = json!({
-                "terminal": address,
-                "cols": cols,
-                "rows": rows,
-                "history": history,
-                "observe": true,
-                "resize_notifications": true,
-            });
-            std::thread::Builder::new()
-                .name(format!("herdr-display-{address}"))
-                .spawn(move || {
-                    if ready_rx.recv().is_ok() {
-                        run_attach_link(display_reader, &display, &params, |event| match event {
-                            LinkEvent::Ready(reply) => {
-                                announces.store(
-                                    reply["resize_notifications"] == true,
-                                    Ordering::Relaxed,
-                                );
-                                true
-                            }
-                            LinkEvent::Frame(FRAME_DATA, bytes) => {
-                                tx.send(AttachEvent::Data(bytes)).is_ok()
-                            }
-                            LinkEvent::Frame(FRAME_RESIZE, p) if p.len() >= 4 => tx
-                                .send(AttachEvent::Resize(
-                                    u16::from_le_bytes([p[0], p[1]]),
-                                    u16::from_le_bytes([p[2], p[3]]),
-                                ))
-                                .is_ok(),
-                            LinkEvent::Frame(..) => true,
-                        });
-                    }
-                    display.lock().shutdown();
-                    input.lock().shutdown();
-                    let _ = tx.send(AttachEvent::Closed);
-                })
-                .context("failed to spawn herdr-core display thread")?;
-        }
-
-        Ok(Self {
+        let input = open_input(socket, address, (cols, rows), &tx, move || {
+            let _ = ready_tx.send(());
+        })?;
+        let (display_reader, display) = open_attach_link(socket)?;
+        let session = Self {
+            socket: socket.to_path_buf(),
+            address: address.to_string(),
             rx,
-            tx,
-            input,
-            display,
-            core_announces_size,
-        })
+            tx: tx.clone(),
+            input: Some(input),
+            display: Arc::clone(&display),
+            core_announces_size: Arc::new(AtomicBool::new(false)),
+        };
+
+        let announces = Arc::clone(&session.core_announces_size);
+        let params = json!({
+            "terminal": address,
+            "cols": cols,
+            "rows": rows,
+            "history": history,
+            "observe": true,
+            "resize_notifications": true,
+        });
+        std::thread::Builder::new()
+            .name(format!("herdr-display-{address}"))
+            .spawn(move || {
+                if ready_rx.recv().is_ok() {
+                    run_attach_link(display_reader, &display, &params, |event| match event {
+                        LinkEvent::Ready(reply) => {
+                            announces
+                                .store(reply["resize_notifications"] == true, Ordering::Relaxed);
+                            true
+                        }
+                        LinkEvent::Frame(FRAME_DATA, bytes) => {
+                            tx.send(AttachEvent::Data(bytes)).is_ok()
+                        }
+                        LinkEvent::Frame(FRAME_RESIZE, p) if p.len() >= 4 => tx
+                            .send(AttachEvent::Resize(
+                                u16::from_le_bytes([p[0], p[1]]),
+                                u16::from_le_bytes([p[2], p[3]]),
+                            ))
+                            .is_ok(),
+                        LinkEvent::Frame(..) => true,
+                    });
+                }
+                display.lock().shutdown();
+                let _ = tx.send(AttachEvent::Closed);
+            })
+            .context("failed to spawn herdr-core display thread")?;
+        Ok(session)
+    }
+
+    /// Gives up the keyboard and the size but goes on hearing what the program prints. False if
+    /// the core couldn't tell when the size changes, which makes that useless.
+    pub fn watch(&mut self) -> bool {
+        if let Some(input) = self.input.take() {
+            input.lock().shutdown();
+        }
+        self.core_announces_size.load(Ordering::Relaxed)
+    }
+
+    /// Types again after `watch`, and has the program follow this size.
+    pub fn take_over(&mut self, cols: u16, rows: u16) -> Result<()> {
+        self.input = Some(open_input(&self.socket, &self.address, (cols, rows), &self.tx, || {})?);
+        Ok(())
     }
 
     /// Everything received so far, without blocking.
@@ -1144,24 +1139,30 @@ impl AttachSession {
         self.rx.try_iter()
     }
 
+    fn send(&self, kind: u8, payload: &[u8]) {
+        if let Some(input) = &self.input {
+            input.lock().send(kind, payload);
+        }
+    }
+
     /// Writes raw keyboard/paste bytes to the attached terminal.
     pub fn write_input(&self, data: &[u8]) {
         if !data.is_empty() {
-            self.input.lock().send(FRAME_DATA, data);
+            self.send(FRAME_DATA, data);
         }
     }
 
     /// Writes a reply the emulator made by itself, which must not count as the user typing.
     pub fn write_automatic(&self, data: &[u8]) {
         if !data.is_empty() {
-            self.input.lock().send(FRAME_AUTOMATIC_INPUT, data);
+            self.send(FRAME_AUTOMATIC_INPUT, data);
         }
     }
 
     /// Tells the core whether the user is at this viewer; the program follows the size of the one
     /// focused last.
     pub fn focus(&self, focused: bool) {
-        self.input.lock().send(FRAME_FOCUS, &[u8::from(focused)]);
+        self.send(FRAME_FOCUS, &[u8::from(focused)]);
     }
 
     /// Asks for this size. The grid changes when `AttachEvent::Resize` says so.
@@ -1169,7 +1170,7 @@ impl AttachSession {
         let mut payload = [0u8; 4];
         payload[..2].copy_from_slice(&cols.to_le_bytes());
         payload[2..].copy_from_slice(&rows.to_le_bytes());
-        self.input.lock().send(FRAME_RESIZE, &payload);
+        self.send(FRAME_RESIZE, &payload);
         if !self.core_announces_size.load(Ordering::Relaxed) {
             let _ = self.tx.send(AttachEvent::Resize(cols, rows));
         }
@@ -1177,9 +1178,48 @@ impl AttachSession {
 
     /// Sends `FRAME_CLOSE` and tears down both sockets cleanly.
     pub fn close(&self) {
-        self.input.lock().shutdown();
+        if let Some(input) = &self.input {
+            input.lock().shutdown();
+        }
         self.display.lock().shutdown();
     }
+}
+
+/// Connects as a viewer that types and has this size.
+fn open_input(
+    socket: &Path,
+    address: &str,
+    (cols, rows): (u16, u16),
+    tx: &mpsc::Sender<AttachEvent>,
+    on_ready: impl Fn() + Send + 'static,
+) -> Result<Arc<Mutex<AttachWriter>>> {
+    let (reader, writer) = open_attach_link(socket)?;
+    let _ = tx.send(AttachEvent::Resize(cols, rows));
+    let (tx, input) = (tx.clone(), Arc::clone(&writer));
+    let params = json!({
+        "terminal": address,
+        "cols": cols,
+        "rows": rows,
+        "history": 0,
+        "observe": false,
+    });
+    std::thread::Builder::new()
+        .name(format!("herdr-input-{address}"))
+        .spawn(move || {
+            run_attach_link(reader, &input, &params, |event| {
+                if let LinkEvent::Ready(_) = event {
+                    on_ready();
+                }
+                true
+            });
+            let mut input = input.lock();
+            if !input.closed {
+                input.shutdown();
+                let _ = tx.send(AttachEvent::Closed);
+            }
+        })
+        .context("failed to spawn herdr-core input thread")?;
+    Ok(writer)
 }
 
 impl Drop for AttachSession {

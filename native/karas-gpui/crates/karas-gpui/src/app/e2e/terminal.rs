@@ -472,3 +472,36 @@ fn finding_reaches_what_has_scrolled_away() {
         t.until("the bar to go", |t| !t.sees("term-find-bar"));
     });
 }
+
+#[test]
+fn a_program_told_the_size_of_another_window_hears_ours_again() {
+    e2e(
+        |core| {
+            with_screen(core);
+            // As omp and Neovim do: their size is what the terminal reports.
+            core.print("t1", "\x1b[?2048h");
+        },
+        |t| {
+            show_terminal(t);
+            t.click("ghostty-terminal-root");
+            let ours = t.core.screen_size("t1");
+            let hears_ours = |t: &mut E2e| t.core.reported_size("t1") == Some(ours);
+            t.until("our size", hears_ours);
+            let told_wrong = |t: &mut E2e| {
+                t.run(300);
+                t.core.other_window_reports("t1", 82, 35);
+                assert_eq!(t.core.screen_size("t1"), ours);
+            };
+            // A click on what is too narrow.
+            told_wrong(t);
+            t.click("ghostty-terminal-root");
+            t.until("our size after a click", hears_ours);
+            // The user comes back to the terminal.
+            t.keys("cmd-k");
+            t.run(300);
+            told_wrong(t);
+            t.keys("cmd-k");
+            t.until("our size after coming back", hears_ours);
+        },
+    );
+}
