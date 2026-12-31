@@ -106,7 +106,7 @@ impl KarasApp {
     pub(super) fn open_picture(&mut self, item: LightboxItem, desk: Desk, cx: &mut Context<Self>) {
         // Going through all of a picture to know it again is only worth it if any has notes.
         let has_any = match &desk {
-            Desk::Composer(key) => !self.notes_of(key.as_deref()).is_empty(),
+            Desk::Composer(key) => self.with_notes(key.as_deref(), |all| !all.is_empty()),
             _ => !self.picture_marks.is_empty(),
         };
         let id = has_any.then(|| notes::id_of(&item));
@@ -124,10 +124,11 @@ impl KarasApp {
         let (marks, first) = match (&desk, &id) {
             (Desk::Composer(key), _) => {
                 let size = [item.width as f32, item.height as f32];
-                let all = self.notes_of(key.as_deref());
-                let at = all.iter().position(|picture| Some(&picture.id) == id.as_ref());
-                let marks = at.map(|at| Mark::all_of(&all[at], size)).unwrap_or_default();
-                (marks, count_marks(&all[..at.unwrap_or(all.len())]))
+                self.with_notes(key.as_deref(), |all| {
+                    let at = all.iter().position(|picture| Some(&picture.id) == id.as_ref());
+                    let marks = at.map(|at| Mark::all_of(&all[at], size)).unwrap_or_default();
+                    (marks, count_marks(&all[..at.unwrap_or(all.len())]))
+                })
             }
             (_, Some(id)) => {
                 let marks = self.picture_marks.get(&(desk.clone(), id.clone())).cloned();
@@ -168,26 +169,25 @@ impl KarasApp {
             };
             return;
         };
-        let panes = &self.sessions.snapshot().panes;
-        let is_there = |key: &String| panes.iter().any(|p| p.id == *key && p.ended.is_none());
-        let is_gone = key.as_ref().is_some_and(|key| key.starts_with("hc:") && !is_there(key));
-        if is_gone && key != self.composer_key() {
+        // Another session may have been opened below it meanwhile, and gets none of them.
+        let Some(key) = key.and_then(|key| self.goes_on_as(&key)) else {
             return self.say_it_is_gone(viewer, cx);
-        }
-        let all = self.notes_of(key.as_deref());
-        let at = all.iter().position(|picture| picture.id == id);
-        let first = count_marks(&all[..at.unwrap_or(all.len())]);
-        match at {
-            Some(at) if marks.is_empty() => {
-                all.remove(at);
+        };
+        let (first, new) = self.with_notes(Some(&key), |all| {
+            let at = all.iter().position(|picture| picture.id == id);
+            let first = count_marks(&all[..at.unwrap_or(all.len())]);
+            match at {
+                Some(at) if marks.is_empty() => {
+                    all.remove(at);
+                }
+                Some(at) => all[at].marks = Mark::to_notes(&marks, &item),
+                None if marks.is_empty() => {}
+                None => all.push(notes::noted(&item, &id, &marks)),
             }
-            Some(at) => all[at].marks = Mark::to_notes(&marks, &item),
-            None if marks.is_empty() => {}
-            None => {
-                let picture = notes::noted(&item, &id, &marks);
-                all.push(picture.clone());
-                self.keep_copy(picture, item, cx);
-            }
+            (first, at.is_none().then(|| all.last().cloned()).flatten().filter(|_| !marks.is_empty()))
+        });
+        if let Some(picture) = new {
+            self.keep_copy(picture, item, cx);
         }
         viewer.update(cx, |viewer, cx| viewer.count_from(first, cx));
         cx.notify();

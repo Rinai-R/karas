@@ -90,6 +90,7 @@ impl KarasApp {
         let written = in_composer
             || self.composer_mem.draft_pane_ids().contains(id)
             || self.queue_edits.contains_key(id)
+            || self.notes.is_leaving(id)
             || self.reviews.has_unsent(id)
             || self.side_quotes.contains_key(id)
             || self.side_pending.contains_key(id);

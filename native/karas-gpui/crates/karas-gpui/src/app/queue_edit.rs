@@ -5,6 +5,7 @@ use gpui::{Context, Focusable, Window};
 use karas_core::i18n::tr;
 use karas_core::outbox::{Attachment, Editor, Queued};
 use karas_core::review_drafts::NotedPicture;
+use karas_core::workspace::KarasProfileSession;
 
 use super::{KarasApp, address_in};
 use crate::chat_view::ActiveSurface;
@@ -253,15 +254,40 @@ impl KarasApp {
         }
     }
 
-    /// The notes that go with what is being written in the composer of `key` now.
-    pub(super) fn notes_of(&mut self, key: Option<&str>) -> &mut Vec<NotedPicture> {
+    /// Whose composer has now what was written in that of `key`: a bot's goes on as that of the
+    /// session it starts, and an archived session's as that of its new terminal. `None` if it is gone.
+    pub(super) fn goes_on_as(&self, key: &str) -> Option<String> {
+        if self.composer_key().as_deref() == Some(key) {
+            return Some(key.to_string());
+        }
+        if let Some(bot) = key.strip_prefix("bot:") {
+            let known = self.workspace.bots.iter().any(|b| b.id == bot).then(|| key.to_string());
+            return self.partition.home_pane_by_bot.get(bot).cloned().or(known);
+        }
+        let of_it = |s: &&KarasProfileSession| KarasProfileSession::stand_in_id(&s.id) == key;
+        let awake = match self.workspace.sessions.iter().find(of_it) {
+            Some(record) if record.kept().is_some() => return Some(key.to_string()),
+            Some(record) => format!("hc:{}", address_in(&record.address)),
+            None => key.to_string(),
+        };
         let panes = &self.sessions.snapshot().panes;
-        let is_pane = |key: &str| panes.iter().any(|p| p.id == key);
+        panes.iter().any(|p| p.id == awake && p.ended.is_none()).then_some(awake)
+    }
+
+    /// Has `change` the notes that go with what is written for `key`, which is open or put away.
+    pub(super) fn with_notes<R>(
+        &mut self,
+        key: Option<&str>,
+        change: impl FnOnce(&mut Vec<NotedPicture>) -> R,
+    ) -> R {
         match key {
-            Some(key) if self.composer_key().as_deref() != Some(key) && is_pane(key) => {
-                &mut self.composer_mem.draft_mut(key).notes
+            Some(key) if self.composer_key().as_deref() != Some(key) => {
+                let mut draft = self.composer_mem.take_draft(key);
+                let done = change(&mut draft.notes);
+                self.composer_mem.save_draft(key, draft);
+                done
             }
-            _ => &mut self.notes.here,
+            _ => change(&mut self.notes.here),
         }
     }
 

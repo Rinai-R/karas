@@ -8,6 +8,7 @@ use serde_json::json;
 use super::diff::{a_change, comment, open_panel, submit, turn};
 use super::viewer::scroll;
 use super::*;
+use crate::app::launch::Starter;
 
 /// Two pictures: one that has its notes beside it, and one that has them below.
 fn two_pictures(core: &FakeCore) {
@@ -341,16 +342,23 @@ fn a_bot_is_started_with_notes() {
     });
 }
 
+/// A bot with a worker that showed a picture and was quiet since.
+fn quiet_worker(t: &mut E2e) -> (String, String) {
+    t.core.keep_files();
+    let bot = sessions::working_bot(t);
+    let old = archive::worker(t, "Fix the roof", 30);
+    let picture = t.home.join("roof.png");
+    image::RgbImage::from_pixel(600, 400, image::Rgb([40, 90, 60])).save(&picture).unwrap();
+    t.core.say(&old, &format!("![roof]({})", picture.display()));
+    t.core.say(&old, &format!("![again]({})", picture.display()));
+    archive::was_quiet(t, &old, 30);
+    (bot, old)
+}
+
 #[test]
 fn an_archived_session_gets_the_notes_once_it_is_awake() {
     e2e(sessions::two_sessions, |t| {
-        t.core.keep_files();
-        let bot = sessions::working_bot(t);
-        let old = archive::worker(t, "Fix the roof", 30);
-        let picture = t.home.join("roof.png");
-        image::RgbImage::from_pixel(600, 400, image::Rgb([40, 90, 60])).save(&picture).unwrap();
-        t.core.say(&old, &format!("![roof]({})", picture.display()));
-        t.core.say(&old, &format!("![again]({})", picture.display()));
+        let (bot, old) = quiet_worker(t);
         archive::archived_and_open(t, &bot, &old);
         note(t, 0, &[(0.3, 0.4, "Too pale")]);
         t.core.fail_next("terminal.run", "no room");
@@ -364,6 +372,99 @@ fn an_archived_session_gets_the_notes_once_it_is_awake() {
         t.until("one card", |t| cards(t).len() == 1 && t.all("notes-card-").len() == 1);
         assert_eq!(cards(t)[0].0.pictures[0].notes, ["Too pale"]);
         assert!(noted(t).is_empty() && text(t).is_empty());
+    });
+}
+
+/// Has the only small picture in the composer open for notes.
+fn open_noted(t: &mut E2e) {
+    t.click("composer-notes-0");
+    t.bounds("viewer-picture");
+    t.run(500);
+}
+
+/// As a click on a notification does while a picture is open.
+fn open_by_notice(t: &mut E2e, address: &str) {
+    let tag = format!("session:hc:{address}");
+    t.window(|window, cx| {
+        let app = window.root::<KarasApp>().unwrap().unwrap();
+        app.update(cx, |app, cx| app.open_notice(&tag, window, cx));
+    });
+    t.run(200);
+    assert!(t.is_open(address) && t.sees("viewer"));
+}
+
+/// The notes that are kept for a composer that isn't open.
+fn put_aside(t: &mut E2e, key: &str) -> Vec<String> {
+    t.app(|app, _| {
+        let draft = app.composer_mem.drafts().get(key);
+        draft.into_iter().flat_map(|d| &d.notes).flat_map(|p| &p.marks).map(|m| m.text.clone()).collect()
+    })
+}
+
+#[test]
+fn notes_for_a_bot_never_go_to_a_session_that_a_notification_opens() {
+    e2e(two_pictures, |t| {
+        let bot = sessions::add_bot(t);
+        t.open_session("t1");
+        note(t, 0, &[(0.3, 0.4, "Too pale")]);
+        let picture = t.app(|app, _| std::mem::take(&mut app.notes.here));
+        t.click(&format!("sb-bot-{bot}"));
+        t.app(|app, _| app.notes.here = picture);
+        t.until("the row", |t| t.sees("composer-notes-0"));
+        open_noted(t);
+        open_by_notice(t, "t1");
+        say(t, (0.7, 0.6), "Why here?");
+        assert!(noted(t).is_empty(), "they went to the session that was opened");
+        let key = format!("bot:{bot}");
+        assert_eq!(put_aside(t, &key), ["Too pale", "Why here?"]);
+
+        // Its session starts meanwhile, and gets what was written for the bot.
+        let folder = t.home.join("work").display().to_string();
+        t.app(|app, cx| {
+            let run = Starter::Trigger { run: "r".into(), folder };
+            app.launch_bot_session(bot.clone(), true, "Morning.".into(), run, cx);
+        });
+        t.until("its session", |t| t.app(|app, _| app.partition.home_pane_by_bot.contains_key(&bot)));
+        say(t, (0.5, 0.8), "Third");
+        assert_eq!(put_aside(t, "hc:t2"), ["Too pale", "Why here?", "Third"]);
+        assert!(noted(t).is_empty() && put_aside(t, &key).is_empty());
+    });
+}
+
+#[test]
+fn notes_for_an_archived_session_never_go_to_one_that_a_notification_opens() {
+    e2e(sessions::two_sessions, |t| {
+        let (bot, old) = quiet_worker(t);
+        let id = archive::archived_and_open(t, &bot, &old);
+        note(t, 0, &[(0.3, 0.4, "Too pale")]);
+        open_noted(t);
+        open_by_notice(t, "t1");
+        say(t, (0.7, 0.6), "Why here?");
+        assert!(noted(t).is_empty(), "they went to the session that was opened");
+        assert_eq!(put_aside(t, &format!("away:{id}")), ["Too pale", "Why here?"]);
+
+        // Nor once it is gone for good.
+        t.app(|app, cx| app.change_workspace(cx, |file| file.sessions.retain(|s| s.id != id)));
+        say(t, (0.5, 0.8), "Third");
+        assert!(noted(t).is_empty());
+    });
+}
+
+#[test]
+fn a_quiet_session_is_not_archived_while_notes_are_on_their_way_to_it() {
+    e2e(sessions::two_sessions, |t| {
+        let (_, old) = quiet_worker(t);
+        t.open_session(&old);
+        note(t, 0, &[(0.3, 0.4, "Too pale")]);
+        t.app(|app, cx| {
+            app.send_composer(cx);
+            app.select_pane("hc:t1".into(), cx);
+        });
+        // Before anything of that gets on.
+        archive::look(t);
+        t.until("the message", |t| sent(t).iter().any(|text| Review::read(text).is_some()));
+        t.run(1000);
+        assert!(archive::told_to_leave(t).is_empty() && t.row(&old).is_some());
     });
 }
 
