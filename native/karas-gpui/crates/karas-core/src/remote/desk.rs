@@ -3,7 +3,7 @@
 //! A request is `{"method", "params"}`, and an answer `{"ok"}` or `{"error"}`, with `zh` beside it
 //! if that is known in Chinese. `home`, `chat` and `topic` go on: they answer again whenever
 //! something they show has changed, until the phone ends them. After the answer to `picture` its
-//! bytes follow.
+//! bytes follow, and after the one to `page` what its connections say, see `pages.rs`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -19,8 +19,10 @@ use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, watch as state};
 
 use super::link::Request;
+use super::pages::{Files, Target, serve};
 use super::phones::{Phones, Service};
 use super::pictures::{Pictures, Place};
+use super::ports::of_session;
 use super::streams::Message;
 use crate::config::karas_config_dir;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
@@ -70,6 +72,10 @@ struct Now {
     topic_changes: u64,
 }
 
+const ELSEWHERE: Trouble = Trouble(
+    "this session runs on another computer, whose pages can't be opened here",
+    "这个会话在另一台电脑上运行，这里打不开它的页面",
+);
 const NO_BOT: Trouble = Trouble("this bot is gone", "这个机器人已经不在了");
 
 impl Now {
@@ -310,6 +316,7 @@ impl Service for Desk {
                 "send" => shared.send(&mut request, &params).await,
                 "put" => shared.put(&mut request, &params).await,
                 "picture" => shared.picture(&request, &params).await,
+                "page" => shared.page(&mut request, &params).await,
                 "hello" => {
                     let name = params["name"].as_str().unwrap_or_default().to_string();
                     let addresses = phones.addresses();
@@ -610,6 +617,29 @@ impl Shared {
         Ok(())
     }
 
+    /// A page of this computer, for as long as the phone has it open.
+    async fn page(&self, request: &mut Request, params: &Value) -> Result<()> {
+        let secret = text(params, "secret")?;
+        let plain = secret.bytes().all(|b| b.is_ascii_alphanumeric());
+        ensure!(secret.len() >= 16 && plain, "not a secret");
+        let folder = {
+            let now = self.now.borrow();
+            let pane = now.session(text(params, "session")?)?;
+            ensure!(pane.machine().is_none(), ELSEWHERE);
+            pane.cwd.clone()
+        };
+        let (target, told) = match params["port"].as_u64() {
+            Some(port) => (Target::port(port.try_into().context("not a port")?).await?, json!({})),
+            None => {
+                let file = text(params, "file")?.to_string();
+                let (files, path) = blocking(move || Files::open(&folder, &file)).await??;
+                (Target::Files(files), json!({ "path": path }))
+            }
+        };
+        request.say(&json!({ "ok": told }));
+        serve(request, target, secret).await
+    }
+
     /// What the phone is told of a conversation's items. Looks at the files of their pictures.
     fn items(&self, pane: &HerdrPane, snapshot: &TranscriptSnapshot) -> Vec<Value> {
         let place = place_of(pane);
@@ -792,6 +822,19 @@ impl Shared {
                     _ => None,
                 });
                 found.context(Trouble("this step is too far back", "这一步太早了，读不到"))
+            }
+            // What runs in it that a page can be opened of.
+            "pages" => {
+                let (pane, client) = session()?;
+                ensure!(pane.machine().is_none(), ELSEWHERE);
+                let get = json!({ "terminal": pane.address });
+                let record = client.call("terminal.get", get, Duration::from_secs(5))?;
+                let folder = std::fs::canonicalize(&pane.cwd).ok();
+                let folder = folder.filter(|f| !dirs::home_dir().is_some_and(|home| home.starts_with(f)));
+                let root = record["pid"].as_i64().and_then(|pid| pid.try_into().ok());
+                let ports = of_session(root, folder.as_deref())?;
+                let ports = ports.iter().map(|(port, program)| json!({ "port": port, "program": program }));
+                Ok(json!({ "ports": ports.collect::<Vec<_>>() }))
             }
             "models" => {
                 let (pane, _) = session()?;
@@ -1483,6 +1526,36 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_page_is_only_opened_for_a_session_here_and_with_a_secret() {
+        let folder = Folder::new();
+        std::fs::write(folder.join("a.html"), "").unwrap();
+        let pane = |address: &str| HerdrPane {
+            address: address.into(),
+            cwd: folder.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let sessions = HerdrSnapshot { panes: vec![pane("t1"), pane("far/t1")], ..Default::default() };
+        let fake = Fake::new();
+        let shared = desk(fake.client.clone(), sessions, fake.open());
+        let secret = "0123456789abcdef";
+        let asked = |session: &str, secret: &str| {
+            json!({ "session": session, "secret": secret, "file": "a.html" })
+        };
+        for (session, secret) in [("far/t1", secret), ("t2", secret), ("t1", ""), ("t1", "short"), ("t1", "0123456789abcde\n")] {
+            let (mut request, mut phone) = Request::alone();
+            let params = asked(session, secret);
+            let page = tokio::time::timeout(Duration::from_secs(2), shared.page(&mut request, &params));
+            assert!(matches!(page.await, Ok(Err(_))), "{session} {secret}");
+            assert!(phone.heard().is_empty());
+        }
+        let (mut request, mut phone) = Request::alone();
+        let params = asked("t1", secret);
+        let page = shared.page(&mut request, &params);
+        assert!(tokio::time::timeout(Duration::from_millis(200), page).await.is_err(), "it stays open");
+        assert_eq!(phone.heard(), [Message::Text(json!({ "ok": { "path": "/a.html" } }).to_string())]);
     }
 
     #[tokio::test]
