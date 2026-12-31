@@ -25,6 +25,7 @@ use super::{KarasApp, Origin, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::is_model_selected;
 use crate::motion::{HDS_SPRING, Inert, REVEAL_CLOSE};
+use crate::picture_viewer::notes::Desk;
 use crate::side_chat::{
     SIDE_CHAT_W, SideChatCallbacks, SideChatProps, compose_question, first_message, quote_block,
     render_side_chat,
@@ -760,7 +761,10 @@ impl KarasApp {
                 on_open_lightbox: {
                     let (entity, acx) = (entity.clone(), acx.clone());
                     Arc::new(move |item| {
-                        defer_app(&acx, &entity, move |a, cx| a.open_picture(item, cx));
+                        defer_app(&acx, &entity, move |a, cx| {
+                            let desk = Desk::Side(a.active_pane_id.clone());
+                            a.open_picture(item, desk, cx);
+                        });
                     })
                 },
                 on_openui_change: {

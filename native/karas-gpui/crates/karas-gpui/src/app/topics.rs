@@ -14,6 +14,7 @@ use super::{KarasApp, defer_win};
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
 use crate::macos_chrome::open_external_path;
+use crate::picture_viewer::notes::Desk;
 use crate::settings_modal::launchable_agents;
 use crate::topic_view::{
     Candidate, OnTopic, TopicAction, TopicPageProps, render_topic_header, render_topic_page,
@@ -503,7 +504,10 @@ impl KarasApp {
             TopicAction::CopyCode(code) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(code));
             }
-            TopicAction::Lightbox(item) => self.open_picture(item, cx),
+            TopicAction::Lightbox(item) => {
+                let Some(id) = self.topics.open.clone() else { return };
+                self.open_picture(item, Desk::Topic(id), cx);
+            }
             TopicAction::FormChange(form, field, value) => {
                 self.openui_form_state.entry(form).or_default().insert(field, value);
             }

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui::Context;
+use gpui::{Context, Entity, Focusable};
 use karas_core::config::save_state;
 use karas_core::i18n::tr;
 use karas_core::message::is_media;
@@ -14,6 +14,8 @@ use super::topics::draft_key;
 use super::{DRAFTS_FILE, KarasApp, MAX_ATTACHMENTS};
 use crate::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
 use crate::dictation::{self, DictationEvent};
+use crate::picture_viewer::PictureViewer;
+use crate::picture_viewer::notes::{Desk, Notes};
 
 fn to_png(picture: &[u8]) -> Option<Vec<u8>> {
     let mut png = std::io::Cursor::new(Vec::new());
@@ -122,9 +124,14 @@ impl KarasApp {
 
     /// Attaches these files, once they are on the machine of the open session.
     pub(super) fn attach_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        self.attach_files_for(self.composer_key(), paths, cx);
+    }
+
+    fn attach_files_for(&mut self, key: Option<String>, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let client = self.herdr.clone();
-        let address = self.active_pane().map(|p| p.address.clone());
-        let (key, edited) = (self.composer_key(), self.edited().map(str::to_string));
+        let panes = &self.sessions.snapshot().panes;
+        let address = panes.iter().find(|p| Some(&p.id) == key.as_ref()).map(|p| p.address.clone());
+        let edited = key.as_ref().and_then(|key| self.queue_edits.get(key)).map(|edit| edit.id.clone());
         cx.spawn(async move |this, cx| {
             let upload = move |local: PathBuf| {
                 let name = local
@@ -149,6 +156,69 @@ impl KarasApp {
             });
         })
         .detach();
+    }
+
+    /// Puts notes on a picture where that was opened, below what is written there, and closes the
+    /// viewer. The user sends them.
+    pub(super) fn put_notes(
+        &mut self,
+        viewer: &Entity<PictureViewer>,
+        notes: &Notes,
+        cx: &mut Context<Self>,
+    ) {
+        let desk = viewer.read(cx).desk.clone();
+        let panes = &self.sessions.snapshot().panes;
+        let is_there = |key: &String| panes.iter().any(|p| p.id == *key && p.ended.is_none());
+        // Only the composer takes files.
+        let (input, text) = match &desk {
+            Desk::Composer(key) if *key == self.composer_key() => {
+                (Some(self.composer_input.clone()), &notes.text)
+            }
+            // It has been left meanwhile, and finds them when it is opened again.
+            Desk::Composer(Some(key)) if is_there(key) => (None, &notes.text),
+            Desk::Side(main) if *main == self.active_pane_id && self.side_open => {
+                (Some(self.side_input.clone()), &notes.with_path)
+            }
+            Desk::Topic(id) if self.topics.open.as_ref() == Some(id) => {
+                (Some(self.topics.input.clone()), &notes.with_path)
+            }
+            _ => {
+                let gone = tr(
+                    self.lang,
+                    "That conversation isn't open anymore. Copy still works.",
+                    "那个会话已经不在了，仍可以复制。",
+                );
+                return viewer.update(cx, |viewer, cx| viewer.say(gone, cx));
+            }
+        };
+        if let Desk::Composer(key) = &desk {
+            let edited = key.as_ref().and_then(|key| self.queue_edits.get(key)).map(|edit| edit.id.clone());
+            if self.attachments_of(key.as_deref(), edited.as_deref()).len() >= MAX_ATTACHMENTS {
+                let full = tr(
+                    self.lang,
+                    "The message can't take another file. Copy still works.",
+                    "消息里放不下更多文件了，仍可以复制。",
+                );
+                return viewer.update(cx, |viewer, cx| viewer.say(full, cx));
+            }
+        }
+        if let Some(input) = input {
+            let mut draft = ComposerDraft::default();
+            draft.append(input.read(cx).text().trim_end(), &[]);
+            draft.append(text, &[]);
+            self.focus_before_viewer = Some(input.read(cx).focus_handle(cx));
+            input.update(cx, |input, cx| input.set_text(draft.text, cx));
+        } else if let Desk::Composer(Some(key)) = &desk {
+            let mut draft = self.composer_mem.take_draft(key);
+            draft.append(text, &[]);
+            self.composer_mem.save_draft(key, draft.text, draft.attachments);
+        }
+        if let Desk::Composer(key) = desk {
+            self.attach_files_for(key, vec![notes.picture.clone()], cx);
+        }
+        viewer.update(cx, |viewer, cx| viewer.forget(cx));
+        self.viewer = None;
+        cx.notify();
     }
 
     pub(super) fn active_file_mentions(&self, input: &str) -> Vec<String> {

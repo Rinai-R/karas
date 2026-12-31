@@ -23,6 +23,7 @@ use crate::chat_view::{
 use crate::mark::Key;
 use crate::motion::FOLD;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
+use crate::picture_viewer::notes::Desk;
 use crate::side_chat::quote_block;
 
 impl KarasApp {
@@ -269,7 +270,9 @@ impl KarasApp {
                     on_open_lightbox: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |item| {
-                            defer_app(&acx, &e, move |a, cx| a.open_picture(item, cx));
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.open_picture(item, Desk::Composer(a.composer_key()), cx);
+                            });
                         })
                     },
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),

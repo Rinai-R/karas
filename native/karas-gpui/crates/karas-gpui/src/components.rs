@@ -12,6 +12,7 @@ use gpui::{
 use crate::assets::agent_icon_asset;
 use crate::mark::Key;
 use crate::markdown::highlight_code_syntect_cached;
+use crate::picture_viewer::notes::copied;
 use crate::theme::{KarasTheme, with_alpha};
 
 actions!(
@@ -87,6 +88,8 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("cmd-down", InputDocEnd, Some("KarasInput")),
         KeyBinding::new("cmd-z", InputUndo, Some("KarasInput")),
         KeyBinding::new("shift-cmd-z", InputRedo, Some("KarasInput")),
+        KeyBinding::new("cmd-z", InputUndo, Some("KarasPicture")),
+        KeyBinding::new("shift-cmd-z", InputRedo, Some("KarasPicture")),
         KeyBinding::new("cmd-v", InputPaste, Some("KarasInput")),
         KeyBinding::new("cmd-c", InputCopy, Some("KarasInput")),
         KeyBinding::new("cmd-x", InputCut, Some("KarasInput")),
@@ -259,6 +262,8 @@ pub enum InputEvent {
     HistoryPrev,
     HistoryNext,
     TabComplete,
+    /// Undo was asked for, and all of it is undone.
+    NothingToUndo,
 }
 
 /// One row of text as it is shown. A line wider than the input takes several.
@@ -363,6 +368,8 @@ pub struct KarasTextInput {
     dark: bool,
     pub submit_on_enter: bool,
     pub submit_on_cmd_enter: bool,
+    /// Pasted files go with what is written.
+    pub takes_files: bool,
     pub max_visible_lines: Option<usize>,
     pub font_size: f32,
     pub text_color: Hsla,
@@ -409,6 +416,7 @@ impl KarasTextInput {
             dark: true,
             submit_on_enter,
             submit_on_cmd_enter: false,
+            takes_files: false,
             max_visible_lines: Some(10),
             font_size: 13.0,
             text_color: gpui::rgb(0xededf1).into(),
@@ -856,7 +864,7 @@ impl KarasTextInput {
 
     fn on_undo(&mut self, _: &InputUndo, window: &mut Window, cx: &mut Context<Self>) {
         let Some((prev_content, prev_sel)) = self.undo_stack.pop() else {
-            return;
+            return cx.emit(InputEvent::NothingToUndo);
         };
         if self.redo_stack.len() >= MAX_UNDO_HISTORY {
             self.redo_stack.remove(0);
@@ -920,6 +928,10 @@ impl KarasTextInput {
     }
 
     pub fn paste(&mut self, item: &ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        if self.takes_files && let Some(notes) = copied(item) {
+            cx.emit(InputEvent::PastedFiles(vec![notes.picture]));
+            return self.replace_range_utf8(self.selected_range.clone(), &notes.text, window, cx);
+        }
         for entry in item.entries() {
             if let ClipboardEntry::Image(img) = entry {
                 cx.emit(InputEvent::PastedImage {

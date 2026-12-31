@@ -30,6 +30,7 @@ mod exits;
 mod memory;
 mod notices;
 mod phones;
+mod picture_notes;
 mod pictures;
 mod queue;
 mod selection;

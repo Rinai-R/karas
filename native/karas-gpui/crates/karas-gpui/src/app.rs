@@ -75,6 +75,7 @@ use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
 use crate::picture_viewer::PictureViewer;
+use crate::picture_viewer::notes::{Desk, Kept, Notes};
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
@@ -223,6 +224,8 @@ pub struct KarasApp {
     modal_shown: ActiveModal,
     exits: Exits,
     viewer: Option<Entity<PictureViewer>>,
+    /// The notes on pictures that weren't sent.
+    picture_notes: Kept,
     /// What had the keyboard before the viewer took it.
     focus_before_viewer: Option<FocusHandle>,
     settings_page: SettingsPage,
@@ -301,6 +304,7 @@ impl KarasApp {
 
         let composer_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
+            inp.takes_files = true;
             inp.font_size = theme.ui_font(cfg.ui.font_size);
             inp.apply_theme(&theme);
             inp
@@ -474,6 +478,7 @@ impl KarasApp {
                     this.insert_file_mention(&picked, cx);
                 }
             }
+            InputEvent::NothingToUndo => {}
         });
         let sub_search = cx.subscribe(&search_input, |_, _, ev, cx| {
             if matches!(ev, InputEvent::Changed(_)) {
@@ -655,6 +660,7 @@ impl KarasApp {
             modal_shown: ActiveModal::None,
             exits: Exits::default(),
             viewer: None,
+            picture_notes: Kept::default(),
             focus_before_viewer: None,
             settings_page: SettingsPage::Home,
             settings_page_seq: 0,
@@ -1244,8 +1250,12 @@ impl KarasApp {
         cx.notify();
     }
 
-    fn open_picture(&mut self, item: LightboxItem, cx: &mut Context<Self>) {
-        let viewer = cx.new(|cx| PictureViewer::new(item, self.theme, self.lang, cx));
+    /// Notes on it go to `desk`.
+    fn open_picture(&mut self, item: LightboxItem, desk: Desk, cx: &mut Context<Self>) {
+        let kept = self.picture_notes.clone();
+        let viewer = cx.new(|cx| PictureViewer::new(item, desk, kept, self.theme, self.lang, cx));
+        cx.subscribe(&viewer, |app, viewer, notes: &Notes, cx| app.put_notes(&viewer, notes, cx))
+            .detach();
         cx.subscribe(&viewer, |app, _, _: &gpui::DismissEvent, cx| {
             app.viewer = None;
             cx.notify();
@@ -1261,7 +1271,9 @@ impl KarasApp {
         if let Some(viewer) = &self.viewer {
             let viewer = viewer.read(cx).focus_handle(cx);
             if !viewer.is_focused(window) {
-                self.focus_before_viewer = self.focus_before_viewer.take().or(window.focused(cx));
+                let before = self.focus_before_viewer.take().or(window.focused(cx));
+                // Something always: what it finds later may be a field of the viewer itself.
+                self.focus_before_viewer = before.or_else(|| Some(self.focus_handle.clone()));
                 window.focus(&viewer, cx);
             }
             return;

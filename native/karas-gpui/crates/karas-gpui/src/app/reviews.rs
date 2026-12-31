@@ -34,6 +34,7 @@ use crate::files_panel::{
     same_lines, selected_rows,
 };
 use crate::motion::{LEAVE, REVEAL_CLOSE};
+use crate::picture_viewer::notes::Desk;
 use crate::review_view::{
     ClosedForm, Field, Finish, Jump, Look, OnReview, ReviewAct, ReviewPage, ReviewProps, ReviewText,
     box_key, lines_of, said_key,
@@ -344,7 +345,9 @@ impl KarasApp {
                 });
             }),
             on_open_lightbox: Arc::new(move |item| {
-                defer_app(&acx, &e, move |app, cx| app.open_picture(item, cx));
+                defer_app(&acx, &e, move |app, cx| {
+                    app.open_picture(item, Desk::Composer(app.composer_key()), cx);
+                });
             }),
         }
     }

@@ -43,7 +43,7 @@ objc2 = "0.6"
 objc2-avf-audio = "0.3"
 objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSError", "NSLocale", "NSString", "NSGeometry"] }
 objc2-speech = "0.3"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "NSImage", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSMenu", "NSMenuItem", "NSWindow", "NSView", "NSVisualEffectView", "NSColor", "NSOpenPanel", "NSWorkspace", "NSEvent", "NSResponder", "objc2-core-graphics"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "NSImage", "NSPasteboard", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSMenu", "NSMenuItem", "NSWindow", "NSView", "NSVisualEffectView", "NSColor", "NSOpenPanel", "NSWorkspace", "NSEvent", "NSResponder", "objc2-core-graphics"] }
 objc2-core-graphics = { version = "0.3", features = ["CGEvent", "CGEventSource", "CGEventTypes"] }
 
 [dev-dependencies]

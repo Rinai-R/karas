@@ -1,0 +1,444 @@
+//! Notes on a picture: numbered marks in its own coordinates, how they look on the screen and in
+//! the picture that goes out, and what is said of them.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::LazyLock;
+
+use gpui::{
+    App, Bounds, ClipboardEntry, ClipboardItem, ClipboardString, FontWeight, LineCap, LineJoin,
+    PathBuilder, PathStyle, Point, RenderImage, StrokeOptions, SvgRenderer, TextAlign,
+    TextRun, Window, fill, point, px, size,
+};
+use image::{ImageEncoder, Rgb, RgbImage, codecs};
+use karas_core::i18n::{Lang, tr};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use super::{Drawn, LONGEST, Part, View};
+use crate::rich_media::{Drawing, LightboxItem, resolve_svg_theme_vars};
+use crate::theme::KarasTheme;
+
+/// The same in every picture, whatever the theme, and as on the phone.
+const PICKED: u32 = 0x3e7bfa;
+const DRAWN: u32 = 0xe5484d;
+const BADGE: f32 = 12.0;
+/// From where a mark points to, to the middle of its number.
+const PIN: f32 = 23.0;
+/// The most pixels of a picture that goes out, and from how many bytes on it is a JPEG.
+const MOST_SENT: f32 = 6.0e6;
+const LARGE: usize = 4_000_000;
+/// The longest side of a small picture is made this long, or the marks would cover it.
+const LEAST: f32 = 640.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    /// What was drawn, in the points of the picture, or only the one that was clicked.
+    pub line: Vec<Point<f32>>,
+    pub note: String,
+}
+
+/// Where the text of a note goes once it is done.
+#[derive(Clone, Debug, Hash, PartialEq)]
+pub enum Desk {
+    /// The composer of a session, or of a bot that has none yet.
+    Composer(Option<String>),
+    /// The side chat of a session.
+    Side(Option<String>),
+    Topic(String),
+}
+
+/// The marks on pictures that weren't sent, by picture and where it was opened from.
+pub type Kept = Rc<RefCell<HashMap<u64, Vec<Mark>>>>;
+
+pub fn key_of(item: &LightboxItem, desk: &Desk) -> u64 {
+    let mut key = DefaultHasher::new();
+    desk.hash(&mut key);
+    match &item.drawing {
+        Some(drawing) => drawing.source().hash(&mut key),
+        None => (item.width, item.render.as_bytes(0)).hash(&mut key),
+    }
+    key.finish()
+}
+
+/// A mark where it is seen.
+pub(super) struct Shape {
+    line: Vec<Point<f32>>,
+    pub badge: Point<f32>,
+    colour: u32,
+    /// How large a point of its drawing is.
+    unit: f32,
+}
+
+impl Shape {
+    /// `picture` is where all of the picture is, in the same coordinates as `view` gives.
+    pub fn new(mark: &Mark, view: View, picture: Bounds<f32>, unit: f32) -> Self {
+        let line: Vec<_> =
+            mark.line.iter().map(|at| view.at + at.map(|along| along * view.scale)).collect();
+        let is_drawn = line.len() > 1;
+        let mut badge = line[0];
+        let room = (BADGE + 2.0) * unit;
+        if !is_drawn {
+            // Beside what is meant, not on it.
+            let above = badge.y - PIN * unit;
+            badge.y = if above - room < picture.top() { badge.y + PIN * unit } else { above };
+        }
+        let within = |at: f32, start: f32, end: f32| at.min(end - room).max(start + room);
+        badge.x = within(badge.x, picture.left(), picture.right());
+        badge.y = within(badge.y, picture.top(), picture.bottom());
+        Self { line, badge, colour: if is_drawn { DRAWN } else { PICKED }, unit }
+    }
+
+    fn is_drawn(&self) -> bool {
+        self.line.len() > 1
+    }
+
+    /// All of it, for what has to be beside it.
+    pub fn bounds(&self) -> Bounds<f32> {
+        let around = Bounds::centered_at(self.badge, size(BADGE * 2.0, BADGE * 2.0));
+        self.line.iter().fold(around, |all, at| all.union(&Bounds::new(*at, size(0.0, 0.0))))
+    }
+
+    pub fn is_at(&self, at: Point<f32>) -> bool {
+        let far = |a: Point<f32>| (a.x - at.x).hypot(a.y - at.y);
+        let near_line = self.line.windows(2).any(|two| {
+            let (from, along) = (two[0], two[1] - two[0]);
+            let long = (along.x * along.x + along.y * along.y).max(f32::EPSILON);
+            let part = ((at.x - from.x) * along.x + (at.y - from.y) * along.y) / long;
+            far(from + along.map(|side| side * part.clamp(0.0, 1.0))) < 7.0
+        });
+        near_line || far(self.badge) < BADGE + 3.0
+    }
+
+    /// What the number points with: the tip, and two places at its sides.
+    fn pin(&self) -> [Point<f32>; 3] {
+        let (tip, by) = (self.line[0], self.line[0] - self.badge);
+        let long = by.x.hypot(by.y).max(f32::EPSILON);
+        let side = point(-by.y, by.x).map(|along| along / long * BADGE * 0.95 * self.unit);
+        [tip, self.badge + side, self.badge - side]
+    }
+
+    pub fn paint(&self, number: usize, window: &mut Window, cx: &mut App) {
+        let at = |at: Point<f32>| at.map(px);
+        if self.is_drawn() {
+            paint_line(&self.line, window);
+        } else {
+            for (colour, edge) in [(0xffffff, true), (self.colour, false)] {
+                let style = StrokeOptions { line_width: 3.0, line_join: LineJoin::Round, ..Default::default() };
+                let mut path = match edge {
+                    true => PathBuilder::default().with_style(PathStyle::Stroke(style)),
+                    false => PathBuilder::fill(),
+                };
+                path.add_polygon(&self.pin().map(at), true);
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, gpui::rgb(colour));
+                }
+            }
+        }
+        let mut disc = |radius: f32, colour: u32| {
+            let round = Bounds::centered_at(at(self.badge), size(px(radius * 2.0), px(radius * 2.0)));
+            window.paint_quad(fill(round, gpui::rgb(colour)).corner_radii(px(radius)));
+        };
+        disc(BADGE + 1.5, 0xffffff);
+        disc(BADGE, self.colour);
+        let mut font = window.text_style().font();
+        font.weight = FontWeight::BOLD;
+        let text = number.to_string();
+        let run = TextRun {
+            len: text.len(),
+            font,
+            color: gpui::white(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let size = px(letters(number));
+        let text = window.text_system().shape_line(text.into(), size, &[run], None);
+        let high = px(BADGE * 2.0);
+        let origin = at(self.badge) - point(text.width() / 2.0, high / 2.0);
+        let _ = text.paint(origin, high, TextAlign::Left, None, window, cx);
+    }
+
+    fn svg(&self, number: usize) -> String {
+        let (unit, colour) = (self.unit, format!("#{:06x}", self.colour));
+        let round = r#"stroke-linejoin="round" stroke-linecap="round""#;
+        let mark = if self.is_drawn() {
+            let path = path_of(&self.line);
+            let line = |width: f32, colour: &str| {
+                format!(r#"<path d="{path}" fill="none" stroke="{colour}" stroke-width="{}" {round}/>"#, width * unit)
+            };
+            line(7.0, r##"#ffffff" stroke-opacity="0.75"##) + &line(4.0, &colour)
+        } else {
+            let [a, b, c] = self.pin();
+            let path = format!("M{} {}L{} {}L{} {}Z", a.x, a.y, b.x, b.y, c.x, c.y);
+            let edge = 3.0 * unit;
+            format!(r##"<path d="{path}" stroke="#ffffff" stroke-width="{edge}" {round}/><path d="{path}" fill="{colour}"/>"##)
+        };
+        let Point { x, y } = self.badge;
+        let letters = letters(number) * unit;
+        format!(
+            r##"{mark}<circle cx="{x}" cy="{y}" r="{}" fill="#ffffff"/><circle cx="{x}" cy="{y}" r="{}" fill="{colour}"/><text x="{x}" y="{}" font-family="Helvetica" font-size="{letters}" font-weight="bold" fill="#ffffff" text-anchor="middle">{number}</text>"##,
+            (BADGE + 1.5) * unit,
+            BADGE * unit,
+            y + letters * 0.36,
+        )
+    }
+}
+
+fn letters(number: usize) -> f32 {
+    if number < 100 { 13.0 } else { 10.0 }
+}
+
+/// The points of a line without corners: each with where the line goes on from it.
+fn bends(line: &[Point<f32>]) -> impl Iterator<Item = (Point<f32>, Point<f32>)> {
+    line.windows(2).map(|two| (two[0], point((two[0].x + two[1].x) / 2.0, (two[0].y + two[1].y) / 2.0)))
+}
+
+pub fn paint_line(line: &[Point<f32>], window: &mut Window) {
+    let [first, .., last] = line else { return };
+    for (width, colour) in [(7.0, gpui::rgba(0xffffffbf)), (4.0, gpui::rgb(DRAWN))] {
+        let style = StrokeOptions {
+            line_width: width,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..Default::default()
+        };
+        let mut path = PathBuilder::default().with_style(PathStyle::Stroke(style));
+        path.move_to(first.map(px));
+        bends(line).for_each(|(bend, to)| path.curve_to(to.map(px), bend.map(px)));
+        path.line_to(last.map(px));
+        if let Ok(path) = path.build() {
+            window.paint_path(path, colour);
+        }
+    }
+}
+
+fn path_of(line: &[Point<f32>]) -> String {
+    let (first, last) = (line[0], line[line.len() - 1]);
+    let bends = bends(line).map(|(bend, to)| format!("Q{} {} {} {}", bend.x, bend.y, to.x, to.y));
+    format!("M{} {}{}L{} {}", first.x, first.y, bends.collect::<String>(), last.x, last.y)
+}
+
+/// Marks on their way out of the viewer.
+pub struct Outgoing {
+    pub item: LightboxItem,
+    pub marks: Vec<Mark>,
+    pub th: KarasTheme,
+    pub lang: Lang,
+    pub renderer: SvgRenderer,
+}
+
+/// A saved picture with its marks, and what is said of them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Notes {
+    pub picture: PathBuf,
+    pub text: String,
+    /// The same, for where the picture itself can't go.
+    pub with_path: String,
+}
+
+impl Outgoing {
+    pub fn draw(&self) -> Option<RgbImage> {
+        let natural = size(self.item.width as f32, self.item.height as f32);
+        let longest = natural.width.max(natural.height);
+        let less = (MOST_SENT / (natural.width * natural.height)).sqrt().min(LONGEST / longest);
+        let density = less.min((LEAST / longest).max(1.0));
+        let part = Part { of: Bounds::new(Point::default(), natural), density };
+        let svg = self.item.drawing.as_ref().and_then(|drawing| drawing.svg(self.th));
+        let drawn = match svg {
+            Some(svg) => {
+                part.draw_svg(&resolve_svg_theme_vars(&svg, self.th), natural, &self.renderer)
+            }
+            None => part.draw_smaller(&self.item.render),
+        };
+        let Drawn { image, .. } = drawn?;
+        let whole = image.size(0).map(|side| side.0 as u32);
+
+        // A drawing is clear where nothing is, and made for what is behind it here.
+        let ground = self.th.code_bg.to_rgb();
+        let ground = [ground.r, ground.g, ground.b].map(|part| (part * 255.0).round() as u8);
+        let mut picture = RgbImage::from_pixel(whole.width, whole.height, Rgb(ground));
+        lay(&image, &mut picture)?;
+        let marks = self.marks_svg(size(whole.width as f32, whole.height as f32), natural.width);
+        let marks = self.renderer.parse_svg(marks.as_bytes()).ok()?;
+        let exact = gpui::SvgSize::ExactSize(image.size(0));
+        lay(&*self.renderer.render_parsed(&marks, exact).ok()?, &mut picture)?;
+        Some(picture)
+    }
+
+    fn marks_svg(&self, whole: gpui::Size<f32>, natural: f32) -> String {
+        // An agent sees it scaled down, so on a large one they are larger, if that isn't narrow.
+        let (long, short) = (whole.width.max(whole.height), whole.width.min(whole.height));
+        let unit = (long / 1400.0).min(short / 250.0).clamp(1.0, 4.0);
+        let view = View { scale: whole.width / natural, at: Point::default() };
+        let picture = Bounds::new(Point::default(), whole);
+        let marks = self.marks.iter().zip(1..);
+        let marks = marks.map(|(mark, number)| Shape::new(mark, view, picture, unit).svg(number));
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">{}</svg>"#,
+            marks.collect::<String>(),
+            w = whole.width,
+            h = whole.height,
+        )
+    }
+
+    /// Draws and saves it, for whoever is told its path.
+    pub fn save(self) -> Option<(Notes, Vec<u8>)> {
+        let picture = self.draw()?;
+        let (bytes, kind) = encoded(&picture)?;
+        let id = &uuid::Uuid::new_v4().to_string()[..8];
+        let path = std::env::temp_dir().join(format!("notes-{}-{id}.{kind}", self.file_stem()));
+        std::fs::write(&path, &bytes).ok()?;
+        let text = self.text();
+        let marked = tr(self.lang, "The picture with the marks: ", "带标注的图：");
+        let with_path = format!("{text}\n{marked}{}", path.display());
+        Some((Notes { picture: path, text, with_path }, bytes))
+    }
+
+    /// Without what would have to be quoted where the path is pasted.
+    fn file_stem(&self) -> String {
+        let name = match &self.item.source_path {
+            Some(path) => Path::new(path).file_stem().unwrap_or_default().to_string_lossy(),
+            None => self.item.title.as_str().into(),
+        };
+        let words = name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+        words.collect::<Vec<_>>().join("-").chars().take(40).collect()
+    }
+
+    pub fn text(&self) -> String {
+        let name = match (&self.item.drawing, &self.item.source_path) {
+            (Some(drawing), _) => match begins(drawing) {
+                begin if begin.is_empty() => self.item.title.clone(),
+                begin => format!("{}{} “{begin}”", tr(self.lang, "the ", ""), self.item.title),
+            },
+            (None, Some(path)) => path.clone(),
+            (None, None) => self.item.title.clone(),
+        };
+        let head = match self.lang {
+            Lang::Zh => format!("对 {name} 的标注："),
+            Lang::En => format!("Notes on {name}:"),
+        };
+        let notes = self.marks.iter().zip(1..).map(|(mark, number)| {
+            let note = mark.note.split_whitespace().collect::<Vec<_>>().join(" ");
+            let note = if note.is_empty() { tr(self.lang, "see the picture", "见图") } else { &note };
+            format!("\n{number}. {note}")
+        });
+        head + &notes.collect::<String>()
+    }
+}
+
+/// What tells a diagram from others in the same conversation: how its source begins, or what an SVG
+/// says first.
+fn begins(drawing: &Drawing) -> String {
+    static SAID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r">([^<>{}]+)<").unwrap());
+    let source = drawing.source();
+    let lines: Vec<&str> = match drawing {
+        Drawing::Mermaid(_) => source.lines().collect(),
+        Drawing::Svg(_) => SAID.captures_iter(source).map(|said| said.extract::<1>().1[0]).collect(),
+    };
+    let lines = lines.iter().map(|line| line.trim());
+    let lines = lines.filter(|line| !line.is_empty() && !line.starts_with("%%") && *line != "---");
+    let begin = lines.take(2).collect::<Vec<_>>().join(" · ");
+    match begin.char_indices().nth(80) {
+        Some((end, _)) => format!("{}…", &begin[..end]),
+        None => begin,
+    }
+}
+
+/// Lays an image over an opaque picture of the same size.
+fn lay(image: &RenderImage, picture: &mut RgbImage) -> Option<()> {
+    let over = image.as_bytes(0)?.chunks_exact(4);
+    for (Rgb(under), over) in picture.pixels_mut().zip(over) {
+        let alpha = u32::from(over[3]);
+        // Those of GPUI begin with blue.
+        for (under, over) in under.iter_mut().zip([over[2], over[1], over[0]]) {
+            *under = ((u32::from(over) * alpha + u32::from(*under) * (255 - alpha) + 127) / 255) as u8;
+        }
+    }
+    Some(())
+}
+
+/// A PNG, or a JPEG of a photo, which would be too large for some agents.
+fn encoded(picture: &RgbImage) -> Option<(Vec<u8>, &'static str)> {
+    let (width, height) = picture.dimensions();
+    let rgb = image::ExtendedColorType::Rgb8;
+    let mut png = Vec::new();
+    codecs::png::PngEncoder::new(&mut png).write_image(picture, width, height, rgb).ok()?;
+    if png.len() <= LARGE {
+        return Some((png, "png"));
+    }
+    let mut jpeg = Vec::new();
+    codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90).write_image(picture, width, height, rgb).ok()?;
+    Some((jpeg, "jpg"))
+}
+
+/// What Karas finds beside the text on the clipboard.
+#[derive(Serialize, Deserialize)]
+struct Beside {
+    karas_notes: Notes,
+}
+
+/// Copies the words, which lead to the picture by its path, and the picture itself for apps that
+/// take one.
+pub fn copy(notes: Notes, picture: &[u8], cx: &mut App) {
+    let is_png = notes.picture.extension().is_some_and(|kind| kind == "png");
+    let text = ClipboardString::new(notes.with_path.clone());
+    let text = text.with_json_metadata(Beside { karas_notes: notes });
+    cx.write_to_clipboard(ClipboardItem { entries: vec![ClipboardEntry::String(text)] });
+    // Tests have a clipboard of their own, and this would be the user's.
+    if !cfg!(test) {
+        add_picture(&objc2_app_kit::NSPasteboard::generalPasteboard(), picture, is_png);
+    }
+}
+
+/// GPUI drops the picture of an item that has text too.
+fn add_picture(to: &objc2_app_kit::NSPasteboard, picture: &[u8], is_png: bool) {
+    let kind = if is_png { "public.png" } else { "public.jpeg" };
+    let data = objc2_foundation::NSData::with_bytes(picture);
+    to.setData_forType(Some(&data), &objc2_foundation::NSString::from_str(kind));
+}
+
+/// The notes that were copied from a picture, if their picture is still there.
+pub fn copied(item: &ClipboardItem) -> Option<Notes> {
+    let notes = item.entries().iter().find_map(|entry| match entry {
+        ClipboardEntry::String(text) => text.metadata_json::<Beside>(),
+        _ => None,
+    })?;
+    Some(notes.karas_notes).filter(|notes| notes.picture.exists())
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_app_kit::NSPasteboard;
+    use objc2_foundation::NSString;
+
+    use super::*;
+
+    #[test]
+    fn a_pasteboard_has_the_words_and_the_picture() {
+        // One of its own, and not the user's.
+        let board = NSPasteboard::pasteboardWithUniqueName();
+        board.clearContents();
+        let text = NSString::from_str("public.utf8-plain-text");
+        assert!(board.setString_forType(&NSString::from_str("Notes"), &text));
+        add_picture(&board, b"picture", true);
+        assert_eq!(board.stringForType(&text).unwrap().to_string(), "Notes");
+        let picture = board.dataForType(&NSString::from_str("public.png")).unwrap();
+        assert_eq!(picture.to_vec(), b"picture");
+    }
+
+    #[test]
+    fn a_diagram_is_named_by_how_it_begins() {
+        let named = |drawing| begins(&drawing);
+        let mermaid = "%%{init: {}}%%\n\nflowchart LR\n  A[Client] --> B[Gateway]\n  B --> C\n";
+        assert_eq!(named(Drawing::Mermaid(mermaid.into())), "flowchart LR · A[Client] --> B[Gateway]");
+        let svg = "<svg><style>.a{fill:red}</style><title>Traffic</title>\n<text>in</text><text>out</text></svg>";
+        assert_eq!(named(Drawing::Svg(svg.into())), "Traffic · in");
+        assert_eq!(named(Drawing::Svg("<svg><rect/></svg>".into())), "");
+        let long = format!("graph TD\n{}", "长".repeat(200));
+        assert_eq!(named(Drawing::Mermaid(long.into())).chars().count(), 81);
+    }
+}
