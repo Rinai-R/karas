@@ -121,6 +121,16 @@ impl KarasApp {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |pid| defer_app(&acx, &e, move |a, cx| a.select_pane(pid, cx)))
             },
+            on_archive_pane: {
+                let (e, acx) = (e.clone(), acx.clone());
+                Arc::new(move |pid| defer_app(&acx, &e, move |a, cx| a.archive_by_hand(&pid, cx)))
+            },
+            on_list_archived: {
+                let (e, acx) = (e.clone(), acx.clone());
+                Arc::new(move |bot| {
+                    defer_win(&acx, wh, &e, move |a, win, cx| a.list_archived(bot, win, cx));
+                })
+            },
             on_close_pane: {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |pid| {
@@ -228,6 +238,7 @@ impl KarasApp {
             },
         };
 
+        let archived = self.archived_counts();
         render_sidebar(SidebarViewData {
             cfg: &self.cfg,
             theme: th,
@@ -238,6 +249,8 @@ impl KarasApp {
             bots: &self.workspace.bots,
             trigger_notes: &self.triggers.notes,
             partition: &self.partition,
+            archived: &archived,
+            open_archived: self.open_archived_of().filter(|_| !topic_shown),
             active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
             active_bot_id: self.active_bot_id.as_deref().filter(|_| !topic_shown),
             topics: &self.topics.list,

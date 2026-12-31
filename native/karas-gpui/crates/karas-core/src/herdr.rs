@@ -188,6 +188,8 @@ pub struct HerdrPane {
     pub background: usize,
     /// Its program ended by itself, and not well. Nothing runs in it anymore.
     pub ended: Option<Ended>,
+    /// It only stands in for the archived session with this record. There is no terminal.
+    pub away: String,
 }
 
 /// How a session's program ended.
@@ -369,6 +371,12 @@ pub struct AgentStart {
     pub parent: String,
     /// The space Herdr shows it in.
     pub space: String,
+    /// What the user calls it.
+    pub name: String,
+    /// As in [`HerdrPane::permission_mode`]. Empty for the agent's own default.
+    pub permission_mode: String,
+    /// The agent's id of a conversation to go on with.
+    pub resume: String,
     /// What the agent is asked right away.
     pub task: String,
 }
@@ -391,6 +399,8 @@ pub const LEFT_IN_INPUT: Trouble = Trouble(
 );
 
 pub(crate) const SESSION_OVER: Trouble = Trouble("this session is over", "这个会话已经结束");
+const WORKS_AGAIN: Trouble = Trouble("it has just been told something", "它刚刚收到了新消息");
+const NOT_STARTED: Trouble = Trouble("its agent didn't start", "它的智能体没能启动");
 
 /// What herdr-core answered instead of a result.
 #[derive(Debug)]
@@ -741,6 +751,77 @@ impl HerdrClient {
         Ok(())
     }
 
+    /// The program in the foreground of a terminal on this machine.
+    pub(crate) fn agent_pid(&self, address: &str) -> Result<Option<i64>> {
+        let get = json!({ "terminal": address });
+        let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+        Ok(record["foreground"]["pid"].as_i64())
+    }
+
+    /// Has the agent of a session leave by its own keys, so that it writes down how it ended, and
+    /// ends the terminal. One that doesn't listen is ended. Fails if the terminal goes on.
+    pub(crate) fn quit_agent(&self, address: &str) -> Result<()> {
+        const LEAVES: Duration = Duration::from_secs(6);
+        // It had one, and a shell or nothing is left.
+        let has_left = || -> Result<bool> {
+            let get = json!({ "terminal": address });
+            let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+            let pane = parse_terminal_pane(&record, None);
+            ensure!(!pane.as_ref().is_some_and(HerdrPane::is_working), WORKS_AGAIN);
+            Ok(pane.is_none_or(|pane| pane.asleep))
+        };
+        // Something in its input takes the first press.
+        for _ in 0..2 {
+            if has_left()? {
+                break;
+            }
+            for keys in ["esc", "ctrl+c", "ctrl+c"] {
+                if let Err(err) = self.send_keys(address, &[keys]) {
+                    // It may have left at the one before.
+                    ensure!(has_left()?, err);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let since = Instant::now();
+            while since.elapsed() < LEAVES && !has_left()? {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+        let get = json!({ "terminal": address });
+        let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+        if parse_terminal_pane(&record, None).is_some() {
+            self.kill_terminal(address)?;
+        }
+        Ok(())
+    }
+
+    /// Waits until the agent that was just started at `address` takes input or asks something. Fails
+    /// with the last it said if it ended instead.
+    pub(crate) fn wait_until_up(&self, address: &str) -> Result<()> {
+        const LIMIT: Duration = Duration::from_secs(45);
+        /// Agents that don't report what they do are taken to be up after this long.
+        const SILENT: Duration = Duration::from_secs(5);
+        let since = Instant::now();
+        loop {
+            let get = json!({ "terminal": address });
+            let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+            let Some(pane) = parse_terminal_pane(&record, None) else {
+                let screen = self.read_screen(address, 40).unwrap_or_default();
+                let mut said = screen.lines().map(str::trim).filter(|line| !line.is_empty());
+                let first = said.next().unwrap_or("it ended at once").to_string();
+                return Err(anyhow!(first).context(NOT_STARTED));
+            };
+            let limit = if pane.display_agent() == "omp" { LIMIT } else { SILENT };
+            let late = since.elapsed() > limit && pane.has_agent();
+            if !is_silent(&record) || late || self.asks_now(address)? {
+                return Ok(());
+            }
+            ensure!(since.elapsed() < LIMIT, NOT_STARTED);
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
     /// How the program of a session that is gone ended. `None` if it was told to, or left in order.
     pub fn ended(&self, address: &str) -> Option<Ended> {
         const LINES: usize = 12;
@@ -808,8 +889,13 @@ impl HerdrClient {
 
     /// Starts a session.
     pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
-        let mut argv =
-            build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), None);
+        let mode = Some(start.permission_mode.as_str());
+        let mut argv = build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), mode);
+        if !start.resume.is_empty() {
+            let resume = resume_argv(&start.agent, &start.resume)
+                .with_context(|| format!("{} can't go on with a conversation", start.agent))?;
+            argv.splice(..1, resume);
+        }
         let role = match start.bot.as_str() {
             "" if start.topic.is_empty() => Role::Other,
             "" => Role::Member,
@@ -838,6 +924,9 @@ impl HerdrClient {
         }
         if !start.space.is_empty() {
             labels.insert(SPACE_LABEL.to_string(), json!(start.space));
+        }
+        if !start.name.is_empty() {
+            labels.insert(TITLE_LABEL.to_string(), json!(start.name));
         }
         let mut params = json!({ "argv": argv, "labels": labels });
         if !start.parent.is_empty() {
@@ -1412,7 +1501,7 @@ fn is_resting(terminal: &Value) -> bool {
 }
 
 /// The seconds in what `ps` calls elapsed time: `[[days-]hours:]minutes:seconds`.
-fn seconds_of(elapsed: &str) -> Option<u64> {
+pub(crate) fn seconds_of(elapsed: &str) -> Option<u64> {
     let (days, time) = elapsed.trim().split_once('-').unwrap_or(("0", elapsed.trim()));
     let time = time.split(':').try_fold(0, |sum, part| Some(sum * 60 + part.parse::<u64>().ok()?))?;
     Some(days.parse::<u64>().ok()? * 86_400 + time)
@@ -1421,6 +1510,10 @@ fn seconds_of(elapsed: &str) -> Option<u64> {
 /// The turn an agent was in when a message went in, by what the core answered.
 fn turn_of(sent: &Value) -> u64 {
     sent["turn"].as_u64().unwrap_or(0)
+}
+
+pub(crate) fn can_resume(agent: &str) -> bool {
+    resume_argv(agent, "").is_some()
 }
 
 /// How an agent is started to go on with a session, if it can.
@@ -1675,6 +1768,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         seen: label_str(SEEN_LABEL).parse().ok(),
         background: 0,
         ended: None,
+        away: String::new(),
     })
 }
 

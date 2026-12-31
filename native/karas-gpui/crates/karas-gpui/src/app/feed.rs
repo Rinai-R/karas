@@ -506,7 +506,7 @@ impl KarasApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(main) = self.active_pane_id.clone() else {
+        let Some(main) = self.active_pane_id.clone().filter(|_| self.is_awake(cx)) else {
             return;
         };
         if let Some(quote) = quote {

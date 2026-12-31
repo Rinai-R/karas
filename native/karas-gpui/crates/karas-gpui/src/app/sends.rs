@@ -163,7 +163,7 @@ impl KarasApp {
             }
             return;
         };
-        if pane.ended.is_some() {
+        if pane.ended.is_some() || self.told_on_waking().is_some() {
             return;
         }
         self.dictation = None;
@@ -177,6 +177,9 @@ impl KarasApp {
         self.scroll_chat_to_bottom();
         cx.notify();
 
+        if !pane.away.is_empty() {
+            return self.wake(pane.away, ComposerDraft { text, attachments }, cx);
+        }
         if self.has_to_wait(&pane) {
             if let Err(err) = self.outbox.post(&pane.address, Queued::new(text, attachments)) {
                 self.flash_error(err, cx);
@@ -332,7 +335,7 @@ impl KarasApp {
     }
 
     /// Returns a message that wasn't sent to where it came from, before what was written since.
-    fn put_back(
+    pub(super) fn put_back(
         &mut self,
         pane_id: &str,
         text: String,
