@@ -30,7 +30,7 @@ export function glide(at: SharedValue<number>, over: SharedValue<boolean>, to: n
   at.value = still ? to : withSpring(to, GLIDE)
 }
 
-function Tab({ at, index }: { at: SharedValue<number>; index: number }) {
+function Tab({ at, index, news }: { at: SharedValue<number>; index: number; news: boolean }) {
   const theme = useTheme()
   const on = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.abs(at.value - index)) }))
   const off = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.abs(at.value - index)) }))
@@ -42,6 +42,7 @@ function Tab({ at, index }: { at: SharedValue<number>; index: number }) {
       <Animated.View style={[styles.over, on]}>
         <Drawing inside={TABS[index]!.full} size={24} color={theme.textPrimary} attributes={FULL} />
       </Animated.View>
+      {news && <View style={[styles.news, { backgroundColor: theme.actionText }]} />}
     </View>
   )
 }
@@ -52,12 +53,15 @@ export function TabBar({
   at,
   over,
   labels,
+  news,
   tab,
   onPick
 }: {
   at: SharedValue<number>
   over: SharedValue<boolean>
   labels: string[]
+  /** What is new behind each, which a dot tells of. */
+  news: (string | undefined)[]
   tab: number
   onPick: (tab: number) => void
 }) {
@@ -103,14 +107,14 @@ export function TabBar({
             key={label}
             accessible
             accessibilityRole="tab"
-            accessibilityLabel={label}
+            accessibilityLabel={news[index] ? `${label}, ${news[index]}` : label}
             accessibilityState={{ selected: index === tab }}
             onAccessibilityTap={() => {
               glide(at, over, index, true)
               onPick(index)
             }}
           >
-            <Tab at={at} index={index} />
+            <Tab at={at} index={index} news={!!news[index]} />
           </View>
         ))}
       </View>
@@ -120,7 +124,8 @@ export function TabBar({
 
 const styles = StyleSheet.create({
   tab: { width: EACH, height: 44, alignItems: 'center', justifyContent: 'center' },
-  over: { position: 'absolute' }
+  over: { position: 'absolute' },
+  news: { position: 'absolute', top: 9, left: EACH / 2 + 9, width: 7, height: 7, borderRadius: 3.5 }
 })
 
 const make = (t: Theme) =>

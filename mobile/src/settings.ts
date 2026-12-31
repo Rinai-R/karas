@@ -23,6 +23,8 @@ type Settings = {
   steps: boolean
   /** What is dictated in, such as `en-US`. Empty for the phone's language. */
   speech: string
+  /** The app looks for a new version by itself. */
+  updates: boolean
 }
 
 let settings: Settings = {
@@ -35,6 +37,7 @@ let settings: Settings = {
   textSize: 'normal',
   steps: false,
   speech: '',
+  updates: true,
   ...load<Settings>('settings')
 }
 const listeners = new Set<() => void>()

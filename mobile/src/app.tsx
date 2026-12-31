@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { followLinks } from './desk/stay'
 import { useChinese } from './i18n'
 import { nav, type Pages } from './nav'
+import { GoOn } from './screens/about'
 import { BotPage, BotSettingsPage } from './screens/bot'
 import { BotNamePage, BotPromptPage, NewBotPage } from './screens/bot-form'
 import { ChatPage } from './screens/chat'
@@ -87,6 +88,7 @@ export function App() {
             </NavigationContainer>
             <Viewer />
             <Overlays />
+            <GoOn />
           </ThemeContext.Provider>
         </KeyboardProvider>
       </SafeAreaProvider>

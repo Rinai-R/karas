@@ -24,6 +24,7 @@ import { Appear } from '../ui/motion'
 import { BotLine, SessionLine, TopicLine } from '../ui/rows'
 import { openSheet } from '../ui/sheet'
 import { glide, TabBar } from '../ui/tab-bar'
+import { newsOf, useUpdate } from '../updates'
 import { Computers } from './computer'
 import { nameOf, NewSheet, reachText, ScopeSheet } from './sheets'
 import { Settings } from './settings'
@@ -198,6 +199,7 @@ export function RootPage({ navigation }: PageProps<'Root'>) {
   const insets = useSafeAreaInsets()
   const still = useReducedMotion()
   const computers = useComputers()
+  const news = newsOf(useUpdate())
   const [tab, setTab] = useState(0)
   const [only, setOnly] = useState<string>()
   const [query, setQuery] = useState<string>()
@@ -318,7 +320,14 @@ export function RootPage({ navigation }: PageProps<'Root'>) {
         </Tab>
       </View>
       <Fade height={116 + insets.bottom} color={theme.backdropBottom} />
-      <TabBar at={at} over={over} tab={tab} onPick={pick} labels={[tr('Home', '首页'), titles[1]!, titles[2]!]} />
+      <TabBar
+        at={at}
+        over={over}
+        tab={tab}
+        onPick={pick}
+        labels={[tr('Home', '首页'), titles[1]!, titles[2]!]}
+        news={[undefined, undefined, news]}
+      />
     </View>
   )
 }
