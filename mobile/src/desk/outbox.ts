@@ -4,6 +4,7 @@ import { keep, load } from '../disk'
 import { draftOf, setDraft } from '../settings'
 import { Lost, type Computer } from './computer'
 import type { Picked } from './files'
+import { sendMarks, settleMarks } from './markup'
 import type { Queue } from './types'
 
 /** A file that goes with a message, with its path once the computer has it. */
@@ -23,6 +24,8 @@ export type Leaving = {
   state: 'going' | 'waiting' | 'taken' | 'left' | 'unsure'
   /** Such a computer was given it. */
   given?: boolean
+  /** It is made of the marks kept under this name, which are there again if it isn't taken. */
+  marks?: string
 }
 
 type Refused = (message: Leaving, error: unknown) => void
@@ -51,7 +54,13 @@ function set(next: Leaving[]): void {
 const change = (id: string, to: Partial<Leaving>): void =>
   set(list.map((message) => (message.id === id ? { ...message, ...to } : message)))
 
-export const forgetMessage = (id: string): void => set(list.filter((message) => message.id !== id))
+export function forgetMessage(id: string): void {
+  const marks = find(id)?.marks
+  if (marks) {
+    settleMarks(marks, id, true)
+  }
+  set(list.filter((message) => message.id !== id))
+}
 
 const find = (id: string): Leaving | undefined => list.find((message) => message.id === id)
 
@@ -59,9 +68,12 @@ const find = (id: string): Leaving | undefined => list.find((message) => message
 function giveBack(message: Leaving, error: unknown): void {
   const key = keyOf(message.computer, message.session)
   const page = pages.get(key)
+  if (message.marks) {
+    settleMarks(message.marks, message.id, false)
+  }
   if (page) {
     page(message, error)
-  } else {
+  } else if (!message.marks) {
     setDraft(key, [message.text, draftOf(key)].filter(Boolean).join('\n'))
   }
 }
@@ -103,7 +115,7 @@ async function run(computer: Computer, id: string): Promise<void> {
   } catch (error) {
     const message = find(id)
     if (message && !(error instanceof Lost)) {
-      forgetMessage(id)
+      set(list.filter((other) => other !== message))
       giveBack(message, error)
     } else if (message?.given) {
       change(id, { state: 'unsure' })
@@ -114,9 +126,12 @@ async function run(computer: Computer, id: string): Promise<void> {
   }
 }
 
-export function sendMessage(computer: Computer, session: string, text: string, files: Picked[]): void {
+export function sendMessage(computer: Computer, session: string, text: string, files: Picked[], marks?: string): void {
   const id = `p-${randomUUID()}`
-  set([...list, { id, computer: computer.id, session, text, files, state: 'going' }])
+  set([...list, { id, computer: computer.id, session, text, files, state: 'going', marks }])
+  if (marks) {
+    sendMarks(marks, id)
+  }
   void run(computer, id)
 }
 
@@ -138,9 +153,9 @@ export function sendRest(computer: Computer): void {
 /** Forgets what the computer has by now. */
 export function settle(computer: string, session: string, queue: Queue): void {
   const known = new Set([...queue.done, ...queue.items.map((item) => item.id)])
-  if (list.some((message) => known.has(message.id) && message.computer === computer && message.session === session)) {
-    set(list.filter((message) => !known.has(message.id)))
-  }
+  list
+    .filter((message) => known.has(message.id) && message.computer === computer && message.session === session)
+    .forEach(({ id }) => forgetMessage(id))
 }
 
 /** Has what wasn't taken come back to the page of this conversation while it is open. */
@@ -153,6 +168,9 @@ export function onRefused(computer: string, session: string, refused: Refused): 
     }
   }
 }
+
+/** The files that still have to get to a computer. */
+export const filesLeaving = (): string[] => list.flatMap(({ files }) => files.map(({ uri }) => uri))
 
 const listen = (on: () => void): (() => void) => {
   listeners.add(on)

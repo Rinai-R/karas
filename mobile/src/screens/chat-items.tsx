@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
 import { isSame, quotation, rows, voice, written, type Block, type Called } from '../desk/items'
+import { notesIn } from '../desk/markup'
 import { withoutMarks } from '../desk/pictures'
 import type { Item, Picture, Sender, Step, StepDetail, Subagent } from '../desk/types'
 import { clock, lasted, tr } from '../i18n'
@@ -279,14 +280,14 @@ function Agents({ agents }: { agents: Subagent[] }) {
   )
 }
 
-/** The words of a message, of which only the first `few` lines show at first if it is `long`. */
-function Words({ text, few, long }: { text: string; few: number; long: boolean }) {
+/** The words of a message, of which only `brief` or the first `few` lines show at first if it is `long`. */
+function Words({ text, few, long, brief }: { text: string; few: number; long: boolean; brief?: string }) {
   const s = useStyles(make)
   const [whole, setWhole] = useState(false)
   return (
     <>
-      <Text style={s.words} selectable numberOfLines={long && !whole ? few : undefined}>
-        {text}
+      <Text style={s.words} selectable numberOfLines={long && !whole && !brief ? few : undefined}>
+        {whole ? text : (brief ?? text)}
       </Text>
       {long && (
         <Press style={s.more} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
@@ -328,6 +329,8 @@ export function Bubble({ text: sent, images = 0, album, waiting, answers }: {
   const { files: all, text: words } = written(sent)
   const files = all.filter((name) => !album?.pictures.some((picture) => picture.src?.endsWith(`/${name}`)))
   const text = album?.pictures.length ? withoutMarks(words) : words
+  // Where the marks of a page are is for the agent.
+  const brief = notesIn(text)
   return (
     <View style={s.mine}>
       <View style={[s.bubble, !!waiting && s.faint]}>
@@ -345,7 +348,7 @@ export function Bubble({ text: sent, images = 0, album, waiting, answers }: {
             </Text>
           </View>
         ))}
-        {!!text && <Words text={text} few={8} long={text.length > 700 || text.split('\n').length > 14} />}
+        {!!text && <Words text={text} few={8} long={!!brief || text.length > 700 || text.split('\n').length > 14} brief={brief} />}
       </View>
       {!!waiting && <Text style={s.waiting}>{waiting}</Text>}
     </View>

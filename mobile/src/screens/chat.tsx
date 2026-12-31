@@ -298,7 +298,9 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   useEffect(
     () =>
       onRefused(at, id, (message, error) => {
-        refused.current(message.text, message.files)
+        if (!message.marks) {
+          refused.current(message.text, message.files)
+        }
         toast(tr(`Not sent: ${said(error)}`, `没有发出去：${said(error)}`))
       }),
     [at, id]

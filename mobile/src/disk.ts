@@ -79,6 +79,34 @@ function trimPictures(): void {
   }
 }
 
+/** Pictures of pages that were marked up. They wait to be sent, so the phone may not delete them. */
+const SHOTS = 'marks'
+
+export function keepShot(from: string, name: string): string {
+  new Directory(Paths.document, SHOTS).create({ idempotent: true })
+  const file = new File(Paths.document, SHOTS, `${name}.jpg`)
+  new File(from).move(file)
+  return new File(Paths.document, SHOTS, `${name}.jpg`).uri
+}
+
+const nameOf = (uri: string): string => uri.slice(uri.lastIndexOf('/') + 1)
+
+/** Where a kept picture is now: an update of the app moves its folder on iOS. */
+export const shotNow = (uri: string): string => new File(Paths.document, SHOTS, nameOf(uri)).uri
+
+export function trimShots(used: ReadonlySet<string>): void {
+  const names = new Set([...used].map(nameOf))
+  try {
+    for (const file of new Directory(Paths.document, SHOTS).list()) {
+      if (!names.has(nameOf(file.uri))) {
+        file.delete()
+      }
+    }
+  } catch {
+    // There are none yet.
+  }
+}
+
 export function forgetPictures(computer: string): void {
   try {
     new Directory(Paths.cache, PICTURES, computer).delete()

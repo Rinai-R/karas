@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { BackHandler, Linking, StyleSheet, Text, View } from 'react-native'
+import { GestureDetector } from 'react-native-gesture-handler'
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,6 +19,7 @@ import { Icon, type IconName } from '../ui/icon'
 import { Card, Item } from '../ui/list'
 import { Spinner } from '../ui/motion'
 import { closeSheet, openSheet, said, toast } from '../ui/sheet'
+import { MarkupOver, MarkupPanel, useMarkup } from './markup'
 import { openPages } from './pages'
 import { openName } from './sheets'
 
@@ -120,8 +122,13 @@ function Shown({ computer, session, id, page }: {
     load()
   }, [])
   const [width, setWidth] = useState<Width>('phone')
-  const [screen, setScreen] = useState(0)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const screen = size.width
   const [leads, setLeads] = useState<Leads>()
+  const view = useRef<ComponentRef<typeof View>>(null)
+  const name = useCallback((url: string) => shortOf(url, page), [page])
+  const markup = useMarkup({ computer, session: id, web, view, size, name })
+  const { on: marking, stop: stopMarking } = markup
 
   useEffect(() => {
     const opened = new OpenPage(computer, id, page, changed)
@@ -148,12 +155,16 @@ function Shown({ computer, session, id, page }: {
   }, [lost, failed, again])
 
   const back = useCallback((): boolean => {
+    if (marking) {
+      stopMarking()
+      return true
+    }
     if (!now?.canGoBack) {
       return false
     }
     again(() => web.current?.goBack())
     return true
-  }, [now?.canGoBack, again])
+  }, [now?.canGoBack, again, marking, stopMarking])
   useEffect(() => {
     const pressed = BackHandler.addEventListener('hardwareBackPress', () => nav.getCurrentRoute()?.name === 'Page' && back())
     return () => pressed.remove()
@@ -161,7 +172,7 @@ function Shown({ computer, session, id, page }: {
 
   const keyboard = useReanimatedKeyboardAnimation()
   // Its height is below zero.
-  const lift = useAnimatedStyle(() => ({ paddingBottom: Math.max(-keyboard.height.value, 0) }))
+  const lift = useAnimatedStyle(() => ({ paddingBottom: Math.max(-keyboard.height.value, insets.bottom) + 6 }))
 
   /** Whether the page may go there. Anywhere else is for the browser, if the user wants that. */
   const mayGo = ({ url, isTopFrame }: Pick<ShouldStartLoadRequest, 'url'> & { isTopFrame?: boolean }): boolean => {
@@ -281,7 +292,7 @@ function Shown({ computer, session, id, page }: {
       </>
     )
 
-  const name = now?.url ? shortOf(now.url, page) : nameOfPage(page)
+  const address = now?.url ? name(now.url) : nameOfPage(page)
   let cover: ReactNode
   if (state.at === 'failed') {
     cover = <Trouble text={sentence(state.why)} detail={nameOfPage(page)} onRetry={retry} />
@@ -301,46 +312,60 @@ function Shown({ computer, session, id, page }: {
   }
   return (
     <Animated.View style={[s.whole, { paddingTop: insets.top }, lift]}>
-      <View style={s.whole} onLayout={(event) => setScreen(event.nativeEvent.layout.width)}>
+      <View
+        style={s.whole}
+        onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}
+      >
         {state.at === 'open' && screen > 0 && (
-          <View
-            style={s.whole}
-            accessibilityElementsHidden={!!cover}
-            importantForAccessibility={cover ? 'no-hide-descendants' : 'auto'}
-          >
-            <WebView<object>
-              ref={web}
-              source={{ uri: state.url }}
-              style={s.web}
-              originWhitelist={['*']}
-              applicationNameForUserAgent={`Karas/${open!.secret}`}
-              onShouldStartLoadWithRequest={mayGo}
-              onNavigationStateChange={heard}
-              onLoad={() => showsError.current || setFailed(undefined)}
-              onError={({ nativeEvent }) =>
-                fail(
-                  open!.silent
-                    ? tr('Nothing is listening there anymore. Is the server still running?', '那里已经没有程序在监听了，服务还在运行吗？')
-                    : tr(`The page didn't load (${nativeEvent.description}).`, `页面没有加载出来（${nativeEvent.description}）。`)
-                )
-              }
-              onHttpError={({ nativeEvent }) => {
-                if ('file' in page && nativeEvent.statusCode === 404) {
-                  fail(tr('This file isn’t there anymore.', '这个文件已经不在了。'))
+          <GestureDetector gesture={markup.gesture}>
+            <View
+              ref={view}
+              collapsable={false}
+              style={s.whole}
+              accessibilityElementsHidden={!!cover}
+              importantForAccessibility={cover ? 'no-hide-descendants' : 'auto'}
+            >
+              <WebView<object>
+                ref={web}
+                source={{ uri: state.url }}
+                style={s.web}
+                originWhitelist={['*']}
+                applicationNameForUserAgent={`Karas/${open!.secret}`}
+                onShouldStartLoadWithRequest={mayGo}
+                onNavigationStateChange={heard}
+                onLoad={({ nativeEvent }) => {
+                  if (!showsError.current) {
+                    setFailed(undefined)
+                    markup.loaded(nativeEvent.url)
+                  }
+                }}
+                onMessage={({ nativeEvent }) => markup.heard(nativeEvent.data)}
+                onError={({ nativeEvent }) =>
+                  fail(
+                    open!.silent
+                      ? tr('Nothing is listening there anymore. Is the server still running?', '那里已经没有程序在监听了，服务还在运行吗？')
+                      : tr(`The page didn't load (${nativeEvent.description}).`, `页面没有加载出来（${nativeEvent.description}）。`)
+                  )
                 }
-              }}
-              onContentProcessDidTerminate={() => web.current?.reload()}
-              onRenderProcessGone={() => fail(tr('The page took too much memory and was closed.', '页面占用内存太多，已被关闭。'))}
-              renderError={() => <View />}
-              injectedJavaScriptBeforeContentLoaded={width === 'desktop' ? widen(width, screen) : undefined}
-              setSupportMultipleWindows={false}
-              geolocationEnabled={false}
-              mediaCapturePermissionGrantType="deny"
-              allowsInlineMediaPlayback
-              allowsBackForwardNavigationGestures
-            />
-          </View>
+                onHttpError={({ nativeEvent }) => {
+                  if ('file' in page && nativeEvent.statusCode === 404) {
+                    fail(tr('This file isn’t there anymore.', '这个文件已经不在了。'))
+                  }
+                }}
+                onContentProcessDidTerminate={() => web.current?.reload()}
+                onRenderProcessGone={() => fail(tr('The page took too much memory and was closed.', '页面占用内存太多，已被关闭。'))}
+                renderError={() => <View />}
+                injectedJavaScriptBeforeContentLoaded={width === 'desktop' ? widen(width, screen) : undefined}
+                setSupportMultipleWindows={false}
+                geolocationEnabled={false}
+                mediaCapturePermissionGrantType="deny"
+                allowsInlineMediaPlayback
+                allowsBackForwardNavigationGestures
+              />
+            </View>
+          </GestureDetector>
         )}
+        {marking && <MarkupOver markup={markup} />}
         {cover}
       </View>
       {lost && (
@@ -357,7 +382,7 @@ function Shown({ computer, session, id, page }: {
           )}
         </View>
       )}
-      {open?.asks !== undefined && !lost && failed === undefined && (
+      {open?.asks !== undefined && !lost && !marking && failed === undefined && (
         <View style={s.strip} accessibilityLiveRegion="polite">
           <Text style={s.stripText} numberOfLines={2}>
             {tr(`The page also needs localhost:${open.asks}`, `页面还需要 localhost:${open.asks}`)}
@@ -385,25 +410,44 @@ function Shown({ computer, session, id, page }: {
           </Press>
         </View>
       )}
-      <View style={[s.bar, { paddingBottom: insets.bottom + 6 }]}>
-        <Tool icon="X" label={tr('Close the page', '关闭页面')} onPress={() => nav.goBack()} />
-        <Tool icon="ChevronLeft" label={tr('Back', '后退')} onPress={back} disabled={!now?.canGoBack} />
-        <Press
-          style={s.address}
-          onPress={() => session && openPages(computer, session, name)}
-          accessibilityLabel={tr(`Address: ${name}`, `地址：${name}`)}
-        >
-          <Text style={s.addressText} numberOfLines={1} ellipsizeMode="middle">
-            {name}
-          </Text>
-        </Press>
-        {now?.loading && state.at === 'open' && failed === undefined ? (
-          <Tool icon="Square" label={tr('Stop', '停止加载')} onPress={() => web.current?.stopLoading()} />
-        ) : (
-          <Tool icon="RefreshCw" label={tr('Reload', '重新加载')} onPress={retry} />
-        )}
-        <Tool icon="Ellipsis" label={tr('More', '更多')} onPress={more} />
-      </View>
+      {marking ? (
+        <MarkupPanel markup={markup} />
+      ) : (
+        <View style={s.bar}>
+          <Tool icon="X" label={tr('Close the page', '关闭页面')} onPress={() => nav.goBack()} />
+          <Tool icon="ChevronLeft" label={tr('Back', '后退')} onPress={back} disabled={!now?.canGoBack} />
+          <Press
+            style={s.address}
+            onPress={() => session && openPages(computer, session, address)}
+            accessibilityLabel={tr(`Address: ${address}`, `地址：${address}`)}
+          >
+            <Text style={s.addressText} numberOfLines={1} ellipsizeMode="middle">
+              {address}
+            </Text>
+          </Press>
+          {now?.loading && state.at === 'open' && failed === undefined ? (
+            <Tool icon="Square" label={tr('Stop', '停止加载')} onPress={() => web.current?.stopLoading()} />
+          ) : (
+            <Tool icon="RefreshCw" label={tr('Reload', '重新加载')} onPress={retry} />
+          )}
+          <Tool icon="Ellipsis" label={tr('More', '更多')} onPress={more} />
+          {!!session && (
+            <View>
+              <Tool
+                icon="Pencil"
+                label={tr('Mark up the page', '在页面上标注')}
+                onPress={() => markup.start(now?.url ?? '')}
+                disabled={!now || !!cover}
+              />
+              {markup.marks.length > 0 && (
+                <View style={s.count} pointerEvents="none">
+                  <Text style={s.countText}>{markup.marks.length}</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      )}
     </Animated.View>
   )
 }
@@ -458,7 +502,20 @@ const make = (t: Theme) =>
       borderTopColor: t.separator,
       backgroundColor: t.backdropBottom
     },
-    tool: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    tool: { width: 42, height: 44, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+    count: {
+      position: 'absolute',
+      top: 4,
+      right: 2,
+      minWidth: 16,
+      height: 16,
+      paddingHorizontal: 4,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: t.actionFill
+    },
+    countText: { fontSize: 10.5, lineHeight: 14, fontWeight: '600', color: t.onActionFill },
     address: {
       flex: 1,
       height: 40,

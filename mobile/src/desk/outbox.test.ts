@@ -5,7 +5,9 @@ import { acceptRemoteStreams, createRemoteStreams } from '../link/streams'
 const disk = new Map<string, string>()
 vi.mock('../disk', () => ({
   load: (name: string) => (disk.has(name) ? JSON.parse(disk.get(name)!) : undefined),
-  keep: (name: string, value: unknown) => void disk.set(name, JSON.stringify(value))
+  keep: (name: string, value: unknown) => void disk.set(name, JSON.stringify(value)),
+  forget: (name: string) => void disk.delete(name),
+  shotNow: (uri: string) => uri.replace('/old/', '/new/')
 }))
 vi.mock('expo-crypto', () => ({
   randomUUID: () => crypto.randomUUID(),
@@ -140,4 +142,62 @@ it('gives a message back that the computer refuses', async () => {
   mac.answer({ error: 'this session is over' })
   await settled()
   expect(back.mock.calls[0]![0].text).toBe('again')
+})
+
+// Marks are imported after `open`, which starts all modules anew: before it they would be another app's.
+it('has marks go with their message, and has them back if the computer refuses it', async () => {
+  const app = await open()
+  const { marksOf, setMarks } = await import('./markup')
+  const mac = app.connect(true)
+  const mark = (id: string) => ({ id }) as never
+  const ids = (): string[] => marksOf('mac/t1').map(({ id }) => id)
+  const send = async (): Promise<void> => {
+    app.sendMessage(mac.computer, 't1', 'Notes', [], 'mac/t1')
+    await settled()
+  }
+  setMarks('mac/t1', [mark('a'), mark('b')])
+  await send()
+  expect(ids()).toEqual([])
+  setMarks('mac/t1', [mark('c')])
+  mac.answer({ error: 'this session is over' })
+  await settled()
+  expect(ids()).toEqual(['a', 'b', 'c'])
+  // They are what was written, so nothing is left in the composer.
+  expect(app.draftOf('mac/t1')).toBe('')
+
+  await send()
+  // Nothing is lost with the connection.
+  mac.cut()
+  await settled()
+  expect([ids(), app.leaving('mac', 't1').length]).toEqual([[], 1])
+  mac.plug()
+  app.sendRest(mac.computer)
+  await settled()
+  mac.answer({ ok: { taken: true } })
+  await settled()
+  app.settle('mac', 't1', { held: false, items: [], done: app.leaving('mac', 't1').map(({ id }) => id) })
+  expect(ids()).toEqual([])
+  expect(disk.has('marks')).toBe(false)
+})
+
+it('knows which marks went with which message, also after the app was closed', async () => {
+  const app = await open()
+  const { marksOf, setMarks } = await import('./markup')
+  const mac = app.connect(true)
+  const mark = (id: string) => ({ id, shot: { uri: `/old/${id}.jpg`, width: 1, height: 1 } }) as never
+  for (const id of ['a', 'b']) {
+    setMarks('mac/t1', [mark(id)])
+    app.sendMessage(mac.computer, 't1', id, [], 'mac/t1')
+    await settled()
+  }
+  const [first] = app.leaving('mac', 't1')
+  app.settle('mac', 't1', { held: false, items: [], done: [first!.id] })
+  // The answer is to the second.
+  mac.answer({ error: 'this session is over' })
+  await settled()
+  expect(marksOf('mac/t1').map(({ id }) => id)).toEqual(['b'])
+
+  await open()
+  const again = await import('./markup')
+  expect(again.marksOf('mac/t1').map(({ shot }) => shot!.uri)).toEqual(['/new/b.jpg'])
 })
