@@ -84,6 +84,13 @@ mod imp {
         tile.setBadgeLabel(label.map(|label| NSString::from_str(&label)).as_deref());
     }
 
+    /// Hides Karas as ⌘H does in other apps, so whatever leads to an app brings its window back.
+    pub fn hide_app() {
+        if let Some(mtm) = MainThreadMarker::new() {
+            NSApplication::sharedApplication(mtm).hide(None);
+        }
+    }
+
     thread_local! {
         static MENU_IS_OPEN: Cell<bool> = const { Cell::new(false) };
         static MENU_CLOSED: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -127,13 +134,16 @@ mod imp {
     pub fn install_dock_and_tray_icons() {}
     pub fn open_external_path(_path: &str) {}
     pub fn set_dock_badge(_count: usize) {}
+    pub fn hide_app() {}
     pub fn watch_menus() {}
     pub fn copy_signs() -> Option<super::CopySigns> {
         None
     }
 }
 
-pub use imp::{install_dock_and_tray_icons, open_external_path, set_dock_badge, watch_menus};
+pub use imp::{
+    hide_app, install_dock_and_tray_icons, open_external_path, set_dock_badge, watch_menus,
+};
 
 /// What tells who asked for a copy.
 #[derive(Clone, Copy)]
