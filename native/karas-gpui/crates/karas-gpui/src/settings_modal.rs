@@ -28,7 +28,7 @@ use crate::backdrop::paint_around;
 use crate::background::{Drag, Laid};
 use crate::mark::Key;
 use crate::command::{COMMANDS, Command};
-use crate::components::{KarasTextInput, svg_icon};
+use crate::components::{KarasTextInput, floating, menu_row, svg_icon};
 use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled, scrolled};
 use crate::mascot::corner;
 use crate::motion::{
@@ -243,9 +243,7 @@ pub fn settings_group(th: KarasTheme) -> Div {
     div()
         .w_full()
         .rounded(px(10.0))
-        .bg(th.card)
-        .border_1()
-        .border_color(with_alpha(th.border, 0.65))
+        .bg(th.group_bg())
         .flex()
         .flex_col()
         .overflow_hidden()
@@ -519,8 +517,6 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(8.0))
-        .border_b_1()
-        .border_color(with_alpha(th.border, 0.6))
         .when(p.page != SettingsPage::Home, |d| {
             let nav = on_back.clone();
             let parent = p.page.parent();
@@ -560,14 +556,8 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
                 .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
         );
 
-    let card = div()
-        .key("settings-modal-card")
+    let card = floating(div().key("settings-modal-card"), 16.0, th)
         .max_h(px(640.0))
-        .rounded(px(14.0))
-        .bg(th.popover)
-        .border_1()
-        .border_color(th.border)
-        .shadow_lg()
         .flex()
         .flex_col()
         .overflow_hidden()
@@ -2524,8 +2514,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
     let mut rows = div()
         .p(px(4.0))
         .rounded(px(10.0))
-        .border_1()
-        .border_color(th.border)
+        .bg(th.group_bg())
         .flex()
         .flex_col();
     for (i, agent) in p.agents.iter().enumerate() {
@@ -2653,14 +2642,8 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
         .on_click(move |_, _, _| on_cancel_bg())
         .child(modal_card_glide(
             "close-session-glide",
-            div()
-                .key("close-session-card")
+            floating(div().key("close-session-card"), 16.0, th)
                 .w(px(360.0))
-                .rounded(px(14.0))
-                .bg(th.popover)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
                 .p(px(18.0))
                 .flex()
                 .flex_col()
@@ -2782,8 +2765,15 @@ pub fn filter_palette_items<'a>(items: &'a [PaletteItem], query: &str) -> Vec<&'
     scored.into_iter().take(24).map(|(_, _, it)| it).collect()
 }
 
+/// Where the item at `idx` is among the rows of the palette, which heads each category.
+pub fn palette_row(items: &[&PaletteItem], idx: usize) -> usize {
+    let heads = items[..=idx].chunk_by(|a, b| a.category == b.category).count();
+    if idx == 0 { 0 } else { idx + heads }
+}
+
 pub struct CommandPaletteProps<'a> {
     pub input: Entity<KarasTextInput>,
+    pub scroll: gpui::ScrollHandle,
     pub items: &'a [&'a PaletteItem],
     pub selected_idx: usize,
     pub theme: KarasTheme,
@@ -2821,7 +2811,8 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                 last_cat = item.category;
                 rows.push(
                     div()
-                        .px(px(10.0))
+                        .flex_shrink_0()
+                        .px(px(9.0))
                         .pt(px(if idx == 0 { 4.0 } else { 9.0 }))
                         .pb(px(3.0))
                         .text_size(px(10.5))
@@ -2835,23 +2826,8 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
             let act = item.action.clone();
             let cb = p.on_pick.clone();
             rows.push(
-                div()
-                    .key(SharedString::from(format!("pal-item-{idx}-{}", item.id)))
-                    .h(px(34.0))
-                    .px(px(10.0))
-                    .rounded(px(8.0))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(10.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .bg(if active {
-                        th.selected
-                    } else {
-                        hsla(0.0, 0.0, 0.0, 0.0)
-                    })
-                    .hover(move |s| s.bg(th.hover))
-                    .active(|s| s.opacity(0.74))
+                menu_row(SharedString::from(format!("pal-item-{idx}-{}", item.id)), active, th)
+                    .flex_shrink_0()
                     .on_click(move |_, _, _| cb(act.clone()))
                     .child(
                         div()
@@ -2869,17 +2845,6 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                                 div()
                                     .min_w_0()
                                     .flex_shrink(1.0)
-                                    .text_size(px(12.5))
-                                    .font_weight(if active {
-                                        FontWeight::MEDIUM
-                                    } else {
-                                        FontWeight::NORMAL
-                                    })
-                                    .text_color(if active {
-                                        th.fg
-                                    } else {
-                                        with_alpha(th.fg, 0.86)
-                                    })
                                     .overflow_hidden()
                                     .text_ellipsis()
                                     .whitespace_nowrap()
@@ -2918,15 +2883,9 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
         }
     }
 
-    let card = div()
-        .key("command-palette-card")
+    let card = floating(div().key("command-palette-card"), 16.0, th)
         .w(px(540.0))
-        .max_h(px(440.0))
-        .rounded(px(14.0))
-        .bg(th.popover)
-        .border_1()
-        .border_color(with_alpha(th.border, 0.95))
-        .shadow_lg()
+        .max_h(px(480.0))
         .flex()
         .flex_col()
         .overflow_hidden()
@@ -2957,6 +2916,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
         .child(
             div()
                 .id("palette-list-scroll")
+                .track_scroll(&p.scroll)
                 .flex_1()
                 .min_h_0()
                 .p(px(6.0))

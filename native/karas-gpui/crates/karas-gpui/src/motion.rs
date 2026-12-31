@@ -363,7 +363,7 @@ pub fn spring_width(
 /// it is folded away, and what is between on the way. All that moves with one side has to use this
 /// to stay in step.
 pub fn with_fold<E: IntoElement + 'static>(
-    id: &'static str,
+    id: impl Into<ElementId>,
     open: bool,
     el: E,
     place: impl Fn(E, f32) -> E + 'static,

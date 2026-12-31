@@ -180,6 +180,7 @@ pub struct KarasApp {
     chat_find_open: bool,
     chat_find_idx: usize,
     palette_idx: usize,
+    palette_scroll: gpui::ScrollHandle,
     copied_msg_id: Option<String>,
     /// The messages that wait for their sessions, which phones change, too.
     outbox: Outbox,
@@ -493,6 +494,7 @@ impl KarasApp {
         let sub_palette = cx.subscribe_in(&palette_input, window, |this, _, ev, window, cx| match ev {
             InputEvent::Changed(_) => {
                 this.palette_idx = 0;
+                this.palette_scroll.set_offset(Default::default());
                 cx.notify();
             }
             InputEvent::HistoryPrev => this.step_palette(-1, cx),
@@ -620,6 +622,7 @@ impl KarasApp {
             chat_find_open: false,
             chat_find_idx: 0,
             palette_idx: 0,
+            palette_scroll: gpui::ScrollHandle::new(),
             copied_msg_id: None,
             outbox,
             queue_edits: HashMap::new(),

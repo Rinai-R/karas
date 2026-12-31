@@ -26,7 +26,9 @@ use crate::app::exits::Exits;
 use crate::app::updates::Update;
 use crate::mark::Key;
 use crate::command::Command;
-use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
+use crate::components::{
+    KarasTextInput, agent_mark, danger_menu_row, floating, menu_row, menu_sep, status_dot, svg_icon,
+};
 use crate::glide::{GlideList, ListOrigin};
 use crate::image_cache::load_data_url_image;
 use crate::mascot::{corner, render_mascot};
@@ -486,32 +488,10 @@ fn popover_menu_row(
     checked: bool,
     th: KarasTheme,
 ) -> gpui::Stateful<Div> {
-    div()
-        .key(id)
-        .h(px(28.0))
-        .px(px(8.0))
-        .rounded(px(6.0))
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(8.0))
-        .cursor(CursorStyle::PointingHand)
-        .hover(move |s| s.bg(th.hover))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(7.0))
-                .child(svg_icon(icon, 13.0, th.muted_fg))
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(th.fg)
-                        .whitespace_nowrap()
-                        .child(label.into()),
-                ),
-        )
-        .when(checked, |d| d.child(svg_icon("icons/check.svg", 12.0, th.primary)))
+    menu_row(id, false, th)
+        .child(svg_icon(icon, 14.0, th.muted_fg))
+        .child(div().flex_1().min_w_0().truncate().child(label.into()))
+        .when(checked, |d| d.child(svg_icon("icons/check.svg", 12.5, th.primary)))
 }
 
 pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
@@ -1618,28 +1598,24 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let on_move_out = data.cb.on_move_pane.clone();
         let pid_out = pane.id.clone();
 
-        let left = (cx_pos - 12.0).clamp(8.0, (width - 196.0).max(8.0));
+        let left = (cx_pos - 12.0).clamp(8.0, (width - 220.0).max(8.0));
         // Before anything was finished there is nothing to have read.
         let can_be_unread = pane.turns > 0 || is_unread;
-        let menu_h = 112.0
-            + if can_be_named { 29.0 } else { 0.0 }
-            + if can_be_unread { 29.0 } else { 0.0 }
-            + if pane.cwd.is_empty() { 0.0 } else { 37.0 }
-            + if folder_here.is_some() { 29.0 } else { 0.0 }
-            + if bot_rows.is_empty() { 0.0 } else { 34.0 + 28.0 * bot_rows.len().min(5) as f32 }
-            + if owned { 29.0 } else { 0.0 };
-        let top = (cy_pos - 8.0).min(data.viewport_h - menu_h - 8.0).max(48.0);
-        let card = div()
-            .key("sb-ctx-popover")
+        let menu_h = 116.0
+            + if can_be_named { 31.0 } else { 0.0 }
+            + if can_be_unread { 31.0 } else { 0.0 }
+            + if pane.cwd.is_empty() { 0.0 } else { 41.0 }
+            + if folder_here.is_some() { 31.0 } else { 0.0 }
+            + if bot_rows.is_empty() { 0.0 } else { 36.0 + 30.0 * bot_rows.len().min(5) as f32 }
+            + if owned { 31.0 } else { 0.0 };
+        // The sidebar cuts off what is below it, and has a gap above and below.
+        let room = data.viewport_h - 2.0 * (data.cfg.pane_gap as f32).min(16.0);
+        let top = (cy_pos - 8.0).min(room - menu_h - 8.0).max(48.0);
+        let card = floating(div().key("sb-ctx-popover"), 12.0, th)
             .occlude()
             .on_scroll(|_, _, cx| cx.stop_propagation())
-            .w(px(190.0))
+            .w(px(214.0))
             .p(px(5.0))
-            .rounded(px(10.0))
-            .bg(th.popover)
-            .border_1()
-            .border_color(with_alpha(th.border, 0.85))
-            .shadow_lg()
             .flex()
             .flex_col()
             .gap(px(1.0))
@@ -1701,13 +1677,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .on_click(move |_, _, _| on_mute(pid_mute.clone())),
             )
             .when(!cwd_copy.is_empty(), |d| {
-                d.child(
-                    div()
-                        .h(px(1.0))
-                        .my(px(3.0))
-                        .mx(px(4.0))
-                        .bg(with_alpha(th.divider, 0.65)),
-                )
+                d.child(menu_sep(th))
                 .children(folder_here.map(|folder| {
                     popover_menu_row(
                         "sb-ctx-reveal",
@@ -1730,16 +1700,10 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 )
             })
             .when(!bot_rows.is_empty(), |d| {
-                d.child(
-                    div()
-                        .h(px(1.0))
-                        .my(px(3.0))
-                        .mx(px(4.0))
-                        .bg(with_alpha(th.divider, 0.65)),
-                )
+                d.child(menu_sep(th))
                 .child(
                     div()
-                        .px(px(8.0))
+                        .px(px(9.0))
                         .pt(px(3.0))
                         .pb(px(3.0))
                         .text_size(px(11.0))
@@ -1749,7 +1713,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .child(
                     div()
                         .key("sb-ctx-bots")
-                        .max_h(px(140.0))
+                        .max_h(px(150.0))
                         .overflow_y_scroll()
                         .flex()
                         .flex_col()
@@ -1768,32 +1732,12 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .on_click(move |_, _, _| on_move_out(pid_out.clone(), None)),
                 )
             })
+            .child(menu_sep(th))
             .child(
-                div()
-                    .h(px(1.0))
-                    .my(px(3.0))
-                    .mx(px(4.0))
-                    .bg(with_alpha(th.divider, 0.65)),
-            )
-            .child(
-                div()
-                    .key("sb-ctx-close")
-                    .h(px(28.0))
-                    .px(px(8.0))
-                    .rounded(px(6.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(7.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.bg(with_alpha(th.danger, 0.14)))
+                danger_menu_row("sb-ctx-close", th)
                     .on_click(move |_, _, _| on_close(pid_close.clone()))
-                    .child(svg_icon("icons/x.svg", 13.0, th.danger))
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(th.danger)
-                            .child(tr(lang, "Close session", "关闭会话")),
-                    ),
+                    .child(svg_icon("icons/x.svg", 14.0, th.danger))
+                    .child(tr(lang, "Close session", "关闭会话")),
             );
         div()
             .absolute()

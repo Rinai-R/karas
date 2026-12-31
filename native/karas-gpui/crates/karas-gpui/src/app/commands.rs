@@ -12,7 +12,9 @@ use crate::chat_view::ActiveSurface;
 use crate::command::{COMMANDS, Command};
 use crate::files_panel::InspectorTab;
 use crate::macos_chrome::open_external_path;
-use crate::settings_modal::{PaletteAction, PaletteItem, SettingsPage, filter_palette_items};
+use crate::settings_modal::{
+    PaletteAction, PaletteItem, SettingsPage, filter_palette_items, palette_row,
+};
 use crate::sidebar::{ordered_quick_jump_panes, pane_needs_attention};
 
 impl KarasApp {
@@ -348,6 +350,7 @@ impl KarasApp {
         }
         self.active_modal = ActiveModal::CommandPalette;
         self.palette_idx = 0;
+        self.palette_scroll.set_offset(Default::default());
         self.palette_input.update(cx, |i, cx| i.clear(cx));
         let fh = self.palette_input.read(cx).focus_handle(cx);
         window.focus(&fh, cx);
@@ -355,10 +358,11 @@ impl KarasApp {
 
     pub(super) fn step_palette(&mut self, by: isize, cx: &mut Context<Self>) {
         let all = self.build_palette_items();
-        let count = filter_palette_items(&all, self.palette_input.read(cx).text()).len();
-        if count > 0 {
+        let found = filter_palette_items(&all, self.palette_input.read(cx).text());
+        if !found.is_empty() {
             self.palette_idx =
-                (self.palette_idx as isize + by).rem_euclid(count as isize) as usize;
+                (self.palette_idx as isize + by).rem_euclid(found.len() as isize) as usize;
+            self.palette_scroll.scroll_to_item(palette_row(&found, self.palette_idx));
             cx.notify();
         }
     }

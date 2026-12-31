@@ -424,6 +424,7 @@ impl KarasApp {
                 let (e_p, a_p) = (e.clone(), acx.clone());
                 Some(render_command_palette_modal(CommandPaletteProps {
                     input: self.palette_input.clone(),
+                    scroll: self.palette_scroll.clone(),
                     items: &filtered,
                     selected_idx: self.palette_idx,
                     theme: th,

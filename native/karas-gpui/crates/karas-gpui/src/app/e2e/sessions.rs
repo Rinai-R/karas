@@ -1,5 +1,7 @@
+use karas_core::outbox::Queued;
 use serde_json::json;
 
+use super::exits::{assert_glides, step};
 use super::*;
 
 /// Two sessions someone started in terminals of their own, each in its folder.
@@ -561,6 +563,256 @@ fn workspaces_filter_the_chats_and_take_sessions_from_outside() {
         karas(&["add", "Release", "t1"]);
         t.click("sb-ws-chip-Release");
         t.until("only what was put in it", |t| t.row("t1").is_some() && t.row("t2").is_none());
+    });
+}
+
+#[test]
+fn an_empty_session_has_its_composer_in_the_middle_until_something_is_sent() {
+    let one = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+    };
+    e2e(one, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        t.run(900);
+        let window = t.bounds("karas-root-window");
+        let card = t.bounds("composer-card");
+        assert!((card.center().y - window.center().y).abs() < px(80.0), "{card:?}");
+        assert!(card.size.width < px(700.0), "{card:?}");
+
+        // Its menus have room there too.
+        t.click("cmp-model-btn");
+        let menu = t.bounds("composer-model-popover");
+        t.run(400);
+        assert!(menu.top() > px(50.0) && menu.bottom() <= card.top(), "{menu:?}");
+        t.click("cmp-model-btn");
+        t.until("a second press to close it", |t| !t.sees("composer-model-popover"));
+
+        t.click("composer-input");
+        t.type_text("Hello");
+        t.keys("enter");
+        t.until("the composer at the bottom", |t| {
+            t.find("composer-card").is_some_and(|card| card.bottom() > window.bottom() - px(60.0))
+        });
+    });
+}
+
+/// Does `act`, and watches the composer go where it belongs then, frame by frame.
+#[track_caller]
+fn assert_composer_glides(t: &mut E2e, what: &str, act: impl FnOnce(&mut E2e)) {
+    let edges = |t: &mut E2e| {
+        let card = t.find("composer-card").expect("the composer is never gone");
+        (f64::from(card.bottom()), f64::from(card.size.width))
+    };
+    let mut seen = vec![edges(t)];
+    act(t);
+    seen.push(edges(t));
+    for _ in 0..90 {
+        step(t, 10);
+        // What the core tells comes in on the way.
+        std::thread::sleep(Duration::from_millis(3));
+        seen.push(edges(t));
+    }
+    let (bottoms, widths): (Vec<_>, Vec<_>) = seen.into_iter().unzip();
+    assert_glides(&bottoms, &format!("{what}: the bottom"));
+    assert_glides(&widths, &format!("{what}: the width"));
+}
+
+fn give_file(t: &mut E2e, name: &str) {
+    let file = t.home.join(name);
+    std::fs::write(&file, "text").unwrap();
+    t.app(|app, cx| app.attach_files(vec![file], cx));
+    t.until("the file", |t| t.app(|app, _| app.attachments.iter().any(|a| a.name == name)));
+}
+
+fn attached(t: &mut E2e) -> Vec<String> {
+    t.app(|app, _| app.attachments.iter().map(|a| a.name.clone()).collect())
+}
+
+fn waiting(t: &mut E2e) -> Vec<String> {
+    t.app(|app, _| app.queue_view().waiting.into_iter().map(|q| q.text).collect())
+}
+
+#[test]
+fn the_composer_glides_down_with_the_first_message() {
+    let two = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+        core.add_session("omp", "beta");
+    };
+    e2e(two, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        t.run(700);
+        t.click("composer-input");
+        t.type_text("Hello");
+        assert_composer_glides(t, "sent", |t| t.keys("enter"));
+        t.until_text("Hello");
+
+        // The same for one with a file, and for what is typed on the way.
+        t.open_session("t2");
+        t.bounds("empty-title");
+        t.run(700);
+        give_file(t, "plan.txt");
+        t.click("composer-input");
+        t.type_text("Read it");
+        t.run(300);
+        assert_composer_glides(t, "sent with a file", |t| {
+            t.keys("enter");
+            t.type_text("Next");
+        });
+        assert_eq!((typed(t).as_str(), attached(t).len()), ("Next", 0));
+        t.core.reply("t2", "Read.");
+        t.until_text("Read.");
+        assert_eq!(typed(t), "Next");
+    });
+}
+
+#[test]
+fn a_first_message_from_a_phone_leaves_what_is_in_the_composer() {
+    let one = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+    };
+    e2e(one, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        give_file(t, "draft.txt");
+        t.click("composer-input");
+        t.type_text("a draft");
+        t.run(700);
+        assert_composer_glides(t, "sent by a phone", |t| {
+            t.app(|app, _| {
+                for text in ["one", "two"] {
+                    app.outbox.post("t1", Queued::new(text.into(), Vec::new())).unwrap();
+                }
+            });
+            t.until("the first to go", |t| t.core.calls("terminal.send").len() == 1);
+        });
+        t.until("the other to wait", |t| waiting(t) == ["two"]);
+        assert_eq!(typed(t), "a draft");
+        assert_eq!(attached(t), ["draft.txt"]);
+        assert_eq!(t.all("att-chip-").len(), 1);
+        t.shot("after");
+
+        t.core.reply("t1", "Did one.");
+        t.until("the other to go", |t| waiting(t).is_empty());
+        assert_eq!((typed(t).as_str(), attached(t).len()), ("a draft", 1));
+    });
+}
+
+#[test]
+fn the_composer_comes_back_with_a_first_message_that_was_not_sent() {
+    let one = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+    };
+    e2e(one, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        give_file(t, "plan.txt");
+        t.core.fail_next("terminal.send", "it is gone");
+        t.click("composer-input");
+        t.type_text("Hello");
+        t.keys("enter");
+        t.until("the message back", |t| typed(t) == "Hello");
+        t.run(900);
+        assert_eq!(attached(t), ["plan.txt"]);
+        let (card, window) = (t.bounds("composer-card"), t.bounds("karas-root-window"));
+        assert!((card.center().y - window.center().y).abs() < px(110.0), "{card:?}");
+    });
+}
+
+#[test]
+fn the_composer_glides_down_while_a_bot_starts() {
+    e2e(two_sessions, |t| {
+        let bot = add_bot(t);
+        t.click(&format!("sb-bot-{bot}"));
+        t.bounds("empty-title");
+        t.run(900);
+        t.click("composer-input");
+        t.type_text("Hello");
+        assert_composer_glides(t, "sent to a bot", |t| t.keys("enter"));
+        t.until("its session", |t| t.is_open("t3"));
+        t.until_text("Hello");
+    });
+}
+
+#[test]
+fn everything_offered_while_typing_is_in_sight() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        for n in 0..9 {
+            std::fs::write(t.home.join(format!("alpha/note{n}.md")), "").unwrap();
+        }
+        t.click("composer-input");
+        for (typed, row, count) in [("/", "slash-cmd-", 9), ("@note", "file-mention-", 8)] {
+            t.type_text(typed);
+            t.bounds(&format!("{row}0"));
+            t.run(500);
+            for n in 0..count {
+                let height = t.bounds(&format!("{row}{n}")).size.height;
+                assert!(height > px(29.0), "{row}{n} is cut off: {height:?}");
+            }
+            t.keys("cmd-a backspace");
+        }
+    });
+}
+
+#[test]
+fn the_menu_of_a_session_far_down_is_whole() {
+    let many = |core: &FakeCore| {
+        for _ in 0..22 {
+            let address = core.add_session("omp", "alpha");
+            core.set(&address, "turn", json!(1));
+        }
+    };
+    e2e(many, |t| {
+        add_bot(t);
+        t.run(600);
+        let window = t.bounds("karas-root-window");
+        let rows = t.all("sb-pane-hc:").into_iter().filter_map(|id| Some((t.find(&id)?.center(), id)));
+        let low = rows.filter(|(at, _)| at.y < window.bottom() - px(70.0));
+        let (_, last) = low.max_by(|(a, _), (b, _)| a.y.partial_cmp(&b.y).unwrap()).unwrap();
+        t.hover(&last);
+        t.press(MouseButton::Right, 1);
+        t.release(MouseButton::Right, 1);
+        t.bounds("sb-ctx-popover");
+        t.run(500);
+        let (menu, close) = (t.bounds("sb-ctx-popover"), t.bounds("sb-ctx-close"));
+        // What is cut off doesn't count, so the room below the last row would be gone.
+        assert!(menu.bottom() - close.bottom() > px(4.0), "{menu:?} {close:?}");
+    });
+}
+
+#[test]
+fn a_press_elsewhere_closes_the_menus_of_the_composer() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        t.until_text("First answer.");
+        for (button, menu) in [
+            ("cmp-model-btn", "composer-model-popover"),
+            ("cmp-effort-btn", "composer-effort-popover"),
+        ] {
+            t.click(button);
+            t.bounds(menu);
+            let words = t.text_bounds("First answer.").center();
+            t.click_at(words);
+            t.until("the menu to close", |t| !t.sees(menu));
+        }
+    });
+}
+
+#[test]
+fn the_palette_keeps_what_the_arrows_pick_in_sight() {
+    e2e(two_sessions, |t| {
+        t.keys("cmd-shift-p");
+        t.until("its entries", |t| !t.all("pal-item-0-").is_empty());
+        t.run(400);
+        let first = t.all("pal-item-0-").pop().unwrap();
+        let last = t.all("pal-item-23-").pop().unwrap();
+        assert!(t.sees(&first) && !t.sees(&last));
+        t.keys("up");
+        t.until("the last one", |t| t.sees(&last) && !t.sees(&first));
+        t.keys("down");
+        t.until("the first one again", |t| t.sees(&first) && !t.sees(&last));
     });
 }
 
