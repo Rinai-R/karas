@@ -76,6 +76,12 @@ struct Screen {
     viewers: Vec<UnixStream>,
     /// The size of each viewer that types, the last active one last. The terminal has that one's.
     typists: Vec<(u64, (u16, u16))>,
+    /// How often a viewer has come for the size, other than the other window.
+    claims: usize,
+    /// The other window gets the size back at once.
+    kept: bool,
+    /// How long the core takes to hear of a new size.
+    resize_takes: Duration,
     /// What the first paint has at its end, as from a core that sends pictures again.
     replayed: Vec<u8>,
 }
@@ -91,6 +97,10 @@ impl Screen {
         let before = self.typists.iter().position(|(id, _)| *id == viewer);
         let before = before.map(|at| self.typists.remove(at).1);
         self.typists.extend(size.or(before).map(|size| (viewer, size)));
+        self.claims += usize::from(viewer != 0);
+        if self.kept {
+            self.typists.sort_by_key(|(id, _)| *id == 0);
+        }
         self.follow();
     }
 
@@ -489,6 +499,21 @@ impl FakeCore {
         }
     }
 
+    /// From now on nobody gets the size from the other window.
+    pub fn other_window_keeps(&self, address: &str) {
+        self.0.lock().screens.get_mut(address).unwrap().kept = true;
+    }
+
+    /// How often the size was asked for, by attaching, resizing, typing or coming to the terminal.
+    pub fn size_claims(&self, address: &str) -> usize {
+        self.0.lock().screens[address].claims
+    }
+
+    /// As over a slow line.
+    pub fn resize_takes(&self, address: &str, time: Duration) {
+        self.0.lock().screens.get_mut(address).unwrap().resize_takes = time;
+    }
+
     /// Another window tells the program its size, whether the terminal has that or not.
     pub fn other_window_reports(&self, address: &str, cols: u16, rows: u16) {
         let report = format!("\x1b[48;{rows};{cols};1;1t");
@@ -624,6 +649,10 @@ impl FakeCore {
                     if writer.write_all(&encode_frame(CHANNEL, FRAME_DATA, b"")).is_err() {
                         return;
                     }
+                }
+                if frame.frame_type == FRAME_RESIZE {
+                    let time = self.0.lock().screens[address].resize_takes;
+                    std::thread::sleep(time);
                 }
                 let mut state = self.0.lock();
                 let screen = state.screens.get_mut(address).unwrap();

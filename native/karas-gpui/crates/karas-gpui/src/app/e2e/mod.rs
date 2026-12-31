@@ -44,6 +44,7 @@ mod shown_pictures;
 mod steps;
 mod terminal;
 mod terminal_pictures;
+mod terminal_size;
 mod topics;
 mod triggers;
 mod viewer;
