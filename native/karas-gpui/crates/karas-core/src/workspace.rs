@@ -81,6 +81,10 @@ pub struct KarasProfileSession {
     pub workspace: String,
     pub owner: String,
     pub home: bool,
+    /// A trigger woke the bot in it: it is the bot itself, not one of its workers, though it isn't
+    /// its main session.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub woken: bool,
     pub agent: String,
     pub model: String,
     pub effort: String,
@@ -188,12 +192,22 @@ impl KarasWorkspaceFile {
         self.bots.iter().find(|b| !address.is_empty() && self.homes_of(&b.id).contains(&address))
     }
 
+    /// The bot that is at work itself at `address`, in its main session or because a trigger woke it.
+    pub fn bot_itself_at(&self, address: &str) -> Option<&KarasBot> {
+        self.bot_at(address).or_else(|| {
+            let woken = self.sessions.iter().find(|s| {
+                s.woken && s.address.strip_prefix("hc:").unwrap_or(&s.address) == address
+            })?;
+            self.bots.iter().find(|b| b.id == woken.owner)
+        })
+    }
+
     /// Removes a bot. Its sessions stay, among the chats: without a bot they would show nowhere.
     pub fn remove_bot(&mut self, bot: &str) {
         self.bots.retain(|b| b.id != bot);
         for session in self.sessions.iter_mut().filter(|s| s.owner == bot) {
             session.owner.clear();
-            session.home = false;
+            (session.home, session.woken) = (false, false);
         }
     }
 
@@ -207,7 +221,7 @@ impl KarasWorkspaceFile {
         for s in &mut self.sessions {
             if s.address.strip_prefix("hc:").unwrap_or(&s.address) == bare {
                 s.owner = owner.to_string();
-                s.home = false;
+                (s.home, s.woken) = (false, false);
                 known = true;
             }
         }
@@ -619,6 +633,15 @@ mod tests {
         assert_eq!(workers(&wf), ["hc:box/t1"]);
         wf.assign_session("t2", "", "omp", Some("a"));
         assert_eq!(workers(&wf), ["hc:t2", "hc:box/t1"]);
+
+        // A session a trigger woke the bot in is the bot's own until the user puts it elsewhere.
+        let mut woken = KarasProfileSession::of_bot("a", "", false, "hc:t5");
+        woken.woken = true;
+        wf.sessions.push(woken);
+        let itself = |wf: &KarasWorkspaceFile, at: &str| wf.bot_itself_at(at).is_some();
+        assert!(itself(&wf, "t1") && itself(&wf, "t5") && !itself(&wf, "t2") && wf.bot_at("t5").is_none());
+        wf.assign_session("t5", "", "omp", Some("a"));
+        assert!(!itself(&wf, "t5"));
 
         // Without the bot they are all chats, not a missing bot's.
         wf.remove_bot("a");

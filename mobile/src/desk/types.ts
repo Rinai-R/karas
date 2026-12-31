@@ -90,8 +90,26 @@ export type Subagent = {
   ended: number | null
 }
 
-export type Item = { id: string; time: string } & (
-  | { kind: 'user'; text: string; images: number; sender: string }
+/** A picture of a conversation, which its computer gives for the id. */
+export type Picture = {
+  id: string
+  /** What stands for it in the text, if something does. */
+  src: string | null
+  /** Unknown if it can't be read. */
+  width: number | null
+  height: number | null
+}
+
+/** An older computer tells of no `pictures`. */
+export type Item = { id: string; time: string; pictures?: Picture[] } & (
+  | {
+      kind: 'user'
+      text: string
+      images: number
+      sender: string
+      /** Its session was started with it. An older computer doesn't tell it. */
+      task?: boolean
+    }
   | { kind: 'assistant' | 'notice' | 'error'; text: string }
   | { kind: 'thinking' }
   | {
@@ -115,7 +133,32 @@ export type StepDetail = {
   text?: string
   input?: Record<string, unknown>
   result?: string
+  /** The same without what stands for its pictures. An older computer doesn't tell it. */
+  said?: string | null
   diffs?: { path: string; text: string }[]
+}
+
+/** A message in the queue of a session, which the computer keeps. */
+export type Queued = {
+  id: string
+  /** `next`: it goes before its turn. `sent`: it isn't in the conversation yet. */
+  state: 'waiting' | 'next' | 'sending' | 'sent'
+  text: string
+  /** The names of its files. */
+  files: string[]
+  /** Why it wasn't sent when it was its turn, or what it waits for. */
+  why?: { en: string; zh: string } | null
+  edited?: 'computer' | 'phone' | null
+  /** It is more than its words, which only the computer can change. */
+  editable?: boolean
+}
+
+export type Queue = {
+  /** Nothing goes on until someone says so. */
+  held: boolean
+  items: Queued[]
+  /** The ids of those that were sent or removed last. */
+  done: string[]
 }
 
 export type ChatNews = {
@@ -131,6 +174,8 @@ export type ChatNews = {
   todos: { text: string; state: string }[] | null
   /** By what `sender` of an item says. An older computer doesn't tell them. */
   senders?: Record<string, Sender>
+  /** An older computer has none. */
+  queue?: Queue
   items: { start: number; from: number; items: Item[] } | null
 }
 

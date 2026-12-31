@@ -360,7 +360,7 @@ pub struct AgentStart {
     pub workspace: String,
     /// The topic it is a member's session in.
     pub topic: String,
-    /// The id of the bot whose main session it is.
+    /// The id of the bot that is at work itself in it, rather than a worker of its.
     pub bot: String,
     /// The domain it looks after for its bot.
     pub domain: String,
@@ -389,6 +389,8 @@ pub const LEFT_IN_INPUT: Trouble = Trouble(
      before you send it again",
     "智能体没有开始处理。内容可能还留在它终端的输入框里，重发前请先看一下",
 );
+
+pub(crate) const SESSION_OVER: Trouble = Trouble("this session is over", "这个会话已经结束");
 
 /// What herdr-core answered instead of a result.
 #[derive(Debug)]
@@ -459,7 +461,8 @@ impl HerdrClient {
         let bytes_read = read_bounded_line(&mut reader, &mut line, MAX_RPC_LINE_BYTES)
             .with_context(|| format!("herdr-core read failed for {method}"))?;
         if bytes_read == 0 {
-            bail!("herdr-core closed connection before answering {method}");
+            let said = format!("herdr-core closed connection before answering {method}");
+            return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, said).into());
         }
 
         let resp: Value = serde_json::from_slice(&line)
@@ -489,6 +492,13 @@ impl HerdrClient {
             bail!("a script on {machine} ended with {}: {err}", done["code"]);
         }
         Ok(written("stdout")?)
+    }
+
+    /// The session at `address` as it is right now.
+    pub(crate) fn session_at(&self, address: &str) -> Result<HerdrPane> {
+        let get = json!({ "terminal": address });
+        let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+        parse_terminal_pane(&record, None).context(SESSION_OVER)
     }
 
     /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.
@@ -621,7 +631,7 @@ impl HerdrClient {
         let mut argv = resume_argv(agent, &pane.session_id)
             .with_context(|| format!("{agent} isn't running in this session anymore"))?;
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
-        match workspace.bot_at(address) {
+        match workspace.bot_itself_at(address) {
             Some(bot) => argv.extend(self.told_args(agent, &bot.base_prompt, Role::Bot(&bot.id))?),
             None => argv.extend(hooks::live_args(agent)),
         }

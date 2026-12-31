@@ -21,7 +21,7 @@ cargo test -p karas-core -p karas-gpui      # test
 ./package-macos.sh dev                      # build dist/Karas Dev.app
 ```
 
-Every build except the packaged Karas is Karas Dev. It keeps its settings, bots, workspaces and drafts in `~/.config/karas-dev`, so both can be open at once. They show the same sessions. To give Karas Dev a `herdr-core` of its own, start it with `HC_SESSION=dev` and without `HC_TERMINAL_SOCKET`, which is set in Herdr's terminals.
+Every build except the packaged Karas is Karas Dev. It keeps its settings, bots, workspaces, drafts and waiting messages in `~/.config/karas-dev`, so both can be open at once. They show the same sessions. To give Karas Dev a `herdr-core` of its own, start it with `HC_SESSION=dev` and without `HC_TERMINAL_SOCKET`, which is set in Herdr's terminals.
 
 The app is not notarized. Built like this it is ad-hoc signed as well, and doesn't update itself: run `install` again and reopen Karas.
 
@@ -117,6 +117,20 @@ The bot writes there when you correct it, when it sends work back and when a pie
 - Nothing runs by itself: the memory only changes while a bot works, or when you change it.
 
 `Karas memory help` has the commands. In a terminal of your own, add `--bot <name>`.
+
+## Triggers
+
+A trigger wakes a bot at set times. They are in the bot's editor: every day, on weekdays, weekly, or repeatedly, with cron expressions and the finer points under Advanced.
+
+- They only fire while Karas is open. If it was closed or the Mac was asleep, the latest time is made up for if that is no more than 4 hours ago, or what you choose. Earlier ones are noted as missed.
+- A run starts a new session, listed under the bot, in the trigger's own folder and with its own prompt. It can go to the bot's main session instead, and waits there until that is free. The session you have open stays open.
+- Either way it is the bot itself, with its instructions and its memory. What a trigger says doesn't count as your word for a rule.
+- While the last run isn't over, the next one is left out, or waits if you prefer. A trigger runs 12 times an hour at most unless you change that, and all of them together 30 times.
+- Test shows what the bot would be told and starts nothing. Run now does start it.
+- The bot's row shows when it is woken next, or a red clock if the last run failed. If Karas ended while it was starting a run, that run is marked unsure and isn't started again by itself.
+- With Karas and Karas Dev open on the same `herdr-core`, only one fires its triggers. Karas goes before Karas Dev.
+
+They are kept in `triggers.json` beside `settings.jsonc`. [How triggers work](../../docs/triggers.md) has the design.
 
 ## Topics
 

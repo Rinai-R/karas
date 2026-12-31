@@ -7,6 +7,7 @@ use chrono::NaiveDate;
 use crate::briefing::news;
 use crate::memory::{Item, LONG_NOTE_CHARS, Lesson, Memory, Outcome, Why, clip, domain_name, key_of};
 use crate::transcript::{ChatItemKind, TranscriptLoad, TranscriptStore};
+use crate::triggers::EVENT_MARK;
 use crate::workspace::{KarasBot, load_workspace};
 use crate::workspace_cli::{current, live, own_terminal, workers_on};
 
@@ -84,7 +85,7 @@ struct At {
 fn at(named: Option<&str>) -> Result<At> {
     let file = load_workspace()?.0;
     let terminal = own_terminal();
-    let own = terminal.as_ref().and_then(|terminal| file.bot_at(terminal));
+    let own = terminal.as_ref().and_then(|terminal| file.bot_itself_at(terminal));
     let named = named.map(|name| {
         let is = |b: &&KarasBot| b.id == name || b.name.trim().eq_ignore_ascii_case(name.trim());
         file.bots.iter().find(is).with_context(|| {
@@ -132,8 +133,12 @@ impl At {
             bail!("this conversation can't be read, so the user has to run it in a shell, or edit {}", self.memory.dir().display());
         };
         let theirs = read.items.iter().rev().filter_map(|item| match &item.kind {
-            // Posts in a topic are typed in like the user's messages.
-            ChatItemKind::User { text, sender: None, .. } if !text.starts_with("[Topic \"") => Some(text),
+            // Posts in a topic and what a trigger says are typed in like the user's messages.
+            ChatItemKind::User { text, sender: None, .. }
+                if !text.starts_with("[Topic \"") && !text.contains(EVENT_MARK) =>
+            {
+                Some(text)
+            }
             _ => None,
         });
         let found = theirs.take(RECENT).find(|text| key_of(text).contains(&sought));

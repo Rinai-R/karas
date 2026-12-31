@@ -6,10 +6,11 @@ import { useComputer } from '../desk/desks'
 import { pickFiles, pickPhotos, type Picked } from '../desk/files'
 import { blocks, merge, turns, type Items } from '../desk/items'
 import { asksOf, askText, stateText, titleOf } from '../desk/look'
-import type { ChatNews, Models, Prompt, Sender, Session } from '../desk/types'
+import { forgetMessage, onRefused, sendAgain, sendMessage, settle, useLeaving, type Carried } from '../desk/outbox'
+import type { ChatNews, Models, Prompt, Queued, Sender, Session } from '../desk/types'
 import { tr } from '../i18n'
 import { go, nav, type PageProps } from '../nav'
-import { setDraft, useSettings } from '../settings'
+import { useSettings } from '../settings'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { AgentIcon, BotFace } from '../ui/avatar'
 import { Button, Pills, Press } from '../ui/basics'
@@ -22,13 +23,18 @@ import { Back, Bar } from '../ui/page'
 import { openSession } from '../ui/rows'
 import { closeSheet, openSheet, said, toast } from '../ui/sheet'
 import { useWriting } from '../ui/written'
-import { BlockView, Bubble, Working } from './chat-items'
+import { BlockView, Working } from './chat-items'
 import { PromptCard } from './prompt-card'
+import { LeavingMessage, QueueBar, QueuedMessage, type QueueAct } from './queue'
 import { confirm, nameOf, openName } from './sheets'
 
 const STEP = 80
 
-type Sending = { id: number; text: string; files: string[]; waiting: boolean }
+/** How often a phone says that it still changes a message, which the computer holds for a minute. */
+const HOLD_EVERY = 20_000
+
+/** A queued message that is being changed. */
+type Change = { id: string; text: string; files: Carried[] }
 
 /** A conversation as it goes on. */
 function useChat(computer: Computer | undefined, session: string) {
@@ -235,11 +241,21 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const key = `${at}/${id}`
   const [text, setText] = useDraft(key)
   const [files, setFiles] = useState<Picked[]>([])
-  const [sending, setSending] = useState<Sending[]>([])
-  const count = useRef(0)
+  const queue = news?.queue
+  const [change, setChange] = useState<Change>()
+  const left = useLeaving(at, id)
+  const written = change ? change.text : text
+  const write = change ? (words: string): void => setChange({ ...change, text: words }) : setText
+  const quoting = useRef<(words: string) => void>(undefined)
+  quoting.current = (words) => {
+    const had = written.trimEnd()
+    write(`${had}${had && '\n\n'}${words}\n\n`)
+  }
+  // The same each time, or all messages would be drawn anew with every letter that is typed.
+  const quote = useCallback((words: string) => quoting.current?.(words), [])
   const source = useMemo(
-    () => (computer ? { computer, session: id, known, senders } : undefined),
-    [computer, id, known, senders]
+    () => (computer ? { computer, session: id, known, senders, quote } : undefined),
+    [computer, id, known, senders, quote]
   )
   const { steps } = useSettings()
   // The turn is over once its answer is there, and only then makes way for it.
@@ -256,44 +272,101 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     }
   }, [computer, online, id, turn, seen, navigation])
 
-  const send = async (): Promise<void> => {
+  useEffect(() => {
+    if (queue) {
+      settle(at, id, queue)
+    }
+  }, [at, id, queue])
+
+  // It is written again, before what was written since.
+  const putBack = (words: string, picked: Picked[]): void => {
+    setText([words, text === words ? '' : text].filter(Boolean).join('\n'))
+    setFiles((since) => [...picked, ...since])
+  }
+  const refused = useRef(putBack)
+  refused.current = putBack
+  useEffect(
+    () =>
+      onRefused(at, id, (message, error) => {
+        refused.current(message.text, message.files)
+        toast(tr(`Not sent: ${said(error)}`, `没有发出去：${said(error)}`))
+      }),
+    [at, id]
+  )
+
+  const send = (): void => {
     if (!computer) {
       return
     }
     if (!online) {
       return toast(tr('Not connected yet. What you wrote stays here.', '还没连上，写好的内容先留着。'))
     }
-    const message: Sending = { id: ++count.current, text: text.trim(), files: files.map((f) => f.name), waiting: false }
-    const [words, picked] = [text, files]
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-    setSending((all) => [...all, message])
+    sendMessage(computer, id, text.trim(), files)
     setText('')
     setFiles([])
-    try {
-      const paths: string[] = []
-      for (const file of picked) {
-        paths.push(await computer.put(id, file))
-      }
-      await computer.ask<{ waiting?: boolean }>('send', { session: id, text: message.text, files: paths }, (told) => {
-        if (told.waiting) {
-          setSending((all) => all.map((m) => (m.id === message.id ? { ...m, waiting: true } : m)))
-        }
-      })
-    } catch (error) {
-      // It is written again, before what was written since.
-      setText([words, text === words ? '' : text].filter(Boolean).join('\n'))
-      setDraft(key, words)
-      setFiles((since) => [...picked, ...since])
-      toast(tr(`Not sent: ${said(error)}`, `没有发出去：${said(error)}`))
+  }
+
+  // The computer holds the message as long as it is said to be changed.
+  const changing = change?.id
+  useEffect(() => {
+    if (!computer || !changing) {
+      return
     }
-    setSending((all) => all.filter((m) => m.id !== message.id))
+    const asked = { session: id, id: changing }
+    const hold = setInterval(() => void computer.ask('queue.edit', asked).catch(() => {}), HOLD_EVERY)
+    return () => {
+      clearInterval(hold)
+      // Also after it was saved, when there is nothing left to leave.
+      computer.ask('queue.leave', asked).catch(() => {})
+    }
+  }, [computer, id, changing])
+
+  const act = async (message: Queued, what: QueueAct): Promise<void> => {
+    try {
+      const told = await computer!.ask<{ text: string; files: { name: string; path: string }[] }>(
+        `queue.${what}`,
+        { session: id, id: message.id }
+      )
+      if (what === 'edit') {
+        setChange({ id: message.id, text: told.text, files: told.files.map((file) => ({ ...file, uri: file.path })) })
+      }
+    } catch (error) {
+      toast(said(error))
+    }
+  }
+
+  const save = async (): Promise<void> => {
+    if (!computer || !change) {
+      return
+    }
+    try {
+      const paths: { name: string; path: string }[] = []
+      for (const file of change.files) {
+        paths.push({ name: file.name, path: file.path ?? (await computer.put(id, file)) })
+      }
+      await computer.ask('queue.save', { session: id, id: change.id, text: change.text.trim(), files: paths })
+      setChange(undefined)
+    } catch (error) {
+      if (queue && !queue.items.some((message) => message.id === change.id)) {
+        // It went meanwhile, so what was changed is a message of its own.
+        setChange(undefined)
+        putBack(change.text, change.files)
+      }
+      toast(tr(`The change isn’t saved: ${said(error)}`, `修改没有保存：${said(error)}`))
+    }
   }
 
   const attach = (pick: () => Promise<Picked[]>) => async (): Promise<void> => {
     closeSheet()
     try {
       const picked = await pick()
-      setFiles((had) => [...had, ...picked].slice(0, 6))
+      const more = (had: Carried[]): Carried[] => [...had, ...picked].slice(0, 6)
+      if (changing) {
+        setChange((now) => now && { ...now, files: more(now.files) })
+      } else {
+        setFiles(more)
+      }
     } catch (error) {
       toast(said(error))
     }
@@ -322,6 +395,39 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     const timer = setTimeout(() => setStuck(unread), unread ? 2500 : 0)
     return () => clearTimeout(timer)
   }, [unread])
+  const queued = queue?.items ?? []
+  const drawQueued = (message: Queued) => (
+    <QueuedMessage
+      key={message.id}
+      message={message}
+      held={!!queue?.held}
+      changing={message.id === changing}
+      onAct={(what) => void act(message, what)}
+    />
+  )
+  // One the computer has is shown as it has it, and it may have one the app was closed with.
+  const mine = left.filter(
+    (m) =>
+      (news || m.state !== 'left') &&
+      !queued.some((q) => q.id === m.id) &&
+      !queue?.done.includes(m.id)
+  )
+  const pending = (
+    <>
+      {queued.filter((m) => m.state !== 'sent').map(drawQueued)}
+      {mine.map((m) => (
+        <LeavingMessage
+          key={m.id}
+          message={m}
+          onAgain={() => (online ? sendAgain(computer, m.id) : toast(tr('Not connected yet.', '还没连上。')))}
+          onRemove={() => forgetMessage(m.id)}
+        />
+      ))}
+    </>
+  )
+  const waiting = queued.filter((m) => m.state === 'waiting').length
+  const stop = (): void =>
+    void computer?.ask('stop', { session: id, hold: true }).catch((e: unknown) => toast(said(e)))
   return (
     <Conversation
       bar={
@@ -386,11 +492,10 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
           <Text style={s.note}>{over}</Text>
         ) : !news ? (
           <Spinner size={24} />
-        ) : sending.length ? (
+        ) : queued.length + mine.length ? (
           <View style={s.whole}>
-            {sending.map((m) => (
-              <Bubble key={m.id} text={m.text || m.files.join('\n')} waiting={tr('Sending…', '正在发送…')} />
-            ))}
+            {queued.filter((m) => m.state === 'sent').map(drawQueued)}
+            {pending}
           </View>
         ) : (
           <Text style={s.note}>{working ? tr('It is starting…', '正在启动…') : tr('Say what to do.', '说说要做什么。')}</Text>
@@ -398,16 +503,11 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
       }
       tail={
         <>
+          {queued.filter((m) => m.state === 'sent').map(drawQueued)}
           <Fold open={(working || writes) && !news?.prompt}>
             <Working />
           </Fold>
-          {sending.map((m) => (
-            <Bubble
-              key={m.id}
-              text={m.text || m.files.join('\n')}
-              waiting={m.waiting ? tr('Goes out when it is free', '等它空下来就发') : tr('Sending…', '正在发送…')}
-            />
-          ))}
+          {pending}
         </>
       }
     >
@@ -430,7 +530,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
           <Button
             label={tr('Stop it', '让它停下')}
             quiet
-            onPress={() => void computer?.ask('stop', { session: id }).catch((e: unknown) => toast(said(e)))}
+            onPress={stop}
           />
         </View>
       </Fold>
@@ -443,12 +543,34 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
           </Text>
         </Appear>
       )}
+      <Fold open={online && !!queue?.held && waiting > 0}>
+        <QueueBar
+          warns
+          text={tr(`Paused (${waiting})`, `已暂停 (${waiting})`)}
+          action={tr('Continue all', '继续全部')}
+          onPress={() => void computer?.ask('queue.resume', { session: id }).catch((e: unknown) => toast(said(e)))}
+        />
+      </Fold>
+      <Fold open={!!change}>
+        <QueueBar
+          text={tr('Editing a queued message. Sending saves it to the queue.', '正在编辑排队的消息，点发送会保存到队列')}
+          action={tr('Cancel', '取消编辑')}
+          onPress={() => setChange(undefined)}
+        />
+      </Fold>
       <Composer
-        text={text}
-        onText={setText}
+        text={written}
+        onText={write}
         hint={tr('Message', '发送消息')}
-        files={files}
-        onDropFile={(index) => setFiles((had) => had.filter((_, k) => k !== index))}
+        files={change ? change.files : files}
+        onDropFile={(index) => {
+          const rest = <T,>(had: T[]): T[] => had.filter((_, k) => k !== index)
+          if (change) {
+            setChange({ ...change, files: rest(change.files) })
+          } else {
+            setFiles(rest)
+          }
+        }}
         onAttach={() =>
           openSheet(
             tr('Add', '添加'),
@@ -465,8 +587,8 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
             <Options computer={computer} session={id} settings={news?.settings ?? null} />
           )
         }
-        onSend={() => void send()}
-        onStop={working && online ? () => void computer?.ask('stop', { session: id }).catch((e: unknown) => toast(said(e))) : undefined}
+        onSend={() => (change ? void save() : send())}
+        onStop={working && online && !change ? stop : undefined}
       />
     </Conversation>
   )

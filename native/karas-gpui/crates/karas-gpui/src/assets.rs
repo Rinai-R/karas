@@ -63,6 +63,7 @@ impl AssetSource for KarasAssets {
             "file-diff",
             "paperclip",
             "clock",
+            "pause",
             "arrow-up",
             "square",
             "check",
@@ -84,6 +85,7 @@ impl AssetSource for KarasAssets {
             "mic",
             "image",
             "wrench",
+            "user",
         )
     }
 

@@ -10,9 +10,13 @@ use std::sync::{Arc, LazyLock};
 use parking_lot::Mutex;
 
 use gpui::{
-    AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
+    AnyElement, DefiniteLength, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
     SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle, div, img,
     prelude::*, px, relative,
+};
+use karas_core::embed::{
+    Embed, Extent, HtmlPart, TagRead, after_list_marks, embeds_alone, is_line_break_tag, is_web,
+    read_embed, read_html_block,
 };
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
@@ -20,14 +24,18 @@ use karas_core::openui::{
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use syntect::easy::HighlightLines;
-use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
-use syntect::parsing::SyntaxSet;
+use syntect::highlighting::{
+    Color, FontStyle as SynFontStyle, ScopeSelectors, StyleModifier, ThemeItem, ThemeSet,
+};
+use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 
 use crate::mark::Key;
-use crate::chat_selection::{SelectableText, selectable_block};
+use crate::chat_selection::{SelectableText, selectable_block, selectable_plain_text};
+use crate::coloring::{colors_of, look_again};
 use crate::components::svg_icon;
-use crate::image_cache::load_local_file_image;
+use crate::fade::FadingText;
+use crate::image_cache::{load_data_url_image, load_local_file_image};
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
 use crate::rich_media::{
@@ -41,12 +49,47 @@ const MAX_DOC_CACHE_ENTRIES: usize = 512;
 const MAX_SYNTECT_CACHE_ENTRIES: usize = 1024;
 
 static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
+/// From `assets/syntaxes`, by `build.rs`.
+static OWN_SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(|| {
+    let data = include_bytes!(concat!(env!("OUT_DIR"), "/syntaxes.packdump"));
+    syntect::dumps::from_uncompressed_data(data).expect("build.rs made it")
+});
+
+const DARK_THEME: &str = "base16-ocean.dark";
+const LIGHT_THEME: &str = "InspiredGitHub";
+/// What names a type. The bundled themes give some of them the colour of text, numbers or strings.
+const TYPES: [&str; 6] = [
+    "support.type",
+    "support.class",
+    "entity.name.type",
+    "entity.name.type.class",
+    "entity.name.class",
+    "entity.other.inherited-class",
+];
+
 static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(|| {
     let mut set = ThemeSet::load_defaults();
     // Or whole lists in Markdown would be as red as a variable.
-    let list = syntect::parsing::Scope::new("markup.list").ok();
+    let replaced: Vec<_> = ["markup.list"]
+        .iter()
+        .chain(&TYPES)
+        .filter_map(|scope| syntect::parsing::Scope::new(scope).ok())
+        .collect();
     for item in set.themes.values_mut().flat_map(|theme| &mut theme.scopes) {
-        item.scope.selectors.retain(|s| list.is_none() || s.path.scopes.last().copied() != list);
+        item.scope.selectors.retain(|s| !matches!(s.path.scopes[..], [one] if replaced.contains(&one)));
+    }
+    // Neither the properties of CSS nor `module` in JavaScript are types.
+    let selectors = TYPES.map(|scope| match scope {
+        "support.type" => format!("{scope} - support.type.property-name - support.type.object"),
+        _ => scope.to_string(),
+    });
+    let scope: ScopeSelectors = selectors.join(",").parse().expect("the scopes are valid");
+    for (name, (r, g, b)) in [(DARK_THEME, (0xeb, 0xcb, 0x8b)), (LIGHT_THEME, (0x9a, 0x67, 0x00))] {
+        if let Some(theme) = set.themes.get_mut(name) {
+            let foreground = Some(Color { r, g, b, a: 0xff });
+            let style = StyleModifier { foreground, ..Default::default() };
+            theme.scopes.push(ThemeItem { scope: scope.clone(), style });
+        }
     }
     set
 });
@@ -64,7 +107,8 @@ struct CachedMarkdownDoc {
     file_cards: Vec<FileCardRef>,
 }
 
-static DOC_CACHE: LazyLock<Mutex<HashMap<(u64, u64, &'static str, bool), Arc<CachedMarkdownDoc>>>> =
+type DocKey = (u64, u64, &'static str, bool, bool);
+static DOC_CACHE: LazyLock<Mutex<HashMap<DocKey, Arc<CachedMarkdownDoc>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 static SYNTECT_CACHE: LazyLock<
@@ -77,17 +121,27 @@ fn fast_hash_str(s: &str) -> u64 {
     h.finish()
 }
 
-fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme) -> Arc<CachedMarkdownDoc> {
-    let key = (fast_hash_str(text), fast_hash_str(cwd), th.id, th.dark);
+fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme, letter: bool) -> Arc<CachedMarkdownDoc> {
+    let key = (fast_hash_str(text), fast_hash_str(cwd), th.id, th.dark, letter);
     if let Some(hit) = DOC_CACHE.lock().get(&key).cloned() {
         return hit;
     }
+    let doc = Arc::new(if letter { parse_letter(text, th) } else { parse_reply(text, cwd, th) });
+    let mut cache = DOC_CACHE.lock();
+    if cache.len() >= MAX_DOC_CACHE_ENTRIES {
+        cache.clear();
+    }
+    cache.insert(key, Arc::clone(&doc));
+    doc
+}
+
+fn parse_reply(text: &str, cwd: &str, th: KarasTheme) -> CachedMarkdownDoc {
     let mut segments = Vec::new();
     for seg in split_openui_segments(text) {
         match seg {
             Segment::Markdown(md) => {
                 if !md.trim().is_empty() {
-                    segments.push(ParsedSegment::Blocks(parse_markdown_blocks(&md, th)));
+                    segments.push(ParsedSegment::Blocks(parse_markdown_blocks(&md, th, false)));
                 }
             }
             Segment::OpenUi { block_line, code } => {
@@ -98,22 +152,149 @@ fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme) -> Arc<CachedMarkdown
             }
         }
     }
-    let file_cards = extract_file_cards(text, cwd);
-    let doc = Arc::new(CachedMarkdownDoc {
-        segments,
-        file_cards,
-    });
-    let mut cache = DOC_CACHE.lock();
-    if cache.len() >= MAX_DOC_CACHE_ENTRIES {
-        cache.clear();
-    }
-    cache.insert(key, Arc::clone(&doc));
-    doc
+    CachedMarkdownDoc { segments, file_cards: extract_file_cards(text, cwd) }
 }
+
+/// It never has an OpenUI card, as what is filled in there is sent in the user's name. Nor does it
+/// hand files to the user.
+fn parse_letter(text: &str, th: KarasTheme) -> CachedMarkdownDoc {
+    let mut blocks = parse_markdown_blocks(text, th, true);
+    let is_plain = |block: &Block| match block {
+        Block::Paragraph(buf) => {
+            buf.highlights.is_empty() && buf.links.is_empty() && buf.images.is_empty()
+        }
+        _ => false,
+    };
+    if blocks.iter().all(is_plain) {
+        // Without Markdown in it, it is best shown as it is.
+        blocks = vec![Block::Paragraph(InlineBuf { text: text.to_string(), ..Default::default() })];
+    }
+    CachedMarkdownDoc { segments: vec![ParsedSegment::Blocks(blocks)], file_cards: Vec::new() }
+}
+
+/// What stands for a letter that is folded.
+pub struct LetterStart {
+    /// Its first line without marks, after the title if it begins with one.
+    pub line: String,
+    /// There is more to see than that.
+    pub more: bool,
+    /// How many pictures are in it.
+    pub pictures: usize,
+}
+
+fn count_pictures(blocks: &[Block]) -> usize {
+    let count = |block: &Block| match block {
+        Block::Heading { content, .. } | Block::Paragraph(content) => content.images.len(),
+        Block::BlockQuote(blocks) => count_pictures(blocks),
+        Block::List { items, .. } => items.iter().map(|item| count_pictures(&item.blocks)).sum(),
+        Block::Table { headers, rows } => {
+            headers.iter().chain(rows.iter().flatten()).map(|cell| cell.images.len()).sum()
+        }
+        Block::CodeBlock { .. } | Block::Rule => 0,
+    };
+    blocks.iter().map(count).sum()
+}
+
+const LETTER_START_CHARS: usize = 200;
+
+/// `th` has to be the theme the letter is drawn with.
+pub fn letter_start(text: &str, cwd: &str, th: KarasTheme) -> LetterStart {
+    let doc = get_or_parse_doc(text, cwd, th, true);
+    let mut start = Start::default();
+    let mut pictures = 0;
+    for segment in &doc.segments {
+        if let ParsedSegment::Blocks(blocks) = segment {
+            start.read(blocks);
+            pictures += count_pictures(blocks);
+        }
+    }
+    let whole = match (start.title, start.line) {
+        (Some(title), Some(line)) => {
+            start.more = true;
+            format!("{title} · {line}")
+        }
+        (title, line) => title.or(line).or(start.other).unwrap_or_default().to_string(),
+    };
+    // What is before and after code only makes room within a line.
+    let whole = whole.replace('\u{202F}', "");
+    let line: String = whole.chars().take(LETTER_START_CHARS).collect();
+    LetterStart { more: start.more || line.len() < whole.len(), line, pictures }
+}
+
+#[derive(Default)]
+struct Start<'a> {
+    title: Option<&'a str>,
+    line: Option<&'a str>,
+    /// Something without words, or that needs more room, for when there is nothing else.
+    other: Option<&'a str>,
+    more: bool,
+}
+
+impl<'a> Start<'a> {
+    fn read(&mut self, blocks: &'a [Block]) {
+        for block in blocks {
+            if self.line.is_some() {
+                self.more = true;
+                return;
+            }
+            match block {
+                Block::Heading { content, .. } if self.title.is_none() && self.other.is_none() => {
+                    self.more |= !content.links.is_empty() || !content.images.is_empty();
+                    self.title = Some(content.text.trim()).filter(|title| !title.is_empty());
+                }
+                Block::Heading { content, .. } | Block::Paragraph(content) => self.read_text(content),
+                Block::BlockQuote(blocks) => self.read(blocks),
+                Block::List { items, .. } => {
+                    for item in items {
+                        self.more |= self.line.is_some();
+                        self.read(&item.blocks);
+                    }
+                }
+                Block::CodeBlock { code, .. } => {
+                    self.more = true;
+                    self.note(code.lines().map(str::trim).find(|line| !line.is_empty()));
+                }
+                Block::Table { headers, .. } => {
+                    self.more = true;
+                    self.note(headers.iter().map(|cell| cell.text.trim()).find(|cell| !cell.is_empty()));
+                }
+                Block::Rule => {}
+            }
+        }
+    }
+
+    fn read_text(&mut self, content: &'a InlineBuf) {
+        // Only the letter itself has its links and pictures.
+        self.more |= !content.links.is_empty() || !content.images.is_empty();
+        self.note(content.images.first().map(|image| image.alt.trim()));
+        for line in content.text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            if self.line.is_some() {
+                self.more = true;
+                return;
+            }
+            self.more |= self.other.is_some();
+            if line.contains(char::is_alphanumeric) {
+                self.line = Some(line);
+            } else {
+                self.note(Some(line));
+            }
+        }
+    }
+
+    fn note(&mut self, other: Option<&'a str>) {
+        self.other = self.other.or(other);
+    }
+}
+
+/// How high the lines of a letter are, by its font size.
+pub const LETTER_LINE: f32 = 1.54;
 
 pub struct MarkdownRenderCtx<'a> {
     pub message_id: &'a str,
     pub cwd: &'a str,
+    /// It is what another session sent, in a card. That may as well be a log or be full of paths, so
+    /// what only looks like Markdown stays as it was written.
+    pub letter: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub font_size: f32,
@@ -129,8 +310,14 @@ pub struct MarkdownRenderCtx<'a> {
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
+impl MarkdownRenderCtx<'_> {
+    fn line_height(&self) -> DefiniteLength {
+        relative(if self.letter { LETTER_LINE } else { 1.62 })
+    }
+}
+
 pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
-    let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme);
+    let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme, mctx.letter);
     let mut children: Vec<AnyElement> = Vec::new();
     let mut id_counter: usize = 0;
 
@@ -177,7 +364,7 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
         .min_w_0()
         .flex()
         .flex_col()
-        .gap(px(8.0))
+        .gap(px(if mctx.letter { 10.0 } else { 8.0 }))
         .text_size(px(mctx.font_size))
         .text_color(mctx.theme.fg)
         .children(children)
@@ -359,10 +546,29 @@ fn render_openui_segment(
 // Markdown AST parsing via pulldown-cmark 0.13
 // ---------------------------------------------------------------------------
 
-#[derive(Clone)]
+#[derive(Default, Clone)]
 struct InlineImage {
     dest_url: String,
     alt: String,
+    /// As an `<img>` asks for.
+    width: Option<Extent>,
+    height: Option<Extent>,
+}
+
+/// How big a picture of this size shows.
+fn shown_size(image: &InlineImage, (width, height): (f32, f32), font_size: f32) -> (f32, f32) {
+    const MAX_W: f32 = 560.0;
+    const MAX_H: f32 = 420.0;
+    let asked_w = image.width.map(|w| w.px(MAX_W, font_size));
+    let asked_h = image.height.map(|h| h.px(MAX_H, font_size));
+    let (w, h) = match (asked_w, asked_h) {
+        (Some(w), Some(h)) => (w, h),
+        (Some(w), None) => (w, w * height / width),
+        (None, Some(h)) => (h * width / height, h),
+        (None, None) => (width, height),
+    };
+    let scale = (MAX_W / w).min(MAX_H / h).min(1.0);
+    ((w * scale).max(24.0), (h * scale).max(24.0))
 }
 
 #[derive(Default, Clone)]
@@ -394,9 +600,12 @@ impl InlineBuf {
         let end = self.text.len();
 
         if let Some(hl) = style {
+            // A font only applies to runs that are all within it.
+            let after_mono = self.font_overrides.last().is_some_and(|last| last.0.end == start);
             if let Some(last) = self.highlights.last_mut()
                 && last.0.end == start
                 && last.1 == hl
+                && after_mono == mono
             {
                 last.0.end = end;
             } else {
@@ -431,6 +640,8 @@ impl InlineBuf {
 #[derive(Clone)]
 struct ListItem {
     task: Option<bool>,
+    /// Its number as it was written, in a letter.
+    number: Option<String>,
     blocks: Vec<Block>,
 }
 
@@ -466,6 +677,7 @@ enum Container {
     },
     ListItem {
         task: Option<bool>,
+        number: Option<String>,
         blocks: Vec<Block>,
         pending_inline: Option<InlineBuf>,
     },
@@ -662,25 +874,268 @@ fn space_cjk_emphasis(input: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-fn is_line_break_tag(html: &str) -> bool {
-    html.trim()
-        .strip_prefix('<')
-        .and_then(|t| t.strip_suffix('>'))
-        .is_some_and(|t| t.trim_end_matches('/').trim().eq_ignore_ascii_case("br"))
+/// Where [`keep_literal`] moves ASCII characters to. Nothing people type is there.
+const LITERAL: u32 = 0x10_FE00;
+
+/// Gives back what was written.
+fn written(text: &str) -> Cow<'_, str> {
+    let ascii = |c: char| u32::from(c).checked_sub(LITERAL).and_then(|c| u8::try_from(c).ok());
+    if !text.contains(|c| ascii(c).is_some()) {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(text.chars().map(|c| ascii(c).map_or(c, char::from)).collect())
 }
 
-fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
-    let opts = Options::ENABLE_TABLES
-        | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_TASKLISTS
-        | Options::ENABLE_MATH;
-    let input = space_cjk_emphasis(input);
-    let parser = Parser::new_ext(&input, opts);
+/// Some `*` in a letter.
+struct Stars {
+    at: usize,
+    len: usize,
+    opens: bool,
+    closes: bool,
+}
+
+impl Stars {
+    /// `a/**` and `2*3*4` emphasize nothing. The phone has the same rules in `marks.ts`.
+    fn read(input: &str, at: usize, len: usize) -> Self {
+        let before = input[..at].chars().next_back().unwrap_or(' ');
+        let after = input[at + len..].chars().next().unwrap_or(' ');
+        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let is_glob = len == 1 && (before == '.' || matches!(after, '/' | '.'));
+        let is_quoted = matches!(before, '\'' | '"') && before == after;
+        Self {
+            at,
+            len,
+            opens: !after.is_whitespace()
+                && !is_word(before)
+                && !matches!(before, '/' | '\\')
+                && !matches!(after, ',' | ';' | ':' | ')' | ']' | '}' | '|')
+                && !is_glob
+                && !is_quoted,
+            closes: !before.is_whitespace() && before != '/' && !is_word(after) && after != '/',
+        }
+    }
+}
+
+/// Moves what only looks like Markdown out of its way, to be put back by [`written`]: tags,
+/// backslashes, `_` as in `__init__.py`, `*` as in `a/*.ts`, definitions of links, and lines below a
+/// text that would make it a title.
+fn keep_literal(input: &str) -> String {
+    let mut moved: Vec<(usize, char)> = Vec::new();
+    let mut stars: Vec<Stars> = Vec::new();
+    let mut fence: Option<(char, usize)> = None;
+    let bytes = input.as_bytes();
+    let keep = |moved: &mut Vec<(usize, char)>, at: usize| {
+        moved.extend(char::from_u32(LITERAL + u32::from(bytes[at])).map(|c| (at, c)));
+    };
+    // Of those in one paragraph, only pairs mean something.
+    let settle = |stars: &mut Vec<Stars>, moved: &mut Vec<(usize, char)>| {
+        let mut open: Vec<usize> = Vec::new();
+        let mut paired = vec![false; stars.len()];
+        for (n, run) in stars.iter().enumerate() {
+            let begun = open.iter().rposition(|&o| stars[o].len == run.len).filter(|_| run.closes);
+            if let Some(begun) = begun {
+                paired[open[begun]] = true;
+                paired[n] = true;
+                open.truncate(begun);
+            } else if run.opens {
+                open.push(n);
+            }
+        }
+        for (run, _) in stars.drain(..).zip(paired).filter(|(_, paired)| !paired) {
+            (run.at..run.at + run.len).for_each(|at| keep(moved, at));
+        }
+    };
+
+    let mut end = 0;
+    // Up to here it is a picture, which may go on over several lines.
+    let mut embedded = 0;
+    for line in input.split_inclusive('\n') {
+        end += line.len();
+        if end <= embedded {
+            continue;
+        }
+        let is_indented = line.starts_with([' ', '\t']);
+        let line = line.trim_start_matches([' ', '\t', '>']);
+        if let Some((ch, len)) = fence {
+            if is_closing_fence(line, ch, len) {
+                fence = None;
+            }
+            continue;
+        }
+        let text = after_list_marks(line);
+        if text.len() < line.len() || text.starts_with(['#', '|']) || text.trim().is_empty() {
+            settle(&mut stars, &mut moved);
+        }
+        if let Some((ch, len, info)) = fence_prefix(text)
+            && !(ch == '`' && info.contains('`'))
+        {
+            settle(&mut stars, &mut moved);
+            fence = Some((ch, len));
+            continue;
+        }
+        // Not other spaces, such as wide ones: a line that begins with one is text.
+        let bare = line.trim_ascii_end();
+        let only = |mark: char| !bare.is_empty() && bare.chars().all(|c| c == mark);
+        let start = end - line.len();
+        if only('=') {
+            keep(&mut moved, start);
+            continue;
+        }
+        if only('-') {
+            let len = bare.len();
+            if len < 3 {
+                keep(&mut moved, start);
+            } else {
+                // A line of these is one below a text, too.
+                moved.extend((start..start + len).map(|at| (at, '*')));
+            }
+            continue;
+        }
+        if bare.chars().all(|c| matches!(c, '*' | ' ')) && line.matches('*').count() > 2 {
+            continue;
+        }
+
+        let mut at = end - text.len();
+        if !is_indented && let Some(len) = embeds_alone(&input[at..]) {
+            embedded = at + len;
+            continue;
+        }
+        while at < end {
+            let next = bytes[..end].get(at + 1).copied();
+            let run = bytes[at..end].iter().take_while(|&&b| b == bytes[at]).count();
+            at += match bytes[at] {
+                b'`' => {
+                    let after = &bytes[at + run..end];
+                    let mut ends = after.chunk_by(|a, b| (*a == b'`') == (*b == b'`')).scan(0, |sum, part| {
+                        *sum += part.len();
+                        Some((*sum, part))
+                    });
+                    let close = ends.find(|(_, part)| part[0] == b'`' && part.len() == run);
+                    run + close.map_or(0, |(len, _)| len)
+                }
+                b'\\' => match next {
+                    Some(b'|') if text.starts_with('|') => 2,
+                    Some(b) if b.is_ascii_punctuation() => {
+                        keep(&mut moved, at);
+                        keep(&mut moved, at + 1);
+                        2
+                    }
+                    _ => {
+                        keep(&mut moved, at);
+                        1
+                    }
+                },
+                b'<' => {
+                    let link = input[at + 1..end].split_once('>').map(|(link, _)| link).filter(|link| {
+                        (link.starts_with("https://") || link.starts_with("http://"))
+                            && !link.contains(char::is_whitespace)
+                    });
+                    if link.is_none() {
+                        keep(&mut moved, at);
+                    }
+                    1 + link.map_or(0, str::len)
+                }
+                b'&' | b'_' => {
+                    keep(&mut moved, at);
+                    1
+                }
+                b'~' => {
+                    if run == 1 {
+                        keep(&mut moved, at);
+                    }
+                    run
+                }
+                b']' if next == Some(b':') => {
+                    keep(&mut moved, at + 1);
+                    2
+                }
+                b'*' => {
+                    stars.push(Stars::read(input, at, run));
+                    run
+                }
+                _ => 1,
+            };
+        }
+    }
+    settle(&mut stars, &mut moved);
+
+    moved.sort_by_key(|(at, _)| *at);
+    let mut out = String::with_capacity(input.len() + moved.len() * 3);
+    let mut from = 0;
+    for (at, c) in moved {
+        out.push_str(&input[from..at]);
+        out.push(c);
+        from = at + 1;
+    }
+    out.push_str(&input[from..]);
+    out
+}
+
+/// Where the text ends within a tag that would embed something, as it does while it is written.
+fn unfinished_embed(input: &str, opts: Options) -> Option<usize> {
+    let mut at = input.rfind("\n\n").map_or(0, |at| at + 2);
+    while let Some(next) = input[at..].find('<') {
+        let start = at + next;
+        at = match read_embed(&input[start..]) {
+            TagRead::Embed(_, len) => start + len,
+            TagRead::Unfinished if !is_code(input, start, opts) => return Some(start),
+            _ => start + 1,
+        };
+    }
+    None
+}
+
+fn is_code(input: &str, at: usize, opts: Options) -> bool {
+    Parser::new_ext(input, opts).into_offset_iter().any(|(event, range)| {
+        matches!(event, Event::Code(_) | Event::Start(Tag::CodeBlock(_))) && range.contains(&at)
+    })
+}
+
+fn push_embed(buf: &mut InlineBuf, embed: Embed, th: KarasTheme) {
+    match embed {
+        Embed::Image { src, alt, width, height } => {
+            buf.images.push(InlineImage { dest_url: src, alt, width, height });
+        }
+        Embed::Page { url, title } => {
+            let link = InlineState { links: vec![url], ..Default::default() };
+            buf.push_styled(&title, link.current_highlight(th, false), false, link.current_link());
+        }
+    }
+}
+
+/// `letter` as in [`MarkdownRenderCtx`].
+fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block> {
+    let mut opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    // `$A/$B` is no formula.
+    opts.set(Options::ENABLE_MATH, !letter);
+    let input = if letter { Cow::Owned(keep_literal(input)) } else { Cow::Borrowed(input) };
+    let input = space_cjk_emphasis(&input);
+    // A letter comes whole.
+    let unfinished = if letter { None } else { unfinished_embed(&input, opts) }.unwrap_or(usize::MAX);
+    // Lines that are indented are a list, or part of a log.
+    let mut indented = false;
 
     let mut stack: Vec<Container> = vec![Container::Root(Vec::new())];
     let mut inline = InlineState::default();
+    let mut html = String::new();
+    // Lines of a letter keep their indentation, but for what belongs to a list.
+    let indent_after = |stack: &[Container], at: usize| {
+        let rest = if letter && stack.len() == 2 { &input[at..] } else { "" };
+        &rest[..rest.len() - rest.trim_start_matches([' ', '\t']).len()]
+    };
 
-    for event in parser {
+    for (mut event, range) in Parser::new_ext(&input, opts).into_offset_iter() {
+        if range.end > unfinished && !matches!(stack.last(), Some(Container::CodeBlock { .. })) {
+            match &mut event {
+                Event::Text(text) => {
+                    let kept = text.get(..unfinished.saturating_sub(range.start)).unwrap_or_default();
+                    *text = kept.to_string().into();
+                }
+                Event::Start(_) | Event::End(_) | Event::Html(_) => {}
+                _ if range.start >= unfinished => continue,
+                _ => {}
+            }
+        }
         match event {
             Event::Start(tag) => match tag {
                 Tag::Paragraph => stack.push(Container::Paragraph(InlineBuf::default())),
@@ -690,12 +1145,11 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 }),
                 Tag::BlockQuote(_) => stack.push(Container::BlockQuote(Vec::new())),
                 Tag::CodeBlock(kind) => {
+                    indented = letter && matches!(kind, CodeBlockKind::Indented);
                     let lang = match kind {
-                        CodeBlockKind::Fenced(info) => info
-                            .split_whitespace()
-                            .next()
-                            .unwrap_or_default()
-                            .to_string(),
+                        CodeBlockKind::Fenced(info) => {
+                            written(info.split_whitespace().next().unwrap_or_default()).into_owned()
+                        }
                         CodeBlockKind::Indented => String::new(),
                     };
                     stack.push(Container::CodeBlock {
@@ -719,11 +1173,19 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                         items: Vec::new(),
                     });
                 }
-                Tag::Item => stack.push(Container::ListItem {
-                    task: None,
-                    blocks: Vec::new(),
-                    pending_inline: None,
-                }),
+                Tag::Item => {
+                    let is_numbered =
+                        matches!(stack.last(), Some(Container::List { start: Some(_), .. }));
+                    let number = (letter && is_numbered)
+                        .then(|| input[range.start..].split_whitespace().next())
+                        .flatten();
+                    stack.push(Container::ListItem {
+                        task: None,
+                        number: number.map(ToOwned::to_owned),
+                        blocks: Vec::new(),
+                        pending_inline: None,
+                    });
+                }
                 Tag::Table(_) => stack.push(Container::Table {
                     headers: Vec::new(),
                     rows: Vec::new(),
@@ -748,10 +1210,11 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 Tag::Strong => inline.strong += 1,
                 Tag::Emphasis => inline.emphasis += 1,
                 Tag::Strikethrough => inline.strikethrough += 1,
-                Tag::Link { dest_url, .. } => inline.links.push(dest_url.into_string()),
+                Tag::Link { dest_url, .. } => inline.links.push(written(&dest_url).into_owned()),
                 Tag::Image { dest_url, .. } => {
-                    inline.image = Some((dest_url.into_string(), String::new()));
+                    inline.image = Some((written(&dest_url).into_owned(), String::new()));
                 }
+                Tag::HtmlBlock => html.clear(),
                 _ => {}
             },
             Event::End(tag_end) => match tag_end {
@@ -774,7 +1237,13 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 }
                 TagEnd::CodeBlock => {
                     if let Some(Container::CodeBlock { lang, code }) = stack.pop() {
-                        push_block(&mut stack, Block::CodeBlock { lang, code });
+                        let block = if indented {
+                            let lines: Vec<_> = code.lines().map(|line| format!("    {line}")).collect();
+                            Block::Paragraph(InlineBuf { text: lines.join("\n"), ..Default::default() })
+                        } else {
+                            Block::CodeBlock { lang, code }
+                        };
+                        push_block(&mut stack, block);
                     }
                 }
                 TagEnd::List(_) => {
@@ -785,6 +1254,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 TagEnd::Item => {
                     if let Some(Container::ListItem {
                         task,
+                        number,
                         mut blocks,
                         pending_inline,
                     }) = stack.pop()
@@ -795,7 +1265,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                             blocks.push(Block::Paragraph(buf));
                         }
                         if let Some(Container::List { items, .. }) = stack.last_mut() {
-                            items.push(ListItem { task, blocks });
+                            items.push(ListItem { task, number, blocks });
                         }
                     }
                 }
@@ -844,12 +1314,43 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                     if let Some((dest_url, alt)) = inline.image.take()
                         && let Some(buf) = current_inline_mut(&mut stack)
                     {
-                        buf.images.push(InlineImage { dest_url, alt });
+                        buf.images.push(InlineImage { dest_url, alt, ..Default::default() });
                     }
                 }
+                TagEnd::HtmlBlock => match read_html_block(&html) {
+                    Some(parts) => {
+                        for part in parts {
+                            match part {
+                                // Meant as Markdown, though right below a tag it is none.
+                                HtmlPart::Words(words) => {
+                                    let words = written(&words);
+                                    let words = match letter {
+                                        true => words.trim_end().trim_start_matches(['\r', '\n']),
+                                        false => words.trim(),
+                                    };
+                                    for block in parse_markdown_blocks(words, th, letter) {
+                                        push_block(&mut stack, block);
+                                    }
+                                }
+                                HtmlPart::Embed(embed) => {
+                                    let mut buf = InlineBuf::default();
+                                    push_embed(&mut buf, embed, th);
+                                    push_block(&mut stack, Block::Paragraph(buf));
+                                }
+                            }
+                        }
+                    }
+                    None if range.end > unfinished => {}
+                    None => {
+                        if let Some(buf) = current_inline_mut(&mut stack) {
+                            buf.push_styled(&html, None, false, None);
+                        }
+                    }
+                },
                 _ => {}
             },
             Event::Text(text) => {
+                let text = written(&text);
                 if let Some((_, alt)) = &mut inline.image {
                     alt.push_str(&text);
                     continue;
@@ -887,6 +1388,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 }
             }
             Event::Code(code) => {
+                let code = written(&code);
                 if let Some((_, alt)) = &mut inline.image {
                     alt.push_str(&code);
                     continue;
@@ -894,8 +1396,10 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, true);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    let padded = format!("\u{202F}{code}\u{202F}");
-                    buf.push_styled(&padded, hl, true, link.as_deref());
+                    // Room beside it, which would be as wide as a letter in the code's own font.
+                    buf.push_styled("\u{202F}", hl, false, link.as_deref());
+                    buf.push_styled(&code, hl, true, link.as_deref());
+                    buf.push_styled("\u{202F}", hl, false, link.as_deref());
                 }
             }
             Event::SoftBreak => {
@@ -903,15 +1407,23 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                     alt.push(' ');
                     continue;
                 }
+                // The picture on the next line is shown below the text and leaves no empty line in it.
+                if letter && embeds_alone(&input[range.end..]).is_some() {
+                    continue;
+                }
+                let indent = indent_after(&stack, range.end);
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, false);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    buf.push_styled(" ", hl, false, link.as_deref());
+                    buf.push_styled(if letter { "\n" } else { " " }, hl, false, link.as_deref());
+                    buf.push_styled(indent, None, false, None);
                 }
             }
             Event::HardBreak => {
+                let indent = indent_after(&stack, range.end);
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     buf.push_styled("\n", None, false, None);
+                    buf.push_styled(indent, None, false, None);
                 }
             }
             Event::Rule => {
@@ -922,10 +1434,15 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                     *task = Some(checked);
                 }
             }
-            Event::InlineHtml(html) | Event::Html(html) => {
+            Event::Html(line) => html.push_str(&line),
+            Event::InlineHtml(html) => {
                 if let Some(buf) = current_inline_mut(&mut stack) {
-                    let text = if is_line_break_tag(&html) { "\n" } else { &html };
-                    buf.push_styled(text, None, false, None);
+                    match read_embed(&html) {
+                        TagRead::Embed(embed, _) => push_embed(buf, embed, th),
+                        _ if html.eq_ignore_ascii_case("</iframe>") => {}
+                        _ if is_line_break_tag(&html) => buf.push_styled("\n", None, false, None),
+                        _ => buf.push_styled(&html, None, false, None),
+                    }
                 }
             }
             _ => {}
@@ -969,10 +1486,18 @@ fn render_inline(
     }
 
     for image in &buf.images {
-        parts.push(render_inline_image(image, mctx, id_counter));
+        let shown = render_inline_image(image, mctx, id_counter);
+        parts.push(if mctx.letter {
+            // So that it isn't cut through where the letter is folded.
+            let key = format!("md-img-sel-{}-{}", mctx.message_id, id_counter);
+            selectable_block(key, format!("![{}]({})", image.alt, image.dest_url), mctx.theme, shown)
+        } else {
+            shown
+        });
     }
 
-    if parts.len() == 1 {
+    // A picture on its own would be stretched to the whole width.
+    if parts.len() == 1 && buf.images.is_empty() {
         parts.pop().unwrap()
     } else {
         div()
@@ -995,24 +1520,26 @@ fn render_inline_image(
     let idx = *id_counter;
     *id_counter += 1;
 
-    if let Some(path) = resolve_image_path(&image.dest_url, mctx.cwd) {
-        let open_target = path.to_string_lossy().into_owned();
+    if !is_web(&image.dest_url) {
+        let path = resolve_image_path(&image.dest_url, mctx.cwd);
+        let open_target = path.as_ref().map(|path| path.to_string_lossy().into_owned());
         let file_name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| open_target.clone());
+            .as_ref()
+            .and_then(|path| path.file_name()?.to_str())
+            .unwrap_or(tr(mctx.lang, "Image", "图片"))
+            .to_string();
+        let cached = match &path {
+            Some(path) => load_local_file_image(path),
+            None => load_data_url_image(&image.dest_url),
+        };
 
-        if let Some(cached) = load_local_file_image(&path) {
-            const MAX_W: f32 = 560.0;
-            const MAX_H: f32 = 420.0;
-            let orig_w = cached.width as f32;
-            let orig_h = cached.height as f32;
-            let scale = (MAX_W / orig_w).min(MAX_H / orig_h).min(1.0);
-            let disp_w = (orig_w * scale).max(24.0);
-            let disp_h = (orig_h * scale).max(24.0);
+        if let Some(cached) = cached {
+            let (disp_w, disp_h) =
+                shown_size(image, (cached.width as f32, cached.height as f32), mctx.font_size);
 
-            let caption = if !image.alt.trim().is_empty() && image.alt.trim() != file_name {
+            let caption = if path.is_none() && !image.alt.trim().is_empty() {
+                image.alt.trim().to_string()
+            } else if !image.alt.trim().is_empty() && image.alt.trim() != file_name {
                 format!("{} · {}", file_name, image.alt.trim())
             } else {
                 file_name.clone()
@@ -1022,7 +1549,7 @@ fn render_inline_image(
                 render: cached.render.clone(),
                 width: cached.width,
                 height: cached.height,
-                source_path: Some(open_target),
+                source_path: open_target,
             };
             let on_lb = mctx.on_open_lightbox.clone();
 
@@ -1032,7 +1559,7 @@ fn render_inline_image(
                     mctx.message_id, idx
                 )))
                 .self_start()
-                .max_w(px(MAX_W + 16.0))
+                .max_w_full()
                 .flex()
                 .flex_col()
                 .gap(px(5.0))
@@ -1076,12 +1603,14 @@ fn render_inline_image(
                 .into_any_element();
         }
 
-        // Resolved local path but image could not be decoded / found: render clickable chip.
-        let label = if !image.alt.trim().is_empty() {
-            format!("{} ({})", image.alt.trim(), file_name)
-        } else {
-            file_name
+        // Could not be decoded or found: render a chip that says so.
+        let name = match image.alt.trim() {
+            "" => file_name,
+            alt if path.is_none() || alt == file_name => alt.to_string(),
+            alt => format!("{alt} ({file_name})"),
         };
+        let label = format!("{name} · {}", tr(mctx.lang, "can't be shown", "图片无法显示"));
+        let label = selectable_plain_text(format!("md-sel-{}-{idx}", mctx.message_id), label, th);
         return div()
             .key(SharedString::from(format!(
                 "md-img-missing-{}-{}",
@@ -1100,11 +1629,10 @@ fn render_inline_image(
             .border_color(th.border)
             .text_size(px(12.0))
             .text_color(th.muted_fg)
-            .cursor_pointer()
-            .on_click(move |_ev, _win, _cx| {
-                open_external_path(&open_target);
+            .when_some(open_target, |d, path| {
+                d.cursor_pointer().on_click(move |_ev, _win, _cx| open_external_path(&path))
             })
-            .child(svg_icon("icons/file-text.svg", 12.0, th.muted_fg))
+            .child(svg_icon("icons/image.svg", 12.0, th.muted_fg))
             .child(label)
             .into_any_element();
     }
@@ -1153,19 +1681,28 @@ fn render_block(
     match block {
         Block::Heading { level, content } => {
             let (scale, weight) = match level {
+                1 if mctx.letter => (1.286, FontWeight::SEMIBOLD),
+                2 if mctx.letter => (1.143, FontWeight::SEMIBOLD),
                 1 => (1.32, FontWeight::BOLD),
                 2 => (1.18, FontWeight::SEMIBOLD),
                 3 => (1.06, FontWeight::SEMIBOLD),
                 _ => (1.0, FontWeight::SEMIBOLD),
             };
+            let above = match level {
+                // Nothing is above it yet.
+                _ if mctx.letter && *id_counter == 0 => 0.0,
+                _ if mctx.letter => 10.0,
+                1 | 2 => 4.0,
+                _ => 2.0,
+            };
             div()
                 .w_full()
                 .min_w_0()
-                .mt(px(if *level <= 2 { 4.0 } else { 2.0 }))
+                .mt(px(above))
                 .text_size(px(mctx.font_size * scale))
                 .font_weight(weight)
-                .line_height(relative(1.32))
-                .text_color(th.fg)
+                .line_height(relative(if mctx.letter { 1.25 } else { 1.32 }))
+                .text_color(if mctx.letter { with_alpha(th.fg, 0.88) } else { th.fg })
                 .child(render_inline(content, mctx, id_counter))
                 .into_any_element()
         }
@@ -1173,7 +1710,7 @@ fn render_block(
             .w_full()
             .min_w_0()
             .text_size(px(mctx.font_size))
-            .line_height(relative(1.62))
+            .line_height(mctx.line_height())
             .text_color(if in_blockquote {
                 th.muted_fg
             } else {
@@ -1207,19 +1744,27 @@ fn render_block(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
-                .pl(px(4.0));
-
-            for (idx, item) in items.iter().enumerate() {
-                let (marker, marker_color) = match item.task {
+                .gap(px(4.0));
+            let markers: Vec<_> = items
+                .iter()
+                .enumerate()
+                .map(|(idx, item)| match item.task {
                     Some(true) => ("☑".to_string(), th.success),
                     Some(false) => ("☐".to_string(), th.muted_fg),
+                    None if let Some(number) = &item.number => (number.clone(), th.muted_fg),
                     None => match start {
                         Some(n) => (format!("{}.", n + idx as u64), th.muted_fg),
-                        None => ("•".to_string(), th.primary),
+                        None if in_blockquote => ("•".to_string(), th.muted_fg),
+                        None => ("•".to_string(), with_alpha(th.fg, 0.88)),
                     },
-                };
+                })
+                .collect();
+            // All of a list begin at the same place, also when some have more digits.
+            let longest = markers.iter().map(|(marker, _)| marker.chars().count()).max().unwrap_or(1);
+            let marker_width = mctx.font_size * (0.62 * longest as f32 - 0.2).max(1.08);
 
+            for (item, (marker, marker_color)) in items.iter().zip(markers) {
+                let scale = if marker == "•" { 1.4 } else { 1.0 };
                 let item_body = div()
                     .flex_1()
                     .min_w_0()
@@ -1239,19 +1784,17 @@ fn render_block(
                         .flex()
                         .flex_row()
                         .items_start()
-                        .gap(px(8.0))
+                        .gap(px(6.0))
                         .child(
                             div()
-                                .min_w(px(if start.is_some() { 20.0 } else { 14.0 }))
+                                .min_w(px(marker_width))
                                 .flex_shrink_0()
-                                .text_size(px(mctx.font_size))
-                                .line_height(relative(1.62))
-                                .text_color(if start.is_none() && item.task.is_none() {
-                                    with_alpha(th.muted_fg, 0.72)
-                                } else {
-                                    marker_color
-                                })
-                                .child(marker),
+                                .flex()
+                                .map(|d| if start.is_some() { d.justify_end() } else { d.justify_center() })
+                                .text_size(px(mctx.font_size * scale))
+                                .line_height(mctx.line_height().to_pixels(px(mctx.font_size).into(), px(0.0)))
+                                .text_color(marker_color)
+                                .child(FadingText(StyledText::new(marker))),
                         )
                         .child(item_body)
                 );
@@ -1287,7 +1830,13 @@ fn render_table(
         .min_w_0()
         .my(px(4.0))
         .flex()
-        .flex_col();
+        .flex_col()
+        .rounded(px(9.0))
+        .border_1()
+        // A solid colour would be lost where something light is behind a translucent window.
+        .border_color(with_alpha(th.fg, 0.13))
+        .overflow_hidden();
+    let text_size = px((mctx.font_size - 0.5).max(12.0));
 
     if !headers.is_empty() {
         let mut head = div()
@@ -1295,7 +1844,7 @@ fn render_table(
             .flex()
             .flex_row()
             .border_b_1()
-            .border_color(with_alpha(th.border, 0.90));
+            .border_color(with_alpha(th.fg, 0.13));
 
         for c_idx in 0..col_count {
             let mut cell = div()
@@ -1303,9 +1852,10 @@ fn render_table(
                 .min_w_0()
                 .px(px(10.0))
                 .py(px(7.0))
-                .text_size(px((mctx.font_size - 1.5).max(11.5)))
+                .text_size(text_size)
+                .line_height(relative(1.52))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(th.muted_fg);
+                .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = headers.get(c_idx) {
                 cell = cell.child(render_inline(buf, mctx, id_counter));
             }
@@ -1319,7 +1869,7 @@ fn render_table(
         if r_idx > 0 {
             row_el = row_el
                 .border_t_1()
-                .border_color(with_alpha(th.border, 0.45));
+                .border_color(with_alpha(th.fg, 0.07));
         }
 
         for c_idx in 0..col_count {
@@ -1328,7 +1878,7 @@ fn render_table(
                 .min_w_0()
                 .px(px(10.0))
                 .py(px(7.0))
-                .text_size(px((mctx.font_size - 0.5).max(12.0)))
+                .text_size(text_size)
                 .line_height(relative(1.52))
                 .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = row.get(c_idx) {
@@ -1342,6 +1892,23 @@ fn render_table(
     table.into_any_element()
 }
 
+/// The grammar for a language or the ending of a file. What has none is plain text.
+fn grammar(lang: &str) -> (&'static SyntaxSet, &'static SyntaxReference) {
+    let lang = match lang {
+        "mts" | "cts" | "typescript" => "ts",
+        // syntect's own JavaScript is from before `await` and knows no tags.
+        "js" | "jsx" | "mjs" | "cjs" | "javascript" => "tsx",
+        "jsonc" => "json",
+        "zsh" => "sh",
+        _ => lang,
+    };
+    if let Some(syntax) = OWN_SYNTAX_SET.find_syntax_by_extension(lang) {
+        return (&OWN_SYNTAX_SET, syntax);
+    }
+    let known = SYNTAX_SET.find_syntax_by_token(lang).filter(|_| !lang.is_empty());
+    (&SYNTAX_SET, known.unwrap_or_else(|| SYNTAX_SET.find_syntax_plain_text()))
+}
+
 pub(crate) fn highlight_code_syntect(
     code: &str,
     lang: &str,
@@ -1351,21 +1918,9 @@ pub(crate) fn highlight_code_syntect(
         return Vec::new();
     }
 
-    let ss = &*SYNTAX_SET;
+    let (ss, syntax) = grammar(&lang.to_ascii_lowercase());
     let ts = &*THEME_SET;
-    let syntax = if lang.is_empty() {
-        ss.find_syntax_plain_text()
-    } else {
-        ss.find_syntax_by_token(lang)
-            .or_else(|| ss.find_syntax_by_extension(lang))
-            .unwrap_or_else(|| ss.find_syntax_plain_text())
-    };
-
-    let theme_name = if dark {
-        "base16-ocean.dark"
-    } else {
-        "InspiredGitHub"
-    };
+    let theme_name = if dark { DARK_THEME } else { LIGHT_THEME };
     let Some(syn_theme) = ts.themes.get(theme_name).or_else(|| ts.themes.values().next()) else {
         return Vec::new();
     };
@@ -1572,8 +2127,8 @@ fn render_code_block(
                 .child(tr(mctx.lang, "Copy", "复制")),
         );
 
-    let highlights = highlight_code_syntect_cached(&display_code, lang, th.dark);
     let display_code = SharedString::from(display_code);
+    let (highlights, unfinished) = colors_of(&id_key, &display_code, &lang_low, th.dark);
     let mut styled_code = StyledText::new(display_code.clone());
     if !highlights.is_empty() {
         styled_code = styled_code.with_highlights((*highlights).clone());
@@ -1596,8 +2151,8 @@ fn render_code_block(
                 .min_w_0()
                 .p(px(12.0))
                 .font_family(MONO_FONT)
-                .text_size(px((mctx.font_size - 1.5).max(11.5)))
-                .line_height(relative(1.48))
+                .text_size(px((mctx.font_size - 1.0).max(11.5)))
+                .line_height(relative(1.625))
                 .text_color(th.fg)
                 .child(SelectableText::new(
                     format!("md-sel-{}-{}", mctx.message_id, idx),
@@ -1606,6 +2161,7 @@ fn render_code_block(
                     th,
                 )),
         )
+        .when(unfinished, |d| d.child(look_again()))
         .into_any_element()
 }
 
@@ -1729,20 +2285,73 @@ mod tests {
         assert!(!l1.is_empty());
     }
 
+    /// The colour of every `word` in the code.
+    fn colors(code: &str, lang: &str, dark: bool, word: &str) -> Vec<Hsla> {
+        let marks = highlight_code_syntect(code, lang, dark);
+        let color = |at: usize| {
+            let mark = marks.iter().find(|(range, _)| range.contains(&at));
+            mark.and_then(|(_, style)| style.color).unwrap_or_else(|| panic!("{word} has no colour"))
+        };
+        code.match_indices(word).map(|(at, _)| color(at)).collect()
+    }
+
+    #[test]
+    fn each_kind_of_word_in_typescript_has_a_colour_of_its_own() {
+        let code = "// note\nexport interface Stop<T extends string = string> { day: number }\n\
+                    export async function load(path: string, more: { a: string } = { a: 'text' }) {\n\
+                    \x20 const stops = (await read(path)) as Stop[]\n  return 720\n}\n";
+        for dark in [true, false] {
+            for lang in ["ts", "tsx"] {
+                let one = |words: &[&str]| {
+                    let all: Vec<_> = words.iter().flat_map(|w| colors(code, lang, dark, w)).collect();
+                    assert!(all.iter().all(|color| *color == all[0]), "{lang} {dark} {words:?}: {all:?}");
+                    all[0]
+                };
+                let kinds = [
+                    one(&["export", "interface", "extends", "async", "function", "const", "await", " as ", "return"]
+                        .map(str::trim)),
+                    one(&["string", "number", "Stop"]),
+                    one(&["text"]),
+                    one(&["720"]),
+                    one(&["note"]),
+                    one(&["{"]),
+                ];
+                for (n, kind) in kinds.iter().enumerate() {
+                    assert!(!kinds[..n].contains(kind), "{lang} {dark} {n}: {kinds:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn javascript_is_read_with_its_newer_words_and_tags() {
+        let code = "const a = await b\nconst el = <p className=\"x\">it's</p>\nconst c = /[`'\"]/.test(`a ${b} c`)\nconst d = 1\n";
+        for lang in ["js", "jsx", "JavaScript"] {
+            let words = colors(code, lang, true, "const");
+            assert!(words.iter().chain(&colors(code, lang, true, "await")).all(|c| *c == words[0]), "{lang}");
+        }
+    }
+
+    #[test]
+    fn code_in_a_language_without_a_grammar_stays_plain() {
+        let marks = highlight_code_syntect("let a: String = \"b\" // c\n", "swift", true);
+        assert_eq!(marks.len(), 1, "{marks:?}");
+    }
+
     #[test]
     fn markdown_doc_cache_reuses_parsed_blocks_across_renders() {
         let cfg = KarasConfig::default();
         let th = KarasTheme::resolve(&cfg, WindowAppearance::Dark);
         let md = "## Heading\n\nSome **bold** text and `code`.\n\n```rust\nlet a = 1;\n```\n";
-        let doc1 = get_or_parse_doc(md, "/tmp", th);
-        let doc2 = get_or_parse_doc(md, "/tmp", th);
+        let doc1 = get_or_parse_doc(md, "/tmp", th, false);
+        let doc2 = get_or_parse_doc(md, "/tmp", th, false);
         assert!(Arc::ptr_eq(&doc1, &doc2));
         assert_eq!(doc1.segments.len(), 1);
     }
 
     fn first_paragraph(md: &str) -> InlineBuf {
         let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
-        parse_markdown_blocks(md, th)
+        parse_markdown_blocks(md, th, false)
             .into_iter()
             .find_map(|b| match b {
                 Block::Paragraph(buf) => Some(buf),
@@ -1770,6 +2379,221 @@ mod tests {
         }
         // Code is never rewritten.
         assert!(first_paragraph("运行`a**“b”**c`即可").text.contains("a**“b”**c"));
+    }
+
+    fn letter(text: &str) -> Vec<Block> {
+        parse_markdown_blocks(text, KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark), true)
+    }
+
+    /// The text of the only paragraph, and whether any of it is styled.
+    fn letter_line(text: &str) -> (String, bool) {
+        match &letter(text)[..] {
+            [Block::Paragraph(buf)] => {
+                (buf.text.clone(), !buf.highlights.is_empty() || !buf.links.is_empty())
+            }
+            blocks => panic!("{} blocks: {text}", blocks.len()),
+        }
+    }
+
+    #[test]
+    fn a_folded_letter_is_told_by_its_first_line() {
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        for (text, line, more) in [
+            ("Tests pass.", "Tests pass.", false),
+            ("**Done**, see `src/__init__.py` and *.js", "Done, see src/__init__.py and *.js", false),
+            ("👍", "👍", false),
+            ("ok\nall 12 pass", "ok", true),
+            ("# Goal\nAdd a **page**.\n\n- one", "Goal · Add a page.", true),
+            ("# Goal", "Goal", false),
+            ("- [ ] one\n- two", "one", true),
+            ("- one", "one", false),
+            ("> quoted", "quoted", false),
+            ("See [the plan](https://a.b/c).", "See the plan.", true),
+            ("```sh\n\ncd trip\n```", "cd trip", true),
+            ("```sh\ncd trip\n```\nRun it.", "Run it.", true),
+            ("| Page | State |\n| --- | --- |\n| a | b |", "Page", true),
+            ("=====\nbuild ok", "build ok", true),
+            ("", "", false),
+        ] {
+            let start = letter_start(text, "/", th);
+            assert_eq!((start.line.as_str(), start.more), (line, more), "{text}");
+        }
+        let long = "字".repeat(LETTER_START_CHARS + 1);
+        let start = letter_start(&long, "/", th);
+        assert!(start.more && start.line.chars().count() == LETTER_START_CHARS);
+    }
+
+    #[test]
+    fn code_within_a_line_keeps_its_font_beside_the_room_around_it() {
+        let line = first_paragraph("Run `bun test` now.");
+        let (font, _) = &line.font_overrides[0];
+        assert_eq!(&line.text[font.clone()], "bun test");
+        assert!(line.highlights.iter().any(|(run, _)| run == font), "{:?}", line.highlights);
+    }
+
+    // The phone's tests have the same cases, in `desk.test.ts`.
+    #[test]
+    fn what_only_looks_like_a_mark_in_a_letter_stays_as_it_was_written() {
+        for text in [
+            "one\n  two\n    at three (a.js:1)\n\ttab",
+            "src/__init__.py _tmp_ /var/_cache_/x __name__",
+            "src/**/foo/**/*.ts a/*.ts,b/*.ts *.js|*.ts|*.rs",
+            "2*3*4 .*a.* count(*), sum(*) \"*\" or \"*\" f(*args, **kwargs)",
+            r#"C:\_new\*.log \[x\] grep "a\|b" \\host"#,
+            "make \\\n  --release",
+            "<foo>\n<bar attr=\"1\">x</bar> Vec<std::string> <br> &lt; &amp; &nbsp;",
+            "PATH=~/bin:~/x $A/$B",
+            "\u{3000}---\n\u{3000}**",
+            "Results\n=======\nok\n--\nbye",
+            "[error]: timeout\n[INFO]: started",
+            "see main.rs, README.md and a@b.co",
+        ] {
+            assert_eq!(letter_line(text), (text.to_string(), false));
+        }
+        let trace = letter("failed:\n\n    at one\n    at two");
+        assert!(matches!(&trace[1], Block::Paragraph(buf) if buf.text == "    at one\n    at two"));
+        assert!(matches!(letter("a\n---\nb")[..], [Block::Paragraph(_), Block::Rule, Block::Paragraph(_)]));
+        let list = letter("2) a\n5) b");
+        let Block::List { items, .. } = &list[0] else { panic!("no list") };
+        let numbers: Vec<_> = items.iter().filter_map(|item| item.number.as_deref()).collect();
+        assert_eq!(numbers, ["2)", "5)"]);
+        // Nothing is taken for something else after code, whatever is in it.
+        let code = "a\n---\n_b_ \\* <c> **d**";
+        for (before, after) in [("```sh\n", "\n```"), ("- ```\n  ", "\n  ```"), ("~~~\n", "\n~~~")] {
+            let blocks = letter(&format!("{before}{}{after}\n\n__init__.py", code.replace('\n', if before.starts_with('-') { "\n  " } else { "\n" })));
+            let block = match &blocks[0] {
+                Block::List { items, .. } => &items[0].blocks[0],
+                block => block,
+            };
+            assert!(matches!(block, Block::CodeBlock { code: found, .. } if found.trim_end() == code), "{before}");
+            assert!(matches!(&blocks[1], Block::Paragraph(buf) if buf.text == "__init__.py"), "{before}");
+        }
+    }
+
+    /// The words and pictures of a message, without its code.
+    fn shown(md: &str) -> (String, Vec<String>) {
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        shown_in(&parse_markdown_blocks(md, th, false))
+    }
+
+    fn shown_in(blocks: &[Block]) -> (String, Vec<String>) {
+        fn look(blocks: &[Block], words: &mut Vec<String>, pictures: &mut Vec<String>) {
+            for block in blocks {
+                match block {
+                    Block::Paragraph(buf) | Block::Heading { content: buf, .. } => {
+                        words.push(buf.text.trim().to_string());
+                        pictures.extend(buf.images.iter().map(|image| image.dest_url.clone()));
+                    }
+                    Block::BlockQuote(inner) => look(inner, words, pictures),
+                    Block::List { items, .. } => {
+                        items.iter().for_each(|item| look(&item.blocks, words, pictures));
+                    }
+                    Block::CodeBlock { code, .. } => words.push(format!("code:{}", code.trim())),
+                    _ => {}
+                }
+            }
+        }
+        let (mut words, mut pictures) = (Vec::new(), Vec::new());
+        look(blocks, &mut words, &mut pictures);
+        words.retain(|w| !w.is_empty());
+        (words.join("|"), pictures)
+    }
+
+    #[test]
+    fn a_letter_shows_pictures_that_stand_alone_and_keeps_other_tags() {
+        let tag = "<img src=\"a_b/*c*.png?x=1&amp;y=2\" alt=\"_x_\">";
+        let url = "a_b/*c*.png?x=1&y=2";
+        for (text, words) in [
+            (tag.to_string(), ""),
+            (format!("Look:\n{tag}\nIt is __new__."), "Look:\nIt is __new__."),
+            (format!("{tag}\n<foo> __new__\n  ok"), "<foo> __new__\n  ok"),
+            (format!("- {tag}"), ""),
+            ("Look:\n<img\n  src=\"a_b/*c*.png?x=1&y=2\"\n/>".to_string(), "Look:"),
+            (format!("Look:\n\n![]({url})"), "Look:"),
+        ] {
+            let (found, pictures) = shown_in(&letter(&text));
+            assert_eq!((found.as_str(), pictures), (words, vec![url.to_string()]), "{text}");
+        }
+        for text in [
+            "warn: <img src=\"a.png\"> has no alt",
+            "Set <img src=\"a.png\">",
+            "found:\n  <img src=\"a.png\">\nin a.html",
+            "<img alt=\"x\">",
+            "<img src=\"a.png",
+            "<p><img src=\"a.png\"></p>",
+        ] {
+            assert_eq!(shown_in(&letter(text)), (text.to_string(), vec![]));
+        }
+        let code = "<img src=\"a.png\">";
+        assert_eq!(shown_in(&letter(&format!("```\n{code}\n```"))), (format!("code:{code}"), vec![]));
+        let page = shown_in(&letter("<iframe src=\"https://a.b\" title=\"Demo\"></iframe>"));
+        assert_eq!(page, ("Demo".to_string(), vec![]));
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        let start = letter_start(&format!("Look:\n\n- one\n\n{code}\n\n![](b.png)"), "/", th);
+        assert_eq!((start.line.as_str(), start.more, start.pictures), ("Look:", true, 2));
+        let start = letter_start(code, "/", th);
+        assert_eq!((start.line.as_str(), start.more, start.pictures), ("", true, 1));
+    }
+
+    #[test]
+    fn a_picture_never_shows_its_source_while_it_is_written() {
+        for (before, tag) in [
+            ("Look:\n\n", "<img src=\"a b.png\" alt='x > y' width=\"50%\">"),
+            ("Look: ", "<img src=\"a.png\" alt=\"*a* <b `c`\" />"),
+            ("- Look:\n\n  ", "<iframe\n  src=\"https://example.com\" title=\"Demo\">"),
+            ("<p align=\"center\">Look:\n", "<img src=a.png>"),
+        ] {
+            let whole = format!("{before}{tag}");
+            for end in before.len() + 2..whole.len() {
+                let (words, pictures) = shown(&whole[..end]);
+                assert!(["Look:", ""].contains(&words.as_str()), "{words:?} of {:?}", &whole[..end]);
+                assert!(pictures.is_empty());
+            }
+            let (words, pictures) = shown(&whole);
+            assert!(!words.contains('<') && (pictures.len() == 1 || words.contains("Demo")), "{words}");
+        }
+    }
+
+    #[test]
+    fn markdown_in_a_letter_is_read() {
+        for text in [
+            "**Do** it, **now**.",
+            "加一个**“行程页”**，**不要**改",
+            "**.env** and **/etc/hosts**",
+            "(**a**)",
+            "**two\nlines**",
+        ] {
+            assert_eq!(letter_line(text), (text.replace("**", ""), true));
+        }
+        assert_eq!(letter_line("[a_b](https://a.b/c_d)"), ("a_b".to_string(), true));
+        assert_eq!(letter_line("<https://a.b/c_d>"), ("https://a.b/c_d".to_string(), true));
+        assert_eq!(letter_line("~~a~~ *b*"), ("a b".to_string(), true));
+        assert_eq!(letter_line(r"`C:\_a\`"), ("\u{202F}C:\\_a\\\u{202F}".to_string(), true));
+        // Also right below a tag.
+        assert!(matches!(&letter("<task>\n# Goal\n</task>")[1], Block::Heading { content, .. } if content.text == "Goal"));
+        let table = letter("| a_b | c |\n| --- | --- |\n| x \\| y | <z> |");
+        let Block::Table { rows, .. } = &table[0] else { panic!("no table") };
+        assert_eq!([&rows[0][0].text, &rows[0][1].text], ["x | y", "<z>"]);
+    }
+
+    #[test]
+    fn only_pictures_are_taken_for_pictures() {
+        let words = |md: &str| shown(md).0.replace('\u{202F}', "");
+        for md in [
+            "Use `<img src=\"` for that.",
+            "An <img tag, then. More of it.",
+            "a <image> b",
+            "1 < 2 and <i",
+        ] {
+            let expected = md.replace('`', "").replace(" and <i", " and");
+            assert_eq!(words(md), expected);
+        }
+        let code = "<img src=\"a.png\">";
+        assert_eq!(shown(&format!("```html\n{code}\n```")), (format!("code:{code}"), vec![]));
+        assert_eq!(shown("```html\n<img src=\"a").0, "code:<img src=\"a");
+        assert_eq!(shown(&format!("<!-- {code} -->")), (String::new(), vec![]));
+        assert_eq!(shown(&format!("{code}\n**Below** it")), ("Below it".into(), vec!["a.png".into()]));
+        assert_eq!(shown("| a |\n| --- |\n| b |\n\n<img alt=\"x\">").1, [""]);
     }
 
     #[test]

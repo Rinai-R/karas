@@ -84,7 +84,15 @@ impl Request {
 
     /// False if nobody waits for it anymore.
     pub fn say(&self, value: &Value) -> bool {
-        let message = Message::Text(value.to_string());
+        self.reply(Message::Text(value.to_string()))
+    }
+
+    /// The same with bytes, in pieces that let other answers through between them.
+    pub fn say_bytes(&self, bytes: &[u8]) -> bool {
+        bytes.chunks(64 * 1024).all(|piece| self.reply(Message::Binary(piece.to_vec())))
+    }
+
+    fn reply(&self, message: Message) -> bool {
         self.is_wanted() && self.replies.send(Reply::Say(self.id, message)).is_ok()
     }
 
@@ -96,9 +104,28 @@ impl Request {
 #[cfg(test)]
 impl Request {
     /// One that a phone waits for as long as the other is kept.
-    pub(super) fn alone() -> (Self, impl Sized) {
+    pub(super) fn alone() -> (Self, Waiting) {
         let ((says, said), (replies, told)) = (unbounded_channel(), unbounded_channel());
-        (Self { id: 1, said, replies }, (says, told))
+        (Self { id: 1, said, replies }, Waiting { _says: says, told })
+    }
+}
+
+#[cfg(test)]
+pub(super) struct Waiting {
+    _says: UnboundedSender<Message>,
+    told: UnboundedReceiver<Reply>,
+}
+
+#[cfg(test)]
+impl Waiting {
+    /// All it was answered so far.
+    pub(super) fn heard(&mut self) -> Vec<Message> {
+        let replies = std::iter::from_fn(|| self.told.try_recv().ok());
+        let said = replies.filter_map(|reply| match reply {
+            Reply::Say(_, message) => Some(message),
+            Reply::Close(_) => None,
+        });
+        said.collect()
     }
 }
 
@@ -408,7 +435,7 @@ impl Connection {
         // Also when this is given up, as the phone was removed.
         let _end = OnDrop(move || ended.direct(false));
         if let Err(err) = self.carry(line).await {
-            log::info!("a phone that was connected directly is gone: {err:#}");
+            log::info!("a phone that was connected directly is gone: {}", why_gone(&err));
         }
     }
 
@@ -632,6 +659,15 @@ impl Connection {
     }
 }
 
+/// Why a connection without the relay ended. What it broke with is told as if that were the relay's.
+fn why_gone(err: &anyhow::Error) -> String {
+    match (err.downcast_ref::<Refusal>(), err.source()) {
+        (Some(Refusal::Lost), Some(cause)) => cause.to_string(),
+        (Some(Refusal::Lost), None) => "it hung up, or was silent for too long".to_string(),
+        _ => format!("{err:#}"),
+    }
+}
+
 struct OnDrop<F: FnMut()>(F);
 
 impl<F: FnMut()> Drop for OnDrop<F> {
@@ -659,4 +695,17 @@ fn answer(
     };
     requests.remove(&id);
     streams.close(id).into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_relay_is_not_blamed_for_a_connection_without_it() {
+        let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "Connection reset");
+        assert_eq!(why_gone(&anyhow::Error::new(reset).context(Refusal::Lost)), "Connection reset");
+        assert!(!why_gone(&Refusal::Lost.into()).contains("relay"));
+        assert_eq!(why_gone(&anyhow::anyhow!("a packet is out of turn")), "a packet is out of turn");
+    }
 }

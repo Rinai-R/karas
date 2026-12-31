@@ -2,12 +2,15 @@
 
 use std::sync::Arc;
 
-use gpui::{ClipboardItem, Context, Div, Window};
+use gpui::{AnyWindowHandle, ClipboardItem, Context, Div, Window};
 use karas_core::i18n::tr;
 use karas_core::memory::Memory;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
+use crate::app::launch::Starter;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
+use crate::chat_selection::clear_change_selection;
+use crate::composer_extras::ComposerDraft;
 use crate::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, render_files_panel};
 use crate::macos_chrome::open_external_path;
 use crate::settings_modal::SettingsPage;
@@ -24,14 +27,17 @@ impl KarasApp {
         // What was put away for a change isn't sent either.
         let edits = self.queue_edits.keys().filter(|id| self.active_pane_id.as_ref() != Some(id));
         draft_set.extend(edits.cloned());
+        // Nor is what only waits for a word.
+        let held = self.outbox.waiting().into_iter().filter(|(_, held)| *held);
+        draft_set.extend(held.map(|(address, _)| format!("hc:{address}")));
         let topic_shown = self.topics.is_shown();
-        let search_q = self.search_input.read(cx).text().to_string();
+        let search_q = match self.search_open {
+            true => self.search_input.read(cx).text().to_string(),
+            false => String::new(),
+        };
         let cb = SidebarCallbacks {
             on_toggle_search: cb_app(|a, cx| {
-                a.search_open = !a.search_open;
-                if !a.search_open {
-                    a.search_input.update(cx, |i, cx| i.clear(cx));
-                }
+                a.toggle_search(cx);
                 cx.notify();
             }),
             on_select_workspace: {
@@ -106,8 +112,8 @@ impl KarasApp {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |bid| {
                     defer_app(&acx, &e, move |a, cx| {
-                        let (task, back) = Default::default();
-                        a.launch_bot_session(bid, false, task, back, cx);
+                        let starter = Starter::User(ComposerDraft::default());
+                        a.launch_bot_session(bid, false, String::new(), starter, cx);
                     });
                 })
             },
@@ -230,6 +236,7 @@ impl KarasApp {
             core: self.core_notice(),
             update: Some(&self.update).filter(|update| update.is_news()),
             bots: &self.workspace.bots,
+            trigger_notes: &self.triggers.notes,
             partition: &self.partition,
             active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
             active_bot_id: self.active_bot_id.as_deref().filter(|_| !topic_shown),
@@ -242,10 +249,7 @@ impl KarasApp {
             search_input: self.search_input.clone(),
             group_by_workspace: self.activity.group_by_workspace(),
             cmd_held: self.cmd_held,
-            context_menu: self
-                .sidebar_context_menu
-                .as_ref()
-                .map(|(id, x, y)| (id.as_str(), *x, *y)),
+            exits: &self.exits,
             pinned_panes: &pinned_set,
             dialog_open: self.active_modal != ActiveModal::None,
             muted_panes: self.activity.muted_set(),
@@ -260,7 +264,11 @@ impl KarasApp {
         })
     }
 
-    pub(super) fn view_files_panel(&self, insp_w: f32, cx: &Context<Self>) -> Div {
+    pub(super) fn view_files_panel(&self, insp_w: f32, wh: AnyWindowHandle, cx: &Context<Self>) -> Div {
+        if !self.shows_changes() {
+            // It would be copied without being seen.
+            clear_change_selection(None);
+        }
         let (th, lang) = (self.theme, self.lang);
         let (e, acx) = (cx.entity(), cx.to_async());
         let acts = app_callbacks(&e, &acx);
@@ -269,10 +277,11 @@ impl KarasApp {
             tab: self.inspector_tab,
             expanded_dirs: &self.inspector_expanded_dirs,
             open_diffs: &self.inspector_diffs_open,
-            review: self.review.as_ref(),
-            can_review: self
-                .active_pane()
-                .is_some_and(|p| p.has_agent() && p.ended.is_none() && !self.topics.is_shown()),
+            picked: self.picked.as_ref(),
+            can_review: self.can_review(),
+            selection_bar: self.exits.here.change_selection.shown(),
+            review: self.review_props(self.review_acts(wh, cx), cx),
+            scroll: self.reviews.scroll.clone(),
             browser: self.browser.clone().filter(|_| self.inspector_open),
             width: insp_w,
             lang,
@@ -335,13 +344,17 @@ impl KarasApp {
                         });
                     })
                 },
-                on_review: {
+                on_pick: {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |path, row, begins| {
                         defer_app(&acx, &e, move |a, cx| a.pick_lines(path, row, begins, cx));
                     })
                 },
-                on_refresh: acts(|a, cx| a.refresh_inspector(cx)),
+                on_refresh: acts(|a, cx| {
+                    a.picked = None;
+                    clear_change_selection(None);
+                    a.refresh_inspector(cx);
+                }),
                 on_start_resize: acts(|a, cx| {
                     a.resizing_inspector = true;
                     cx.notify();

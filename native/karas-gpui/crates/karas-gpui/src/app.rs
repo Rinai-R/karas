@@ -22,6 +22,7 @@ use karas_core::i18n::{Lang, detect_lang, resolve_lang};
 use karas_core::live;
 use karas_core::models::{AgentLaunch, load_agent_models_cached, refresh_agent_models};
 use karas_core::openui::OpenUiNode;
+use karas_core::outbox::{Attachment, Events, Outbox};
 use karas_core::sessions::{Field, Sessions};
 use karas_core::transcript::{ChatItemKind, TranscriptStore};
 use karas_core::watch;
@@ -35,39 +36,44 @@ mod composer;
 pub mod core_host;
 #[cfg(test)]
 mod e2e;
+pub mod exits;
 mod feed;
 mod inspector;
 mod launch;
 mod notices;
 pub mod phones;
 mod queue_edit;
+mod reviews;
 mod sends;
 mod settings;
 mod topics;
+mod triggers;
 pub mod updates;
 mod view;
 
 use composer::DictationRun;
 use core_host::CoreHost;
+use exits::Exits;
 use feed::{Feed, FeedSlot, SidePending};
 use queue_edit::QueueEdit;
-use sends::{Asked, Origin, Sends};
+use reviews::Reviews;
+use sends::{Asked, Origin, says_it_asks};
 use phones::PhonesState;
 use topics::{TopicsState, bot_key};
+use triggers::TriggersState;
 
 use crate::browser::BrowserPane;
 use crate::chat_selection::clear_selection;
 use crate::chat_view::{
-    ActiveSurface, OpenState, PendingAttachment, chat_find_match_scroll_index, resolve_open,
+    ActiveSurface, OpenState, chat_find_match_scroll_index, resolve_open,
     todos_key,
 };
 use crate::column::ColumnDrag;
 use crate::components::{InputEvent, KarasTextInput};
-use crate::composer_extras::{ComposerDraft, ComposerMemory, QueuedPrompt};
-use crate::files_panel::{InspectorSnapshot, InspectorTab, Review};
+use crate::composer_extras::{ComposerDraft, ComposerMemory};
+use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
-use crate::motion::LEAVE;
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
@@ -85,6 +91,8 @@ enum ActiveModal {
     None,
     Settings,
     BotEditor,
+    /// The form for one of the bot's triggers, over its editor.
+    Trigger,
     NewChat,
     CommandPalette,
     CloseSession,
@@ -131,6 +139,9 @@ pub struct KarasApp {
     chat_visible_limit: usize,
     /// What the open session asked when its screen was last read.
     asked: Option<Asked>,
+    /// Sessions that ask something and don't say so, as a message to them found out. Only their
+    /// screens tell when that is over. By address.
+    unsaid: HashSet<String>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
@@ -171,10 +182,10 @@ pub struct KarasApp {
     palette_idx: usize,
     palette_scroll: gpui::ScrollHandle,
     copied_msg_id: Option<String>,
-    queued_prompts: HashMap<String, Vec<QueuedPrompt>>,
+    /// The messages that wait for their sessions, which phones change, too.
+    outbox: Outbox,
     /// Which of them is being changed, by pane id. Lasts while another session is open.
     queue_edits: HashMap<String, QueueEdit>,
-    sends: Sends,
     /// Messages on their way into a transcript, by pane id.
     sent: HashMap<String, feed::Sent>,
     inspector_open: bool,
@@ -188,7 +199,8 @@ pub struct KarasApp {
     /// Changes whose diff was unfolded, by path.
     inspector_diffs_open: OpenState,
     /// Lines of a change being picked to write about.
-    review: Option<Review>,
+    picked: Option<PickedLines>,
+    reviews: Reviews,
     /// Shown in place of the file tree.
     inspector_file: Option<PathBuf>,
     browser: Option<Entity<BrowserPane>>,
@@ -203,13 +215,12 @@ pub struct KarasApp {
 
     model_menu_open: bool,
     effort_menu_open: bool,
-    attachments: Vec<PendingAttachment>,
+    attachments: Vec<Attachment>,
     status_banner: Option<String>,
     active_modal: ActiveModal,
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
-    /// The modal fading out, and the timer that ends it.
-    modal_leaving: Option<(ActiveModal, gpui::Task<()>)>,
+    exits: Exits,
     lightbox_item: Option<LightboxItem>,
     lightbox_zoom: f32,
     settings_page: SettingsPage,
@@ -249,6 +260,7 @@ pub struct KarasApp {
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
+    triggers: TriggersState,
     phones: PhonesState,
     core: CoreHost,
     update: updates::Update,
@@ -541,6 +553,8 @@ impl KarasApp {
         })
         .detach();
         let phones = PhonesState::new(&theme, window, cx);
+        let triggers = TriggersState::new(&theme, cx);
+        let (outbox, outbox_events) = Outbox::open();
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -575,6 +589,7 @@ impl KarasApp {
             chat_end: gpui::Pixels::ZERO,
             chat_visible_limit: 80,
             asked: None,
+            unsaid: HashSet::new(),
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             activity: ActivityTracker::load(),
@@ -609,9 +624,8 @@ impl KarasApp {
             palette_idx: 0,
             palette_scroll: gpui::ScrollHandle::new(),
             copied_msg_id: None,
-            queued_prompts: HashMap::new(),
+            outbox,
             queue_edits: HashMap::new(),
-            sends: Sends::default(),
             sent: HashMap::new(),
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,
@@ -621,7 +635,8 @@ impl KarasApp {
             inspector_stale: false,
             inspector_loaded_at: None,
             inspector_diffs_open: OpenState::new(),
-            review: None,
+            picked: None,
+            reviews: Reviews::new(&theme, cx),
             inspector_file: None,
             browser: None,
             side_open: false,
@@ -636,7 +651,7 @@ impl KarasApp {
             status_banner: None,
             active_modal: ActiveModal::None,
             modal_shown: ActiveModal::None,
-            modal_leaving: None,
+            exits: Exits::default(),
             lightbox_item: None,
             lightbox_zoom: 1.0,
             settings_page: SettingsPage::Home,
@@ -672,6 +687,7 @@ impl KarasApp {
             bot_prompt_input,
             side_input,
             topics: TopicsState::new(topic_input),
+            triggers,
             phones,
             _bg_tasks: Vec::new(),
         };
@@ -706,7 +722,8 @@ impl KarasApp {
         });
         app._bg_tasks.push(watch_task);
 
-        app.start_watching(cx);
+        app.start_watching(outbox_events, cx);
+        app.follow_triggers(cx);
         app.keep_up_to_date(cx);
         app.reach_paired_phones(cx);
 
@@ -716,7 +733,12 @@ impl KarasApp {
     }
 
     /// Follows herdr-core, the topics and the drafts for as long as the app is open.
-    fn start_watching(&mut self, cx: &mut Context<Self>) {
+    fn start_watching(
+        &mut self,
+        mut outbox: Events,
+        cx: &mut Context<Self>,
+    ) {
+        self.reviews.load();
         self.saved_drafts = load_state(DRAFTS_FILE);
         self.composer_mem = ComposerMemory::with_drafts(self.saved_drafts.clone());
         let drafts_task = cx.spawn(async move |this, cx| {
@@ -736,8 +758,25 @@ impl KarasApp {
         })
         .detach();
 
+        let outbox_task = cx.spawn(async move |this, cx| {
+            while let Some(event) = outbox.recv().await {
+                if this.update(cx, |app, cx| app.heed_outbox(event, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        self._bg_tasks.push(outbox_task);
+        if let Some(why) = self.outbox.trouble() {
+            self.status_banner = Some(why.in_lang(self.lang).to_string());
+        }
+
         let (tell, mut told) = futures::channel::mpsc::unbounded();
-        if let Err(err) = live::follow(move |update| tell.unbounded_send(update).is_ok()) {
+        let queue = self.outbox.clone();
+        let hear = move |update| {
+            queue.take(&update);
+            tell.unbounded_send(update).is_ok()
+        };
+        if let Err(err) = live::follow(hear) {
             log::error!("{err:#}");
             return;
         }
@@ -766,7 +805,7 @@ impl KarasApp {
                     updates.push(update);
                     next = told.next().now_or_never().flatten();
                 }
-                let Ok((client, active_id, transcripts, watched, agents, known, lang)) =
+                let Ok((client, active_id, transcripts, watched, agents, known, lang, knew, unsaid)) =
                     this.update(cx, |app, cx| {
                         for update in updates {
                             match update {
@@ -787,6 +826,8 @@ impl KarasApp {
                             app.agents_at_work(),
                             app.core.installed == Some(true),
                             app.lang,
+                            app.asked.clone(),
+                            app.asks_unsaid(),
                         )
                     })
                 else {
@@ -796,20 +837,19 @@ impl KarasApp {
                 let looked = cx
                     .background_executor()
                     .spawn(async move {
-                        let (mut ended, mut asked) = (Vec::new(), None);
+                        let (mut ended, mut asked, mut over) = (Vec::new(), None, None);
                         if let (Some(client), Some(snap)) = (&client, &mut snap) {
                             transcripts.mark_last_turns(&mut snap.panes);
                             ended = notices::find_ended(client, snap, watched, lang);
                             let open = snap.panes.iter().find(|p| Some(&p.id) == active_id.as_ref());
-                            asked = open
-                                .filter(|pane| {
-                                    !pane.blocked_kind.is_empty()
-                                        || matches!(pane.status.as_str(), "blocked" | "waiting")
-                                })
-                                .and_then(|pane| {
-                                    let screen = client.read_screen(&pane.address, 0).ok()?;
-                                    Asked::read(pane, &screen)
-                                });
+                            if let Some(pane) = open.filter(|pane| unsaid || says_it_asks(pane)) {
+                                match Asked::look(client, pane) {
+                                    Ok(Some(now)) => asked = Some(now),
+                                    Ok(None) => over = Some(pane.address.clone()),
+                                    // It asks what it did, for all one knows.
+                                    Err(_) => asked = knew.clone(),
+                                }
+                            }
                         }
                         let agents = agents.map(|(path, ids)| {
                             let steps = TranscriptStore::last_steps(&path, &ids);
@@ -817,16 +857,16 @@ impl KarasApp {
                         });
                         let installed =
                             (snap.is_none() && !known).then(|| core_setup::find().is_some());
-                        (snap, ended, asked, agents, installed)
+                        (snap, ended, (knew, asked, over), agents, installed)
                     })
                     .await;
                 let res = this.update(cx, |app, cx| {
-                    let (snap, ended, asked, agents, installed) = looked;
+                    let (snap, ended, (knew, asked, over), agents, installed) = looked;
                     if let Some(snap) = snap {
                         app.take_sessions(snap, ended, cx);
                     }
                     app.core_polled(installed, cx);
-                    app.asked = asked;
+                    app.take_asked(knew, asked, over);
                     if let Some((path, steps)) = agents {
                         app.take_agent_steps(&path, steps);
                     }
@@ -895,19 +935,8 @@ impl KarasApp {
 
     /// Notices what the last frame showed and this one doesn't, and keeps it for its way out.
     fn track_leaving(&mut self, cx: &mut Context<Self>) {
-        if self.active_modal != self.modal_shown {
-            let left = std::mem::replace(&mut self.modal_shown, self.active_modal);
-            self.modal_leaving = (self.active_modal == ActiveModal::None).then(|| {
-                let end = cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(LEAVE).await;
-                    let _ = this.update(cx, |app, cx| {
-                        app.modal_leaving = None;
-                        cx.notify();
-                    });
-                });
-                (left, end)
-            });
-        }
+        self.modal_shown = self.active_modal;
+        self.track_exits(cx);
     }
 
     fn active_bot(&self) -> Option<&KarasBot> {
@@ -1071,7 +1100,6 @@ impl KarasApp {
         self.leave_gone_session(cx);
         // An agent started or left in the open terminal changes what is shown.
         self.sync_terminal(cx);
-        self.send_queued(cx);
     }
 
     /// Opens another session if the open one isn't there anymore.
@@ -1225,6 +1253,13 @@ impl KarasApp {
                 ActiveModal::BotEditor if self.bot_is_new => {
                     Some(self.bot_name_input.read(cx).focus_handle(cx))
                 }
+                // Its form had it, and is gone.
+                ActiveModal::BotEditor if self.modal_shown == ActiveModal::Trigger => {
+                    Some(self.focus_handle.clone())
+                }
+                ActiveModal::Trigger => {
+                    Some(self.triggers.fields.name.read(cx).focus_handle(cx))
+                }
                 ActiveModal::RenameSession => {
                     Some(self.session_name_input.read(cx).focus_handle(cx))
                 }
@@ -1259,9 +1294,20 @@ impl KarasApp {
         if hidden_phone_field && self.active_modal != ActiveModal::None {
             return window.focus(&self.focus_handle, cx);
         }
+        // It is still drawn for a moment, but what is typed isn't meant for it anymore.
+        let in_closed_field = [
+            (self.search_open, &self.search_input),
+            (self.chat_find_open, &self.chat_find_input),
+            (self.model_menu_open, &self.model_search_input),
+            (self.side_open, &self.side_input),
+        ]
+        .iter()
+        .any(|(open, input)| !open && input.read(cx).focus_handle(cx).is_focused(window));
         let stranded = misplaced
+            || in_closed_field
             || hidden_phone_field
             || hidden_composer
+            || self.is_in_hidden_review_field(window, cx)
             || window.focused(cx).is_none()
             || modal_closed
                 && (self.focus_handle.is_focused(window)
@@ -1273,7 +1319,8 @@ impl KarasApp {
                         &self.bot_prompt_input,
                         &self.session_name_input,
                     ]
-                    .iter()
+                    .into_iter()
+                    .chain(self.triggers.fields.all())
                     .any(|i| i.read(cx).focus_handle(cx).is_focused(window)));
         if stranded {
             let home = if shown == ActiveSurface::Terminal { terminal } else { composer };
@@ -1316,6 +1363,7 @@ impl KarasApp {
         self.sync_terminal(cx);
         // Another session's files; what it edited is known once its transcript is read.
         self.inspector_snap = InspectorSnapshot::default();
+        self.picked = None;
         self.inspector_file = None;
         self.inspector_diffs_open.clear();
         self.inspector_seq += 1;
@@ -1469,13 +1517,13 @@ impl KarasApp {
         let (Some(client), Some(pane)) = (self.herdr.clone(), &self.closing_pane) else {
             return;
         };
-        let address = pane.address.clone();
+        let (outbox, address) = (self.outbox.clone(), pane.address.clone());
         cx.spawn(async move |this, cx| {
-            let killed = cx
+            let closed = cx
                 .background_executor()
-                .spawn(async move { client.kill_terminal(&address) })
+                .spawn(async move { outbox.close(&client, &address) })
                 .await;
-            if let Err(err) = killed {
+            if let Err(err) = closed {
                 let _ = this.update(cx, |app, cx| app.flash_error(err, cx));
             }
         })
@@ -1551,6 +1599,11 @@ impl Focusable for KarasApp {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
+}
+
+/// The address of the session whose pane has this id.
+fn address_in(pane_id: &str) -> &str {
+    pane_id.strip_prefix("hc:").unwrap_or(pane_id)
 }
 
 fn defer_app(

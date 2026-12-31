@@ -17,7 +17,7 @@ use crate::column::ColumnDrag;
 use crate::command::{Command, Run};
 use crate::components::{InputCopy, InputPaste};
 use crate::mark::Key;
-use crate::motion::{REVEAL_CLOSE, leaving, tooltip_view, with_fold};
+use crate::motion::{REVEAL_CLOSE, tooltip_view, with_fold};
 use crate::side_chat::SIDE_CHAT_W;
 use crate::sidebar::sidebar_icon_btn;
 
@@ -50,7 +50,7 @@ impl KarasApp {
 
     /// The mouse was let go: what was resized stays as it is now.
     fn stop_resizing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.quote_picked_lines(window, cx);
+        self.comment_on_picked(window, cx);
         if std::mem::take(&mut self.resizing_sidebar) {
             let w = self.cfg.sidebar.width;
             self.mutate_config(window, cx, |c| c.sidebar.width = w);
@@ -81,6 +81,7 @@ impl Render for KarasApp {
         } else {
             self.chat_follow_until.set(None);
         }
+        self.show_review_draft(cx);
         self.keep_focus(window, cx);
         self.track_leaving(cx);
         let th = self.theme;
@@ -95,11 +96,11 @@ impl Render for KarasApp {
         let main_surface = self.view_main(window, cx);
         let insp_w = self.inspector_w(window);
         self.sync_browser(window, cx);
-        let inspector_inner = self.view_files_panel(insp_w, cx);
+        let inspector_inner = self.view_files_panel(insp_w, wh, cx);
         let side_dock = self.render_side_dock(wh, cx);
         let topic_page = self.render_topics(wh, cx);
         let panel_shown = topic_page.is_none();
-        let modal_el = self.view_dialog(wh, cx);
+        let modals = self.view_dialogs(wh, window.viewport_size().height, cx);
         let lightbox_el = self.view_lightbox(cx);
         let ext_err_banner = self.view_config_error(wh, cx);
         let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
@@ -351,7 +352,7 @@ impl Render for KarasApp {
         .child(sidebar_toggle)
         .children(panel_toggle)
         .children(ext_err_banner)
-        .children(modal_el.map(|el| leaving("modal-leaving", self.modal_leaving.is_some(), el)))
+        .children(modals)
         .children(lightbox_el)
     }
 }

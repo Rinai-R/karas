@@ -8,10 +8,10 @@ use gpui::Context;
 use karas_core::config::save_state;
 use karas_core::i18n::tr;
 use karas_core::message::is_media;
+use karas_core::outbox::Attachment;
 
 use super::topics::draft_key;
 use super::{DRAFTS_FILE, KarasApp, MAX_ATTACHMENTS};
-use crate::chat_view::PendingAttachment;
 use crate::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
 use crate::dictation::{self, DictationEvent};
 
@@ -40,18 +40,20 @@ impl KarasApp {
         }
     }
 
-    /// Writes down what is written but not sent, if it changed. Queued messages count: after a
-    /// restart they come back as a draft rather than being sent unasked.
+    /// Writes down what is written but not sent, if it changed. What waits in the queue is kept
+    /// there.
     pub(super) fn persist_drafts(&mut self, cx: &mut Context<Self>) {
+        self.reviews.persist();
         let mut drafts: HashMap<String, ComposerDraft> = self
-            .queued_prompts
+            .composer_mem
+            .drafts()
             .keys()
-            .chain(self.composer_mem.drafts().keys())
+            .chain(self.queue_edits.keys())
             .cloned()
             .chain(self.composer_key())
             .map(|key| {
-                let unsent = self.unsent(&key, cx);
-                (key, unsent)
+                let written = self.written(&key, cx);
+                (key, written)
             })
             .collect();
         if let Some(id) = &self.topics.open {
@@ -88,7 +90,7 @@ impl KarasApp {
         } else {
             local_path.to_string_lossy().to_string()
         };
-        self.attachments.push(PendingAttachment {
+        self.attachments.push(Attachment {
             name: fname,
             path: attach_path,
         });
@@ -110,7 +112,7 @@ impl KarasApp {
             } else {
                 local_path.to_string_lossy().to_string()
             };
-            self.attachments.push(PendingAttachment {
+            self.attachments.push(Attachment {
                 name,
                 path: attach_path,
             });
@@ -133,7 +135,7 @@ impl KarasApp {
                     client.put_file(address, &name, &bytes).ok()
                 });
                 let path = remote.unwrap_or_else(|| local.to_string_lossy().into_owned());
-                PendingAttachment { name, path }
+                Attachment { name, path }
             };
             let uploaded: Vec<_> = cx
                 .background_executor()

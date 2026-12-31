@@ -49,12 +49,10 @@ impl KarasApp {
             Command::Sidebar => self.sidebar_open = !self.sidebar_open,
             Command::Search => {
                 self.sidebar_open = true;
-                self.search_open = !self.search_open;
+                self.toggle_search(cx);
                 if self.search_open {
                     let search = self.search_input.read(cx).focus_handle(cx);
                     window.focus(&search, cx);
-                } else {
-                    self.search_input.update(cx, |i, cx| i.clear(cx));
                 }
             }
             Command::Find => self.open_find(window, cx),
@@ -114,6 +112,14 @@ impl KarasApp {
         }
     }
 
+    pub(super) fn toggle_search(&mut self, cx: &mut Context<Self>) {
+        self.search_open = !self.search_open;
+        // Not when it closes, where one would see it go empty.
+        if self.search_open {
+            self.search_input.update(cx, |i, cx| i.clear(cx));
+        }
+    }
+
     fn toggle_surface(
         &mut self,
         surface: ActiveSurface,
@@ -130,6 +136,9 @@ impl KarasApp {
         if shown == ActiveSurface::Terminal || (shown == ActiveSurface::Split && in_terminal) {
             self.terminal_view.update(cx, |tv, cx| tv.open_find(window, cx));
             return;
+        }
+        if !self.chat_find_open {
+            self.chat_find_input.update(cx, |i, cx| i.clear(cx));
         }
         self.chat_find_open = true;
         self.chat_find_idx = 0;
@@ -217,13 +226,15 @@ impl KarasApp {
     fn close_topmost(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.lightbox_item.take().is_some() {
             self.lightbox_zoom = 1.0;
+        } else if self.active_modal == ActiveModal::Trigger {
+            // It was opened from there.
+            self.active_modal = ActiveModal::BotEditor;
         } else if self.active_modal != ActiveModal::None {
             self.active_modal = ActiveModal::None;
         } else if self.terminal_view.read(cx).is_find_open() {
             self.terminal_view.update(cx, |tv, cx| tv.close_find(window, cx));
         } else if self.chat_find_open {
             self.chat_find_open = false;
-            self.chat_find_input.update(cx, |i, cx| i.clear(cx));
         } else if self.model_menu_open
             || self.effort_menu_open
             || self.sidebar_context_menu.is_some()
@@ -231,6 +242,10 @@ impl KarasApp {
             self.model_menu_open = false;
             self.effort_menu_open = false;
             self.sidebar_context_menu = None;
+        } else if self.shows_changes() && self.close_review_form(cx) {
+            // What was written in it is kept.
+        } else if self.is_comment_in_hand(window, cx) {
+            self.leave_comment(window, cx);
         } else if selected_text().is_some() {
             clear_selection();
         } else if self.is_edit_in_hand(window, cx) {

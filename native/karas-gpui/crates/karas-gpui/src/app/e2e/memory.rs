@@ -8,7 +8,7 @@ use super::sessions::{two_sessions, words, working_bot};
 use super::*;
 
 /// Runs a command as the session at `terminal` would.
-fn memory_as(terminal: &str, args: &[&str]) -> Result<String, String> {
+pub(super) fn memory_as(terminal: &str, args: &[&str]) -> Result<String, String> {
     // This process is the test's own.
     unsafe { std::env::set_var("HC_TERMINAL_ID", terminal) };
     let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();

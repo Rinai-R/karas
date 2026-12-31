@@ -16,6 +16,7 @@ use super::link::{Host, Request, State, serve};
 use super::pairing::{Binding, Refusal, Tokens, forget};
 use crate::config::write_file_atomic;
 use crate::i18n::Trouble;
+use crate::lock::Lock;
 
 /// What a phone gets to work with.
 pub trait Service: Send + Sync + 'static {
@@ -66,14 +67,15 @@ struct Inner {
     dir: PathBuf,
     entries: Mutex<Vec<Entry>>,
     service: Arc<dyn Service>,
+    /// The relay takes a computer once, so a second Karas would only cut off the first. It goes
+    /// before `changed`, whose end tells that it is free.
+    _lock: Lock,
     changed: Box<dyn Fn() + Send + Sync>,
     connections: Handle,
     /// The port phones on the same network connect to, once there are any.
     port: Mutex<Option<u16>>,
     /// Ends the thread of the connections when it is dropped.
     _running: tokio::sync::oneshot::Sender<()>,
-    /// The relay takes a computer once, so a second Karas would only cut off the first.
-    _lock: std::fs::File,
 }
 
 #[derive(Clone)]
@@ -89,8 +91,7 @@ impl Phones {
         changed: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
         std::fs::create_dir_all(&dir)?;
-        let lock = std::fs::File::create(dir.with_extension("lock"))?;
-        lock.try_lock().context(Trouble(
+        let lock = Lock::take(&dir.with_extension("lock"))?.context(Trouble(
             "phones connect to another Karas that is open",
             "手机正连接着另一个打开的 Karas",
         ))?;
@@ -108,11 +109,11 @@ impl Phones {
             dir,
             entries: Mutex::default(),
             service,
+            _lock: lock,
             changed: Box::new(changed),
             connections,
             port: Mutex::default(),
             _running: running,
-            _lock: lock,
         }));
         for record in phones.0.read_records() {
             phones.start(record);
@@ -448,17 +449,18 @@ mod tests {
     fn pairings_last_until_they_are_undone() {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("karas-phones-{}", uuid::Uuid::new_v4()));
-        let open = || Phones::open(dir.clone(), Arc::new(Nothing), || {}).unwrap();
-        let names = |phones: &Phones| phones.list().into_iter().map(|p| p.name).collect::<Vec<_>>();
-        // A connection may be telling its state right now.
-        let close = |phones: Phones| {
-            let left = Arc::downgrade(&phones.0);
-            drop(phones);
-            while left.strong_count() > 0 {
-                std::thread::yield_now();
-            }
+        let open = || {
+            let (held, ended) = std::sync::mpsc::channel::<()>();
+            let changed = move || drop(held.clone());
+            (Phones::open(dir.clone(), Arc::new(Nothing), changed).unwrap(), ended)
         };
-        let phones = open();
+        let names = |phones: &Phones| phones.list().into_iter().map(|p| p.name).collect::<Vec<_>>();
+        // A connection may be telling its state right now, and then it is the one to end it all.
+        let close = |phones: Phones, ended: std::sync::mpsc::Receiver<()>| {
+            drop(phones);
+            assert!(ended.recv().is_err());
+        };
+        let (phones, ended) = open();
         phones.add(binding("one")).unwrap();
         phones.add(binding("../two")).unwrap();
         phones.rename("one", " Pixel\n ").unwrap();
@@ -468,9 +470,9 @@ mod tests {
         for file in &files {
             assert_eq!(std::fs::metadata(file).unwrap().permissions().mode() & 0o777, 0o600);
         }
-        close(phones);
+        close(phones, ended);
 
-        let phones = open();
+        let (phones, ended) = open();
         assert_eq!(names(&phones), ["Pixel", ""]);
         // Two would push each other off the relay again and again.
         assert!(Phones::open(dir.clone(), Arc::new(Nothing), || {}).is_err());
@@ -478,8 +480,8 @@ mod tests {
         // New credentials that arrive late don't bring it back.
         let late = PhoneHost { phones: Arc::downgrade(&phones.0), id: "one".into() };
         assert!(late.keep(&binding("one").tokens).is_err());
-        close(phones);
-        assert_eq!(open().list().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["../two"]);
+        close(phones, ended);
+        assert_eq!(open().0.list().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["../two"]);
         std::fs::remove_dir_all(&dir).unwrap();
         std::fs::remove_file(dir.with_extension("lock")).unwrap();
     }

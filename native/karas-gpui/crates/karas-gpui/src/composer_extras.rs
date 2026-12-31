@@ -11,9 +11,10 @@ use gpui::{
     prelude::*, px,
 };
 use karas_core::i18n::{Lang, tr};
+use karas_core::outbox::{Attachment, Editor, View};
+use karas_core::review::Review;
 
 use crate::mark::Key;
-use crate::chat_view::PendingAttachment;
 use crate::command::{Command, Def};
 use crate::components::{floating, menu_row, svg_icon};
 use crate::image_cache::load_local_file_image;
@@ -100,7 +101,7 @@ pub fn render_slash_popover(
 #[serde(default)]
 pub struct ComposerDraft {
     pub text: String,
-    pub attachments: Vec<PendingAttachment>,
+    pub attachments: Vec<Attachment>,
 }
 
 impl ComposerDraft {
@@ -109,7 +110,7 @@ impl ComposerDraft {
     }
 
     /// Adds what was written after it, as a paragraph of its own.
-    pub fn append(&mut self, text: &str, attachments: &[PendingAttachment]) {
+    pub fn append(&mut self, text: &str, attachments: &[Attachment]) {
         if !text.trim().is_empty() {
             if !self.text.is_empty() {
                 self.text.push_str("\n\n");
@@ -142,7 +143,7 @@ impl ComposerMemory {
         &mut self,
         pane_id: &str,
         text: String,
-        attachments: Vec<PendingAttachment>,
+        attachments: Vec<Attachment>,
     ) {
         if text.trim().is_empty() && attachments.is_empty() {
             self.drafts.remove(pane_id);
@@ -157,7 +158,7 @@ impl ComposerMemory {
     pub fn take_draft(&mut self, pane_id: &str) -> ComposerDraft {
         self.drafts.remove(pane_id).unwrap_or_default()
     }
-    pub fn attachments_mut(&mut self, pane_id: &str) -> &mut Vec<PendingAttachment> {
+    pub fn attachments_mut(&mut self, pane_id: &str) -> &mut Vec<Attachment> {
         &mut self.drafts.entry(pane_id.to_string()).or_default().attachments
     }
     #[allow(dead_code)]
@@ -220,7 +221,7 @@ impl ComposerMemory {
     }
 }
 
-fn is_image_attachment(att: &PendingAttachment) -> bool {
+fn is_image_attachment(att: &Attachment) -> bool {
     Path::new(&att.path)
         .extension()
         .or_else(|| Path::new(&att.name).extension())
@@ -237,7 +238,7 @@ fn is_image_attachment(att: &PendingAttachment) -> bool {
 /// Renders wrapping composer attachment chips with 24×24 rounded thumbnails for existing local
 /// image files (falling back to a paperclip icon) and a hover-visible `×` remove button.
 pub fn render_attachment_strip(
-    attachments: &[PendingAttachment],
+    attachments: &[Attachment],
     th: KarasTheme,
     on_remove: Arc<dyn Fn(usize) + 'static>,
 ) -> Option<AnyElement> {
@@ -341,27 +342,22 @@ pub fn render_attachment_strip(
     )
 }
 
-#[derive(Debug, Clone)]
-pub struct QueuedPrompt {
-    pub id: String,
-    pub text: String,
-    pub attachments: Vec<PendingAttachment>,
-}
-
-/// The messages that wait for a session. `held`: they don't go on until someone says so.
-/// `edited`: the one that is being changed in the composer.
+/// The messages that wait for a session. `edited`: the one that is being changed in the composer.
+/// `edited_review`: in the panel.
 pub fn render_prompt_queue_strip(
-    queue: &[QueuedPrompt],
-    held: bool,
+    view: &View,
     edited: Option<&str>,
+    edited_review: Option<&str>,
     th: KarasTheme,
     lang: Lang,
     on_send_now: Arc<dyn Fn(String) + 'static>,
     on_edit: Arc<dyn Fn(String) + 'static>,
     on_cancel_edit: Arc<dyn Fn() + 'static>,
+    on_cancel_review: Arc<dyn Fn() + 'static>,
     on_remove: Arc<dyn Fn(String) + 'static>,
     on_resume: Arc<dyn Fn() + 'static>,
 ) -> Option<AnyElement> {
+    let (queue, held) = (&view.waiting, view.held);
     if queue.is_empty() {
         return None;
     }
@@ -375,10 +371,12 @@ pub fn render_prompt_queue_strip(
 
     let mut rows = Vec::with_capacity(queue.len());
     for (idx, item) in queue.iter().enumerate() {
-        let is_edited = edited == Some(item.id.as_str());
+        let is_edited_review = edited_review == Some(item.id.as_str());
+        let is_edited = is_edited_review || edited == Some(item.id.as_str());
+        let elsewhere = view.edited.iter().any(|(id, by)| *id == item.id && *by == Editor::Phone);
         let (send_cb, send_id) = (on_send_now.clone(), item.id.clone());
         let (edit_cb, edit_id) = (on_edit.clone(), item.id.clone());
-        let cancel_cb = on_cancel_edit.clone();
+        let cancel_cb = if is_edited_review { &on_cancel_review } else { &on_cancel_edit }.clone();
         let (rm_cb, rm_id) = (on_remove.clone(), item.id.clone());
         let action = |key: String, label: &'static str| {
             div()
@@ -393,12 +391,14 @@ pub fn render_prompt_queue_strip(
                 .hover(move |s| s.bg(th.hover).text_color(th.fg))
                 .child(label)
         };
-        let single_line: String = item
-            .text
+        let review = item.extra.as_ref().and_then(|_| Review::read(&item.text));
+        let title = item.extra.as_ref().map_or(&item.text, |extra| &extra.title);
+        let text = review.as_ref().map_or(title.as_str(), Review::excerpt);
+        let single_line: String = text
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let excerpt = if !single_line.is_empty() {
+        let excerpt = if !single_line.is_empty() || review.is_some() {
             single_line
         } else if !item.attachments.is_empty() {
             if lang == Lang::Zh {
@@ -413,120 +413,158 @@ pub fn render_prompt_queue_strip(
         };
         let att_count = item.attachments.len();
 
-        rows.push(
-            div()
-                .key(SharedString::from(format!("queued-prompt-{}-{}", item.id, idx)))
-                .w_full()
-                .px(px(8.0))
-                .py(px(4.5))
-                .rounded(px(7.0))
-                .bg(if is_edited { with_alpha(th.primary, 0.14) } else { with_alpha(th.muted, 0.55) })
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .when(is_edited, |d| {
-                            d.child(
-                                div()
-                                    .key("queued-editing")
-                                    .flex_shrink_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.0))
-                                    .text_size(px(11.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(th.primary)
-                                    .child(svg_icon("icons/pencil.svg", 11.0, th.primary))
-                                    .child(tr(lang, "Editing", "正在编辑")),
-                            )
-                        })
-                        .child(
+        let note = if elsewhere {
+            Some(tr(lang, "Being edited on the phone", "正在手机上编辑"))
+        } else if item.now {
+            Some(tr(lang, "Goes next", "马上发送"))
+        } else {
+            item.why.as_ref().map(|why| why.in_lang(lang))
+        };
+        let row = div()
+            .key(SharedString::from(format!("queued-prompt-{}-{}", item.id, idx)))
+            .w_full()
+            .px(px(8.0))
+            .py(px(4.5))
+            .rounded(px(7.0))
+            .bg(if is_edited { with_alpha(th.primary, 0.14) } else { with_alpha(th.muted, 0.55) })
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .when(is_edited, |d| {
+                        d.child(
                             div()
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .text_size(px(11.5))
-                                .text_color(th.fg_secondary)
-                                .child(excerpt),
-                        )
-                        .when(att_count > 0 && !item.text.trim().is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .flex_shrink_0()
-                                    .px(px(5.0))
-                                    .py(px(1.0))
-                                    .rounded(px(5.0))
-                                    .bg(with_alpha(th.border, 0.45))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(3.0))
-                                    .child(svg_icon("icons/paperclip.svg", 10.0, th.muted_fg))
-                                    .child(
-                                        div()
-                                            .text_size(px(10.0))
-                                            .font_family("JetBrainsMono Nerd Font Mono")
-                                            .text_color(th.muted_fg)
-                                            .child(att_count.to_string()),
-                                    ),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.0))
-                        .flex_shrink_0()
-                        .child(if is_edited {
-                            action(format!("queued-cancel-{idx}"), tr(lang, "Cancel", "取消编辑"))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    cancel_cb();
-                                })
-                        } else {
-                            action(format!("queued-edit-{idx}"), tr(lang, "Edit", "编辑"))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    edit_cb(edit_id.clone());
-                                })
-                        })
-                        .child(
-                            action(format!("queued-send-{idx}"), tr(lang, "Send now", "立即发送"))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    send_cb(send_id.clone());
-                                }),
-                        )
-                        .child(
-                            div()
-                                .key(SharedString::from(format!("queued-rm-{idx}")))
-                                .size(px(20.0))
-                                .rounded(px(5.0))
+                                .key("queued-editing")
+                                .flex_shrink_0()
                                 .flex()
                                 .items_center()
-                                .justify_center()
-                                .cursor(CursorStyle::PointingHand)
-                                .opacity(0.65)
-                                .hover(move |s| s.opacity(1.0).bg(th.hover))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    rm_cb(rm_id.clone());
-                                })
-                                .child(svg_icon("icons/x.svg", 11.0, th.muted_fg)),
-                        ),
-                )
+                                .gap(px(4.0))
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(th.primary)
+                                .child(svg_icon("icons/pencil.svg", 11.0, th.primary))
+                                .child(tr(lang, "Editing", "正在编辑")),
+                        )
+                    })
+                    .children(review.map(|review| {
+                        div()
+                            .key(SharedString::from(format!("queued-review-{idx}")))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .text_size(px(11.5))
+                            .text_color(th.muted_fg)
+                            .child(svg_icon("icons/file-diff.svg", 11.5, th.muted_fg))
+                            .child(div().text_color(th.fg).child(tr(lang, "Review", "代码评审")))
+                            .child(review.verdict.label(lang))
+                            .when(!review.comments.is_empty(), |d| d.child(review.summary(lang)))
+                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .text_size(px(11.5))
+                            .text_color(th.fg_secondary)
+                            .child(excerpt),
+                    )
+                    .when(att_count > 0 && !item.text.trim().is_empty(), |d| {
+                        d.child(
+                            div()
+                                .flex_shrink_0()
+                                .px(px(5.0))
+                                .py(px(1.0))
+                                .rounded(px(5.0))
+                                .bg(with_alpha(th.border, 0.45))
+                                .flex()
+                                .items_center()
+                                .gap(px(3.0))
+                                .child(svg_icon("icons/paperclip.svg", 10.0, th.muted_fg))
+                                .child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .font_family("JetBrainsMono Nerd Font Mono")
+                                        .text_color(th.muted_fg)
+                                        .child(att_count.to_string()),
+                                ),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .flex_shrink_0()
+                    .child(if is_edited {
+                        action(format!("queued-cancel-{idx}"), tr(lang, "Cancel", "取消编辑"))
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                cancel_cb();
+                            })
+                    } else {
+                        action(format!("queued-edit-{idx}"), tr(lang, "Edit", "编辑"))
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                edit_cb(edit_id.clone());
+                            })
+                    })
+                    .child(
+                        action(format!("queued-send-{idx}"), tr(lang, "Send now", "立即发送"))
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                send_cb(send_id.clone());
+                            }),
+                    )
+                    .child(
+                        div()
+                            .key(SharedString::from(format!("queued-rm-{idx}")))
+                            .size(px(20.0))
+                            .rounded(px(5.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor(CursorStyle::PointingHand)
+                            .opacity(0.65)
+                            .hover(move |s| s.opacity(1.0).bg(th.hover))
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                rm_cb(rm_id.clone());
+                            })
+                            .child(svg_icon("icons/x.svg", 11.0, th.muted_fg)),
+                    ),
+            );
+        rows.push(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(row)
+                .when_some(note.map(str::to_string), |d, note| {
+                    d.child(
+                        div()
+                            .key(SharedString::from(format!("queued-note-{idx}")))
+                            .px(px(8.0))
+                            .text_size(px(11.0))
+                            .text_color(if item.why.is_some() { th.warning } else { th.muted_fg })
+                            .child(note),
+                    )
+                })
                 .into_any_element(),
         );
     }
+    let tint = if held { th.warning } else { th.muted_fg };
 
     Some(
         div()
@@ -538,7 +576,7 @@ pub fn render_prompt_queue_strip(
             .rounded(px(10.0))
             .bg(with_alpha(th.card, 0.85))
             .border_1()
-            .border_color(with_alpha(th.divider, 0.9))
+            .border_color(if held { with_alpha(th.warning, 0.55) } else { with_alpha(th.divider, 0.9) })
             .flex()
             .flex_col()
             .gap(px(5.0))
@@ -547,12 +585,12 @@ pub fn render_prompt_queue_strip(
                     .flex()
                     .items_center()
                     .gap(px(5.5))
-                    .child(svg_icon("icons/clock.svg", 11.5, th.muted_fg))
+                    .child(svg_icon(if held { "icons/pause.svg" } else { "icons/clock.svg" }, 11.5, tint))
                     .child(
                         div()
                             .text_size(px(11.0))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(th.muted_fg)
+                            .text_color(tint)
                             .child(header_label),
                     )
                     .when(held, |d| {
@@ -568,10 +606,10 @@ pub fn render_prompt_queue_strip(
                                 .text_color(th.primary)
                                 .hover(move |s| s.bg(th.hover))
                                 .on_click(move |_, _, _| on_resume())
-                                .child(tr(lang, "Continue", "继续发送")),
+                                .child(tr(lang, "Continue all", "继续全部")),
                         )
                     })
-                    .when(edited.is_some(), |d| {
+                    .when(edited.or(edited_review).is_some(), |d| {
                         d.child(
                             div()
                                 .flex_1()
@@ -792,7 +830,7 @@ mod tests {
         mem.save_draft("pane-1", "   \n\t ".into(), vec![]);
         assert!(!mem.has_draft("pane-1"));
 
-        let att = PendingAttachment {
+        let att = Attachment {
             name: "shot.png".into(),
             path: "/tmp/shot.png".into(),
         };
@@ -819,7 +857,7 @@ mod tests {
 
     #[test]
     fn unsent_messages_merge_into_one_draft_that_survives_the_file() {
-        let file = PendingAttachment { name: "a.png".into(), path: "/tmp/a.png".into() };
+        let file = Attachment { name: "a.png".into(), path: "/tmp/a.png".into() };
         let mut draft = ComposerDraft::default();
         draft.append("queued", std::slice::from_ref(&file));
         draft.append("  ", &[]);

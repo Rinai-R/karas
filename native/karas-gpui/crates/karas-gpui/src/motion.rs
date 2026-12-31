@@ -1,15 +1,19 @@
 //! Reusable 120fps GPUI 0.3 motion primitives matching Alma's HDS & HDC spring/easing physics.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, AnyView, App, Context, CursorStyle, Easing, ElementId,
-    FontWeight, Hsla, IntoElement, Render, RenderOnce, ScrollHandle, SharedString, SpringAnimation,
-    SpringConfig, Styled, TimedTransformation, Transformation, Window, canvas, div, percentage,
-    prelude::*, px, relative, svg,
+    Animation, AnimationExt, AnyElement, AnyView, App, Bounds, ContentMask, Context, CursorStyle,
+    Easing, Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
+    LayoutId, Pixels, Render, RenderOnce, ScrollHandle, SharedString, SpringAnimation, SpringConfig,
+    Styled, Task, TimedTransformation, Transformation, Window, canvas, div, percentage, prelude::*,
+    px, relative, svg,
 };
 
+use crate::fade::set_fade;
 use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -18,6 +22,10 @@ pub const HDS_SPRING: SpringConfig = SpringConfig::new(280.0, 33.4, 1.0);
 
 /// Snappy ~240ms critically damped spring matching Alma's `artTabSpring` / `hdcSegments` thumb glide.
 pub const TAB_SPRING: SpringConfig = SpringConfig::new(420.0, 41.0, 1.0);
+
+/// What comes up over other things, and what goes: out is a bit faster than in.
+const COME_SPRING: SpringConfig = SpringConfig::new(700.0, 52.9, 1.0);
+const LEAVE_SPRING: SpringConfig = SpringConfig::new(1200.0, 69.3, 1.0);
 
 /// Smooth fast-start, gentle-settle cubic ease-out curve (`1 - (1 - t)^3`).
 pub fn ease_out_expo(t: f32) -> f32 {
@@ -143,17 +151,151 @@ impl RenderOnce for HoverFade {
     }
 }
 
-/// Fades and lifts a popover smoothly in over 150ms using `ease_out_expo`.
-pub fn popover_entrance(
+/// Fades what lies over other things in, up from `dy` below its place, and out the same way once
+/// `gone`. Turned around halfway, it goes on from there. Render it as long as its [`Exit`] says.
+pub fn come_and_go(
     id: impl Into<ElementId>,
+    gone: bool,
+    dy: f32,
     el: impl IntoElement + Styled + 'static,
 ) -> AnyElement {
-    el.with_animation(
-        id,
-        Animation::new(Duration::from_millis(150)).with_easing(ease_out_expo),
-        |this, t| this.opacity(t).mt(px(4.0 * (1.0 - t))),
-    )
-    .into_any_element()
+    let spring = SpringAnimation::new(if gone { LEAVE_SPRING } else { COME_SPRING })
+        .to(if gone { 0.0 } else { 1.0 })
+        .from(0.0)
+        .with_epsilon(0.005);
+    let el = el.with_spring(id, spring, move |el, t| {
+        let t = t.clamp(0.0, 1.0);
+        let el = el.opacity(t);
+        if dy == 0.0 { el } else { el.mt(px(dy * (1.0 - t))) }
+    });
+    Inert::when(gone, el)
+}
+
+/// Shows an element without the mouse finding it: clicks go to what is below.
+pub struct Inert {
+    child: AnyElement,
+    inert: bool,
+}
+
+impl Inert {
+    pub fn when(inert: bool, child: impl IntoElement) -> AnyElement {
+        Self { child: child.into_any_element(), inert }.into_any_element()
+    }
+}
+
+impl Element for Inert {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        // Only where the mouse finds something is cut off here. It is painted without this mask.
+        let nowhere = self.inert.then(|| ContentMask { bounds: Bounds::default() });
+        window.with_content_mask(nowhere, |window| self.child.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
+}
+
+/// Something that is shown for a moment longer once it is closed, to be seen going. Keeps what it
+/// showed last, so that it goes as it was.
+pub struct Exit<T = ()> {
+    last: Option<T>,
+    /// Set once it has had its time, and the timer that does so.
+    leaving: Option<(Rc<Cell<bool>>, Task<()>)>,
+}
+
+impl<T> Default for Exit<T> {
+    fn default() -> Self {
+        Self { last: None, leaving: None }
+    }
+}
+
+impl<T> Exit<T> {
+    /// To be called on every frame. `now` is what it shows, or `None` while it is closed, which it
+    /// still shows for as long as `stay`.
+    pub fn follow<V: 'static>(&mut self, now: Option<T>, stay: Duration, cx: &Context<V>) {
+        if now.is_some() {
+            self.last = now;
+            self.leaving = None;
+            return;
+        }
+        match &self.leaving {
+            Some((over, _)) if over.get() => self.forget(),
+            None if self.last.is_some() => {
+                let over = Rc::new(Cell::new(false));
+                let told = over.clone();
+                let timer = cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(stay).await;
+                    told.set(true);
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                });
+                self.leaving = Some((over, timer));
+            }
+            _ => {}
+        }
+    }
+
+    /// What to show, if anything, and whether it is on its way out.
+    pub fn shown(&self) -> Option<(&T, bool)> {
+        self.last.as_ref().map(|last| (last, self.leaving.is_some()))
+    }
+
+    pub fn is_leaving(&self) -> bool {
+        self.leaving.is_some()
+    }
+
+    /// Something that takes room, for an exit that stays for `FOLD`. To be rendered also while it
+    /// is closed.
+    pub fn reveal(
+        &self,
+        id: impl Into<ElementId>,
+        content: impl FnOnce(&T) -> AnyElement,
+    ) -> Reveal {
+        let open = self.last.is_some() && self.leaving.is_none();
+        Reveal::new(id, open, self.last.as_ref().map(content)).quick()
+    }
+
+    /// Takes it away at once.
+    pub fn forget(&mut self) {
+        *self = Self::default();
+    }
 }
 
 /// Fades a modal backdrop in from `0.0` to `1.0` opacity over 160ms using `ease_out_expo`.
@@ -235,12 +377,15 @@ pub fn with_fold<E: IntoElement + 'static>(
 /// `HDS_SPRING` has brought a few thousand pixels to rest.
 pub const REVEAL_CLOSE: Duration = Duration::from_millis(650);
 
-/// How long an overlay told to go stays for `leaving` to fade it out.
+/// How long something that was closed stays for `come_and_go` or `leaving` to fade it out.
 pub const LEAVE: Duration = Duration::from_millis(200);
 
-/// Wraps an overlay that is rendered for `LEAVE` more after it was closed, fading it out then.
-pub fn leaving(id: &'static str, gone: bool, overlay: AnyElement) -> AnyElement {
-    div()
+/// The same for a `quick` [`Reveal`].
+pub const FOLD: Duration = Duration::from_millis(320);
+
+/// Wraps what covers the window and comes in by itself, fading it out once it is `gone`.
+pub fn leaving(id: impl Into<ElementId>, gone: bool, overlay: impl IntoElement) -> AnyElement {
+    let overlay = div()
         .absolute()
         .inset_0()
         // Also keeps the mouse from a web page underneath.
@@ -248,18 +393,20 @@ pub fn leaving(id: &'static str, gone: bool, overlay: AnyElement) -> AnyElement 
         .child(overlay)
         .with_spring(
             id,
-            SpringAnimation::new(SpringConfig::new(1200.0, 69.3, 1.0))
+            SpringAnimation::new(LEAVE_SPRING)
                 .to(if gone { 0.0 } else { 1.0 })
                 .from(1.0)
                 .with_epsilon(0.005),
             |el, t| el.opacity(t.clamp(0.0, 1.0)),
-        )
-        .into_any_element()
+        );
+    Inert::when(gone, overlay)
 }
 
 struct RevealState {
     /// Natural height of the content, once laid out.
     height: Option<f32>,
+    /// How much of it shows while it is folded, if the content knows better than who asked for it.
+    least: Option<f32>,
     /// It was seen folded, or was folded since: from now on it moves. What is open from the start
     /// is simply there.
     moves: bool,
@@ -278,7 +425,14 @@ pub struct Reveal {
     id: ElementId,
     open: bool,
     content: Option<AnyElement>,
-    peek: Option<(f32, AnyElement)>,
+    peek: Option<Peek>,
+    quick: bool,
+}
+
+struct Peek {
+    height: f32,
+    exact: Rc<Cell<Option<f32>>>,
+    more: AnyElement,
 }
 
 impl Reveal {
@@ -288,13 +442,21 @@ impl Reveal {
             open,
             content,
             peek: None,
+            quick: false,
         }
     }
 
-    /// Folded, it still shows this much of its content, which is then always needed. `more` stands
-    /// below, unless folding would save no more room than that takes.
-    pub fn peek(mut self, height: f32, more: AnyElement) -> Self {
-        self.peek = Some((height, more));
+    /// For what is opened and closed all the time. Its content is needed for `FOLD` after.
+    pub fn quick(mut self) -> Self {
+        self.quick = true;
+        self
+    }
+
+    /// Folded, it still shows this much of its content, which is then always needed, with text that
+    /// fades out over the lower part. While it is laid out, the content sets in `exact` where it can
+    /// be cut off. `more` stands below, unless folding would save no more room than that takes.
+    pub fn peek(mut self, height: f32, exact: Rc<Cell<Option<f32>>>, more: AnyElement) -> Self {
+        self.peek = Some(Peek { height, exact, more });
         self
     }
 }
@@ -304,6 +466,7 @@ impl RenderOnce for Reveal {
         let open = self.open;
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| RevealState {
             height: None,
+            least: None,
             moves: !open,
             began_folded: !open,
         });
@@ -313,17 +476,20 @@ impl RenderOnce for Reveal {
         let Some(content) = self.content else {
             return div().into_any_element();
         };
-        let (height, moves, began_folded) = {
+        let (height, least, moves, began_folded) = {
             let s = state.read(cx);
-            (s.height, s.moves, s.began_folded)
+            (s.height, s.least, s.moves, s.began_folded)
         };
         let peeks = self.peek.is_some();
+        let exact = self.peek.as_ref().map(|peek| peek.exact.clone());
         let measure = canvas(
             move |bounds, _, cx| {
                 let h = f32::from(bounds.size.height);
+                let least = exact.as_ref().and_then(|exact| exact.get());
                 state.update(cx, |s, cx| {
-                    if s.height.is_none_or(|old| (old - h).abs() > 0.5) {
+                    if s.least != least || s.height.is_none_or(|old| (old - h).abs() > 0.5) {
                         s.height = Some(h);
+                        s.least = least;
                         if s.moves || peeks {
                             cx.notify();
                         }
@@ -334,14 +500,37 @@ impl RenderOnce for Reveal {
         )
         .absolute()
         .size_full();
+        let full = height.unwrap_or(0.0);
+        let fade_from = peeks.then(|| {
+            canvas(
+                move |shown, _, _| {
+                    let hidden = px(full) - shown.size.height;
+                    let end = shown.bottom();
+                    // Shorter as the rest comes into view, so it doesn't end at once.
+                    let start = end - hidden.min(shown.size.height * 0.7);
+                    // The last line can still be read.
+                    let end = end + hidden.min(px(10.0));
+                    set_fade((hidden > px(0.5)).then_some(start..end));
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .inset_0()
+        });
+        let fade_to = peeks.then(|| canvas(|_, _, _| set_fade(None), |_, (), _, _| {}).absolute());
         let body = div()
+            .relative()
             .w_full()
             .flex()
             .flex_col()
-            .overflow_hidden()
-            .child(div().relative().w_full().flex_shrink_0().child(content).child(measure));
-        let full = height.unwrap_or(0.0);
-        let (least, more) = self.peek.map_or((0.0, None), |(least, more)| (least, Some(more)));
+            // What stands open cuts off no shadow.
+            .when(!self.quick, |d| d.overflow_hidden())
+            .children(fade_from)
+            .child(div().relative().w_full().flex_shrink_0().child(content).child(measure))
+            .children(fade_to);
+        let folds_away = !open && !peeks;
+        let (least, more) =
+            self.peek.map_or((0.0, None), |peek| (least.unwrap_or(peek.height), Some(peek.more)));
         if peeks && height.is_none() && !open {
             // Not measured yet, so there is nothing to move from.
             return body.max_h(px(least)).into_any_element();
@@ -353,7 +542,12 @@ impl RenderOnce for Reveal {
         let folded = least.min(full);
         let target = if open { full } else { folded };
         let body = if moves {
-            let spring = SpringAnimation::new(HDS_SPRING)
+            let spring = match (self.quick, open) {
+                (false, _) => HDS_SPRING,
+                (true, true) => TAB_SPRING,
+                (true, false) => LEAVE_SPRING,
+            };
+            let spring = SpringAnimation::new(spring)
                 .to(target)
                 .from(if open || (peeks && began_folded) { folded } else { full })
                 .with_epsilon(0.5);
@@ -362,7 +556,7 @@ impl RenderOnce for Reveal {
                 if open && height.is_some() && (h - target).abs() < 0.5 {
                     return el;
                 }
-                let el = el.h(px(h.max(0.0)));
+                let el = el.h(px(h.max(0.0))).overflow_hidden();
                 if peeks { el } else { el.opacity((h / full.max(1.0)).clamp(0.0, 1.0)) }
             })
             .into_any_element()
@@ -371,14 +565,14 @@ impl RenderOnce for Reveal {
         };
         match more {
             Some(more) => div().w_full().flex().flex_col().child(body).child(more).into_any_element(),
-            None => body,
+            None => Inert::when(folds_away, body),
         }
     }
 }
 
 /// On/off switch whose knob glides and whose track fills on `TAB_SPRING`.
 pub fn toggle_switch(
-    id: &'static str,
+    id: impl Into<ElementId>,
     on: bool,
     th: KarasTheme,
     on_toggle: Arc<dyn Fn() + 'static>,
@@ -774,7 +968,7 @@ mod tests {
         let _ = rotating_chevron("test-chev", true, 12.0, white());
         let _ = pulsing_dot(white(), 8.0);
         let _ = rise_in("test-rise", 8.0, 220, div());
-        let _ = popover_entrance("test-pop", div());
+        let _ = come_and_go("test-pop", false, 4.0, div());
         let _ = modal_backdrop_fade("test-backdrop", div());
         let _ = modal_card_glide("test-card-glide", div());
         let _ = slide_page_entrance("test-slide", 1.0, div());

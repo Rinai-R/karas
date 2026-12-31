@@ -16,7 +16,7 @@ use super::{ActiveModal, KarasApp, UiFontExt, defer_app, defer_win};
 use crate::background::{Background, Drag, Laid, Place, Source};
 use crate::command::menu_bar;
 use crate::mark::Key;
-use crate::motion::REVEAL_CLOSE;
+use crate::motion::{REVEAL_CLOSE, come_and_go};
 use crate::settings_modal::SettingsPage;
 use crate::theme::KarasTheme;
 
@@ -74,6 +74,8 @@ impl KarasApp {
                 &self.topics.input,
                 tr(lang, "Message everyone, @ calls a member…", "说点什么，@ 可以叫某个成员…"),
             ),
+            (&self.reviews.comment_input, tr(lang, "Leave a comment", "写下评论")),
+            (&self.reviews.opinion_input, tr(lang, "Leave a comment on the whole", "写下总体意见（可不写）")),
             (&self.search_input, tr(lang, "Filter chats…", "筛选会话…")),
             (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
             (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
@@ -95,6 +97,7 @@ impl KarasApp {
         ] {
             input.update(cx, |i, _| i.placeholder = text.into());
         }
+        self.triggers.fields.apply_language(lang, cx);
         cx.set_menus(menu_bar(lang));
     }
 
@@ -128,7 +131,10 @@ impl KarasApp {
             i.font_size = ui_f;
             i.apply_theme(&th);
         });
-        for input in self.phones.inputs() {
+        for input in [&self.reviews.comment_input, &self.reviews.opinion_input] {
+            input.update(cx, |i, _| i.apply_theme(&th));
+        }
+        for input in self.phones.inputs().into_iter().chain(self.triggers.fields.all()) {
             input.update(cx, |i, _| i.apply_theme(&th));
         }
         if let Some(browser) = &self.browser {
@@ -352,10 +358,10 @@ impl KarasApp {
     ) -> Option<impl IntoElement + use<>> {
         let (th, lang) = (self.theme, self.lang);
         let (e, acx) = (cx.entity(), cx.to_async());
-        self.external_cfg_error.as_ref().map(|err| {
+        self.exits.config_error.shown().map(|(err, gone)| {
             let (e_rb, acx_rb) = (e.clone(), acx.clone());
             let (e_ed, acx_ed) = (e.clone(), acx.clone());
-            div()
+            let banner = div()
                 .key("ext-cfg-error-banner")
                 .absolute()
                 .top(gpui::px(52.0))
@@ -447,7 +453,8 @@ impl KarasApp {
                                 })
                                 .child(tr(lang, "↺ Rollback", "↺ 一键回滚")),
                         ),
-                )
+                );
+            come_and_go("ext-cfg-error", gone, 4.0, banner)
         })
     }
 }

@@ -28,9 +28,13 @@ struct State {
     calls: Vec<(String, Value)>,
     /// What to answer a method with instead, once.
     failures: HashMap<String, String>,
+    /// The next call of this gets no answer: the connection breaks.
+    unanswered: Option<String>,
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
     screens: HashMap<String, Screen>,
+    /// How often the screen of each terminal was read.
+    reads: HashMap<String, usize>,
     records: u64,
     /// The last record of each transcript, which the next one follows.
     last_records: HashMap<PathBuf, String>,
@@ -220,7 +224,7 @@ impl FakeCore {
         writeln!(out, "{record}").unwrap();
     }
 
-    fn transcript(&self, address: &str) -> PathBuf {
+    pub fn transcript(&self, address: &str) -> PathBuf {
         let cwd = PathBuf::from(self.terminal(address)["cwd"].as_str().unwrap_or(""));
         let mut home = self.0.lock().home.clone();
         if let Some((machine, _)) = address.split_once('/') {
@@ -313,9 +317,19 @@ impl FakeCore {
         state.calls.iter().filter(|(m, _)| m == method).map(|(_, p)| p.clone()).collect()
     }
 
+    /// How often the screen of the terminal was read so far.
+    pub fn reads(&self, address: &str) -> usize {
+        self.0.lock().reads.get(address).copied().unwrap_or_default()
+    }
+
     /// Makes the next call of `method` fail.
     pub fn fail_next(&self, method: &str, message: &str) {
         self.0.lock().failures.insert(method.to_string(), message.to_string());
+    }
+
+    /// Breaks the connection at the next call of `method`, so that nobody knows what became of it.
+    pub fn break_at_next(&self, method: &str) {
+        self.0.lock().unanswered = Some(method.to_string());
     }
 
     /// Its agent runs for long and never says what it does, as omp's settings may have it.
@@ -386,6 +400,11 @@ impl FakeCore {
                     state.subscribers.push(writer.try_clone().unwrap());
                 }
                 continue;
+            }
+            let breaks = self.0.lock().unanswered.take_if(|method| request["method"] == **method);
+            if let Some(method) = breaks {
+                self.0.lock().calls.push((method, request["params"].clone()));
+                return;
             }
             let framed = request["params"]["framed"] == true;
             let mut reply = self.answer(request["method"].as_str().unwrap(), &request["params"]);
@@ -491,6 +510,10 @@ impl FakeCore {
         );
         if !reads {
             self.0.lock().calls.push((method.to_string(), params.clone()));
+        }
+        if method == "terminal.read" {
+            let address = params["terminal"].as_str().unwrap().to_string();
+            *self.0.lock().reads.entry(address).or_default() += 1;
         }
         if let Some(message) = self.0.lock().failures.remove(method) {
             return error("failed", &message);

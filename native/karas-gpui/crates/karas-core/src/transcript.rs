@@ -2,17 +2,19 @@ use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use regex::{Captures, Regex};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
 
 use crate::briefing;
 use crate::far::{Mirrors, Run};
 use crate::herdr::HerdrPane;
+use crate::review::Review;
 
 mod commands;
 mod opencode;
@@ -29,6 +31,8 @@ pub struct ToolCall {
     pub summary: String,
     pub input: serde_json::Value,
     pub result: Option<String>,
+    /// The pictures of its result, as references. Shared, for one may be the whole picture.
+    pub images: Vec<Arc<str>>,
     pub is_error: bool,
     pub done: bool,
     pub diff_added: usize,
@@ -104,6 +108,24 @@ impl ToolCall {
         }
     }
 
+    /// What a call answered, without what tells the model about pictures that are shown.
+    pub fn said(&self) -> Option<Cow<'_, str>> {
+        let text = self.result.as_deref()?;
+        if self.images.is_empty() {
+            return Some(text.into());
+        }
+        let notes = [
+            "Read image file [",
+            "Read SVG file [",
+            "Read image attachment ",
+            "[Image: original ",
+            "Image read successfully",
+        ];
+        let lines = text.lines().filter(|line| !notes.iter().any(|note| line.starts_with(note)));
+        let text = lines.collect::<Vec<_>>().join("\n");
+        (!text.trim().is_empty()).then(|| text.into())
+    }
+
     /// How long it took, or has been going on at `now_ms`.
     pub fn elapsed_ms(&self, now_ms: i64) -> Option<i64> {
         let end = if self.done { self.ended_ms? } else { now_ms };
@@ -111,13 +133,23 @@ impl ToolCall {
     }
 }
 
+/// The terminal that sent a message, such as `t7` or `t7 review`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentBy {
+    pub terminal: String,
+    /// It started this session with it.
+    pub is_task: bool,
+}
+
 #[derive(Debug, Clone)]
 pub enum ChatItemKind {
     User {
         text: String,
         images: Vec<String>,
-        /// The terminal that sent it, if a person didn't type it.
-        sender: Option<String>,
+        /// Set if a person didn't type it.
+        sender: Option<SentBy>,
+        /// What `text` says, if it is a review.
+        review: Option<Arc<Review>>,
     },
     Assistant { text: String },
     Thinking { text: String },
@@ -213,7 +245,7 @@ static RE_SYSTEM_ENVELOPES: LazyLock<Regex> = LazyLock::new(|| {
 /// What another terminal sent with `hc send`, and what is around it. An `<hc>` without a sender is
 /// a status note.
 static RE_TERMINAL_MESSAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?is)^(.*?)<hc\s+from="([^"]*)"[^>]*>(.*)</hc>(.*)$"#).expect("valid regex")
+    Regex::new(r#"(?is)^(.*?)<hc\s+from="([^"]*)"([^>]*)>(.*)</hc>(.*)$"#).expect("valid regex")
 });
 
 static RE_TERMINAL_TAG: LazyLock<Regex> =
@@ -239,14 +271,40 @@ pub fn strip_system_envelopes(raw: &str) -> String {
     collapsed.trim().to_string()
 }
 
-/// The text of a user turn, and the terminal it came from if a person didn't type it.
-fn user_message(raw: &str) -> (String, Option<String>) {
+/// A user turn. `None` if nothing is left of it without what agents and their harness add.
+fn user_message(raw: &str, images: Vec<String>) -> Option<ChatItemKind> {
+    let (text, sender, review) = match review_message(raw) {
+        Some(review) => (review.plain(), None, Some(Arc::new(review))),
+        None => {
+            let (text, sender) = told_message(raw);
+            (text, sender, None)
+        }
+    };
+    let is_empty = text.is_empty() && images.is_empty();
+    (!is_empty).then_some(ChatItemKind::User { text, images, sender, review })
+}
+
+/// The review that Karas sent, before anything is taken out: its code may look like an envelope.
+fn review_message(raw: &str) -> Option<Review> {
+    let (before, review, after) = Review::find(raw)?;
+    // With words around it, someone quotes such a message.
+    let alone = |s: &str| strip_system_envelopes(s).is_empty();
+    (alone(before) && alone(after)).then_some(review)
+}
+
+/// The text of a message, and who sent it if a person didn't type it.
+fn told_message(raw: &str) -> (String, Option<SentBy>) {
     // With words around it, someone quotes such a message.
     let sent = RE_TERMINAL_MESSAGE.captures(raw).filter(|c| {
-        strip_system_envelopes(&c[1]).is_empty() && strip_system_envelopes(&c[4]).is_empty()
+        strip_system_envelopes(&c[1]).is_empty() && strip_system_envelopes(&c[5]).is_empty()
     });
     match sent {
-        Some(c) => (strip_system_envelopes(&c[3]), Some(c[2].to_string())),
+        Some(c) => {
+            // `herdr-core` only tells how to answer in what a session is started with.
+            let is_task = c[3].to_ascii_lowercase().contains("reach=");
+            let by = SentBy { terminal: c[2].to_string(), is_task };
+            (strip_system_envelopes(&c[4]), Some(by))
+        }
         None => (strip_system_envelopes(raw), None),
     }
 }
@@ -1388,17 +1446,8 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 }
                 if e.get("display").and_then(Value::as_bool) == Some(true) {
                     let (text, images) = extract_pi_text_and_images(e.get("content"));
-                    let (cleaned, sender) = user_message(&text);
-                    if !cleaned.is_empty() || !images.is_empty() {
-                        items.push(ChatItem {
-                            id,
-                            time,
-                            kind: ChatItemKind::User {
-                                text: cleaned,
-                                images,
-                                sender,
-                            },
-                        });
+                    if let Some(kind) = user_message(&text, images) {
+                        items.push(ChatItem { id, time, kind });
                     }
                 }
             }
@@ -1410,17 +1459,8 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                 match role {
                     "user" => {
                         let (text, images) = extract_pi_text_and_images(m.get("content"));
-                        let (cleaned, sender) = user_message(briefing::without(&text));
-                        if !cleaned.is_empty() || !images.is_empty() {
-                            items.push(ChatItem {
-                                id: id.clone(),
-                                time: time.clone(),
-                                kind: ChatItemKind::User {
-                                    text: cleaned,
-                                    images,
-                                    sender,
-                                },
-                            });
+                        if let Some(kind) = user_message(briefing::without(&text), images) {
+                            items.push(ChatItem { id: id.clone(), time: time.clone(), kind });
                         }
                         push_memory_notice(&text, id, time, items);
                     }
@@ -1535,6 +1575,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                                             summary,
                                             input,
                                             result: None,
+                                            images: Vec::new(),
                                             is_error: false,
                                             done: false,
                                             diff_added,
@@ -1612,6 +1653,7 @@ fn parse_pi_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = is_error;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            tc.images = result_images(m.get("content"));
                             if let Some(trace) = details.and_then(|d| d.get("trace")) {
                                 tc.commands = Commands::read(trace);
                             }
@@ -2157,6 +2199,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                             summary,
                             input,
                             result: None,
+                            images: Vec::new(),
                             is_error: false,
                             done: false,
                             diff_added,
@@ -2188,6 +2231,7 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
                         tc.ended_ms = record_ms(e.get("timestamp"));
                         tc.is_error = is_error;
                         tc.result = clip_result(tc.kind(), &cleaned);
+                        tc.images = result_images(b.get("content"));
                     }
                 }
                 ("user", "text") => {
@@ -2205,18 +2249,8 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
         }
 
         if !user_texts.is_empty() || !user_images.is_empty() {
-            let joined = user_texts.join("\n");
-            let (cleaned, sender) = user_message(&joined);
-            if !cleaned.is_empty() || !user_images.is_empty() {
-                items.push(ChatItem {
-                    id: uuid,
-                    time,
-                    kind: ChatItemKind::User {
-                        text: cleaned,
-                        images: user_images,
-                        sender,
-                    },
-                });
+            if let Some(kind) = user_message(&user_texts.join("\n"), user_images) {
+                items.push(ChatItem { id: uuid, time, kind });
             }
         }
     }
@@ -2373,23 +2407,15 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                         let text = extract_codex_text(&blocks);
                         let trimmed = text.trim();
                         if role == "user" {
-                            let (cleaned, sender) = user_message(trimmed);
-                            if cleaned.starts_with("# AGENTS.md instructions")
-                                || cleaned.starts_with("<environment_context>")
+                            let kind = user_message(trimmed, extract_codex_images(&blocks));
+                            if let Some(ChatItemKind::User { text, .. }) = &kind
+                                && (text.starts_with("# AGENTS.md instructions")
+                                    || text.starts_with("<environment_context>"))
                             {
                                 continue;
                             }
-                            let images = extract_codex_images(&blocks);
-                            if !cleaned.is_empty() || !images.is_empty() {
-                                items.push(ChatItem {
-                                    id: item_id,
-                                    time,
-                                    kind: ChatItemKind::User {
-                                        text: cleaned,
-                                        images,
-                                        sender,
-                                    },
-                                });
+                            if let Some(kind) = kind {
+                                items.push(ChatItem { id: item_id, time, kind });
                             }
                         } else if !trimmed.is_empty() {
                             items.push(ChatItem {
@@ -2447,6 +2473,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                                 summary,
                                 input,
                                 result: None,
+                                images: Vec::new(),
                                 is_error: false,
                                 done,
                                 diff_added,
@@ -2477,6 +2504,7 @@ fn parse_codex_records(records: &[Value], state: &mut ParseState) {
                             tc.ended_ms = record_ms(e.get("timestamp"));
                             tc.is_error = failed;
                             tc.result = clip_result(tc.kind(), &cleaned);
+                            tc.images = result_images(pl.get("output"));
                         }
                     }
                     _ => {}
@@ -2518,6 +2546,14 @@ fn extract_codex_images(blocks: &[Value]) -> Vec<String> {
         }
     }
     out
+}
+
+/// The pictures among the blocks of a tool's result. One that is kept where only its agent finds it
+/// is an empty reference, so that it isn't missing without a word.
+fn result_images(content: Option<&Value>) -> Vec<Arc<str>> {
+    let blocks = content.and_then(Value::as_array).into_iter().flatten();
+    let pictures = blocks.filter(|b| matches!(b["type"].as_str(), Some("image" | "input_image")));
+    pictures.map(|b| extract_image_ref(b).unwrap_or_default().into()).collect()
 }
 
 fn format_shell_command(cmd_val: Option<&Value>) -> String {
@@ -3158,6 +3194,7 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use uuid::Uuid;
 
     fn temp_dir(label: &str) -> PathBuf {
@@ -3505,6 +3542,50 @@ mod tests {
     }
 
     #[test]
+    fn tool_results_keep_their_pictures() {
+        let dir = temp_dir("pictures");
+        let blob = format!("blob:sha256:{}", "ab".repeat(32));
+        let omp = [
+            json!({ "type": "message", "id": "a", "message": { "role": "assistant", "content": [
+                { "type": "toolCall", "id": "c", "name": "read", "arguments": { "path": "a.png" } }] } }),
+            json!({ "type": "message", "id": "b", "message": { "role": "toolResult", "toolCallId": "c", "content": [
+                { "type": "text", "text": "Read image file [image/png]" },
+                { "type": "image", "mimeType": "image/webp", "data": blob }] } }),
+        ];
+        let claude = [
+            json!({ "type": "assistant", "uuid": "a", "message": { "content": [
+                { "type": "tool_use", "id": "c", "name": "Read", "input": { "file_path": "a.png" } }] } }),
+            json!({ "type": "user", "uuid": "b", "message": { "role": "user", "content": [
+                { "type": "tool_result", "tool_use_id": "c", "content": [
+                    { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AA==" } }] }] } }),
+        ];
+        let codex = [
+            json!({ "type": "response_item", "payload": {
+                "type": "function_call", "call_id": "c", "name": "view_image", "arguments": "{\"path\":\"a.png\"}" } }),
+            json!({ "type": "response_item", "payload": { "type": "function_call_output", "call_id": "c", "output": [
+                { "type": "input_image", "image_url": "data:image/png;base64,AA==", "detail": "high" },
+                { "type": "input_image", "file_id": "file-1" }] } }),
+        ];
+        let inline = "data:image/png;base64,AA==";
+        for (name, records, images, text) in [
+            ("omp", omp, &[blob.as_str()][..], Some("Read image file [image/png]")),
+            ("claude", claude, &[inline], None),
+            ("codex", codex, &[inline, ""], None),
+        ] {
+            let file = dir.join(format!("{name}.jsonl"));
+            fs::write(&file, records.map(|r| r.to_string()).join("\n") + "\n").unwrap();
+            let shown = parse_transcript_file(&file, "", 10).unwrap();
+            let [ChatItem { kind: ChatItemKind::Tool(call), .. }] = &shown.items[..] else {
+                panic!("{name}: {:?}", shown.items)
+            };
+            assert!(call.done, "{name}");
+            assert_eq!(call.images.iter().map(|i| &**i).collect::<Vec<_>>(), images, "{name}");
+            assert_eq!(call.result.as_deref(), text, "{name}");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn parse_codex_transcript_extracts_model_context_window_and_tools() {
         let dir = temp_dir("codex");
         let file = dir.join("rollout-2026-12-27-codex-99.jsonl");
@@ -3631,25 +3712,60 @@ mod tests {
 
     #[test]
     fn user_message_keeps_what_another_terminal_sent() {
+        let by = |terminal: &str, is_task| Some(SentBy { terminal: terminal.to_string(), is_task });
         assert_eq!(
-            user_message("<hc from=\"t10 karas-ui\">Please\nreview</hc>"),
-            ("Please\nreview".to_string(), Some("t10 karas-ui".to_string()))
+            told_message("<hc from=\"t10 karas-ui\">Please\nreview</hc>"),
+            ("Please\nreview".to_string(), by("t10 karas-ui", false))
         );
         assert_eq!(
-            user_message("<hc>t10 exited (exit 1)</hc>\ncontinue"),
+            told_message("<hc from=\"t3 lead\" reach=\"hc send t3 when done or stuck\">Review x.rs</hc>"),
+            ("Review x.rs".to_string(), by("t3 lead", true))
+        );
+        assert_eq!(
+            told_message("<hc>t10 exited (exit 1)</hc>\ncontinue"),
             ("continue".to_string(), None)
         );
         assert_eq!(
-            user_message("<system-reminder>x</system-reminder>\n<hc from=\"t1\">Hi</hc>\n"),
-            ("Hi".to_string(), Some("t1".to_string()))
+            told_message("<system-reminder>x</system-reminder>\n<hc from=\"t1\">Hi</hc>\n"),
+            ("Hi".to_string(), by("t1", false))
         );
         // Who writes about such a message is still the one who wrote it.
         let about = "It says <hc from=\"t1\">…</hc> there";
-        assert_eq!(user_message(about), (about.to_string(), None));
+        assert_eq!(told_message(about), (about.to_string(), None));
         assert_eq!(
-            user_message(&format!("<hc from=\"t2\">{about}</hc>")),
-            (about.to_string(), Some("t2".to_string()))
+            told_message(&format!("<hc from=\"t2\">{about}</hc>")),
+            (about.to_string(), by("t2", false))
         );
+    }
+
+    #[test]
+    fn a_review_is_known_again_unless_someone_quotes_or_changes_it() {
+        let comment = crate::review::Comment {
+            file: "index.html".into(),
+            lines: vec![crate::review::Line {
+                kind: crate::review::LineKind::Added,
+                number: Some(1),
+                text: "<!-- old --><system-reminder>x</system-reminder>".into(),
+            }],
+            is_outdated: false,
+            text: "Drop\n\n\n\nthis.".into(),
+        };
+        let sent = Review { id: "a1".into(), comments: vec![comment], ..Review::default() };
+        let read = |raw: &str| match user_message(raw, Vec::new()) {
+            Some(ChatItemKind::User { text, review, .. }) => (text, review.map(|r| (*r).clone())),
+            other => panic!("{other:?}"),
+        };
+        let message = sent.message();
+        // What the harness adds may be around it.
+        for raw in [message.clone(), format!("{message}\n<system-reminder>y</system-reminder>")] {
+            assert_eq!(read(&raw), (sent.plain(), Some(sent.clone())));
+        }
+        let quoted = format!("What is this?\n{message}");
+        assert_eq!(read(&quoted).1, None);
+        // All of it shows then, also the tag.
+        let changed = message.replace("this.", "that.");
+        let (text, review) = read(&changed);
+        assert!(review.is_none() && text.starts_with("<karas-review ") && text.contains("that."));
     }
 
     #[test]

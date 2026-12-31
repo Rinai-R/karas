@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use gpui::{
-    App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle, Div,
-    ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
+    App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle,
+    Div, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, Font, GlobalElementId, Hsla, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, SharedString,
     Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*,
@@ -48,6 +48,7 @@ actions!(
         InputCut,
         InputCopy,
         InputSubmit,
+        InputSubmitAll,
         InputNewline,
         InputTab,
     ]
@@ -90,6 +91,7 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("cmd-c", InputCopy, Some("KarasInput")),
         KeyBinding::new("cmd-x", InputCut, Some("KarasInput")),
         KeyBinding::new("enter", InputSubmit, Some("KarasInput")),
+        KeyBinding::new("cmd-enter", InputSubmitAll, Some("KarasInput")),
         KeyBinding::new("shift-enter", InputNewline, Some("KarasInput")),
         KeyBinding::new("tab", InputTab, Some("KarasInput")),
     ]);
@@ -360,6 +362,7 @@ pub struct KarasTextInput {
     pub syntax: Option<&'static str>,
     dark: bool,
     pub submit_on_enter: bool,
+    pub submit_on_cmd_enter: bool,
     pub max_visible_lines: Option<usize>,
     pub font_size: f32,
     pub text_color: Hsla,
@@ -405,6 +408,7 @@ impl KarasTextInput {
             syntax: None,
             dark: true,
             submit_on_enter,
+            submit_on_cmd_enter: false,
             max_visible_lines: Some(10),
             font_size: 13.0,
             text_color: gpui::rgb(0xededf1).into(),
@@ -955,6 +959,14 @@ impl KarasTextInput {
         }
     }
 
+    fn on_submit_all(&mut self, _: &InputSubmitAll, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.submit_on_cmd_enter {
+            cx.propagate();
+        } else if self.marked_range.is_none() {
+            cx.emit(InputEvent::Submitted(self.content.clone()));
+        }
+    }
+
     fn on_newline(&mut self, _: &InputNewline, window: &mut Window, cx: &mut Context<Self>) {
         if self.multiline {
             self.replace_range_utf8(self.selected_range.clone(), "\n", window, cx);
@@ -1453,6 +1465,7 @@ impl Render for KarasTextInput {
             .on_action(cx.listener(Self::on_cut))
             .on_action(cx.listener(Self::on_paste))
             .on_action(cx.listener(Self::on_submit))
+            .on_action(cx.listener(Self::on_submit_all))
             .on_action(cx.listener(Self::on_newline))
             .on_action(cx.listener(Self::on_tab))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
@@ -1534,6 +1547,7 @@ pub fn kbd_badge(label: impl Into<SharedString>, th: &KarasTheme) -> impl IntoEl
         .font_family("JetBrainsMono Nerd Font Mono")
         .child(label.into())
 }
+
 /// Makes `el` look like what floats over the window: menus, and with a larger radius dialogs.
 pub fn floating<E: Styled>(el: E, radius: f32, th: KarasTheme) -> E {
     let shade = |y: f32, blur: f32, alpha: f32| {

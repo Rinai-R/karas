@@ -6,7 +6,7 @@ use karas_core::activity::NotificationEvent;
 use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
 
-use super::{ActiveModal, KarasApp};
+use super::{ActiveModal, KarasApp, address_in};
 
 const SESSION: &str = "session:";
 const TOPIC: &str = "topic:";
@@ -195,7 +195,8 @@ impl KarasApp {
     pub(super) fn close_ended(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let unsent = self.unsent(pane_id, cx);
         self.sessions.close_ended(pane_id);
-        self.queued_prompts.remove(pane_id);
+        self.reviews.put_away(pane_id, &self.outbox.view(address_in(pane_id)).waiting);
+        self.outbox.forget(address_in(pane_id));
         self.queue_edits.remove(pane_id);
         self.recompute_partition();
         self.leave_gone_session(cx);

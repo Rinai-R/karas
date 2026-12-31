@@ -9,8 +9,8 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 use chrono::DateTime;
 use gpui::{
-    AnimationExt, AnyElement, CursorStyle, Div, HighlightStyle, Hsla, SharedString, SpringAnimation,
-    StyledText, canvas, div, prelude::*, px, relative,
+    AnimationExt, AnyElement, CursorStyle, Div, HighlightStyle, Hsla, ObjectFit, SharedString,
+    SpringAnimation, StyledText, canvas, div, prelude::*, px, relative,
 };
 use karas_core::config::ExpandConfig;
 use karas_core::i18n::{Lang, tr};
@@ -23,14 +23,19 @@ use serde_json::Value;
 use crate::chat_selection::{
     NUMBER_GAP, Part, SelectableText, digit_width, selectable_parts, selectable_plain_text,
 };
-use crate::chat_view::{OpenState, resolve_open};
+use crate::chat_view::{OpenState, picture_thumb, resolve_open};
+use crate::coloring::{aside, colors_of, look_again};
 use crate::components::svg_icon;
 use crate::files_panel::{
     CodeRow, RowKind, code_rows, counts, edited_files, highlight_rows, render_code_row,
 };
+use crate::image_cache::{
+    THUMB_ASPECTS, THUMB_HEIGHT, Thumb, ask_for_thumb, load_any_image_ref, thumb,
+};
 use crate::mark::Key;
-use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
+use crate::markdown::MONO_FONT;
 use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron, spinning_svg};
+use crate::rich_media::LightboxItem;
 use crate::step_text::{
     Excerpt, Printed, Shown, calm, excerpt, printed_by, printed_by_command, shown,
 };
@@ -40,6 +45,8 @@ use crate::theme::{KarasTheme, with_alpha};
 const OUTPUT_LINES: usize = 6;
 const COMMAND_LINES: usize = 3;
 const DIFF_LINES: usize = 24;
+/// How high pictures are when there are several, so that five fit in a line.
+const PICTURES_HEIGHT: f32 = 84.0;
 /// A command longer than this is shown by what it is for.
 const COMMAND_CHARS: usize = 100;
 /// Longer than any row is wide; the row itself cuts it off with an ellipsis.
@@ -261,13 +268,17 @@ fn line_verdict(line: &str) -> Option<bool> {
 // ---------------------------------------------------------------------------
 
 struct Changes {
-    /// Of these only the first are coloured, those that show before the rest is asked for.
+    /// Without colours.
     rows: Vec<CodeRow>,
     /// The row each file begins with.
     files: Vec<(usize, String)>,
     /// They were read off the output, which then need not be shown again.
     is_result: bool,
-    /// All rows coloured, once that is done. For a big file it takes longer than a frame.
+    /// Those that show before the rest is asked for, coloured.
+    first: OnceLock<Vec<CodeRow>>,
+    /// All of them, of which only the first are coloured.
+    begun: OnceLock<Vec<CodeRow>>,
+    /// All of them coloured. For a big file that takes long.
     coloured: OnceLock<Vec<CodeRow>>,
     asked: AtomicBool,
 }
@@ -278,30 +289,39 @@ impl Changes {
         if self.rows.len() > DIFF_LINES + 1 { self.rows.len() - DIFF_LINES } else { 0 }
     }
 
+    fn colour_first(self: Arc<Self>, dark: bool) {
+        aside(true, move || {
+            let mut rows = self.rows[..self.rows.len() - self.hidden()].to_vec();
+            colour(&mut rows, &self.files, dark);
+            let _ = self.first.set(rows);
+        });
+    }
+
     /// The rows to show, and whether they are still being coloured.
     fn shown(self: &Arc<Self>, all: bool, dark: bool) -> (&[CodeRow], bool) {
         let hidden = self.hidden();
         if !all || hidden == 0 {
-            return (&self.rows[..self.rows.len() - hidden], false);
+            return match self.first.get() {
+                Some(rows) => (rows, false),
+                None => (&self.rows[..self.rows.len() - hidden], true),
+            };
         }
         if let Some(rows) = self.coloured.get() {
             return (rows, false);
         }
         if !self.asked.swap(true, Ordering::Relaxed) {
             let changes = self.clone();
-            std::thread::spawn(move || {
+            aside(false, move || {
                 let mut rows = changes.rows.clone();
                 colour(&mut rows, &changes.files, dark);
-                changes.coloured.set(rows)
+                let _ = changes.coloured.set(rows);
             });
         }
-        (&self.rows, true)
+        let begun = self.first.get().map(|first| {
+            self.begun.get_or_init(|| first.iter().chain(&self.rows[first.len()..]).cloned().collect())
+        });
+        (begun.unwrap_or(&self.rows), true)
     }
-}
-
-/// Has the next frame drawn, for colours that are on the way.
-fn look_again() -> impl IntoElement {
-    canvas(|_, window, _| window.request_animation_frame(), |_, _, _, _| {})
 }
 
 fn colour(rows: &mut [CodeRow], files: &[(usize, String)], dark: bool) {
@@ -336,7 +356,8 @@ fn changes_of(tc: &ToolCall, dark: bool) -> Option<Arc<Changes>> {
     if let Some(hit) = CHANGES.lock().get(&key).cloned() {
         return Some(hit);
     }
-    let changes = Arc::new(read_changes(tc, from_result, dark));
+    let changes = Arc::new(read_changes(tc, from_result));
+    changes.clone().colour_first(dark);
     let mut cache = CHANGES.lock();
     if cache.len() >= MAX_CACHED_DIFFS {
         cache.clear();
@@ -345,7 +366,7 @@ fn changes_of(tc: &ToolCall, dark: bool) -> Option<Arc<Changes>> {
     Some(changes)
 }
 
-fn read_changes(tc: &ToolCall, from_result: Option<&str>, dark: bool) -> Changes {
+fn read_changes(tc: &ToolCall, from_result: Option<&str>) -> Changes {
     let named = edited_files(tc).first().copied().unwrap_or_default();
     let mut parts: Vec<(String, Vec<CodeRow>)> = Vec::new();
     for diff in &tc.diffs {
@@ -372,11 +393,15 @@ fn read_changes(tc: &ToolCall, from_result: Option<&str>, dark: bool) -> Changes
         files.push((rows.len(), if path.is_empty() { named.to_string() } else { path }));
         rows.append(&mut part);
     }
-    let mut changes =
-        Changes { rows, files, is_result, coloured: OnceLock::new(), asked: AtomicBool::new(false) };
-    let shown = changes.rows.len() - changes.hidden();
-    colour(&mut changes.rows[..shown], &changes.files, dark);
-    changes
+    Changes {
+        rows,
+        files,
+        is_result,
+        first: OnceLock::new(),
+        begun: OnceLock::new(),
+        coloured: OnceLock::new(),
+        asked: AtomicBool::new(false),
+    }
 }
 
 /// The changes an edit asks for, by file as in [`parse_changes`].
@@ -670,6 +695,7 @@ pub(crate) struct Steps<'a> {
     pub lang: Lang,
     pub render_thinking: &'a dyn Fn(&str, &str) -> AnyElement,
     pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
+    pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
 impl Steps<'_> {
@@ -790,12 +816,13 @@ impl Steps<'_> {
             meta: meta.into_iter().collect(),
         };
         let body = mounted.then(|| {
-            div()
-                .pl(px(8.0))
-                .flex()
-                .flex_col()
-                .children(reads.iter().map(|tc| self.tool(tc, now_ms)))
-                .into_any_element()
+            let only_pictures = |tc: &ToolCall| !tc.images.is_empty() && tc.said().is_none();
+            let parts = reads.chunk_by(|a, b| only_pictures(a) && only_pictures(b));
+            let parts = parts.map(|part| match part {
+                [one] if !only_pictures(one) => self.tool(one, now_ms),
+                pictures => self.pictures(pictures, true),
+            });
+            div().pl(px(8.0)).flex().flex_col().children(parts).into_any_element()
         });
         self.framed("reads", &key, line, true, open, body)
     }
@@ -804,7 +831,8 @@ impl Steps<'_> {
         let th = self.theme;
         let is_command = tc.kind() == ToolKind::Bash;
         let changes = changes_of(tc, th.dark).filter(|c| !c.rows.is_empty());
-        let (output, exit_code) = match tc.result.as_deref() {
+        let said = tc.said();
+        let (output, exit_code) = match said.as_deref() {
             Some(text) if is_command => trim_output(text),
             Some(text) => (text.trim_end(), None),
             None => ("", None),
@@ -862,8 +890,11 @@ impl Steps<'_> {
             meta,
         };
 
-        let has_body =
-            changes.is_some() || output.is_some() || command.is_some() || several.is_some();
+        let has_body = changes.is_some()
+            || output.is_some()
+            || command.is_some()
+            || several.is_some()
+            || !tc.images.is_empty();
         let (open, mounted) = self.is_open(&tc.id, self.expand.tool(tc.kind()));
         let body = (has_body && mounted).then(|| {
             let mut body = div().flex().flex_col();
@@ -883,9 +914,101 @@ impl Steps<'_> {
                 let text = self.output(&id, output, is_command, printed_by(tc), color);
                 body = body.child(text.when(command.or(several.map(|_| "")).is_some(), |d| d.mt(px(6.0))));
             }
+            if !tc.images.is_empty() {
+                body = body.child(self.pictures(&[tc], false));
+            }
             body.into_any_element()
         });
         self.framed("tool", &tc.id, line, has_body, open, body)
+    }
+
+    /// The pictures these calls came back with, side by side.
+    fn pictures(&self, calls: &[&ToolCall], named: bool) -> Div {
+        let count: usize = calls.iter().map(|tc| tc.images.len()).sum();
+        let height = if count == 1 { THUMB_HEIGHT } else { PICTURES_HEIGHT };
+        let pictures = calls.iter().flat_map(|tc| (0..tc.images.len()).map(|n| self.picture(tc, n, height, named)));
+        div().pl(px(8.0)).py(px(4.0)).flex().flex_wrap().gap(px(8.0)).children(pictures)
+    }
+
+    fn picture(&self, tc: &ToolCall, n: usize, height: f32, named: bool) -> Div {
+        let (th, image) = (self.theme, tc.images[n].clone());
+        let key = format!("{}-{n}", tc.id);
+        let name = match input_str(tc, &["file_path", "path"]) {
+            Some(path) if tc.images.len() == 1 => file_name(path).to_string(),
+            _ => format!("{} #{}", tr(self.lang, "Image", "图片"), n + 1),
+        };
+        let frame = div().flex().flex_col().gap(px(2.0));
+        let (width, picture) = match thumb(&image, self.cwd) {
+            Some(Thumb::Missing) => {
+                let text = format!("{name} · {}", tr(self.lang, "can't be shown", "图片无法显示"));
+                let text = selectable_plain_text(format!("tool-text-{key}:pic"), text, th);
+                let chip = div()
+                    .key(SharedString::from(format!("pic-missing-{key}")))
+                    .px(px(9.0))
+                    .py(px(4.0))
+                    .rounded(px(7.0))
+                    .border_1()
+                    .border_color(th.border)
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .text_size(px(self.size - 0.5))
+                    .text_color(th.muted_fg)
+                    .child(svg_icon("icons/image.svg", 12.0, th.muted_fg))
+                    .child(text);
+                return frame.child(chip);
+            }
+            Some(Thumb::Ready(small)) => {
+                let aspect = small.width as f32 / small.height as f32;
+                let width = height * aspect.clamp(*THUMB_ASPECTS.start(), *THUMB_ASPECTS.end());
+                // A small one isn't blown up.
+                let fits = small.width as f32 <= width && small.height as f32 <= height;
+                let fit = if fits { ObjectFit::ScaleDown } else { ObjectFit::Cover };
+                let title = format!("{name} ({}×{})", small.width, small.height);
+                let (cwd, open, render) =
+                    (self.cwd.to_string(), self.on_open_lightbox.clone(), small.render.clone());
+                let on_open = move || {
+                    let whole = load_any_image_ref(&image, &cwd).unwrap_or_else(|| small.clone());
+                    open(LightboxItem {
+                        title: title.clone(),
+                        render: whole.render,
+                        width: whole.width,
+                        height: whole.height,
+                        source_path: None,
+                    });
+                };
+                (width, picture_thumb(format!("pic-{key}"), render, (width, height), fit, th, on_open))
+            }
+            // As high as it will be, so nothing moves when it comes.
+            Some(Thumb::Coming) | None => {
+                let (cwd, width) = (self.cwd.to_string(), height * 1.6);
+                let ask = canvas(
+                    move |bounds, window, cx| {
+                        // Only what is in view is read, or a long conversation would read hundreds.
+                        if !window.content_mask().bounds.intersects(&bounds) {
+                            return;
+                        }
+                        if let Some(old) = ask_for_thumb(&image, &cwd) {
+                            cx.drop_image(old, Some(window));
+                        }
+                        window.request_animation_frame();
+                    },
+                    |_, _, _, _| {},
+                );
+                let place = div().w(px(width)).h(px(height)).rounded(px(9.0)).bg(th.code_bg);
+                (width, place.child(ask.size_full()).into_any_element())
+            }
+        };
+        frame.child(picture).when(named, |d| {
+            d.child(
+                div()
+                    .w(px(width))
+                    .truncate()
+                    .text_size(px(self.size - 2.0))
+                    .text_color(th.muted_fg)
+                    .child(name),
+            )
+        })
     }
 
     /// What several commands are for.
@@ -1200,12 +1323,14 @@ impl Steps<'_> {
         let fits = |style: &HighlightStyle| {
             syntax != "bash" || style.color.is_none_or(|c| (0.06..0.94).contains(&c.h))
         };
-        let colors = highlight_code_syntect_cached(&part.text, syntax, th.dark);
+        let Excerpt { text, hidden, is_cut, .. } = part;
+        let text = SharedString::from(text);
+        let (colors, unfinished) = colors_of(id, &text, syntax, th.dark);
         let mut marks = colors.iter().filter(|(_, style)| fits(style)).cloned().collect();
         calm(&mut marks);
-        let Excerpt { text, hidden, is_cut, .. } = part;
-        let body = self.selectable(id, text.into(), marks);
-        self.with_more(id, self.mono(th.fg_secondary).pl(px(8.0)).child(body), hidden, is_cut, false)
+        let body = self.mono(th.fg_secondary).pl(px(8.0)).child(self.selectable(id, text, marks));
+        let body = body.when(unfinished, |d| d.child(look_again()));
+        self.with_more(id, body, hidden, is_cut, false)
     }
 
     /// An output: a few lines, and the others when asked for. `from_end` keeps the last.
@@ -1321,7 +1446,7 @@ mod tests {
 
     fn rows_of(tc: &ToolCall) -> Vec<(RowKind, Option<usize>, String)> {
         let result = tc.result.as_deref().filter(|r| looks_like_diff(r, tc.kind() == ToolKind::Edit));
-        let rows = read_changes(tc, result, true).rows;
+        let rows = read_changes(tc, result).rows;
         rows.iter().map(|r| (r.kind, r.number, r.text.to_string())).collect()
     }
 
@@ -1386,7 +1511,8 @@ mod tests {
     fn each_file_of_a_diff_is_coloured_as_what_it_is() {
         let git = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-# one\n+# two\ndiff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-# one\n+# two";
         let tc = call("Bash", json!({ "command": "git diff" }), git);
-        let rows = read_changes(&tc, Some(git), true).rows;
+        let Changes { mut rows, files, .. } = read_changes(&tc, Some(git));
+        colour(&mut rows, &files, true);
         assert_eq!([&rows[0].text, &rows[3].text], ["a.py", "b.txt"]);
         let colour = |n: usize| rows[n].marks[0].1.color;
         assert_ne!(colour(1), colour(4), "a comment looks like words");
@@ -1397,9 +1523,15 @@ mod tests {
         let line = "let a = \"one\"; // two";
         let content = format!("{line}\n").repeat(5000);
         let tc = call("Write", json!({ "path": "a.rs", "content": content }), "ok");
-        let changes = Arc::new(read_changes(&tc, None, true));
+        let changes = Arc::new(read_changes(&tc, None));
         assert_eq!(changes.shown(false, true).0.len(), DIFF_LINES);
+        changes.clone().colour_first(true);
         let start = std::time::Instant::now();
+        while changes.shown(false, true).1 {
+            assert!(start.elapsed().as_secs() < 60, "its start is never done");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!changes.shown(true, true).0[0].marks.is_empty(), "its start loses its colours");
         while changes.shown(true, true).1 {
             assert_eq!(changes.shown(true, true).0.len(), 5000);
             assert!(start.elapsed().as_secs() < 60, "it is never done");

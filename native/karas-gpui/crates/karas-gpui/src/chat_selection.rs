@@ -8,6 +8,7 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -19,6 +20,7 @@ use gpui::{
 use karas_core::openui::resolve_image_path;
 
 use crate::components::word_range_at;
+use crate::fade::faded;
 use crate::macos_chrome::open_external_path;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -27,6 +29,9 @@ use crate::theme::{KarasTheme, with_alpha};
 pub enum Surface {
     Main,
     Side,
+    /// The changes beside the conversation, where each file is a run of its own and a selection
+    /// stays within one.
+    Changes,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,13 +46,37 @@ struct Selected {
     head: Endpoint,
 }
 
+impl Selected {
+    fn may_reach(&self, run: &Run) -> bool {
+        run.surface == self.surface
+            && (run.surface != Surface::Changes || run.key == self.anchor.key)
+    }
+}
+
 struct Run {
     surface: Surface,
     key: SharedString,
     text: SharedString,
     bounds: Bounds<Pixels>,
+    /// What can be seen of it.
+    shown: Bounds<Pixels>,
+    message: Option<Rc<Message>>,
     /// `None` for blocks selected whole (formulas, diagrams, diffs).
     body: Option<RunBody>,
+}
+
+/// What a [`selectable_message`] was made from.
+struct Message {
+    source: SharedString,
+    /// What is outside of it is cut off.
+    view: Bounds<Pixels>,
+}
+
+/// A line of a message, or a `piece` that is no text, such as a picture.
+struct Line {
+    top: Pixels,
+    bottom: Pixels,
+    piece: bool,
 }
 
 /// Lines of a run laid out as one text, which may leave some of the run's text out.
@@ -155,6 +184,11 @@ impl Run {
     }
 }
 
+fn line_range_at(text: &str, at: usize) -> Range<usize> {
+    let start = text[..at].rfind('\n').map_or(0, |n| n + 1);
+    start..text[at..].find('\n').map_or(text.len(), |n| at + n)
+}
+
 /// How far below or above, and beside something a position is.
 fn distance(bounds: Bounds<Pixels>, position: Point<Pixels>) -> (f32, f32) {
     let gap = |lo: Pixels, hi: Pixels, v: Pixels| f32::from((lo - v).max(v - hi)).max(0.0);
@@ -207,7 +241,11 @@ struct ChatSelection {
     selected: Option<Selected>,
     dragging: bool,
     /// Where each surface's scrolled content started (window y) when it last painted.
-    content_top: [Pixels; 2],
+    content_top: [Pixels; 3],
+    /// The message that is being painted.
+    message: Option<Rc<Message>>,
+    /// The lines of the message that is being laid out.
+    lines: Option<Vec<Line>>,
 }
 
 thread_local! {
@@ -218,7 +256,9 @@ thread_local! {
             walk: Walk::Before,
             selected: None,
             dragging: false,
-            content_top: [Pixels::ZERO; 2],
+            content_top: [Pixels::ZERO; 3],
+            message: None,
+            lines: None,
         })
     };
 }
@@ -228,12 +268,16 @@ fn with_selection<R>(f: impl FnOnce(&mut ChatSelection) -> R) -> R {
 }
 
 impl ChatSelection {
-    fn endpoint_at(&self, surface: Surface, position: Point<Pixels>) -> Option<Endpoint> {
-        let away = |run: &Run| distance(run.bounds, position);
+    /// Where the selection ends if it is taken to `position`.
+    fn endpoint_at(&self, position: Point<Pixels>) -> Option<Endpoint> {
+        let selected = self.selected.as_ref()?;
+        let away = |run: &Run| distance(run.shown, position);
         let run = self
             .runs
             .iter()
-            .filter(|r| r.surface == surface)
+            .filter(|r| selected.may_reach(r))
+            // What is folded away lies behind what is below.
+            .filter(|r| r.message.is_none() || r.shown.size.height > Pixels::ZERO)
             .min_by(|a, b| nearer(away(a), away(b)))?;
         Some(Endpoint {
             key: run.key.clone(),
@@ -242,10 +286,7 @@ impl ChatSelection {
     }
 
     fn drag_to(&mut self, position: Point<Pixels>) -> bool {
-        let Some(surface) = self.selected.as_ref().map(|s| s.surface) else {
-            return false;
-        };
-        let Some(next) = self.endpoint_at(surface, position) else {
+        let Some(next) = self.endpoint_at(position) else {
             return false;
         };
         match &mut self.selected {
@@ -272,7 +313,7 @@ impl ChatSelection {
         };
         if ev.modifiers.shift
             && let Some(sel) = &mut self.selected
-            && sel.surface == surface
+            && sel.may_reach(run)
         {
             sel.head = at(idx);
             self.dragging = true;
@@ -281,6 +322,8 @@ impl ChatSelection {
         let (range, dragging) = match ev.click_count {
             0 | 1 => (idx..idx, true),
             2 => (word_range_at(&run.text, idx), false),
+            // There a run is a whole file.
+            _ if surface == Surface::Changes => (line_range_at(&run.text, idx), false),
             _ => (0..run.text.len(), false),
         };
         self.selected = Some(Selected {
@@ -310,7 +353,8 @@ impl ChatSelection {
         Some((url.clone(), body.cwd.clone()))
     }
 
-    fn selected_runs(&self) -> Vec<(&Run, Range<usize>)> {
+    /// All runs of the surface with a selection, and what is selected of each.
+    fn walked(&self) -> Vec<(&Run, Range<usize>)> {
         let Some(sel) = &self.selected else {
             return Vec::new();
         };
@@ -319,36 +363,63 @@ impl ChatSelection {
             .iter()
             .filter(|r| r.surface == sel.surface)
             .map(|r| (r, walk.step(&r.key, r.text.len(), &sel.anchor, &sel.head)))
-            .filter(|(_, range)| !range.is_empty())
             .collect()
+    }
+
+    fn selected_runs(&self) -> Vec<(&Run, Range<usize>)> {
+        let mut runs = self.walked();
+        runs.retain(|(_, range)| !range.is_empty());
+        runs
     }
 
     fn text(&self) -> String {
         let mut out = String::new();
         let mut prev: Option<Bounds<Pixels>> = None;
-        for (run, range) in self.selected_runs() {
+        let mut add = |bounds: Bounds<Pixels>, text: &str| {
             if let Some(prev) = prev {
                 // Cells of one table row sit side by side; everything else stacks.
-                let same_row =
-                    run.bounds.top() < prev.bottom() && run.bounds.left() >= prev.right();
+                let same_row = bounds.top() < prev.bottom() && bounds.left() >= prev.right();
                 out.push(if same_row { '\t' } else { '\n' });
             }
-            out.push_str(run.text.get(range).unwrap_or_default());
-            prev = Some(run.bounds);
+            out.push_str(text);
+            prev = Some(bounds);
+        };
+        let walked = self.walked();
+        let together = |a: &(&Run, Range<usize>), b: &(&Run, Range<usize>)| {
+            a.0.message.as_ref().zip(b.0.message.as_ref()).is_some_and(|(a, b)| Rc::ptr_eq(a, b))
+        };
+        for runs in walked.chunk_by(together) {
+            let (last, _) = &runs[runs.len() - 1];
+            if let Some(message) = &last.message
+                && runs.iter().all(|(run, range)| range.len() == run.text.len())
+            {
+                add(last.bounds, &message.source);
+                continue;
+            }
+            for (run, range) in runs.iter().filter(|(_, range)| !range.is_empty()) {
+                add(run.bounds, run.text.get(range.clone()).unwrap_or_default());
+            }
         }
         out.replace('\u{202F}', "")
     }
 
     /// Registers a painted run and returns the part of it to highlight.
-    fn paint_run(&mut self, run: Run) -> Range<usize> {
+    fn paint_run(
+        &mut self,
+        key: SharedString,
+        text: SharedString,
+        bounds: Bounds<Pixels>,
+        body: Option<RunBody>,
+    ) -> Range<usize> {
         let range = match &self.selected {
-            Some(sel) if sel.surface == run.surface => {
-                self.walk
-                    .step(&run.key, run.text.len(), &sel.anchor, &sel.head)
+            Some(sel) if sel.surface == self.painting => {
+                self.walk.step(&key, text.len(), &sel.anchor, &sel.head)
             }
             _ => 0..0,
         };
-        self.runs.push(run);
+        let message = self.message.clone();
+        let shown = message.as_ref().map_or(bounds, |m| bounds.intersect(&m.view));
+        self.runs.push(Run { surface: self.painting, key, text, bounds, shown, message, body });
         range
     }
 }
@@ -358,10 +429,18 @@ pub fn selected_text() -> Option<String> {
     with_selection(|s| Some(s.text()).filter(|t| !t.is_empty()))
 }
 
+/// What is selected of a file in [`Surface::Changes`]: the key of its run, and where in its text.
+pub fn selected_change() -> Option<(SharedString, Range<usize>)> {
+    with_selection(|s| {
+        s.selected.as_ref().filter(|sel| sel.surface == Surface::Changes)?;
+        s.selected_runs().first().map(|(run, range)| (run.key.clone(), range.clone()))
+    })
+}
+
 /// The runs drawn last, with where they are.
 #[cfg(test)]
 pub fn painted() -> Vec<(String, Bounds<Pixels>)> {
-    with_selection(|s| s.runs.iter().map(|r| (r.text.to_string(), r.bounds)).collect())
+    with_selection(|s| s.runs.iter().map(|r| (r.text.to_string(), r.shown)).collect())
 }
 
 /// Drops the selection.
@@ -370,6 +449,16 @@ pub fn clear_selection() {
         s.selected = None;
         s.dragging = false;
     });
+}
+
+/// Drops what is selected in the changes, or only if it is in the run `key`.
+pub fn clear_change_selection(key: Option<&str>) {
+    let is_it = |sel: &Selected| {
+        sel.surface == Surface::Changes && key.is_none_or(|key| sel.anchor.key == key)
+    };
+    if with_selection(|s| s.selected.as_ref().is_some_and(is_it)) {
+        clear_selection();
+    }
 }
 
 /// First and last selected line of a finished selection, for placing actions beside it.
@@ -540,7 +629,6 @@ pub struct SelectableText {
     highlight: Hsla,
     links: Vec<(Range<usize>, String)>,
     cwd: SharedString,
-    clipped: bool,
 }
 
 impl SelectableText {
@@ -558,14 +646,7 @@ impl SelectableText {
             highlight: highlight_color(th),
             links: Vec::new(),
             cwd: SharedString::default(),
-            clipped: false,
         }
-    }
-
-    /// Something around it may cut it off. What is hidden then doesn't lie over what is below.
-    pub fn clipped(mut self) -> Self {
-        self.clipped = true;
-        self
     }
 
     pub fn links(mut self, links: &[(Range<usize>, String)], cwd: &str) -> Self {
@@ -586,6 +667,83 @@ pub fn selectable_plain_text(
     SelectableText::new(key, text.clone(), StyledText::new(text), th).into_any_element()
 }
 
+/// A message that something around it may cut off. What is hidden doesn't lie over what is below,
+/// and once all of it is selected it is copied as `source`. `measured` is told how much of it to
+/// show if there is only `room` for some of its lines, which are about as high as `line`, or infinity
+/// if hiding the rest isn't worth it.
+pub fn selectable_message(
+    source: impl Into<SharedString>,
+    room: f32,
+    line: f32,
+    measured: impl Fn(f32) + 'static,
+    content: AnyElement,
+) -> AnyElement {
+    let source = source.into();
+    let begin = canvas(
+        |_, _, _| with_selection(|s| s.lines = Some(Vec::new())),
+        move |_, _, window, _| {
+            let view = window.content_mask().bounds;
+            with_selection(|s| s.message = Some(Rc::new(Message { source, view })));
+        },
+    );
+    let end = canvas(
+        move |bounds, _, _| {
+            let lines = with_selection(|s| s.lines.take()).unwrap_or_default();
+            let lines = lines.iter().map(|l| {
+                (f32::from(l.top - bounds.top()), f32::from(l.bottom - bounds.top()), l.piece)
+            });
+            measured(first_lines(lines.collect(), room, line));
+        },
+        |_, _, _, _| with_selection(|s| s.message = None),
+    );
+    gpui::div()
+        .relative()
+        .w_full()
+        .min_w_0()
+        .child(begin.absolute().inset_0())
+        .child(content)
+        .child(end.absolute().inset_0())
+        .into_any_element()
+}
+
+/// How high those of these lines are that there is `room` for, each given by its top, its bottom and
+/// whether it is a piece that is no text, with some of the gap below. About one `line` more isn't
+/// worth hiding.
+fn first_lines(mut lines: Vec<(f32, f32, bool)>, room: f32, line: f32) -> f32 {
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Those of table cells are side by side.
+    lines.dedup_by(|next, last| {
+        let beside = next.0 < last.1 - 1.0;
+        if beside {
+            last.1 = last.1.max(next.1);
+        }
+        beside
+    });
+    let Some(&(_, first, _)) = lines.first() else { return f32::INFINITY };
+    let end = lines.iter().fold(0.0, |end: f32, l| end.max(l.1));
+    if end <= room + line * 1.5 {
+        return f32::INFINITY;
+    }
+    match lines.iter().take_while(|l| l.1 <= room).count() {
+        // A small picture is shown whole, of a large one only the top.
+        0 if first <= room * 2.5 => first,
+        0 => room,
+        n => {
+            let next = lines.get(n).map_or(room, |l| l.0);
+            next.min(room).min(lines[n - 1].1 + line * 0.65)
+        }
+    }
+}
+
+/// Tells where the lines of a block are that has no selectable text.
+pub fn tell_lines(bounds: &[Bounds<Pixels>]) {
+    with_selection(|s| {
+        if let Some(lines) = &mut s.lines {
+            lines.extend(bounds.iter().map(|b| Line { top: b.top(), bottom: b.bottom(), piece: false }));
+        }
+    });
+}
+
 /// Covers a block that has no selectable characters of its own (a formula, a diagram)
 /// so that a selection passing over it includes `source`.
 pub fn selectable_block(
@@ -594,33 +752,42 @@ pub fn selectable_block(
     th: KarasTheme,
     block: AnyElement,
 ) -> AnyElement {
+    gpui::div()
+        .relative()
+        .w_full()
+        .min_w_0()
+        .child(block)
+        .child(selectable_cover(key, source, th))
+        .into_any_element()
+}
+
+/// Has what it lies over, its parent, selected as a whole, like a [`selectable_block`].
+pub fn selectable_cover(
+    key: impl Into<SharedString>,
+    source: impl Into<SharedString>,
+    th: KarasTheme,
+) -> impl IntoElement {
     let (key, text) = (key.into(), source.into());
-    let cover = canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let range = with_selection(|s| {
-                s.paint_run(Run {
-                    surface: s.painting,
-                    key,
-                    text,
-                    bounds,
-                    body: None,
-                })
+    canvas(
+        |bounds, _, _| {
+            with_selection(|s| {
+                let Some(lines) = &mut s.lines else { return };
+                // It may have told its lines.
+                if !lines.iter().any(|l| l.top >= bounds.top() && l.bottom <= bounds.bottom()) {
+                    lines.push(Line { top: bounds.top(), bottom: bounds.bottom(), piece: true });
+                }
             });
+        },
+        move |bounds, _, window, _| {
+            let range = with_selection(|s| s.paint_run(key, text, bounds, None));
             if !range.is_empty() {
                 window.paint_quad(fill(bounds, highlight_color(th)).corner_radii(px(9.0)));
             }
         },
     )
     .absolute()
-    .size_full();
-    gpui::div()
-        .relative()
-        .w_full()
-        .min_w_0()
-        .child(block)
-        .child(cover)
-        .into_any_element()
+    // Without this it would be below the block.
+    .inset_0()
 }
 
 /// One run whose lines are laid out in `parts` of `block`, with their numbers beside them. What of
@@ -646,8 +813,7 @@ pub fn selectable_parts(
             let range = with_selection(|s| {
                 let body =
                     RunBody { hitbox, parts, digit, links: Vec::new(), cwd: SharedString::default() };
-                let surface = s.painting;
-                s.paint_run(Run { surface, key, text, bounds, body: Some(body) })
+                s.paint_run(key, text, bounds, Some(body))
             });
             for (layout, lines) in shown {
                 let part = Part { layout, lines };
@@ -750,7 +916,8 @@ fn paint_highlight(
 
 impl Element for SelectableText {
     type RequestLayoutState = ();
-    type PrepaintState = Hitbox;
+    /// And the text in strips, where it fades out.
+    type PrepaintState = (Hitbox, Vec<AnyElement>);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -778,9 +945,22 @@ impl Element for SelectableText {
         _request_layout: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Hitbox {
+    ) -> Self::PrepaintState {
         self.styled.prepaint(None, None, bounds, &mut (), window, cx);
-        window.insert_hitbox(bounds, HitboxBehavior::Normal)
+        with_selection(|s| {
+            let Some(lines) = &mut s.lines else { return };
+            let (layout, mut top) = (self.styled.layout(), bounds.top());
+            let height = layout.line_height();
+            for line in layout.line_layouts() {
+                let end = top + line.size(height).height;
+                while top + height * 0.5 < end {
+                    lines.push(Line { top, bottom: top + height, piece: false });
+                    top += height;
+                }
+            }
+        });
+        let strips = faded(self.styled.layout(), bounds, window, cx);
+        (window.insert_hitbox(bounds, HitboxBehavior::Normal), strips)
     }
 
     fn paint(
@@ -789,7 +969,7 @@ impl Element for SelectableText {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _request_layout: &mut (),
-        hitbox: &mut Hitbox,
+        (hitbox, strips): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -807,28 +987,26 @@ impl Element for SelectableText {
             window.set_cursor_style(cursor, hitbox);
         }
 
-        let shown = if self.clipped { bounds.intersect(&window.content_mask().bounds) } else { bounds };
+        let body = RunBody {
+            hitbox: hitbox.clone(),
+            parts: vec![Part {
+                layout: layout.clone(),
+                lines: Arc::new([PartLine { from: 0, shows: 0..self.text.len(), number: None }]),
+            }],
+            digit: Pixels::ZERO,
+            links: std::mem::take(&mut self.links),
+            cwd: self.cwd.clone(),
+        };
         let range = with_selection(|s| {
-            s.paint_run(Run {
-                surface: s.painting,
-                key: self.key.clone(),
-                text: self.text.clone(),
-                bounds: shown,
-                body: Some(RunBody {
-                    hitbox: hitbox.clone(),
-                    parts: vec![Part {
-                        layout: layout.clone(),
-                        lines: Arc::new([PartLine { from: 0, shows: 0..self.text.len(), number: None }]),
-                    }],
-                    digit: Pixels::ZERO,
-                    links: std::mem::take(&mut self.links),
-                    cwd: self.cwd.clone(),
-                }),
-            })
+            s.paint_run(self.key.clone(), self.text.clone(), bounds, Some(body))
         });
         paint_highlight(&layout, range, bounds, self.highlight, window);
-        self.styled
-            .paint(None, None, bounds, &mut (), &mut (), window, cx);
+        if strips.is_empty() {
+            self.styled.paint(None, None, bounds, &mut (), &mut (), window, cx);
+        }
+        for strip in strips {
+            strip.paint(window, cx);
+        }
     }
 }
 
@@ -856,6 +1034,23 @@ mod tests {
         let expected = vec![0..0, 4..10, 0..10, 0..3];
         assert_eq!(walk(at("b", 4), at("d", 3)), expected);
         assert_eq!(walk(at("d", 3), at("b", 4)), expected);
+    }
+
+    #[test]
+    fn only_whole_lines_show_of_what_is_folded() {
+        let texts = |n: usize, high: f32| (0..n).map(move |i| (i as f32 * high, (i + 1) as f32 * high, false));
+        assert_eq!(first_lines(texts(6, 20.0).collect(), 85.0, 20.0), 80.0);
+        assert_eq!(first_lines(texts(5, 20.0).collect(), 80.0, 20.0), f32::INFINITY);
+        // Rows of a table, the first with two lines in one of its cells.
+        let cells = [(7.0, 27.0), (7.0, 27.0), (27.0, 47.0), (61.0, 81.0), (61.0, 81.0), (95.0, 115.0)];
+        let mut rows: Vec<_> = cells.map(|(top, bottom)| (top, bottom, false)).into();
+        assert_eq!(first_lines(rows.clone(), 90.0, 20.0), f32::INFINITY);
+        rows.extend([(129.0, 149.0, false), (163.0, 183.0, false)]);
+        assert_eq!(first_lines(rows, 90.0, 20.0), 90.0);
+        let picture = |high: f32| vec![(0.0, high, true), (high, high + 20.0, false)];
+        assert_eq!(first_lines(picture(60.0), 80.0, 20.0), f32::INFINITY);
+        assert_eq!(first_lines(picture(180.0), 80.0, 20.0), 180.0);
+        assert_eq!(first_lines(picture(400.0), 80.0, 20.0), 80.0);
     }
 
     #[test]

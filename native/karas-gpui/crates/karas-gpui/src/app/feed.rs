@@ -24,7 +24,7 @@ use futures::StreamExt;
 use super::{KarasApp, Origin, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::is_model_selected;
-use crate::motion::{HDS_SPRING, REVEAL_CLOSE};
+use crate::motion::{HDS_SPRING, Inert, REVEAL_CLOSE};
 use crate::side_chat::{
     SIDE_CHAT_W, SideChatCallbacks, SideChatProps, compose_question, first_message, quote_block,
     render_side_chat,
@@ -48,7 +48,7 @@ pub(super) enum FeedSlot {
 /// One conversation as last read from disk.
 #[derive(Default)]
 pub(super) struct Feed {
-    pane_id: Option<String>,
+    pub(super) pane_id: Option<String>,
     pub(super) snapshot: TranscriptSnapshot,
     /// What its subagents at work did last, by their names.
     pub(super) agent_steps: HashMap<String, ToolCall>,
@@ -119,7 +119,10 @@ impl KarasApp {
                 // Until its agent reports a session, any transcript found for the
                 // directory would be another session's.
                 self.side_pane()
-                    .filter(|p| self.side_open && !p.session_id.is_empty())
+                    .filter(|p| {
+                        let shown = self.side_open || self.exits.here.side.is_leaving();
+                        shown && !p.session_id.is_empty()
+                    })
                     .cloned(),
                 SIDE_FEED_ITEMS,
             ),
@@ -270,13 +273,13 @@ impl KarasApp {
         let unread = |feed: &Feed| feed.pane_id.is_some() && feed.known.is_none();
         !snapshot.online
             || self.active_pane().is_some_and(|p| p.is_working() || p.needs_attention())
+            || self.asks_unsaid()
             || self.agents_at_work().is_some()
             || snapshot.panes.iter().any(|p| !p.is_working() && now - p.last_active_ms < LAST_LINES)
             || unread(&self.feed)
             || unread(&self.side_feed)
             || !self.sent.is_empty()
             || !self.side_pending.is_empty()
-            || self.queued_prompts.values().any(|queue| !queue.is_empty())
             || (self.inspector_open && self.inspector_stale)
     }
 
@@ -296,7 +299,7 @@ impl KarasApp {
         let sent = self.sent.get(&open.id)?;
         // Some of what is sent, like a command, never gets there.
         let recent = sent.at.elapsed() < Duration::from_secs(20);
-        (recent || self.sends.is_under_way(&open.address)).then_some(sent.text.as_str())
+        (recent || self.outbox.is_under_way(&open.address)).then_some(sent.text.as_str())
     }
 
     fn show_feed(&mut self, slot: FeedSlot, pane_id: Option<String>) {
@@ -385,6 +388,7 @@ impl KarasApp {
             }
         }
         if slot == FeedSlot::Main {
+            self.note_reviews_read(cx);
             self.inspector_stale = true;
             let total = self.feed.snapshot.total_items;
             if let Some(id) = &self.feed.pane_id
@@ -672,7 +676,8 @@ impl KarasApp {
         window: AnyWindowHandle,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let panel = self.side_open.then(|| self.render_side_panel(window, cx));
+        let panel = self.exits.here.side.shown();
+        let panel = panel.map(|(_, gone)| Inert::when(gone, self.render_side_panel(window, cx)));
         let target = if self.side_open { 1.0 } else { 0.0 };
         div()
             .h_full()
@@ -721,6 +726,7 @@ impl KarasApp {
             quotes: self.side_quotes.get(main).map_or(&[], Vec::as_slice),
             input: self.side_input.clone(),
             scroll: self.side_scroll.clone(),
+            selection_bar: self.exits.here.side_selection.shown(),
             openui_form_state: &self.openui_form_state,
             submitted_openui: &self.submitted_openui,
             cb: SideChatCallbacks {
