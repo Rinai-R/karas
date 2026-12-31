@@ -25,7 +25,6 @@ use crate::i18n::{Lang, Trouble};
 use crate::live::Update;
 use crate::lock::Lock;
 use crate::message::{Message, is_media};
-use crate::review::Review;
 
 const FILE: &str = "queue.json";
 const VERSION: u64 = 1;
@@ -81,6 +80,7 @@ pub struct Attachment {
 pub struct Extra {
     /// What lists show in place of the text.
     pub title: String,
+    /// Null for what was made on a phone, which can't be changed here.
     pub data: Value,
 }
 
@@ -153,6 +153,11 @@ impl Queued {
         Self { id, text, attachments, ..Self::default() }
     }
 
+    /// Whether the window has what it takes to change it.
+    pub fn can_change(&self) -> bool {
+        self.extra.as_ref().is_none_or(|extra| !extra.data.is_null())
+    }
+
     fn message(&self, pane: Option<&HerdrPane>) -> Message {
         Message::new(pane, &self.text, self.attachments.iter().map(|a| a.path.clone()).collect())
     }
@@ -164,7 +169,7 @@ pub struct Done {
     pub id: String,
     /// Otherwise it was removed.
     pub sent: bool,
-    /// What the conversation will show of it, and when it went. Not known after a restart.
+    /// What went to the session, and when. Not known after a restart.
     #[serde(skip)]
     pub shown: Option<(String, Instant)>,
 }
@@ -730,7 +735,7 @@ impl Line {
 }
 
 enum Trip {
-    /// In this turn, and how it is shown.
+    /// In this turn, and what went.
     Arrived(u64, String),
     /// The session isn't free after all.
     NotYet,
@@ -907,10 +912,8 @@ impl Inner {
         let message = message.message(Some(&pane));
         let shown = message.shown();
         let _ = self.events.send(Event::Went { address: address.to_string(), shown: shown.clone() });
-        // The conversation has a review without its tag.
-        let told = Review::told(&shown, |around| around.trim().to_string()).map(|(_, text)| text);
         Ok(match message.send(client, address) {
-            (Ok(turn), _) => Trip::Arrived(turn, told.unwrap_or(shown)),
+            (Ok(turn), _) => Trip::Arrived(turn, shown),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
     }

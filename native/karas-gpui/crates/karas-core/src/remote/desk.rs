@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, watch as state};
 
 use super::link::Request;
+use super::notes::{self, message_of};
 use super::pages::{Files, Target, serve};
 use super::phones::{Phones, Service};
 use super::pictures::{Pictures, Place};
@@ -26,11 +27,12 @@ use super::ports::of_session;
 use super::streams::Message;
 use crate::config::karas_config_dir;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
-use crate::i18n::Trouble;
+use crate::i18n::{Trouble, resolve_lang};
 use crate::live::{self, Update};
 use crate::models::{effort_switch_command, load_agent_models_cached, model_switch_command};
 use crate::outbox::{Attachment, Editor, Outbox, Queued, View, Why};
 use crate::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
+use crate::review::Review;
 use crate::sender::Sender;
 use crate::topic::{Draft, Member, Post, Topic, Topics, open_questions};
 use crate::topic_cli::{Runner, find_member};
@@ -476,7 +478,17 @@ impl Shared {
                 }
             }
             about["senders"] = senders(&others, &pane, &self.now.borrow());
-            let (queue, arrives) = arrivals.queue(&self.outbox.view(&address), pane.is_working());
+            let (mut queue, arrives, cards) = arrivals.queue(&self.outbox.view(&address), pane.is_working());
+            if !cards.is_empty() {
+                let (shared, pane) = (self.clone(), pane.clone());
+                queue = blocking(move || {
+                    for (at, review) in cards {
+                        shared.show_notes(&pane, &mut queue["items"][at], review);
+                    }
+                    queue
+                })
+                .await?;
+            }
             about["queue"] = queue;
             if about != shown || !items.is_null() {
                 let mut news = about.clone();
@@ -649,10 +661,27 @@ impl Shared {
     fn told(&self, place: &Place<'_>, of: &ChatItem) -> Value {
         let mut told = item(of);
         let pictures = self.pictures.of(place, of);
+        if let ChatItemKind::User { review: Some(review), .. } = &of.kind
+            && !review.pictures.is_empty()
+        {
+            told["notes"] = notes::told(review, &pictures);
+        }
         if !pictures.is_empty() {
             told["pictures"] = pictures.into();
         }
         told
+    }
+
+    /// Has what a phone is told of a queued message say its notes, with their pictures.
+    fn show_notes(&self, pane: &HerdrPane, queued: &mut Value, review: Arc<Review>) {
+        let sent = review.pictures.iter().filter(|picture| !picture.sent.is_empty());
+        let text = sent.map(|picture| format!("@{}", picture.sent)).collect::<Vec<_>>().join("\n");
+        let id = queued["id"].as_str().unwrap_or_default().to_string();
+        let kind = ChatItemKind::User { text, images: Vec::new(), sender: None, review: Some(review) };
+        let mut told = self.told(&place_of(pane), &ChatItem { id, time: String::new(), kind });
+        for field in ["notes", "pictures"] {
+            queued[field] = told[field].take();
+        }
     }
 
     fn written(&self, pane: &HerdrPane, writing: Writing) -> Written {
@@ -665,7 +694,8 @@ impl Shared {
     /// that named it may send it as often as it likes.
     async fn send(&self, request: &mut Request, params: &Value) -> Result<()> {
         let address = text(params, "session")?.to_string();
-        let mut message = Queued::new(maybe(params, "text"), files(params));
+        let lang = resolve_lang(&maybe(params, "lang"));
+        let mut message = message_of(&address, maybe(params, "text"), files(params), &params["notes"], lang);
         let named = maybe(params, "id");
         let busy = {
             let now = self.now.borrow();
@@ -1124,15 +1154,31 @@ impl Arrivals {
         true
     }
 
-    /// The queue as a phone shows it, and whether something of it will be gone in a while.
-    fn queue(&mut self, view: &View, works: bool) -> (Value, bool) {
+    /// The queue as a phone shows it, and whether something of it will be gone in a while. Also which
+    /// of it are notes on pictures.
+    fn queue(&mut self, view: &View, works: bool) -> (Value, bool, Vec<(usize, Arc<Review>)>) {
         for message in view.waiting.iter().chain(&view.sending) {
             self.after.entry(message.id.clone()).or_insert(self.total);
         }
         let mut items = Vec::new();
+        let mut cards = Vec::new();
+        let mut note = |at: usize, review: Review| {
+            if !review.pictures.is_empty() {
+                cards.push((at, Arc::new(review)));
+            }
+        };
         for done in &view.done {
-            let Some((shown, at)) = done.shown.as_ref().filter(|_| done.sent) else { continue };
-            if (works || at.elapsed() < SHOWN_FOR) && !self.is_there(&done.id, shown) {
+            let Some((sent, at)) = done.shown.as_ref().filter(|_| done.sent) else { continue };
+            if !works && at.elapsed() >= SHOWN_FOR {
+                continue;
+            }
+            // The conversation has a review without its tag.
+            let (review, shown) = match Review::told(sent, |around| around.trim().to_string()) {
+                Some((review, text)) => (Some(review), text),
+                None => (None, sent.clone()),
+            };
+            if !self.is_there(&done.id, &shown) {
+                review.into_iter().for_each(|review| note(items.len(), review));
                 items.push(json!({ "id": done.id, "state": "sent", "text": shown, "files": [] }));
             }
         }
@@ -1142,6 +1188,8 @@ impl Arrivals {
                 Editor::Window => "computer",
                 Editor::Phone => "phone",
             });
+            let review = message.extra.as_ref().and_then(|_| Review::read(&message.text));
+            review.into_iter().for_each(|review| note(items.len(), review));
             items.push(json!({
                 "id": message.id,
                 "state": state,
@@ -1162,7 +1210,7 @@ impl Arrivals {
             tell(message, if message.now { "next" } else { "waiting" }, why);
         }
         let done: Vec<_> = view.done.iter().rev().take(DONE).map(|done| &done.id).collect();
-        (json!({ "held": view.held, "items": items, "done": done }), arrives)
+        (json!({ "held": view.held, "items": items, "done": done }), arrives, cards)
     }
 }
 
@@ -1621,7 +1669,7 @@ mod tests {
             shown: Some(("go on".into(), std::time::Instant::now())),
         };
         let shown = |arrivals: &mut Arrivals, view: &View| {
-            let (queue, _) = arrivals.queue(view, true);
+            let (queue, ..) = arrivals.queue(view, true);
             let items = queue["items"].as_array().unwrap().iter();
             items.map(|i| format!("{} {}", i["id"].as_str().unwrap(), i["state"].as_str().unwrap())).collect::<Vec<_>>()
         };
@@ -1671,6 +1719,38 @@ mod tests {
             review: Some(Arc::new(review)),
         };
         assert_eq!(shown(&[ChatItem { id: String::new(), time: String::new(), kind }]), json!([]));
+    }
+
+    #[tokio::test]
+    async fn notes_of_a_phone_wait_as_a_card() {
+        let fake = Fake::new();
+        let outbox = fake.open();
+        fake.becomes(&outbox, "working");
+        let shared = desk(fake.client.clone(), fake.snapshot(), outbox.clone());
+        let file = "/core/files/t1/page-1.jpg";
+        let on = json!({ "tag": "h1", "text": "Shop", "selector": "h1", "source": "", "html": "<h1>", "drawn": true });
+        let params = |id: &str, file_number: usize| json!({
+            "session": "t1", "id": id, "text": "as text", "files": [file], "lang": "zh",
+            "notes": [{ "file": file_number, "url": "localhost:5173", "width": 412, "notes": [{ "text": "Larger", "on": on }] }],
+        });
+        for (id, file) in [("a", 0), ("a", 0), ("b", 1)] {
+            let (mut request, _phone) = Request::alone();
+            shared.send(&mut request, &params(id, file)).await.unwrap();
+        }
+        let view = outbox.view("t1");
+        let mut arrivals = Arrivals::default();
+        let (mut queue, _, cards) = arrivals.queue(&view, true);
+        let pane = fake.snapshot().panes[0].clone();
+        cards.into_iter().for_each(|(at, review)| shared.show_notes(&pane, &mut queue["items"][at], review));
+        let [card, text] = &queue["items"].as_array().unwrap()[..] else { panic!("{queue}") };
+        // A phone from before there were cards shows the title.
+        assert_eq!((&card["text"], &card["editable"]), (&json!("批注 · 1 条批注 · 1 张图\nLarger"), &json!(false)));
+        let picture = &card["notes"]["pictures"][0];
+        assert_eq!(picture["lines"], json!([{ "number": 1, "text": "Larger", "was": null, "drawn": true }]));
+        assert_eq!(picture["places"], json!(["drawn over h1 “Shop” · h1 · <h1>"]));
+        assert_eq!((&picture["picture"], &card["pictures"][0]["src"]), (&json!(0), &json!(file)));
+        // What it says makes no sense, so it is what the phone wrote beside it.
+        assert_eq!((&text["text"], &text["editable"], &text["notes"]), (&json!("as text"), &json!(true), &Value::Null));
     }
 
     /// Runs in a process of its own, for the home its conversation is found in.

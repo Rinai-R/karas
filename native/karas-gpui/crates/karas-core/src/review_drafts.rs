@@ -318,7 +318,7 @@ impl NotedPicture {
             false => Vec::new(),
         };
         let name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
-        Picture { name, sent, notes, changes }
+        Picture { name, sent, notes, places: Vec::new(), changes }
     }
 }
 

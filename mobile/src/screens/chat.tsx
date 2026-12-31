@@ -298,7 +298,9 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   useEffect(
     () =>
       onRefused(at, id, (message, error) => {
-        refused.current(message.text, message.files)
+        if (!message.marks) {
+          refused.current(message.text, message.files)
+        }
         toast(tr(`Not sent: ${said(error)}`, `没有发出去：${said(error)}`))
       }),
     [at, id]
@@ -406,10 +408,12 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     return () => clearTimeout(timer)
   }, [unread])
   const queued = queue?.items ?? []
-  const drawQueued = (message: Queued) => (
+  const drawQueued = (message: Queued) => computer && (
     <QueuedMessage
       key={message.id}
       message={message}
+      computer={computer}
+      session={id}
       held={!!queue?.held}
       changing={message.id === changing}
       onAct={(what) => void act(message, what)}

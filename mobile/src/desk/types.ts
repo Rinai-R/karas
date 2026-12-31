@@ -100,6 +100,26 @@ export type Picture = {
   height: number | null
 }
 
+/** Notes on pictures, which are one message. */
+export type Notes = {
+  id: string
+  /** Set if it changes notes that were sent before. */
+  follows: string | null
+  /** On the whole. */
+  opinion: string
+  pictures: {
+    /** A file, a page or how a diagram begins. */
+    name: string
+    /** Which picture of the message has the numbers drawn on it. */
+    picture: number | null
+    /** `was` is what a changed one said before. Without a `text` it was taken back. `drawn`: it is on
+     * what was drawn over, as far as is known. */
+    lines: { number: number; text: string | null; was: string | null; drawn: boolean }[]
+    /** Where each is on its page, in the words of the page. */
+    places: string[]
+  }[]
+}
+
 /** An older computer tells of no `pictures`. */
 export type Item = { id: string; time: string; pictures?: Picture[] } & (
   | {
@@ -109,6 +129,8 @@ export type Item = { id: string; time: string; pictures?: Picture[] } & (
       sender: string
       /** Its session was started with it. An older computer doesn't tell it. */
       task?: boolean
+      /** `text` says the same, which is all an older computer tells. */
+      notes?: Notes
     }
   | { kind: 'assistant' | 'notice' | 'error'; text: string }
   | { kind: 'thinking' }
@@ -151,6 +173,9 @@ export type Queued = {
   edited?: 'computer' | 'phone' | null
   /** It is more than its words, which only the computer can change. */
   editable?: boolean
+  notes?: Notes
+  /** Those of its notes. */
+  pictures?: Picture[]
 }
 
 export type Queue = {

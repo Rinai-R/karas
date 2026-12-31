@@ -52,6 +52,14 @@ impl KarasApp {
         if self.notes.is_leaving(id) {
             return;
         }
+        if self.queue_view().waiting.iter().any(|q| q.id == id && !q.can_change()) {
+            let why = tr(
+                self.lang,
+                "Notes from the phone can't be edited here. You can send or remove them",
+                "手机上写的批注不能在这里编辑，可以发送或删除",
+            );
+            return self.flash_banner(why.to_string(), cx);
+        }
         if self.edited() != Some(id) {
             if !self.save_edit(cx) {
                 return;
@@ -108,8 +116,10 @@ impl KarasApp {
         let queue = self.queue_view().waiting;
         let changed = [self.edited(), self.edited_review()];
         let at = queue.iter().position(|q| changed.contains(&Some(q.id.as_str())));
-        let before = at.and_then(|at| at.checked_sub(1)).and_then(|at| queue.get(at));
-        if let Some(id) = before.or(queue.last()).map(|q| q.id.clone()) {
+        let can_change = |q: &&Queued| q.can_change();
+        let before = at.and_then(|at| queue[..at].iter().rev().find(can_change));
+        let last = queue.iter().rev().find(can_change).or(queue.last());
+        if let Some(id) = before.or(last).map(|q| q.id.clone()) {
             self.edit_queued(&id, window, cx);
         }
     }

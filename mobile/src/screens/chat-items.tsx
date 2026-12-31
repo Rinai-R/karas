@@ -18,6 +18,7 @@ import { Appear, Chevron, Fold, Spinner } from '../ui/motion'
 import { Thumbs, type Album } from '../ui/picture'
 import { said, toast } from '../ui/sheet'
 import { Written } from '../ui/written'
+import { NotesCard } from './notes-card'
 
 /** Where the steps of a conversation can be looked into. `known` are the items that were there when
  * it was opened, by their ids, and `senders` the others that wrote to it. */
@@ -596,7 +597,11 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
         case 'session':
           return <SessionMessage sender={by.sender} item={item} album={album} source={source} />
         case 'user':
-          return <Bubble text={text} images={images} album={album} />
+          return item.notes ? (
+            <NotesCard notes={item.notes} album={album} />
+          ) : (
+            <Bubble text={text} images={images} album={album} />
+          )
       }
     }
     case 'assistant':

@@ -82,8 +82,15 @@ function asked(width: string, natural: number): ViewStyle['maxWidth'] {
   return unit === '%' ? `${Math.min(100, value)}%` : value
 }
 
-/** A picture within an answer. It takes its room before it is there, so nothing moves then. */
-export function Shown({ album, picture, alt, width }: { album: Album; picture: Picture; alt: string; width: string }) {
+/** A picture within an answer. It takes its room before it is there, so nothing moves then. `label`
+ * is for where its name stands elsewhere. */
+export function Shown({ album, picture, alt, width, label = alt }: {
+  album: Album
+  picture: Picture
+  alt: string
+  width: string
+  label?: string
+}) {
   const s = useStyles(make)
   const [got, retry] = usePicture(album, picture)
   const size = sizeOf(picture)
@@ -97,9 +104,9 @@ export function Shown({ album, picture, alt, width }: { album: Album; picture: P
       <View style={{ width: '100%', maxWidth: asked(width, most) }}>
         <Press
           style={[s.frame, { width: '100%', maxWidth: most, aspectRatio: aspect }]}
-          onPress={() => (failed ? retry() : openPicture(album, picture, alt))}
+          onPress={() => (failed ? retry() : openPicture(album, picture, label))}
           accessibilityRole="imagebutton"
-          accessibilityLabel={alt || tr('Image', '图片')}
+          accessibilityLabel={label || tr('Image', '图片')}
         >
           {got?.uri ? (
             <Image source={{ uri: got.uri }} style={s.whole} resizeMode="contain" />

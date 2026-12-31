@@ -5,6 +5,7 @@ mod direct;
 mod guard;
 pub mod link;
 pub mod noise;
+pub mod notes;
 mod pages;
 pub mod pairing;
 pub mod phones;

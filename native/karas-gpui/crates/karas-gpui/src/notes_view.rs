@@ -408,6 +408,7 @@ impl NotesCard<'_> {
                 })
                 .child(svg_icon("icons/chevron-down.svg", 10.5, th.muted_fg))
         });
+        let places = (!picture.places.is_empty()).then(|| self.places(&key, picture, first, small));
         let name = Path::new(&picture.name).file_name().unwrap_or_default().to_string_lossy();
         let name = if picture.name.starts_with('/') { name.into_owned() } else { picture.name.clone() };
         let list = div()
@@ -418,7 +419,8 @@ impl NotesCard<'_> {
             .gap(px(8.0))
             .child(div().truncate().text_size(px(11.0)).text_color(th.muted_fg).child(name.clone()))
             .children(lines)
-            .children(rest);
+            .children(rest)
+            .children(places);
         let marked: Vec<String> = image.into_iter().chain([&picture.sent]).cloned().collect();
         let Some((aspect, shown)) = self.shown(&key, name, noted, marked, first) else {
             return div().w_full().child(list);
@@ -435,6 +437,35 @@ impl NotesCard<'_> {
         }
     }
 
+    /// Where the notes are on their page, which is for the agent and folded.
+    fn places(&self, key: &str, picture: &Picture, first: usize, small: f32) -> Div {
+        let th = self.th;
+        let open_key = format!("notes-places-{key}");
+        let (is_open, _) = resolve_open(self.open_state, &open_key, self.found.is_some());
+        let (on, turned) = (self.on_set_open.clone(), open_key.clone());
+        let head = div()
+            .key(SharedString::from(open_key))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .cursor(CursorStyle::PointingHand)
+            .text_size(px(small - 0.5))
+            .text_color(th.muted_fg)
+            .hover(move |s| s.text_color(th.fg))
+            .on_click(move |_, _, _| on(turned.clone(), !is_open))
+            .child(tr(self.lang, "Details for the agent", "给智能体的定位信息"))
+            .child(svg_icon(if is_open { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" }, 10.5, th.muted_fg));
+        let lines = (first + 1..).zip(&picture.places).filter(|_| is_open).map(|(number, place)| {
+            let id = SharedString::from(format!("notes-place-{key}-{number}"));
+            div()
+                .text_size(px((small - 1.0).max(10.0)))
+                .line_height(px(small * 1.4))
+                .text_color(th.muted_fg)
+                .child(selectable_plain_text(id, format!("{number}. {place}"), th))
+        });
+        div().w_full().min_w_0().flex().flex_col().gap(px(5.0)).child(head).children(lines)
+    }
+
     /// What is said about a picture.
     fn lines(&self, picture: &Picture, noted: Option<&NotedPicture>, first: usize) -> Vec<Said> {
         let mark = |number: usize| {
@@ -449,6 +480,7 @@ impl NotesCard<'_> {
         };
         let colour = |number: usize| match mark(number) {
             Some(mark) if mark.line.len() > 1 => notes::DRAWN,
+            None if number > first && picture.is_drawn(number - first - 1) => notes::DRAWN,
             _ => PICKED,
         };
         let notes = (first + 1..).zip(&picture.notes).map(|(number, words)| {
