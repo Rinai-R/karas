@@ -156,6 +156,17 @@ pub struct Picture {
     pub changes: Vec<Change>,
 }
 
+/// How the place of what was drawn over begins, not tapped.
+pub const DRAWN_OVER: &str = "drawn over ";
+
+impl Picture {
+    /// Whether the note at this place in `notes` is on something that was drawn over. Only known of
+    /// those on pages, and only good for a colour, as a page may say so too.
+    pub fn is_drawn(&self, at: usize) -> bool {
+        self.places.get(at).is_some_and(|place| place.starts_with(DRAWN_OVER))
+    }
+}
+
 /// One that wasn't there before is new, and one that isn't anymore is taken back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Change {

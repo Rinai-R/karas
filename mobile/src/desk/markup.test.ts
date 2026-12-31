@@ -96,7 +96,7 @@ it('sends the notes by picture, with the numbers that are seen while marking', (
     ['localhost:5173 · 412 px', 0],
     ['docs/a.html · 980 px', 1]
   ])
-  expect(card.pictures.flatMap(({ lines }) => lines.map((line) => line.number))).toEqual([1, 2, 3])
+  expect(card.pictures.flatMap(({ lines }) => lines.map(({ number, drawn }) => [number, drawn]))).toEqual([[1, false], [2, true], [3, false]])
 })
 
 it('tells an older computer what each note is about, by page and picture', () => {

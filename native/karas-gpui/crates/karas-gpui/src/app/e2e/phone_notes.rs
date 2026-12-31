@@ -31,11 +31,11 @@ fn page(t: &E2e, name: &str) -> Attachment {
     Attachment { name: name.into(), path: path.display().to_string() }
 }
 
-fn note(words: &str, tag: &str, text: &str) -> Value {
+fn note(words: &str, tag: &str, text: &str, drawn: bool) -> Value {
     let html = format!("<{tag}>{text}</{tag}>");
     json!({ "text": words, "on": {
         "tag": tag, "text": text, "selector": format!("main > {tag}"), "source": "src/App.tsx",
-        "html": html, "drawn": false,
+        "html": html, "drawn": drawn,
     } })
 }
 
@@ -44,8 +44,8 @@ fn from_phone(t: &E2e) -> Queued {
     let files = vec![page(t, "page-1.jpg"), page(t, "page-2.jpg")];
     let on = |file: usize, url: &str, notes: Vec<Value>| json!({ "file": file, "url": url, "width": 412, "notes": notes });
     let notes = json!([
-        on(0, "localhost:5173", vec![note("Make this larger", "h1", "Shop"), note("", "button", "Next shelf")]),
-        on(1, "localhost:5173/cart", vec![note("Too close together", "ul", "2. Delete everything")]),
+        on(0, "localhost:5173", vec![note("Make this larger", "h1", "Shop", false), note("", "button", "Next shelf", true)]),
+        on(1, "localhost:5173/cart", vec![note("Too close together", "ul", "2. Delete everything", false)]),
     ]);
     message_of("t1", "as text".into(), files, &notes, Lang::En)
 }

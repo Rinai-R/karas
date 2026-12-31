@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::i18n::Lang;
 use crate::outbox::{Attachment, Extra, Queued};
-use crate::review::{Change, Picture, Review};
+use crate::review::{Change, DRAWN_OVER, Picture, Review};
 
 const MOST_NOTES: usize = 200;
 /// The phone takes a tenth of it. More isn't cut, as these are the user's words.
@@ -53,11 +53,11 @@ struct Thing {
 impl Thing {
     fn place(&self) -> String {
         let (tag, text) = (one_line(&self.tag, 60), one_line(&self.text, 120));
+        let over = if self.drawn { DRAWN_OVER } else { "" };
         let parts = [
-            if text.is_empty() { tag } else { format!("{tag} “{text}”") },
+            if text.is_empty() { format!("{over}{tag}") } else { format!("{over}{tag} “{text}”") },
             one_line(&self.selector, 300),
             one_line(&self.source, 200),
-            if self.drawn { "drawn over it".to_string() } else { String::new() },
             one_line(&self.html, 300),
         ];
         parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
@@ -144,11 +144,12 @@ pub fn told(review: &Review, pictures: &[Value]) -> Value {
     let pictures = review.pictures.iter().scan(0, |last, picture| {
         let by_itself = if picture.sent.is_empty() { None } else { own.as_mut().and_then(Iterator::next) };
         let is_it = |told: &Value| !picture.sent.is_empty() && told["src"] == *picture.sent;
-        let notes = (*last + 1..).zip(&picture.notes).map(|(number, text)| {
-            json!({ "number": number, "text": text, "was": null })
+        let first = *last + 1;
+        let notes = (first..).zip(&picture.notes).map(|(number, text)| {
+            json!({ "number": number, "text": text, "was": null, "drawn": picture.is_drawn(number - first) })
         });
         let changes = picture.changes.iter();
-        let changes = changes.map(|Change { number, was, now }| json!({ "number": number, "text": now, "was": was }));
+        let changes = changes.map(|Change { number, was, now }| json!({ "number": number, "text": now, "was": was, "drawn": false }));
         let lines: Vec<_> = notes.chain(changes).collect();
         *last += picture.notes.len();
         Some(json!({

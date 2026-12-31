@@ -112,8 +112,9 @@ export type Notes = {
     name: string
     /** Which picture of the message has the numbers drawn on it. */
     picture: number | null
-    /** `was` is what a changed one said before. Without a `text` it was taken back. */
-    lines: { number: number; text: string | null; was: string | null }[]
+    /** `was` is what a changed one said before. Without a `text` it was taken back. `drawn`: it is on
+     * what was drawn over, as far as is known. */
+    lines: { number: number; text: string | null; was: string | null; drawn: boolean }[]
     /** Where each is on its page, in the words of the page. */
     places: string[]
   }[]

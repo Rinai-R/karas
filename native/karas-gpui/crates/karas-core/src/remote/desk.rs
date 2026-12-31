@@ -1746,8 +1746,8 @@ mod tests {
         // A phone from before there were cards shows the title.
         assert_eq!((&card["text"], &card["editable"]), (&json!("批注 · 1 条批注 · 1 张图\nLarger"), &json!(false)));
         let picture = &card["notes"]["pictures"][0];
-        assert_eq!(picture["lines"], json!([{ "number": 1, "text": "Larger", "was": null }]));
-        assert_eq!(picture["places"], json!(["h1 “Shop” · h1 · drawn over it · <h1>"]));
+        assert_eq!(picture["lines"], json!([{ "number": 1, "text": "Larger", "was": null, "drawn": true }]));
+        assert_eq!(picture["places"], json!(["drawn over h1 “Shop” · h1 · <h1>"]));
         assert_eq!((&picture["picture"], &card["pictures"][0]["src"]), (&json!(0), &json!(file)));
         // What it says makes no sense, so it is what the phone wrote beside it.
         assert_eq!((&text["text"], &text["editable"], &text["notes"]), (&json!("as text"), &json!(true), &Value::Null));

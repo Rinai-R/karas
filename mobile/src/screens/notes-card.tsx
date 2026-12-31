@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
-import { PICKED } from '../desk/markup'
+import { DRAWN, PICKED } from '../desk/markup'
 import type { Notes } from '../desk/types'
 import { tr } from '../i18n'
 import { faint, useStyles, useTheme, type Theme } from '../theme'
@@ -29,12 +29,12 @@ function Own({ uri }: { uri: string }) {
   )
 }
 
-function Line({ line: { number, text, was } }: { line: On['lines'][number] }) {
+function Line({ line: { number, text, was, drawn } }: { line: On['lines'][number] }) {
   const s = useStyles(make)
   const gone = text === null
   return (
     <View style={[s.line, gone && s.faint]}>
-      <View style={s.disc}>
+      <View style={[s.disc, { backgroundColor: drawn ? DRAWN : PICKED }]}>
         <Text style={s.number}>{number}</Text>
       </View>
       <View style={s.grow}>
@@ -163,8 +163,7 @@ const make = (t: Theme) =>
       marginTop: (21 * t.text - 20) / 2,
       borderRadius: 10,
       alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: PICKED
+      justifyContent: 'center'
     },
     number: { fontSize: 11.5, lineHeight: 15, fontWeight: '600', color: '#ffffff' },
     words: { fontSize: 15 * t.text, lineHeight: 21 * t.text, color: t.textPrimary },

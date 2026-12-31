@@ -480,6 +480,7 @@ impl NotesCard<'_> {
         };
         let colour = |number: usize| match mark(number) {
             Some(mark) if mark.line.len() > 1 => notes::DRAWN,
+            None if number > first && picture.is_drawn(number - first - 1) => notes::DRAWN,
             _ => PICKED,
         };
         let notes = (first + 1..).zip(&picture.notes).map(|(number, words)| {

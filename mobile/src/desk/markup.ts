@@ -155,7 +155,7 @@ export function cardOf(noted: Noted[]): Notes {
   const pictures = noted.map(({ url, width, notes }, picture) => ({
     name: `${url} · ${Math.round(width)} px`,
     picture,
-    lines: notes.map(({ text }) => ({ number: ++number, text, was: null })),
+    lines: notes.map(({ text, on }) => ({ number: ++number, text, was: null, drawn: on.drawn })),
     places: []
   }))
   return { id: '', follows: null, opinion: '', pictures }
