@@ -13,6 +13,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
     ScrollEvent, TouchPhase, Window, WindowHandle, point, px, size,
 };
+use karas_core::live::Update;
 
 use super::KarasApp;
 use crate::assets::{KarasAssets, bundled_fonts};
@@ -101,9 +102,13 @@ fn e2e_and_again<B: Fn(&FakeCore), S: Fn(&mut E2e)>(
         let mut t = E2e::open(core.clone(), home.clone(), name);
         scenario(&mut t);
         // Unlike after a real restart the process is still there, and in it the queue that has the
-        // lock and would go on sending.
+        // lock and would go on sending. Without a core it takes no more, and what it took lands.
         let outbox = t.app(|app, _| app.outbox.clone());
-        outbox.waiting().iter().for_each(|(address, _)| outbox.hold(address));
+        outbox.take(&Update::Lost);
+        t.until("nothing to be on its way", |t| {
+            let panes = t.app(|app, _| app.sessions.snapshot().panes.clone());
+            panes.iter().all(|pane| !outbox.is_under_way(&pane.address))
+        });
         drop(t);
         let _ = std::fs::remove_file(home.join("config/queue.lock"));
         let mut t = E2e::open(core, home, name);
