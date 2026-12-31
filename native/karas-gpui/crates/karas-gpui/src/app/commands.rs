@@ -224,8 +224,8 @@ impl KarasApp {
 
     /// Closes what lies on top, if anything does.
     fn close_topmost(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.lightbox_item.take().is_some() {
-            self.lightbox_zoom = 1.0;
+        if self.viewer.take().is_some() {
+            // It gives the keyboard back.
         } else if self.active_modal == ActiveModal::Trigger {
             // It was opened from there.
             self.active_modal = ActiveModal::BotEditor;
@@ -264,7 +264,7 @@ impl KarasApp {
     /// The composer is there, and nothing else takes what is typed.
     fn takes_stray_text(&self, window: &Window, cx: &Context<Self>) -> bool {
         self.active_modal == ActiveModal::None
-            && self.lightbox_item.is_none()
+            && self.viewer.is_none()
             && matches!(self.shown_surface(), ActiveSurface::Chat | ActiveSurface::Split)
             && !self.any_text_surface_focused(window, cx)
     }

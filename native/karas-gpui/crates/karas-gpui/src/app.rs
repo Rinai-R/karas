@@ -74,6 +74,7 @@ use crate::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
 use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
+use crate::picture_viewer::PictureViewer;
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
@@ -221,8 +222,9 @@ pub struct KarasApp {
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
     exits: Exits,
-    lightbox_item: Option<LightboxItem>,
-    lightbox_zoom: f32,
+    viewer: Option<Entity<PictureViewer>>,
+    /// What had the keyboard before the viewer took it.
+    focus_before_viewer: Option<FocusHandle>,
     settings_page: SettingsPage,
     settings_page_seq: u64,
     settings_page_dir: f32,
@@ -652,8 +654,8 @@ impl KarasApp {
             active_modal: ActiveModal::None,
             modal_shown: ActiveModal::None,
             exits: Exits::default(),
-            lightbox_item: None,
-            lightbox_zoom: 1.0,
+            viewer: None,
+            focus_before_viewer: None,
             settings_page: SettingsPage::Home,
             settings_page_seq: 0,
             settings_page_dir: 0.0,
@@ -1242,9 +1244,31 @@ impl KarasApp {
         cx.notify();
     }
 
+    fn open_picture(&mut self, item: LightboxItem, cx: &mut Context<Self>) {
+        let viewer = cx.new(|cx| PictureViewer::new(item, self.theme, self.lang, cx));
+        cx.subscribe(&viewer, |app, _, _: &gpui::DismissEvent, cx| {
+            app.viewer = None;
+            cx.notify();
+        })
+        .detach();
+        self.viewer = Some(viewer);
+        cx.notify();
+    }
+
     /// Shortcuts only arrive while something shown has the focus. At launch nothing has, and a
     /// closed modal leaves it with an input that is gone.
-    fn keep_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn keep_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(viewer) = &self.viewer {
+            let viewer = viewer.read(cx).focus_handle(cx);
+            if !viewer.is_focused(window) {
+                self.focus_before_viewer = self.focus_before_viewer.take().or(window.focused(cx));
+                window.focus(&viewer, cx);
+            }
+            return;
+        }
+        if let Some(before) = self.focus_before_viewer.take() {
+            window.focus(&before, cx);
+        }
         if self.active_modal != self.modal_shown {
             // A dialog that just opened is filled in from its first field.
             let first = match self.active_modal {

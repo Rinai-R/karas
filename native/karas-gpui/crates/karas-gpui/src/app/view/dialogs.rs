@@ -14,7 +14,6 @@ use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::dialog::{AROUND_BODY, dialog, form_footer, input_field};
 use crate::macos_chrome::open_external_path;
 use crate::motion::leaving;
-use crate::rich_media::render_lightbox_modal;
 use crate::settings_modal::{
     BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
     SettingsModalCallbacks, SettingsModalProps, filter_palette_items, launchable_agents,
@@ -443,32 +442,9 @@ impl KarasApp {
         }
     }
 
-    pub(super) fn view_lightbox(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let (th, lang) = (self.theme, self.lang);
-        let (e, acx) = (cx.entity(), cx.to_async());
-        let cb_app = app_callbacks(&e, &acx);
-        self.exits.lightbox.shown().map(|((item, zoom), gone)| {
-            let picture = render_lightbox_modal(
-                item,
-                *zoom,
-                th,
-                lang,
-                cb_app(|a, cx| {
-                    a.lightbox_item = None;
-                    a.lightbox_zoom = 1.0;
-                    cx.notify();
-                }),
-                {
-                    let (e, acx) = (e.clone(), acx.clone());
-                    Arc::new(move |z| {
-                        defer_app(&acx, &e, move |a, cx| {
-                            a.lightbox_zoom = z;
-                            cx.notify();
-                        });
-                    })
-                },
-            );
-            leaving("lightbox-leaving", gone, picture)
-        })
+    pub(super) fn view_picture(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (viewer, gone) = self.exits.viewer.shown()?;
+        viewer.update(cx, |viewer, cx| viewer.set_look(self.theme, self.lang, cx));
+        Some(leaving("viewer-leaving", gone, viewer.clone()))
     }
 }

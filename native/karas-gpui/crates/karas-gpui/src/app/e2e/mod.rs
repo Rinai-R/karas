@@ -42,6 +42,7 @@ mod terminal;
 mod terminal_pictures;
 mod topics;
 mod triggers;
+mod viewer;
 
 /// What a test's process is told by the environment.
 const HOME_VAR: &str = "KARAS_E2E_HOME";

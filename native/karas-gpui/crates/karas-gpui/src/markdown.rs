@@ -39,7 +39,7 @@ use crate::image_cache::{load_data_url_image, load_local_file_image};
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
 use crate::rich_media::{
-    LightboxItem, latex_to_unicode, looks_like_currency, mermaid_to_svg,
+    Drawing, LightboxItem, latex_to_unicode, looks_like_currency, mermaid_to_svg,
     render_display_math_card, render_unified_diff_block, render_vector_diagram_card,
 };
 use crate::theme::{KarasTheme, with_alpha};
@@ -1550,6 +1550,7 @@ fn render_inline_image(
                 width: cached.width,
                 height: cached.height,
                 source_path: open_target,
+                drawing: None,
             };
             let on_lb = mctx.on_open_lightbox.clone();
 
@@ -2026,7 +2027,7 @@ fn render_code_block(
             && let Some(svg_src) = mermaid_to_svg(raw_code, th)
             && let Some(el) = render_vector_diagram_card(
                 "mermaid",
-                raw_code,
+                Drawing::Mermaid(raw_code.into()),
                 &svg_src,
                 th,
                 mctx.lang,
@@ -2042,7 +2043,7 @@ fn render_code_block(
             && raw_code.contains("<svg")
             && let Some(el) = render_vector_diagram_card(
                 "svg",
-                raw_code,
+                Drawing::Svg(raw_code.into()),
                 raw_code,
                 th,
                 mctx.lang,
