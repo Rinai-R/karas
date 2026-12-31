@@ -3,7 +3,6 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
 import { isSame, quotation, rows, voice, written, type Block, type Called } from '../desk/items'
-import { notesIn } from '../desk/markup'
 import { withoutMarks } from '../desk/pictures'
 import type { Item, Picture, Sender, Step, StepDetail, Subagent } from '../desk/types'
 import { clock, lasted, tr } from '../i18n'
@@ -19,6 +18,7 @@ import { Appear, Chevron, Fold, Spinner } from '../ui/motion'
 import { Thumbs, type Album } from '../ui/picture'
 import { said, toast } from '../ui/sheet'
 import { Written } from '../ui/written'
+import { NotesCard } from './notes-card'
 
 /** Where the steps of a conversation can be looked into. `known` are the items that were there when
  * it was opened, by their ids, and `senders` the others that wrote to it. */
@@ -280,14 +280,14 @@ function Agents({ agents }: { agents: Subagent[] }) {
   )
 }
 
-/** The words of a message, of which only `brief` or the first `few` lines show at first if it is `long`. */
-function Words({ text, few, long, brief }: { text: string; few: number; long: boolean; brief?: string }) {
+/** The words of a message, of which only the first `few` lines show at first if it is `long`. */
+function Words({ text, few, long }: { text: string; few: number; long: boolean }) {
   const s = useStyles(make)
   const [whole, setWhole] = useState(false)
   return (
     <>
-      <Text style={s.words} selectable numberOfLines={long && !whole && !brief ? few : undefined}>
-        {whole ? text : (brief ?? text)}
+      <Text style={s.words} selectable numberOfLines={long && !whole ? few : undefined}>
+        {text}
       </Text>
       {long && (
         <Press style={s.more} onPress={() => setWhole(!whole)} accessibilityState={{ expanded: whole }}>
@@ -329,8 +329,6 @@ export function Bubble({ text: sent, images = 0, album, waiting, answers }: {
   const { files: all, text: words } = written(sent)
   const files = all.filter((name) => !album?.pictures.some((picture) => picture.src?.endsWith(`/${name}`)))
   const text = album?.pictures.length ? withoutMarks(words) : words
-  // Where the marks of a page are is for the agent.
-  const brief = notesIn(text)
   return (
     <View style={s.mine}>
       <View style={[s.bubble, !!waiting && s.faint]}>
@@ -348,7 +346,7 @@ export function Bubble({ text: sent, images = 0, album, waiting, answers }: {
             </Text>
           </View>
         ))}
-        {!!text && <Words text={text} few={8} long={!!brief || text.length > 700 || text.split('\n').length > 14} brief={brief} />}
+        {!!text && <Words text={text} few={8} long={text.length > 700 || text.split('\n').length > 14} />}
       </View>
       {!!waiting && <Text style={s.waiting}>{waiting}</Text>}
     </View>
@@ -599,7 +597,11 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
         case 'session':
           return <SessionMessage sender={by.sender} item={item} album={album} source={source} />
         case 'user':
-          return <Bubble text={text} images={images} album={album} />
+          return item.notes ? (
+            <NotesCard notes={item.notes} album={album} />
+          ) : (
+            <Bubble text={text} images={images} album={album} />
+          )
       }
     }
     case 'assistant':

@@ -408,10 +408,12 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     return () => clearTimeout(timer)
   }, [unread])
   const queued = queue?.items ?? []
-  const drawQueued = (message: Queued) => (
+  const drawQueued = (message: Queued) => computer && (
     <QueuedMessage
       key={message.id}
       message={message}
+      computer={computer}
+      session={id}
       held={!!queue?.held}
       changing={message.id === changing}
       onAct={(what) => void act(message, what)}

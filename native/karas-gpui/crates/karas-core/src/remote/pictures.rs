@@ -22,7 +22,6 @@ use sha2::{Digest, Sha256};
 use crate::blobs::resolve_blob_path;
 use crate::embed::{is_web, pictures_in, pictures_in_letter};
 use crate::i18n::Trouble;
-use crate::message::attached;
 use crate::openui::resolve_image_path;
 use crate::transcript::{ChatItem, ChatItemKind};
 use crate::workspace::decode_data_url;
@@ -157,9 +156,7 @@ fn refs_of(kind: &ChatItemKind) -> Vec<(Arc<str>, Option<String>)> {
             // What the user writes is shown as it is.
             let within = if sender.is_some() { pictures_in_letter(text) } else { Vec::new() };
             let within = within.into_iter().map(named);
-            let sent = attached(text).filter(|path| ImageFormat::from_path(path).is_ok());
-            let sent = sent.map(|path| (path.into(), Some(path.to_string())));
-            images.chain(sent).filter(not_on_the_web).chain(within).collect()
+            images.chain(attached(text)).filter(not_on_the_web).chain(within).collect()
         }
         ChatItemKind::Tool(call) => {
             call.images.iter().map(|image| (image.clone(), None)).filter(not_on_the_web).collect()
@@ -167,6 +164,18 @@ fn refs_of(kind: &ChatItemKind) -> Vec<(Arc<str>, Option<String>)> {
         ChatItemKind::Assistant { text } => pictures_in(text).into_iter().map(named).collect(),
         _ => Vec::new(),
     }
+}
+
+/// Files that went with a message stand before it, each as `@` and its path, as `message.rs` puts
+/// them there.
+fn attached(text: &str) -> impl Iterator<Item = (Arc<str>, Option<String>)> {
+    let path = |line: &str| {
+        let path = line.strip_prefix('@').filter(|path| path.starts_with('/'))?;
+        let folder = path.rsplit('/').nth(2)?;
+        (folder == "files").then(|| path.to_string())
+    };
+    let paths = text.lines().map_while(path).filter(|path| ImageFormat::from_path(path).is_ok());
+    paths.map(|path| (path.as_str().into(), Some(path))).collect::<Vec<_>>().into_iter()
 }
 
 /// The phone has the text, so a picture within it needn't be sent once more to be told apart. As

@@ -18,7 +18,6 @@ use karas_core::briefing::{MISSING, MISSING_ZH, STALE, STALE_ZH};
 use karas_core::config::KarasConfig;
 use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
-use karas_core::message::PageNotes;
 use karas_core::models::{AgentLaunch, compact_tokens};
 use karas_core::openui::parse_openui_echo;
 use karas_core::outbox::{Attachment, View};
@@ -1176,8 +1175,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             find_state,
                             th,
                             lang,
-                            p.open_state,
-                            p.cb.on_set_open.clone(),
                             p.cb.on_open_lightbox.clone(),
                             p.cb.on_copy_message.clone(),
                             p.cb.on_quote_message.clone(),
@@ -1307,8 +1304,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             FindMatchState::None,
             th,
             lang,
-            p.open_state,
-            p.cb.on_set_open.clone(),
             p.cb.on_open_lightbox.clone(),
             p.cb.on_copy_message.clone(),
             p.cb.on_quote_message.clone(),
@@ -3250,8 +3245,6 @@ fn render_user_message(
     find_state: FindMatchState,
     th: KarasTheme,
     lang: Lang,
-    open_state: &OpenState,
-    on_set_open: Arc<dyn Fn(String, bool) + 'static>,
     on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     on_copy_message: Arc<dyn Fn(String, String) + 'static>,
     on_quote_message: Arc<dyn Fn(String) + 'static>,
@@ -3340,31 +3333,9 @@ fn render_user_message(
             .into_any_element();
     }
 
-    let page = PageNotes::read(text);
-    // Only an agent that keeps the pictures itself puts placeholders into the text.
-    let has_placeholders = !images.is_empty();
-    let sent = page.iter().flat_map(|page| page.pictures.iter().cloned());
-    let images: Vec<String> = images.iter().cloned().chain(sent).collect();
     let (img_els, decoded_any) =
-        render_message_images(msg_id, &images, cwd, th, lang, &on_open_lightbox);
-    let key = format!("notes-{msg_id}");
-    // What the search found may be in what is hidden.
-    let is_found = find_state != FindMatchState::None;
-    let open = is_found || resolve_open(open_state, &key, false).0;
-    let shown = page.as_ref().map_or(text, |page| if open { page.whole } else { page.notes });
-    let clean_text = clean_image_placeholder_lines(shown, decoded_any && has_placeholders);
-    let more = (page.is_some() && !is_found).then(|| {
-        div().flex().child(
-            div()
-                .key(SharedString::from(format!("more-{key}")))
-                .text_size(px(ui_font - 1.0))
-                .text_color(th.muted_fg)
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.text_color(th.primary))
-                .on_click(move |_, _, _| on_set_open(key.clone(), !open))
-                .child(if open { tr(lang, "Show less", "收起") } else { tr(lang, "Show all", "显示全部") }),
-        )
-    });
+        render_message_images(msg_id, images, cwd, th, lang, &on_open_lightbox);
+    let clean_text = clean_image_placeholder_lines(text, decoded_any);
 
     div()
         .w_full()
@@ -3406,7 +3377,6 @@ fn render_user_message(
                             )),
                     )
                 })
-                .children(more)
                 .child(below_message(render_msg_actions(
                     msg_id,
                     time,

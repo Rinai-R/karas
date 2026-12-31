@@ -22,17 +22,20 @@ import type { Computer } from '../desk/computer'
 import {
   boundsOf,
   carried,
+  DRAWN,
   keyOfMarks,
   marksOf,
   messageOf,
   nameOfFound,
   onMarks,
   pathOf,
+  PICKED,
   readPage,
   setMarks,
   shotsOf,
   thinned,
   usedShots,
+  withMark,
   withoutAnchor,
   type Found,
   type Mark,
@@ -50,9 +53,6 @@ import { Icon } from '../ui/icon'
 import { Appear } from '../ui/motion'
 import { toast } from '../ui/sheet'
 
-/** The same on every page and in the picture, whatever the theme. */
-const PICKED = '#3E7BFA'
-const DRAWN = '#E5484D'
 /** A finger that moves less than this tapped, and a quick one may slip more. No word is as short. */
 const SLIP = 18
 const QUICK = { ms: 200, slip: 28 }
@@ -137,7 +137,7 @@ function Print({ shot, marks, done }: Printing) {
       })
     )
   }
-  const mine = marks.map((mark) => (mark.shot?.uri === shot.uri ? mark : undefined))
+  const mine = marks.map((mark) => (mark.shot.uri === shot.uri ? mark : undefined))
   return (
     <View ref={view} collapsable={false} style={[styles.away, { width: shot.width, height: shot.height }]} pointerEvents="none">
       <Image source={{ uri: shot.uri }} style={StyleSheet.absoluteFill} onLoad={take} onError={() => done(undefined)} fadeDuration={0} />
@@ -308,12 +308,11 @@ export function useMarkup({ computer, session, web, view, size, name: nameOf }: 
         void Haptics.selectionAsync()
         const shot = { uri, ...size }
         const mark: Mark = { id, on: { ...found, url: name(found.url) }, stroke, note: '', shot, at: found.place }
-        // All that can be seen in one picture is in one.
-        const others = marksOf(key).map((other) => {
+        const seen = (other: Mark): Place | undefined => {
           const place = other.on.url === mark.on.url ? places[other.id] : undefined
-          return place && within(place, size) ? { ...other, shot, at: place } : other
-        })
-        change([...others, mark])
+          return place && within(place, size) ? place : undefined
+        }
+        change(withMark(marksOf(key), mark, seen))
         setHere(mark.on.url)
         setPlaces((had) => ({ ...had, [id]: found.place }))
         setEditing(id)

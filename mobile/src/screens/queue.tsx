@@ -1,11 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { notesIn } from '../desk/markup'
+import type { Computer } from '../desk/computer'
+import { cardOf } from '../desk/markup'
 import type { Leaving } from '../desk/outbox'
 import type { Queued } from '../desk/types'
 import { tr } from '../i18n'
 import { useStyles, type Theme } from '../theme'
 import { Press } from '../ui/basics'
 import { Bubble } from './chat-items'
+import { NotesCard } from './notes-card'
 
 export type QueueAct = 'now' | 'edit' | 'remove'
 
@@ -40,29 +42,33 @@ function Acts({ acts }: { acts: { label: string; danger?: boolean; act: () => vo
   )
 }
 
-/** The names of files stand below the text. Below the notes on a page they would be folded away. */
-const shown = (text: string, files: string[]): { text: string; images?: number } =>
-  notesIn(text) ? { text, images: files.length } : { text: [text, ...files].filter(Boolean).join('\n') }
+const shownText = (text: string, files: string[]): string => [text, ...files].filter(Boolean).join('\n')
 
 /** A message in the queue of the computer, or one that is from there and not in the conversation
  * yet. */
-export function QueuedMessage({ message, held, changing, onAct }: {
+export function QueuedMessage({ message, computer, session, held, changing, onAct }: {
   message: Queued
+  computer: Computer
+  session: string
   held: boolean
   changing: boolean
   onAct: (act: QueueAct) => void
 }) {
+  const { notes, pictures = [] } = message
+  const album = { computer, session, pictures }
   if (message.state === 'sent') {
-    return <Bubble text={message.text} />
+    return notes ? <NotesCard notes={notes} album={album} /> : <Bubble text={message.text} />
   }
   // An edit on the phone that this page knows nothing of was left when the app was closed.
   const free = message.state === 'waiting' && message.edited !== 'computer' && !changing
+  const note = changing ? tr('Editing', '正在编辑') : queuedNote(message, held)
   return (
     <View>
-      <Bubble
-        {...shown(message.text, message.files)}
-        waiting={changing ? tr('Editing', '正在编辑') : queuedNote(message, held)}
-      />
+      {notes ? (
+        <NotesCard notes={notes} album={album} waiting={note} />
+      ) : (
+        <Bubble text={shownText(message.text, message.files)} waiting={note} />
+      )}
       {free && (
         <Acts
           acts={[
@@ -95,7 +101,11 @@ export function LeavingMessage({ message, onAgain, onRemove }: {
   }[state]
   return (
     <View>
-      <Bubble {...shown(message.text, message.files.map((file) => file.name))} waiting={note} />
+      {message.notes ? (
+        <NotesCard notes={cardOf(message.notes)} files={message.files.map((file) => file.uri)} waiting={note} />
+      ) : (
+        <Bubble text={shownText(message.text, message.files.map((file) => file.name))} waiting={note} />
+      )}
       {(state === 'left' || state === 'unsure') && (
         <Acts
           acts={[

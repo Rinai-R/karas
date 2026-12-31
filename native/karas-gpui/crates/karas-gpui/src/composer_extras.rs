@@ -123,6 +123,11 @@ impl ComposerDraft {
         if queued.extra.is_none() {
             return Some(Self::new(queued.text.clone(), attachments));
         }
+        if !queued.can_change() {
+            // They go on as words, with their pictures.
+            let words = Review::read(&queued.text).map_or(queued.text.clone(), |notes| notes.plain());
+            return Some(Self::new(words, attachments));
+        }
         let sent = Outgoing::of(queued).ok().filter(|out| !out.sent.pictures.is_empty())?.sent;
         let is_drawn = |file: &Attachment| sent.review.pictures.iter().any(|p| p.sent == file.path);
         let attachments = attachments.into_iter().filter(|file| !is_drawn(file)).collect();
@@ -576,18 +581,20 @@ pub fn render_prompt_queue_strip(
                     .items_center()
                     .gap(px(4.0))
                     .flex_shrink_0()
-                    .child(if is_edited {
-                        action(format!("queued-cancel-{idx}"), tr(lang, "Cancel", "取消编辑"))
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                cancel_cb();
-                            })
+                    .children(if is_edited {
+                        let cancel = action(format!("queued-cancel-{idx}"), tr(lang, "Cancel", "取消编辑"));
+                        Some(cancel.on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            cancel_cb();
+                        }))
+                    } else if item.can_change() {
+                        let edit = action(format!("queued-edit-{idx}"), tr(lang, "Edit", "编辑"));
+                        Some(edit.on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            edit_cb(edit_id.clone());
+                        }))
                     } else {
-                        action(format!("queued-edit-{idx}"), tr(lang, "Edit", "编辑"))
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                edit_cb(edit_id.clone());
-                            })
+                        None
                     })
                     .child(
                         action(format!("queued-send-{idx}"), tr(lang, "Send now", "立即发送"))

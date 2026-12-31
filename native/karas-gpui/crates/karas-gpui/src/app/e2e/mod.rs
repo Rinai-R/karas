@@ -30,6 +30,7 @@ mod diff;
 mod exits;
 mod memory;
 mod notices;
+mod phone_notes;
 mod phones;
 mod picture_notes;
 mod pictures;

@@ -1,10 +1,11 @@
 import { randomUUID } from 'expo-crypto'
 import { useSyncExternalStore } from 'react'
 import { keep, load } from '../disk'
+import { tr } from '../i18n'
 import { draftOf, setDraft } from '../settings'
 import { Lost, type Computer } from './computer'
 import type { Picked } from './files'
-import { sendMarks, settleMarks, type Mark } from './markup'
+import { notesOf, sendMarks, settleMarks, type Mark, type Noted } from './markup'
 import type { Queue } from './types'
 
 /** A file that goes with a message, with its path once the computer has it. */
@@ -26,6 +27,8 @@ export type Leaving = {
   given?: boolean
   /** It is made of the marks kept under this name, which are there again if it isn't taken. */
   marks?: string
+  /** What `text` says, for a computer that shows it as a card. */
+  notes?: Noted[]
 }
 
 type Refused = (message: Leaving, error: unknown) => void
@@ -98,15 +101,17 @@ async function run(computer: Computer, id: string): Promise<void> {
     if (!message) {
       return
     }
-    const { session, text } = message
+    const { session, text, notes } = message
+    // The language is for what lists show of the notes.
+    const what = { session, text, files: paths, ...(notes && { notes, lang: tr('en', 'zh') }) }
     if (computer.queues) {
-      await computer.ask('send', { session, id, text, files: paths })
+      await computer.ask('send', { ...what, id })
       change(id, { state: 'taken' })
       setTimeout(() => forgetMessage(id), TAKEN_FOR)
       return
     }
     change(id, { given: true })
-    await computer.ask<{ waiting?: boolean }>('send', { session, text, files: paths }, (told) => {
+    await computer.ask<{ waiting?: boolean }>('send', what, (told) => {
       if (told.waiting) {
         change(id, { state: 'waiting' })
       }
@@ -135,7 +140,8 @@ export function sendMessage(
   made?: { key: string; marks: Mark[] }
 ): void {
   const id = `p-${randomUUID()}`
-  set([...list, { id, computer: computer.id, session, text, files, state: 'going', marks: made?.key }])
+  const notes = made && notesOf(made.marks)
+  set([...list, { id, computer: computer.id, session, text, files, state: 'going', marks: made?.key, notes }])
   if (made) {
     sendMarks(made.key, id, made.marks)
   }

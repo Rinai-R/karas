@@ -60,6 +60,11 @@ async function open() {
   return { ...outbox, connect, draftOf }
 }
 
+const ON = {
+  on: { tag: 'h1', text: '', selector: 'h1', source: '', html: '<h1>', url: 'localhost:5173', width: 412 },
+  shot: { uri: '/1.jpg', width: 412, height: 800 }
+}
+
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 5))
 
 beforeEach(() => disk.clear())
@@ -149,7 +154,7 @@ it('has marks go with their message, and has them back if the computer refuses i
   const app = await open()
   const { marksOf, setMarks } = await import('./markup')
   const mac = app.connect(true)
-  const mark = (id: string) => ({ id }) as never
+  const mark = (id: string) => ({ id, note: '', ...ON }) as never
   const ids = (): string[] => marksOf('mac/t1').map(({ id }) => id)
   const send = async (): Promise<void> => {
     app.sendMessage(mac.computer, 't1', 'Notes', [], { key: 'mac/t1', marks: marksOf('mac/t1') })
@@ -158,6 +163,8 @@ it('has marks go with their message, and has them back if the computer refuses i
   setMarks('mac/t1', [mark('a'), mark('b')])
   await send()
   expect(ids()).toEqual([])
+  // An older computer only takes the text.
+  expect(mac.heard[0]).toMatchObject({ text: 'Notes', lang: 'en', notes: [{ file: 0, notes: [{ text: '' }, { text: '' }] }] })
   setMarks('mac/t1', [mark('c')])
   mac.answer({ error: 'this session is over' })
   await settled()
@@ -184,7 +191,7 @@ it('keeps what was marked or written while the message was made', async () => {
   const app = await open()
   const { marksOf, setMarks } = await import('./markup')
   const mac = app.connect(true)
-  const mark = (id: string, note = '') => ({ id, note }) as never
+  const mark = (id: string, note = '') => ({ id, note, ...ON }) as never
   const there = (): string[] => marksOf('mac/t1').map(({ id, note }) => id + note)
   for (const [answer, left] of [
     [{ ok: { taken: true } }, ['b, larger', 'c']],
@@ -208,7 +215,7 @@ it('knows which marks went with which message, also after the app was closed', a
   const app = await open()
   const { marksOf, setMarks } = await import('./markup')
   const mac = app.connect(true)
-  const mark = (id: string) => ({ id, shot: { uri: `/old/${id}.jpg`, width: 1, height: 1 } }) as never
+  const mark = (id: string) => ({ id, note: '', ...ON, shot: { uri: `/old/${id}.jpg`, width: 1, height: 1 } }) as never
   for (const id of ['a', 'b']) {
     setMarks('mac/t1', [mark(id)])
     app.sendMessage(mac.computer, 't1', id, [], { key: 'mac/t1', marks: marksOf('mac/t1') })
