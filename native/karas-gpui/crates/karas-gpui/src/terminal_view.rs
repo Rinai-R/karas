@@ -92,6 +92,9 @@ const SYNC_HOLD_MAX: Duration = Duration::from_millis(150);
 const REDRAW_HOLD_MAX: Duration = Duration::from_millis(120);
 /// How long the grid has to be another viewer's before that is said.
 const FOREIGN_SETTLE: Duration = Duration::from_secs(1);
+/// How long the core may take to announce a size asked of it. After that the same size is another
+/// viewer's: the core leaves out sizes that change nothing or were overtaken.
+const ANSWER_MAX: Duration = Duration::from_secs(30);
 /// What the line that says so takes at the bottom.
 const SIZE_NOTE_HEIGHT: f32 = 42.0;
 /// Pictures a terminal holds, as raw pixels. omp keeps the last 8, of up to 1568x1568 each.
@@ -409,7 +412,11 @@ pub struct GhosttyTerminalView {
     rows: u16,
     /// The size last asked of the core.
     asked: (u16, u16),
-    /// Since when the announced grid is another client's, not the one asked for.
+    /// The announced grid is the one asked for, not another client's.
+    grid_is_ours: bool,
+    /// The sizes asked of the core and not announced yet, the oldest first.
+    unanswered: Vec<(Instant, (u16, u16))>,
+    /// Since when the announced grid is another client's, and not an older one of ours either.
     foreign_since: Option<Instant>,
     /// The other client's grid, while the line about it is shown.
     size_note: Option<(u16, u16)>,
@@ -461,6 +468,13 @@ pub struct GhosttyTerminalView {
     scroll_badge: Exit<isize>,
     lang: Lang,
     _pump_task: gpui::Task<()>,
+}
+
+/// Whether the announced size is one we asked for, which also settles all we asked before it.
+fn answer(unanswered: &mut Vec<(Instant, (u16, u16))>, announced: (u16, u16)) -> bool {
+    unanswered.retain(|(asked_at, _)| asked_at.elapsed() < ANSWER_MAX);
+    let at = unanswered.iter().position(|(_, size)| *size == announced);
+    at.is_some_and(|at| unanswered.drain(..=at).next().is_some())
 }
 
 impl GhosttyTerminalView {
@@ -548,6 +562,8 @@ impl GhosttyTerminalView {
             cols,
             rows,
             asked: (cols, rows),
+            grid_is_ours: true,
+            unanswered: Vec::new(),
             foreign_since: None,
             size_note: None,
             fit: None,
@@ -866,6 +882,7 @@ impl GhosttyTerminalView {
         match attached {
             Ok(stream) => {
                 self.asked = (cols, rows);
+                self.unanswered = vec![(Instant::now(), self.asked)];
                 self.stream = Some(stream);
                 self.connected = true;
             }
@@ -915,13 +932,14 @@ impl GhosttyTerminalView {
                         self.drawn = true;
                     }
                     AttachEvent::Resize(cols, rows) => {
-                        let is_ours = (cols, rows) == self.asked;
+                        self.grid_is_ours = (cols, rows) == self.asked;
+                        let ours = answer(&mut self.unanswered, (cols, rows)) || self.grid_is_ours;
                         self.foreign_since =
-                            (!is_ours).then(|| self.foreign_since.unwrap_or_else(Instant::now));
+                            (!ours).then(|| self.foreign_since.unwrap_or_else(Instant::now));
                         if (cols, rows) == (self.cols, self.rows) {
                             self.tell_size();
                         }
-                        resized = is_ours
+                        resized = self.grid_is_ours
                             && self.drawn
                             && (cols, rows) != (self.cols, self.rows);
                         self.resize_grid(cols, rows);
@@ -1015,6 +1033,7 @@ impl GhosttyTerminalView {
         };
         if let Some(stream) = &self.stream {
             self.asked = (cols, rows);
+            self.unanswered.push((Instant::now(), self.asked));
             if self.asked == (self.cols, self.rows) {
                 // Nothing changes, so the core won't announce it.
                 self.foreign_since = None;
@@ -1029,7 +1048,7 @@ impl GhosttyTerminalView {
     /// How much smaller than usual to draw so that a grid sized for another client's bigger
     /// window shows whole instead of cut off at the right.
     fn foreign_scale(&self, inner_w: f32, inner_h: f32, cell_w: f32, cell_h: f32) -> f32 {
-        if self.foreign_since.is_none() || self.stream.is_none() {
+        if self.grid_is_ours || self.stream.is_none() {
             return 1.0;
         }
         (inner_w / (f32::from(self.cols) * cell_w))
@@ -1056,7 +1075,7 @@ impl GhosttyTerminalView {
     /// has the session open, also from one whose size the program doesn't have.
     fn tell_size(&self) {
         if let Some(stream) = &self.stream
-            && self.foreign_since.is_none()
+            && self.grid_is_ours
             && self.terminal.mode(Mode::IN_BAND_RESIZE).unwrap_or(false)
         {
             let ((w, h), cols, rows) = (self.vt_cell(), u32::from(self.cols), u32::from(self.rows));
@@ -2974,6 +2993,21 @@ mod tests {
     use super::*;
     use gpui::{Keystroke, Modifiers, WindowAppearance};
     use karas_core::config::{KarasConfig, THEME_PRESETS};
+
+    #[test]
+    fn a_size_asked_for_is_ours_once_and_not_for_ever() {
+        let (a, b) = ((86, 46), (62, 46));
+        let ago = |s| Instant::now().checked_sub(Duration::from_secs(s)).unwrap();
+        // There and back again: each is announced in turn.
+        let mut asked = vec![(ago(3), a), (ago(2), b), (ago(1), a)];
+        assert!(answer(&mut asked, a) && answer(&mut asked, b) && answer(&mut asked, a));
+        assert!(!answer(&mut asked, a));
+        // The core went straight to the later one, so the earlier one won't come.
+        let mut asked = vec![(ago(2), a), (ago(1), b)];
+        assert!(!answer(&mut asked, (60, 20)) && answer(&mut asked, b) && !answer(&mut asked, a));
+        // Never announced, and long ago.
+        assert!(!answer(&mut vec![(ago(31), a)], a));
+    }
 
     #[test]
     fn resolve_terminal_font_maps_jetbrains_and_css_stacks_to_bundled_mono() {

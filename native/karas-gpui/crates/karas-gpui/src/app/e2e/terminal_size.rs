@@ -27,6 +27,22 @@ fn never_noted(t: &mut E2e, ms: u64) {
     }
 }
 
+/// The sizes the terminal gets until none has come for this long, without a word of them.
+#[track_caller]
+fn sizes_of_ours(t: &mut E2e, quiet_ms: u64) -> Vec<(u16, u16)> {
+    let mut sizes = vec![t.core.screen_size("t1")];
+    let mut since = Instant::now();
+    while since.elapsed() < Duration::from_millis(quiet_ms) {
+        never_noted(t, 30);
+        let size = t.core.screen_size("t1");
+        if sizes.last() != Some(&size) {
+            sizes.push(size);
+            since = Instant::now();
+        }
+    }
+    sizes
+}
+
 #[test]
 fn another_viewers_size_is_told_and_a_button_takes_it() {
     e2e(with_screen, |t| {
@@ -114,8 +130,29 @@ fn no_word_of_the_size_on_opening_switching_or_our_own_resize() {
         never_noted(t, 1700);
         t.until("a narrower screen", |t| t.core.screen_size("t1").0 < wide);
         never_noted(t, 1300);
+        // A slow machine asks for more than one size, and the last would take the other's away.
+        sizes_of_ours(t, 2500);
         // It does say so when there is something to say.
         t.core.other_window("t1", Some((60, 20)));
         t.until("the line", |t| noted(t) == Some((60, 20)));
+    });
+}
+
+/// CI was slow enough for the core to announce one size of ours when the next was already asked for.
+#[test]
+fn an_older_size_of_ours_is_not_anothers() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.run(500);
+        let heard = t.core.resizes_heard("t1");
+        t.core.resize_takes("t1", Duration::from_millis(2500));
+        t.click("hdr-insp-toggle");
+        t.until("the first request", |t| t.core.resizes_heard("t1") > heard);
+        t.click("sb-toggle-btn");
+        let sizes = sizes_of_ours(t, 3500);
+        assert!(sizes.len() > 2, "only one request: {sizes:?}");
+        // The same size is another's once ours has been answered.
+        t.core.other_window("t1", Some(sizes[1]));
+        t.until("the line", |t| noted(t) == Some(sizes[1]));
     });
 }

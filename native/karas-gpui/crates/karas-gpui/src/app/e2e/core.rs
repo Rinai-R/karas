@@ -82,6 +82,8 @@ struct Screen {
     kept: bool,
     /// How long the core takes to hear of a new size.
     resize_takes: Duration,
+    /// How many new sizes have come in, also those it still takes its time over.
+    resizes_heard: usize,
     /// What the first paint has at its end, as from a core that sends pictures again.
     replayed: Vec<u8>,
 }
@@ -514,6 +516,10 @@ impl FakeCore {
         self.0.lock().screens.get_mut(address).unwrap().resize_takes = time;
     }
 
+    pub fn resizes_heard(&self, address: &str) -> usize {
+        self.0.lock().screens[address].resizes_heard
+    }
+
     /// Another window tells the program its size, whether the terminal has that or not.
     pub fn other_window_reports(&self, address: &str, cols: u16, rows: u16) {
         let report = format!("\x1b[48;{rows};{cols};1;1t");
@@ -651,7 +657,12 @@ impl FakeCore {
                     }
                 }
                 if frame.frame_type == FRAME_RESIZE {
-                    let time = self.0.lock().screens[address].resize_takes;
+                    let time = {
+                        let mut state = self.0.lock();
+                        let screen = state.screens.get_mut(address).unwrap();
+                        screen.resizes_heard += 1;
+                        screen.resize_takes
+                    };
                     std::thread::sleep(time);
                 }
                 let mut state = self.0.lock();
