@@ -9,8 +9,10 @@ use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Entity};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::i18n::{Trouble, tr};
-use karas_core::outbox::{Attachment, Editor};
-use karas_core::review_drafts::{NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture};
+use karas_core::outbox::{Attachment, Editor, Queued};
+use karas_core::review_drafts::{
+    Base, NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
+};
 
 use super::launch::{OFFLINE, Starter};
 use super::reviews::short_id;
@@ -46,8 +48,10 @@ struct Leaving {
 pub(super) struct Notes {
     /// Those in the composer.
     pub here: Vec<NotedPicture>,
+    /// What these change, if they were sent before.
+    pub follows: Option<Base>,
     /// Those just removed from it, and the how manieth time that was.
-    removed: Vec<NotedPicture>,
+    removed: (Vec<NotedPicture>, Option<Base>),
     removals: usize,
     leaving: Vec<Leaving>,
     /// The pictures of messages that were sent, by review.
@@ -59,16 +63,18 @@ pub(super) struct Notes {
 impl Notes {
     pub fn load(&mut self, history: &[SentReview]) {
         let noted = history.iter().filter(|sent| !sent.pictures.is_empty());
-        self.sent = noted.map(|sent| (sent.review.id.clone(), sent.pictures.clone())).collect();
+        self.sent = noted.map(|sent| (sent.review.id.clone(), sent.shown())).collect();
     }
 
-    pub fn fill(&mut self, notes: Vec<NotedPicture>) {
-        self.here = notes;
-        self.removed.clear();
+    pub fn fill(&mut self, notes: Vec<NotedPicture>, follows: Option<Base>) {
+        (self.here, self.follows) = (notes, follows);
+        self.removed = Default::default();
     }
 
+    /// How many were removed. With none of them changes were.
     pub fn removed_here(&self) -> Option<usize> {
-        Some(count_marks(&self.removed)).filter(|count| *count > 0)
+        let (notes, follows) = &self.removed;
+        (!notes.is_empty()).then(|| if follows.is_some() { 0 } else { count_marks(notes) })
     }
 
     /// The pictures of notes for a session, or of a queued message, are being drawn.
@@ -97,7 +103,8 @@ impl KarasApp {
         let waiting = waiting.flat_map(|(address, _)| self.outbox.view(&address).waiting);
         let waiting: Vec<_> = waiting.filter_map(|queued| ComposerDraft::of(&queued)).collect();
         let drafts = self.composer_mem.drafts().values().chain(&waiting).flat_map(|draft| &draft.notes);
-        let needed = drafts.chain(self.notes.sent.values().flatten());
+        let history = self.reviews.history.iter().flat_map(|sent| &sent.pictures);
+        let needed = drafts.chain(history);
         let needed: HashSet<String> = needed.map(|picture| picture.id.clone()).collect();
         cx.background_spawn(async move { drop_pictures(&needed) }).detach();
     }
@@ -106,7 +113,7 @@ impl KarasApp {
     pub(super) fn open_picture(&mut self, item: LightboxItem, desk: Desk, cx: &mut Context<Self>) {
         // Going through all of a picture to know it again is only worth it if any has notes.
         let has_any = match &desk {
-            Desk::Composer(key) => self.with_notes(key.as_deref(), |all| !all.is_empty()),
+            Desk::Composer(key) => self.with_notes(key.as_deref(), |all, _| !all.is_empty()),
             _ => !self.picture_marks.is_empty(),
         };
         let id = has_any.then(|| notes::id_of(&item));
@@ -124,10 +131,10 @@ impl KarasApp {
         let (marks, first) = match (&desk, &id) {
             (Desk::Composer(key), _) => {
                 let size = [item.width as f32, item.height as f32];
-                self.with_notes(key.as_deref(), |all| {
+                self.with_notes(key.as_deref(), |all, follows| {
                     let at = all.iter().position(|picture| Some(&picture.id) == id.as_ref());
                     let marks = at.map(|at| Mark::all_of(&all[at], size)).unwrap_or_default();
-                    (marks, count_marks(&all[..at.unwrap_or(all.len())]))
+                    (marks, last_before(&all[..at.unwrap_or(all.len())], follows))
                 })
             }
             (_, Some(id)) => {
@@ -173,11 +180,13 @@ impl KarasApp {
         let Some(key) = key.and_then(|key| self.goes_on_as(&key)) else {
             return self.say_it_is_gone(viewer, cx);
         };
-        let (first, new) = self.with_notes(Some(&key), |all| {
+        let (first, new) = self.with_notes(Some(&key), |all, follows| {
             let at = all.iter().position(|picture| picture.id == id);
-            let first = count_marks(&all[..at.unwrap_or(all.len())]);
+            let first = last_before(&all[..at.unwrap_or(all.len())], follows);
+            // One of which all notes are taken back stays, as they may be written again.
+            let was_sent = follows.is_some_and(|base| base.pictures.iter().any(|was| was.id == id));
             match at {
-                Some(at) if marks.is_empty() => {
+                Some(at) if marks.is_empty() && !was_sent => {
                     all.remove(at);
                 }
                 Some(at) => all[at].marks = Mark::to_notes(&marks, &item),
@@ -254,14 +263,14 @@ impl KarasApp {
                 self.open_viewer(item, Desk::Composer(self.composer_key()), Some(picture.id), true, cx);
             }
             NotesAct::Remove => {
-                self.notes.removed = std::mem::take(&mut self.notes.here);
+                self.notes.removed = (std::mem::take(&mut self.notes.here), self.notes.follows.take());
                 self.notes.removals += 1;
                 let removal = self.notes.removals;
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(UNDO_FOR).await;
                     let _ = this.update(cx, |app, cx| {
                         if app.notes.removals == removal {
-                            app.notes.removed.clear();
+                            app.notes.removed = Default::default();
                             cx.notify();
                         }
                     });
@@ -269,13 +278,49 @@ impl KarasApp {
                 .detach();
             }
             NotesAct::Undo => {
-                let of = |notes| ComposerDraft { notes, ..ComposerDraft::default() };
+                let of = |(notes, follows)| ComposerDraft { notes, follows, ..ComposerDraft::default() };
                 let mut draft = of(std::mem::take(&mut self.notes.removed));
-                draft.append_draft(of(std::mem::take(&mut self.notes.here)));
-                self.notes.here = draft.notes;
+                draft.append_draft(of((std::mem::take(&mut self.notes.here), self.notes.follows.take())));
+                (self.notes.here, self.notes.follows) = (draft.notes, draft.follows);
             }
+            NotesAct::Change(id) => return self.change_notes(&id, cx),
         }
         cx.notify();
+    }
+
+    /// Takes notes that were sent back into the composer, as they are by now.
+    fn change_notes(&mut self, id: &str, cx: &mut Context<Self>) {
+        let of_it = |sent: &SentReview| {
+            sent.review.id == id || sent.follows.as_ref().is_some_and(|base| base.id == id)
+        };
+        let is_of_it = |queued: &Queued| Outgoing::of(queued).is_ok_and(|out| of_it(&out.sent));
+        let queue = self.queue_view();
+        // The history has them only once they arrived and the window was told.
+        let is_leaving = self.composer_key().is_some_and(|key| self.notes.is_leaving(&key))
+            || queue.sending.iter().chain(&queue.arrived).any(is_of_it);
+        let refused = if self.edited().is_some() || !self.notes.here.is_empty() {
+            Some(("Send or remove the notes in the composer first", "先发送或移除输入框里的批注"))
+        } else if is_leaving {
+            Some(("The notes before this are still on their way", "前面的批注还在发送"))
+        } else if queue.waiting.iter().any(is_of_it) {
+            Some(("They still wait in the queue. Edit them there", "它们还在排队，请在队列里编辑"))
+        } else {
+            None
+        };
+        let last = self.reviews.history.iter().rev().find(|sent| of_it(sent)).map(Base::of);
+        let base = match (refused, last) {
+            (None, Some(base)) if !base.pictures.is_empty() => base,
+            (refused, _) => {
+                let gone = ("There is nothing left to change", "没有可以修改的批注了");
+                let (en, zh) = refused.unwrap_or(gone);
+                return self.flash_banner(tr(self.lang, en, zh).to_string(), cx);
+            }
+        };
+        self.notes.fill(base.pictures.clone(), Some(base));
+        cx.notify();
+        if self.notes.here.len() == 1 {
+            self.act_on_notes(NotesAct::Open(0), cx);
+        }
     }
 
     /// What it takes to draw the pictures of a message.
@@ -295,14 +340,14 @@ impl KarasApp {
             };
             (picture.clone(), item, drawing)
         };
-        draft.notes.iter().map(drawing).collect()
+        to_draw(&draft.notes, draft.follows.as_ref()).iter().map(drawing).collect()
     }
 
     /// What the conversation shows of a message with notes until it is there, and the id of these.
     pub(super) fn shown_with_notes(&mut self, draft: &ComposerDraft) -> (String, String) {
         let id = short_id();
-        self.notes.sent.insert(id.clone(), draft.notes.clone());
-        let out = Outgoing::of_notes(&id, &draft.text, draft.notes.clone(), &[], "", "");
+        let out = outgoing(&id, draft, &[], "", "");
+        self.notes.sent.insert(id.clone(), out.sent.shown());
         let files = draft.attachments.iter().map(|file| format!("@{}\n", file.path));
         (id, files.chain([out.sent.review.message()]).collect())
     }
@@ -348,8 +393,7 @@ impl KarasApp {
         cx.notify();
         let place = queued.as_ref().map(|(queued, _)| queued.clone());
         let put = drawn.and_then(|drawn| {
-            let notes = draft.notes.clone();
-            let out = Outgoing::of_notes(id, &draft.text, notes, &drawn, &pane.id, &pane.session_id);
+            let out = outgoing(id, &draft, &drawn, &pane.id, &pane.session_id);
             let mut message = out.queued(place.clone(), self.lang)?;
             message.attachments = draft.attachments.iter().cloned().chain(drawn).collect();
             match &place {
@@ -422,7 +466,7 @@ impl KarasApp {
                         return app.show_error(failed, &err, cx);
                     }
                 };
-                let out = Outgoing::of_notes(&id, &draft.text, draft.notes.clone(), &drawn, &key, "");
+                let out = outgoing(&id, &draft, &drawn, &key, "");
                 // After it: what a program is started with is a file if it begins with one.
                 let files = draft.attachments.iter().chain(&drawn).map(|file| format!("@{}", file.path));
                 let message = std::iter::once(out.sent.review.message()).chain(files);
@@ -433,6 +477,17 @@ impl KarasApp {
         })
         .detach();
     }
+}
+
+fn outgoing(id: &str, draft: &ComposerDraft, drawn: &[Attachment], pane: &str, session: &str) -> Outgoing {
+    let (notes, follows) = (draft.notes.clone(), draft.follows.clone());
+    Outgoing::of_notes(id, &draft.text, notes, follows, drawn, pane, session)
+}
+
+/// The highest number that is taken before a picture that comes after these.
+fn last_before(pictures: &[NotedPicture], follows: Option<&Base>) -> usize {
+    let marks = pictures.iter().flat_map(|picture| &picture.marks);
+    follows.map_or(0, |base| base.used) + marks.filter(|mark| mark.number.is_none()).count()
 }
 
 /// Draws the notes on their pictures and puts these beside the session, or in a folder of this

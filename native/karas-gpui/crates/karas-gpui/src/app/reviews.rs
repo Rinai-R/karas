@@ -873,6 +873,7 @@ impl KarasApp {
             session: pane.session_id.clone(),
             places,
             pictures: Vec::new(),
+            follows: None,
         };
         let out = Outgoing { draft, sent };
         let waits = is_queued || self.has_to_wait(&pane);
@@ -952,7 +953,7 @@ impl KarasApp {
     pub(super) fn keep_review(&mut self, out: Outgoing) {
         let sent = SentReview { at: chrono::Utc::now().timestamp_millis(), ..out.sent };
         if !sent.pictures.is_empty() {
-            self.notes.sent.insert(sent.review.id.clone(), sent.pictures.clone());
+            self.notes.sent.insert(sent.review.id.clone(), sent.shown());
         }
         keep_sent(&mut self.reviews.history, sent);
         // It is logged if this fails. The conversation has it all the same.
@@ -1091,6 +1092,7 @@ impl KarasApp {
                 session: self.active_pane().map(|p| p.session_id.clone()).unwrap_or_default(),
                 places,
                 pictures: Vec::new(),
+                follows: None,
             };
             keep_sent(&mut self.reviews.history, sent);
             let _ = save_state(REVIEW_HISTORY_FILE, &self.reviews.history);
@@ -1135,6 +1137,7 @@ impl KarasApp {
             session: pane.session_id.clone(),
             places: Vec::new(),
             pictures: Vec::new(),
+            follows: None,
         });
         let (path, anchor) = sent.places.get(at).cloned().unwrap_or_else(|| {
             let path = Path::new(pane.local_folder().unwrap_or(&pane.cwd)).join(&comment.file);

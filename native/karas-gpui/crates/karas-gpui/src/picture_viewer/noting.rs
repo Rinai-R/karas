@@ -353,7 +353,7 @@ impl PictureViewer {
             .when(is_lit, |d| d.bg(with_alpha(colour, 0.35)))
             .on_hover(self.on_row(mark, cx))
             .on_click(cx.listener(move |this, _, _, cx| this.go_to_mark(mark, cx)))
-            .child(disc(self.first + mark + 1, self.marks[mark].colour(), 20.0))
+            .child(disc(self.number_of(mark), self.marks[mark].colour(), 20.0))
     }
 
     fn on_row(&self, mark: usize, cx: &mut Context<Self>) -> impl Fn(&bool, &mut Window, &mut App) + use<> {
@@ -509,7 +509,7 @@ impl PictureViewer {
             .flex()
             .items_start()
             .gap(px(9.0))
-            .child(disc(self.first + mark + 1, self.marks[mark].colour(), 20.0))
+            .child(disc(self.number_of(mark), self.marks[mark].colour(), 20.0))
             .child(match input {
                 Some(input) => div().flex_1().min_w_0().flex().child(input),
                 None => div().flex_1().min_w_0().child(self.words(&self.marks[mark])),

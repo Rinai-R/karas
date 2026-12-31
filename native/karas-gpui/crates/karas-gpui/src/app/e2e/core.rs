@@ -33,6 +33,8 @@ struct State {
     failures: HashMap<String, String>,
     /// The next call of this gets no answer: the connection breaks.
     unanswered: Option<String>,
+    /// Calls of this wait until it is let go.
+    held: Option<String>,
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
     /// Files are really put, and omp has the pictures it was given in its transcript.
@@ -430,6 +432,11 @@ impl FakeCore {
         self.0.lock().unanswered = Some(method.to_string());
     }
 
+    /// Has calls of `method` take until this is called with `None`.
+    pub fn hold(&self, method: Option<&str>) {
+        self.0.lock().held = method.map(str::to_string);
+    }
+
     /// Its agent runs for long and never says what it does, as omp's settings may have it.
     pub fn never_reports(&self, address: &str) {
         // The first process is as old as the computer is up.
@@ -533,6 +540,9 @@ impl FakeCore {
             if let Some(method) = breaks {
                 self.0.lock().calls.push((method, request["params"].clone()));
                 return;
+            }
+            while self.0.lock().held.as_deref().is_some_and(|method| request["method"] == *method) {
+                std::thread::sleep(Duration::from_millis(5));
             }
             let framed = request["params"]["framed"] == true;
             let mut reply = self.answer(request["method"].as_str().unwrap(), &request["params"]);

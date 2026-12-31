@@ -178,7 +178,11 @@ impl KarasApp {
         }
         let mut draft = ComposerDraft { text, ..self.take_composer(cx) };
         if is_command {
-            self.notes.here = std::mem::take(&mut draft.notes);
+            self.notes.fill(std::mem::take(&mut draft.notes), draft.follows.take());
+        }
+        draft.settle();
+        if draft.is_empty() {
+            return cx.notify();
         }
         self.slash_idx = 0;
         self.file_mention_idx = 0;
@@ -302,9 +306,10 @@ impl KarasApp {
         match event {
             Event::Changed => {}
             Event::Went { address, shown } => self.note_sent(&address, &shown),
-            Event::Arrived { message, .. } => {
+            Event::Arrived { address, message } => {
                 self.status_banner = None;
                 self.keep_queued_review(&message);
+                self.outbox.note_arrival(&address, &message.id);
             }
             Event::Closed { address } => {
                 let pane_id = format!("hc:{address}");

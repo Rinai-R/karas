@@ -12,7 +12,7 @@ use gpui::{
 };
 use image::{ImageEncoder, Rgb, RgbImage, codecs};
 use karas_core::i18n::{Lang, tr};
-use karas_core::review_drafts::{DrawnFrom, NoteMark, NotedPicture};
+use karas_core::review_drafts::{self, DrawnFrom, NoteMark, NotedPicture};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +40,8 @@ pub struct Mark {
     /// What was drawn, in the points of the picture, or only the one that was clicked.
     pub line: Vec<Point<f32>>,
     pub note: String,
+    /// The one it was sent with, if it was.
+    pub number: Option<usize>,
 }
 
 impl Mark {
@@ -50,14 +52,24 @@ impl Mark {
     /// The marks of a picture that is this wide and high.
     pub fn all_of(picture: &NotedPicture, [wide, high]: [f32; 2]) -> Vec<Self> {
         let at = |&[x, y]: &[f32; 2]| point(x * wide, y * high);
-        let mark = |mark: &NoteMark| Self { line: mark.line.iter().map(at).collect(), note: mark.text.clone() };
+        let mark = |mark: &NoteMark| Self {
+            line: mark.line.iter().map(at).collect(),
+            note: mark.text.clone(),
+            number: mark.number,
+        };
         picture.marks.iter().map(mark).collect()
     }
 
     pub fn to_notes(marks: &[Self], item: &LightboxItem) -> Vec<NoteMark> {
         let (wide, high) = (item.width.max(1) as f32, item.height.max(1) as f32);
         let line = |mark: &Self| mark.line.iter().map(|at| [at.x / wide, at.y / high]).collect();
-        marks.iter().map(|mark| NoteMark { line: line(mark), text: mark.note.clone() }).collect()
+        let note = |mark: &Self| NoteMark { line: line(mark), text: mark.note.clone(), number: mark.number };
+        marks.iter().map(note).collect()
+    }
+
+    /// `first` is the highest number before them.
+    pub fn numbers(marks: &[Self], first: usize) -> Vec<usize> {
+        review_drafts::numbers(marks.iter().map(|mark| mark.number), first)
     }
 }
 
@@ -362,7 +374,7 @@ fn path_of(line: &[Point<f32>]) -> String {
 pub struct Outgoing {
     pub item: LightboxItem,
     pub marks: Vec<Mark>,
-    /// How many notes are before these in the message.
+    /// The highest number before them.
     pub first: usize,
     pub th: KarasTheme,
     pub lang: Lang,
@@ -413,7 +425,7 @@ impl Outgoing {
         let unit = (long / 1400.0).min(short / 250.0).clamp(1.0, 4.0);
         let view = View { scale: whole.width / natural, at: Point::default() };
         let picture = Bounds::new(Point::default(), whole);
-        let marks = self.marks.iter().zip(self.first + 1..);
+        let marks = self.marks.iter().zip(Mark::numbers(&self.marks, self.first));
         let marks = marks.map(|(mark, number)| Shape::new(mark, view, picture, unit).svg(number));
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">{}</svg>"#,
@@ -464,7 +476,7 @@ impl Outgoing {
             Lang::Zh => format!("对 {name} 的标注："),
             Lang::En => format!("Notes on {name}:"),
         };
-        let notes = self.marks.iter().zip(self.first + 1..).map(|(mark, number)| {
+        let notes = self.marks.iter().zip(Mark::numbers(&self.marks, self.first)).map(|(mark, number)| {
             let note = mark.note.split_whitespace().collect::<Vec<_>>().join(" ");
             let note = if note.is_empty() { tr(self.lang, "see the picture", "见图") } else { &note };
             format!("\n{number}. {note}")

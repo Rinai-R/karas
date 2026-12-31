@@ -1,6 +1,7 @@
 //! Notes on pictures outside of the viewer: with the message that is being written, and in the
 //! conversation once they were sent.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -9,8 +10,8 @@ use gpui::{
     canvas, div, img, prelude::*, px, relative,
 };
 use karas_core::i18n::{Lang, tr};
-use karas_core::review::{Picture, Review, count_notes};
-use karas_core::review_drafts::{NotedPicture, count_marks};
+use karas_core::review::{Change, Picture, Review, count_changes, count_notes};
+use karas_core::review_drafts::{Base, NotedPicture, count_marks};
 
 use crate::chat_selection::selectable_plain_text;
 use crate::chat_view::{OpenState, resolve_open};
@@ -30,6 +31,8 @@ pub enum NotesAct {
     Open(usize),
     Remove,
     Undo,
+    /// Changes the notes that were first sent with the review with this id.
+    Change(String),
 }
 
 pub type OnNotes = Arc<dyn Fn(NotesAct) + 'static>;
@@ -46,6 +49,7 @@ const SHOWN: usize = 4;
 /// The notes that go with what is in the composer, or that they were removed.
 pub fn composer_notes(
     notes: &[NotedPicture],
+    follows: Option<&Base>,
     removed: Option<usize>,
     th: KarasTheme,
     lang: Lang,
@@ -63,6 +67,8 @@ pub fn composer_notes(
     };
     if notes.is_empty() {
         let label = match (removed?, lang) {
+            (0, Lang::Zh) => "没有修改批注".to_string(),
+            (0, Lang::En) => "The notes stay as they were".to_string(),
             (count, Lang::Zh) => format!("已移除 {count} 条批注"),
             (1, Lang::En) => "1 note removed".to_string(),
             (count, Lang::En) => format!("{count} notes removed"),
@@ -115,6 +121,7 @@ pub fn composer_notes(
             .font_weight(FontWeight::BOLD)
             .text_color(th.primary_fg)
             .child(picture.marks.len().to_string());
+        let count = (!picture.marks.is_empty()).then_some(count);
         let frame = div()
             .size_full()
             .rounded(px(6.0))
@@ -133,8 +140,22 @@ pub fn composer_notes(
             .tooltip(tooltip_view(tr(lang, "Go on with these notes", "继续修改这些批注"), None, th))
             .on_click(move |_, _, _| on(NotesAct::Open(at)))
             .child(frame)
-            .child(count)
+            .children(count)
     });
+    let changed = follows.map(|base| {
+        let changed = base.changed(notes);
+        match count_changes(changed.iter().flat_map(|(_, changes)| changes), lang) {
+            none if none.is_empty() => tr(lang, "Click a picture to change its notes", "点图片修改批注").to_string(),
+            all => format!("{all}{}", tr(lang, ". Only that is sent.", "，只发这些。")),
+        }
+    });
+    let (head, more) = match changed {
+        Some(changed) => (tr(lang, "Changing your notes", "正在修改批注").to_string(), changed),
+        None => (
+            count_notes(count_marks(notes), notes.len(), lang),
+            tr(lang, "Sent with this message", "随这条消息一起发送").to_string(),
+        ),
+    };
     let words = div()
         .flex_1()
         .min_w_0()
@@ -146,22 +167,21 @@ pub fn composer_notes(
                 .truncate()
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(th.fg)
-                .child(count_notes(count_marks(notes), notes.len(), lang)),
+                .text_color(if follows.is_some() { th.primary } else { th.fg })
+                .child(head),
         )
         .child(
             div()
                 .truncate()
                 .text_size(px(11.5))
                 .text_color(th.muted_fg)
-                .child(tr(lang, "Sent with this message", "随这条消息一起发送")),
+                .child(more),
         );
     let pictures = div().min_w_0().flex().flex_wrap().gap(px(12.0)).children(pictures);
     let remove = {
         let on = on.clone();
         div()
             .key("composer-notes-remove")
-            .size(px(22.0))
             .flex_shrink_0()
             .rounded(px(6.0))
             .flex()
@@ -169,11 +189,23 @@ pub fn composer_notes(
             .justify_center()
             .cursor(CursorStyle::PointingHand)
             .hover(move |s| s.bg(th.hover))
-            .tooltip(tooltip_view(tr(lang, "Remove the notes", "移除批注"), None, th))
             .on_click(move |_, _, _| on(NotesAct::Remove))
-            .child(svg_icon("icons/x.svg", 12.0, th.muted_fg))
+            .map(|d| match follows {
+                Some(_) => d
+                    .px(px(8.0))
+                    .py(px(4.0))
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(th.muted_fg)
+                    .child(tr(lang, "Cancel", "取消")),
+                None => d
+                    .size(px(22.0))
+                    .tooltip(tooltip_view(tr(lang, "Remove the notes", "移除批注"), None, th))
+                    .child(svg_icon("icons/x.svg", 12.0, th.muted_fg)),
+            })
     };
-    let row = row().key("composer-notes").py(px(8.0)).child(pictures).child(words).child(remove);
+    let row = row().when(follows.is_some(), |d| d.bg(with_alpha(th.primary, 0.10)));
+    let row = row.key("composer-notes").py(px(8.0)).child(pictures).child(words).child(remove);
     Some(row.into_any_element())
 }
 
@@ -181,11 +213,17 @@ fn copy_of(picture: &NotedPicture) -> Arc<str> {
     picture.copy().to_string_lossy().into()
 }
 
+/// What later messages changed, by the review the notes were first sent with and their numbers.
+pub type Changed = HashMap<String, BTreeMap<usize, Change>>;
+
 /// Notes in the conversation.
 pub struct NotesCard<'a> {
     pub review: &'a Arc<Review>,
     /// Its pictures as they were, if this Karas sent it.
     pub noted: Option<&'a [NotedPicture]>,
+    /// Those of the notes that it changes, as these were first sent.
+    pub first: Option<&'a [NotedPicture]>,
+    pub changed: Option<&'a BTreeMap<usize, Change>>,
     /// Those of the message, in which its own come last.
     pub images: &'a [String],
     /// What else came with it: other pictures and files.
@@ -204,18 +242,30 @@ pub struct NotesCard<'a> {
 /// How many images of a message are the pictures of its notes. An agent that has them as files has
 /// none.
 pub fn own_images(review: &Review, images: &[String]) -> usize {
-    if images.len() >= review.pictures.len() { review.pictures.len() } else { 0 }
+    let own = review.sent_pictures();
+    if images.len() >= own { own } else { 0 }
+}
+
+/// A line of what is said about a picture.
+struct Said {
+    number: usize,
+    colour: u32,
+    words: Option<String>,
+    was: Option<String>,
+    /// What became of it later.
+    state: Option<&'static str>,
 }
 
 impl NotesCard<'_> {
     pub fn render(mut self) -> AnyElement {
         let (th, review) = (self.th, self.review);
-        let own = &self.images[self.images.len() - own_images(review, self.images)..];
+        let mut own = self.images[self.images.len() - own_images(review, self.images)..].iter();
         let mut first = 0;
         let mut pictures = Vec::new();
         for (at, picture) in review.pictures.iter().enumerate() {
             let noted = self.noted.and_then(|noted| noted.get(at));
-            pictures.push(self.picture(at, picture, noted, own.get(at), first));
+            let image = if picture.sent.is_empty() { None } else { own.next() };
+            pictures.push(self.picture(at, picture, noted, image, first));
             first += picture.notes.len();
         }
         let others = std::mem::take(&mut self.others);
@@ -235,6 +285,23 @@ impl NotesCard<'_> {
             .flex_col()
             .gap(px(16.0))
             .when(!others.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(8.0)).children(others)))
+            .when(review.follows.is_some(), |d| {
+                let head = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.0))
+                    .text_size(px((self.font - 1.0).max(10.0)))
+                    .text_color(th.muted_fg)
+                    .child(svg_icon("icons/pencil.svg", 12.0, th.muted_fg))
+                    .child(
+                        div()
+                            .text_color(th.fg)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(tr(self.lang, "Changed notes", "修改了批注")),
+                    )
+                    .child(review.summary(self.lang));
+                d.child(head)
+            })
             .when(!review.opinion.is_empty(), |d| {
                 let words = SharedString::from(format!("notes-said-{}", review.id));
                 d.child(
@@ -267,33 +334,61 @@ impl NotesCard<'_> {
         first: usize,
     ) -> Div {
         let (th, small) = (self.th, (self.font - 1.0).max(10.0));
+        // Of a change only what is new about it.
+        let only = noted.filter(|_| !picture.changes.is_empty()).map(|noted| {
+            let is_told = |number| picture.changes.iter().any(|change| Some(change.number) == number);
+            let marks = noted.marks.iter().filter(|mark| is_told(mark.number)).cloned().collect();
+            NotedPicture { marks, ..noted.clone() }
+        });
+        let noted = only.as_ref().or(noted);
         let key = format!("{}-{at}", self.review.id);
         let open_key = format!("notes-more-{key}");
         let (is_open, _) = resolve_open(self.open_state, &open_key, self.found.is_some());
+        let all = self.lines(picture, noted, first);
         // One more line would take as much room as saying so.
-        let shown = if is_open || picture.notes.len() <= SHOWN + 1 { picture.notes.len() } else { SHOWN };
-        let lines = picture.notes.iter().enumerate().take(shown).map(|(note, words)| {
-            let colour = noted.and_then(|noted| noted.marks.get(note)).map_or(PICKED, |mark| {
-                if mark.line.len() > 1 { notes::DRAWN } else { PICKED }
-            });
-            let words = match words.is_empty() {
-                true => div().text_color(th.muted_fg).child(tr(self.lang, "See the picture", "见图中标记")),
-                false => {
-                    let id = SharedString::from(format!("notes-line-{key}-{note}"));
-                    div().text_color(th.fg).child(selectable_plain_text(id, words.clone(), th))
-                }
-            };
+        let shown = if is_open || all.len() <= SHOWN + 1 { all.len() } else { SHOWN };
+        let rest = all.len() - shown;
+        let lines = all.into_iter().take(shown).map(|Said { number, colour, words, was, state }| {
             let line = small * 1.45;
+            let text = |words: String, part: &str| {
+                if words.is_empty() {
+                    return tr(self.lang, "See the picture", "见图中标记").into_any_element();
+                }
+                let id = SharedString::from(format!("notes-line-{key}-{number}{part}"));
+                selectable_plain_text(id, words, th).into_any_element()
+            };
+            let words = words.map(|words| {
+                let colour = if words.is_empty() { th.muted_fg } else { th.fg };
+                div().text_color(colour).child(text(words, ""))
+            });
+            let was = was.map(|was| {
+                let was = div().text_color(th.muted_fg).line_through().child(text(was, "-was"));
+                was.text_size(px(small - 0.5))
+            });
+            let words = div().children(words).children(was);
+            let tag = state.map(|label| {
+                div()
+                    .flex_shrink_0()
+                    .px(px(6.0))
+                    .rounded(px(5.0))
+                    .bg(with_alpha(th.muted_fg, 0.14))
+                    .text_size(px(10.5))
+                    .line_height(px(16.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(th.muted_fg)
+                    .child(label)
+            });
             div()
                 .w_full()
                 .flex()
                 .items_start()
                 .gap(px(8.0))
-                .child(div().pt(px((line - 16.0) / 2.0)).child(disc(first + note + 1, colour, 16.0)))
+                .when(tag.is_some(), |d| d.opacity(0.62))
+                .child(div().pt(px((line - 16.0) / 2.0)).child(disc(number, colour, 16.0)))
                 .child(words.flex_1().min_w_0().text_size(px(small)).line_height(px(line)))
+                .children(tag)
         });
         let lines: Vec<_> = lines.collect();
-        let rest = picture.notes.len() - shown;
         let rest = (rest > 0).then(|| {
             let (on, more) = (self.on_set_open.clone(), open_key.clone());
             div()
@@ -340,6 +435,42 @@ impl NotesCard<'_> {
         }
     }
 
+    /// What is said about a picture.
+    fn lines(&self, picture: &Picture, noted: Option<&NotedPicture>, first: usize) -> Vec<Said> {
+        let mark = |number: usize| {
+            let marks = noted.map_or(&[][..], |noted| &noted.marks);
+            match picture.changes.is_empty() {
+                true => marks.get(number - first - 1),
+                // One that was taken back is only known from the start.
+                false => marks.iter().find(|mark| mark.number == Some(number)).or_else(|| {
+                    self.first?.iter().flat_map(|picture| &picture.marks).nth(number - 1)
+                }),
+            }
+        };
+        let colour = |number: usize| match mark(number) {
+            Some(mark) if mark.line.len() > 1 => notes::DRAWN,
+            _ => PICKED,
+        };
+        let notes = (first + 1..).zip(&picture.notes).map(|(number, words)| {
+            let state = self.changed.and_then(|changed| changed.get(&number)).map(|change| match change.now {
+                Some(_) => tr(self.lang, "Changed", "已修改"),
+                None => tr(self.lang, "Taken back", "已撤回"),
+            });
+            Said { number, colour: colour(number), words: Some(words.clone()), was: None, state }
+        });
+        let changes = picture.changes.iter().map(|Change { number, was, now }| {
+            // A later message may have changed it once more.
+            let is_last = self.changed.and_then(|changed| changed.get(number)).is_none_or(|last| last.now == *now);
+            let state = match now {
+                Some(_) if is_last => None,
+                Some(_) => Some(tr(self.lang, "Changed", "已修改")),
+                None => Some(tr(self.lang, "Taken back", "已撤回")),
+            };
+            Said { number: *number, colour: colour(*number), words: now.clone(), was: was.clone(), state }
+        });
+        notes.chain(changes).collect()
+    }
+
     /// The picture with its numbers, and how wide it is for its height. `None` if there is none.
     fn shown(
         &self,
@@ -375,7 +506,8 @@ impl NotesCard<'_> {
                 move |bounds, (), window, cx| {
                     let whole = bounds.map(f32::from);
                     let marks = Mark::all_of(&noted, [whole.size.width, whole.size.height]);
-                    for (shape, number) in Shape::small(&marks, whole).iter().zip(first + 1..) {
+                    let numbers = Mark::numbers(&marks, first);
+                    for (shape, number) in Shape::small(&marks, whole).iter().zip(numbers) {
                         shape.paint(number, false, window, cx);
                     }
                 },
