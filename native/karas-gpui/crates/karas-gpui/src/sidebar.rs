@@ -1608,7 +1608,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             + if folder_here.is_some() { 31.0 } else { 0.0 }
             + if bot_rows.is_empty() { 0.0 } else { 36.0 + 30.0 * bot_rows.len().min(5) as f32 }
             + if owned { 31.0 } else { 0.0 };
-        let top = (cy_pos - 8.0).min(data.viewport_h - menu_h - 8.0).max(48.0);
+        // The sidebar cuts off what is below it, and has a gap above and below.
+        let room = data.viewport_h - 2.0 * (data.cfg.pane_gap as f32).min(16.0);
+        let top = (cy_pos - 8.0).min(room - menu_h - 8.0).max(48.0);
         let card = floating(div().key("sb-ctx-popover"), 12.0, th)
             .occlude()
             .on_scroll(|_, _, cx| cx.stop_propagation())

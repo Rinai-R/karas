@@ -736,6 +736,32 @@ fn the_composer_glides_down_while_a_bot_starts() {
 }
 
 #[test]
+fn the_menu_of_a_session_far_down_is_whole() {
+    let many = |core: &FakeCore| {
+        for _ in 0..22 {
+            let address = core.add_session("omp", "alpha");
+            core.set(&address, "turn", json!(1));
+        }
+    };
+    e2e(many, |t| {
+        add_bot(t);
+        t.run(600);
+        let window = t.bounds("karas-root-window");
+        let rows = t.all("sb-pane-hc:").into_iter().filter_map(|id| Some((t.find(&id)?.center(), id)));
+        let low = rows.filter(|(at, _)| at.y < window.bottom() - px(70.0));
+        let (_, last) = low.max_by(|(a, _), (b, _)| a.y.partial_cmp(&b.y).unwrap()).unwrap();
+        t.hover(&last);
+        t.press(MouseButton::Right, 1);
+        t.release(MouseButton::Right, 1);
+        t.bounds("sb-ctx-popover");
+        t.run(500);
+        let (menu, close) = (t.bounds("sb-ctx-popover"), t.bounds("sb-ctx-close"));
+        // What is cut off doesn't count, so the room below the last row would be gone.
+        assert!(menu.bottom() - close.bottom() > px(4.0), "{menu:?} {close:?}");
+    });
+}
+
+#[test]
 fn a_press_elsewhere_closes_the_menus_of_the_composer() {
     e2e(two_sessions, |t| {
         t.open_session("t1");
