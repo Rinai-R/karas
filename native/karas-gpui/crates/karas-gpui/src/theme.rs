@@ -377,6 +377,11 @@ impl KarasTheme {
         }
     }
 
+    /// What groups rows in a dialog, without a border. Light cards are as white as the dialog.
+    pub fn group_bg(&self) -> Hsla {
+        if self.dark { self.card } else { self.bg }
+    }
+
     /// Context usage tier color matching Karas's 50% / 75% / 90% progression.
     pub fn context_tier_color(&self, pct: f64) -> Hsla {
         if pct >= 90.0 {

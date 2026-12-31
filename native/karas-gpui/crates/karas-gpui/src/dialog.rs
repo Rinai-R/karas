@@ -8,7 +8,7 @@ use gpui::{
 };
 use karas_core::i18n::{Lang, tr};
 
-use crate::components::{KarasTextInput, svg_icon};
+use crate::components::{KarasTextInput, floating, svg_icon};
 use crate::mark::Key;
 use crate::motion::{modal_backdrop_fade, modal_card_glide, tooltip_view};
 use crate::theme::{KarasTheme, with_alpha};
@@ -49,14 +49,8 @@ pub fn dialog(
                 .on_click(move |_, _, _| on_cross())
                 .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
         );
-    let card = div()
-        .key(SharedString::from(format!("{id}-card")))
+    let card = floating(div().key(SharedString::from(format!("{id}-card"))), 16.0, th)
         .w(px(480.0))
-        .rounded(px(14.0))
-        .bg(th.popover)
-        .border_1()
-        .border_color(th.border)
-        .shadow_lg()
         .p(px(18.0))
         .flex()
         .flex_col()
@@ -95,8 +89,6 @@ fn frame(id: &'static str, th: KarasTheme) -> Stateful<Div> {
         .py(px(7.0))
         .rounded(px(8.0))
         .bg(th.muted)
-        .border_1()
-        .border_color(th.border)
 }
 
 pub fn input_field(id: &'static str, input: &Entity<KarasTextInput>, th: KarasTheme) -> Stateful<Div> {

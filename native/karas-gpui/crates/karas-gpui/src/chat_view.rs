@@ -28,7 +28,7 @@ use crate::app::core_host::CoreNotice;
 use crate::column::{COLUMN_PAD, Place, column_edges, keep_place};
 use crate::mark::Key;
 use crate::command::{Command, Def};
-use crate::components::{KarasTextInput, status_dot, svg_icon};
+use crate::components::{KarasTextInput, floating, menu_row, status_dot, svg_icon};
 use crate::composer_extras::{
     ComposerDraft, QueuedPrompt, render_attachment_strip, render_file_mention_popover,
     render_prompt_queue_strip, render_slash_popover,
@@ -768,6 +768,18 @@ fn under_header(cfg: &KarasConfig, th: KarasTheme) -> Div {
     ))
 }
 
+/// How wide the composer is while it stands in the middle of an empty conversation.
+const FRESH_W: f32 = 680.0;
+
+/// The workspace a session is in, else its folder.
+fn place_name(pane: &HerdrPane) -> String {
+    if !pane.workspace_label.is_empty() {
+        return pane.workspace_label.clone();
+    }
+    let folder = std::path::Path::new(&pane.cwd).file_name();
+    folder.map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
 pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
@@ -787,11 +799,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 (core.text, SharedString::from(core.detail), act)
             }
             None => (
-                "Karas",
+                tr(lang, "What are we working on?", "今天做点什么？"),
                 tr(
                     lang,
-                    "Select a running agent from the sidebar or start a new session.",
-                    "从左侧栏选择运行中的 Agent，或新建会话。",
+                    "Pick a session on the left, or start a new one.",
+                    "从左边选一个会话，或者新建一个。",
                 )
                 .into(),
                 Some((tr(lang, "New Session", "新建会话"), p.cb.on_new_chat_cta.clone())),
@@ -807,19 +819,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .child(
                 div()
                     .w(px(440.0))
-                    .p(px(26.0))
-                    .rounded(px(16.0))
-                    .bg(with_alpha(th.card, 0.85))
-                    .border_1()
-                    .border_color(th.border)
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(12.0))
-                    .child(svg_icon("icons/sparkles.svg", 28.0, th.primary))
+                    .gap(px(10.0))
                     .child(
                         div()
-                            .text_size(px(18.0))
+                            .text_size(px(22.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(th.fg)
                             .child(title),
@@ -838,7 +844,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         d.child(
                             div()
                                 .key("welcome-btn")
-                                .mt(px(6.0))
+                                .mt(px(12.0))
                                 .px(px(16.0))
                                 .py(px(8.0))
                                 .rounded(px(8.0))
@@ -879,6 +885,17 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let blocks: Vec<FeedBlock<'_>> = all_blocks.into_iter().skip(block_start).collect();
     let has_blocks = !blocks.is_empty();
+    let unknown = p.transcript_loading && p.sent.is_none();
+    // Nothing was said yet: what to write is all there is to do, so the composer is in the middle.
+    let fresh = !has_blocks
+        && !unknown
+        && pane.is_new_conversation()
+        && pane.ended.is_none()
+        && p.sent.is_none()
+        && !p.told
+        && p.pending_prompt.is_none();
+    // Another conversation is simply there. Only sending the first message moves the composer.
+    let glide = |what: &str| SharedString::from(format!("{what}-{}-{unknown}", pane.id));
     let find_needle = if p.find_open {
         p.find_query.trim().to_lowercase()
     } else {
@@ -947,38 +964,35 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     if blocks.is_empty() && (p.transcript_loading || p.sent.is_some() || is_working) {
         // Nothing yet: the transcript fades in as soon as it is read.
     } else if blocks.is_empty() {
-        let fresh = pane.is_new_conversation();
-        let title = match p.bot {
-            Some(bot) => bot.name.clone(),
-            None if fresh => tr(lang, "New session", "新会话").to_string(),
-            None => pane.conversation_title(),
-        };
-        let detail = if fresh {
-            tr(lang, "Send a message to start.", "发条消息就能开始。")
-        } else {
-            tr(
-                lang,
-                "This conversation can only be shown in its terminal.",
-                "这个会话的内容只能在终端里看。",
-            )
+        let title = match (p.bot, place_name(pane), lang) {
+            (Some(bot), ..) => bot.name.clone(),
+            _ if !fresh => pane.conversation_title(),
+            (None, place, _) if place.is_empty() => {
+                tr(lang, "What's next?", "接下来做什么？").to_string()
+            }
+            (None, place, Lang::En) => format!("What's next in {place}?"),
+            (None, place, Lang::Zh) => format!("接下来在 {place} 做什么？"),
         };
         let on_term = p.cb.on_open_terminal.clone();
         feed_els.push(
             div()
                 .w_full()
-                .pt(px(140.0))
+                .pb(px(if fresh { 22.0 } else { 0.0 }))
                 .flex()
                 .flex_col()
                 .items_center()
                 .gap(px(8.0))
                 .child(match p.bot {
                     Some(bot) => render_bot_avatar(bot, 48.0, th),
-                    None => render_agent_mark(pane.display_agent(), true, 32.0, th),
+                    None => render_agent_mark(pane.display_agent(), true, 30.0, th),
                 })
                 .child(
                     div()
-                        .mt(px(6.0))
-                        .text_size(px(16.0))
+                        .key("empty-title")
+                        .mt(px(8.0))
+                        .max_w_full()
+                        .truncate()
+                        .text_size(px(22.0))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(th.fg)
                         .child(title),
@@ -989,14 +1003,18 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .max_w(px(420.0))
                             .text_center()
                             .line_clamp(3)
-                            .text_size(px(12.5))
+                            .text_size(px(13.0))
                             .text_color(with_alpha(th.muted_fg, 0.8))
                             .child(bot.base_prompt.clone()),
                     )
                 })
-                .child(div().text_size(px(13.0)).text_color(th.muted_fg).child(detail))
                 .when(!fresh, |d| {
-                    d.child(
+                    d.child(div().text_size(px(13.0)).text_color(th.muted_fg).child(tr(
+                        lang,
+                        "This conversation can only be shown in its terminal.",
+                        "这个会话的内容只能在终端里看。",
+                    )))
+                    .child(
                         div()
                             .key("empty-open-term-btn")
                             .mt(px(6.0))
@@ -1419,23 +1437,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let cb = p.cb.on_select_model.clone();
             let ctx_badge = (m.context_window > 0).then(|| compact_tokens(m.context_window));
             rows.push(
-                div()
-                    .key(SharedString::from(format!("mdl-opt-{idx}")))
-                    .px(px(10.0))
-                    .py(px(6.0))
-                    .rounded(px(7.0))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .bg(if selected {
-                        th.selected
-                    } else {
-                        hsla(0.0, 0.0, 0.0, 0.0)
-                    })
-                    .hover(move |s| s.bg(th.hover))
-                    .active(|s| s.opacity(0.72))
+                menu_row(SharedString::from(format!("mdl-opt-{idx}")), selected, th)
+                    .py(px(5.0))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         cb(mid.clone());
@@ -1457,13 +1460,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         div()
                                             .min_w_0()
                                             .flex_shrink(1.0)
-                                            .text_size(px(12.0))
-                                            .font_weight(if selected {
-                                                FontWeight::SEMIBOLD
-                                            } else {
-                                                FontWeight::MEDIUM
-                                            })
-                                            .text_color(th.fg)
                                             .overflow_hidden()
                                             .text_ellipsis()
                                             .whitespace_nowrap()
@@ -1533,23 +1529,22 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             );
         }
 
+        // Room for every model under a heading of its own, as far as there is any above the
+        // composer. What a search leaves doesn't count, or the search field would move.
+        let room = f32::from(p.chat_scroll_handle.bounds().size.height) - 14.0;
+        let height = (60.0 + 78.0 * p.launch.models.len() as f32).min(room).clamp(180.0, 360.0);
         popover_entrance(
             "cmp-model-pop-anim",
-            div()
-                .key("composer-model-popover")
+            floating(div().key("composer-model-popover"), 12.0, th)
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .absolute()
-                .bottom(px(116.0))
+                .bottom(relative(1.0))
+                .mb(px(6.0))
                 .left(px(0.0))
                 .w(px(380.0))
-                .h(px(360.0))
-                .rounded(px(12.0))
-                .bg(th.popover)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
+                .h(px(height))
                 .flex()
                 .flex_col()
                 .overflow_hidden()
@@ -1569,8 +1564,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 .py(px(5.0))
                                 .rounded(px(7.0))
                                 .bg(th.muted)
-                                .border_1()
-                                .border_color(th.border)
                                 .flex()
                                 .items_center()
                                 .gap(px(6.0))
@@ -1639,32 +1632,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let l_clone = lvl.clone();
             let cb = p.cb.on_select_effort.clone();
             pills.push(
-                div()
-                    .key(SharedString::from(format!("eff-opt-{lvl}")))
-                    .px(px(10.0))
-                    .py(px(6.0))
-                    .rounded(px(7.0))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .cursor(CursorStyle::PointingHand)
-                    .bg(if selected {
-                        th.selected
-                    } else {
-                        hsla(0.0, 0.0, 0.0, 0.0)
-                    })
-                    .hover(move |s| s.bg(th.hover))
-                    .active(|s| s.opacity(0.72))
+                menu_row(SharedString::from(format!("eff-opt-{lvl}")), selected, th)
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         cb(l_clone.clone());
                     })
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(th.fg)
-                            .child(lvl),
-                    )
+                    .child(div().flex_1().child(lvl))
                     .when(selected, |d| {
                         d.child(svg_icon("icons/check.svg", 12.0, th.primary))
                     })
@@ -1673,24 +1646,19 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         }
         popover_entrance(
             "cmp-effort-pop-anim",
-            div()
-                .key("composer-effort-popover")
+            floating(div().key("composer-effort-popover"), 12.0, th)
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .absolute()
-                .bottom(px(116.0))
+                .bottom(relative(1.0))
+                .mb(px(6.0))
                 .left(px(156.0))
                 .w(px(180.0))
-                .p(px(6.0))
-                .rounded(px(10.0))
-                .bg(th.popover)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
+                .p(px(5.0))
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
+                .gap(px(1.0))
                 .children(pills),
         )
     });
@@ -1778,18 +1746,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let can_send = p.composer_has_text || !p.attachments.is_empty();
     let on_compact = p.cb.on_compact_context.clone();
-    let folder_disp = p
-        .pane
-        .and_then(|pn| {
-            if !pn.workspace_label.is_empty() {
-                Some(pn.workspace_label.clone())
-            } else {
-                std::path::Path::new(&pn.cwd)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-            }
-        })
-        .unwrap_or_default();
+    let folder_disp = place_name(pane);
     let branch_disp = if !p.transcript.settings.git_branch.is_empty() {
         Some(p.transcript.settings.git_branch.clone())
     } else {
@@ -1860,8 +1817,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .child(msg.to_string()),
                     )
                 })
-                .child(
+                .child(div().relative().w_full().children(model_popover).children(effort_popover).child(
                     div()
+                        .key("composer-card")
                         .w_full()
                         .pt(px(11.0))
                         .pb(px(8.0))
@@ -1869,7 +1827,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .bg(th.card)
                         .border_1()
                         .border_color(card_border)
-                        .when(p.composer_focused, |d| d.shadow_sm())
+                        .map(|d| match fresh {
+                            true => d.shadow_lg(),
+                            false => d.when(p.composer_focused, |d| d.shadow_sm()),
+                        })
                         .flex()
                         .flex_col()
                         .gap(px(8.0))
@@ -1881,7 +1842,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 .key("composer-input")
                                 .w_full()
                                 .px(px(14.0))
-                                .min_h(px(28.0))
+                                .min_h(px(if fresh { 52.0 } else { 28.0 }))
+                                // Stretches the input, so a press below its text reaches it too.
+                                .flex()
                                 .child(p.composer_input.clone()),
                         )
                         .child(
@@ -1953,6 +1916,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 .cursor(CursorStyle::PointingHand)
                                                 .hover(move |s| s.bg(th.hover))
                                                 .active(|s| s.opacity(0.70))
+                                                // Else pressing it would close its menu, for the
+                                                // click to open it again.
+                                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                                 .on_click(move |_, _, _| on_model_btn())
                                                 .child(
                                                     div()
@@ -1992,6 +1958,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 .cursor(CursorStyle::PointingHand)
                                                 .hover(move |s| s.bg(th.hover))
                                                 .active(|s| s.opacity(0.70))
+                                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                                 .on_click(move |_, _, _| on_effort_btn())
                                                 .child(svg_icon(
                                                     "icons/sparkles.svg",
@@ -2092,7 +2059,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         ),
                                 ),
                         ),
-                )
+                ))
                 .child(
                     div()
                         .w_full()
@@ -2153,9 +2120,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         ),
                 )
                 .children(slash_popover)
-                .children(file_mention_popover)
-                .children(model_popover)
-                .children(effort_popover),
+                .children(file_mention_popover),
         );
     let composer = match &pane.ended {
         Some(ended) => div()
@@ -2173,6 +2138,20 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             ),
         None => composer,
     };
+    let wide = p.cfg.chat.width as f32;
+    let narrow = wide.min(FRESH_W);
+    let composer = with_fold(
+        glide("composer-w"),
+        fresh,
+        div().w_full().flex_shrink_0().mx_auto().child(composer),
+        move |el, t| el.max_w(px(wide + (narrow - wide) * t + 2.0 * COLUMN_PAD)),
+    );
+    let below = with_fold(
+        glide("composer-place"),
+        fresh,
+        div().flex_basis(px(0.0)).flex_shrink_0(),
+        |el, t| el.flex_grow(t),
+    );
     let on_feed_scroll = p.cb.on_feed_scroll.clone();
     let on_wheel_up = p.cb.on_wheel_up.clone();
     let on_drop_paths = p.cb.on_drop_paths.clone();
@@ -2209,6 +2188,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .px(px(COLUMN_PAD))
         .when(feed_els.is_empty(), |d| d.mt(px(16.0)))
         .child(div().w_full().max_w(column_w).mx_auto().pt(px(4.0)).children(live_line));
+    let feed_end = (has_blocks || !feed_els.is_empty() && !fresh || is_busy).then_some(feed_end);
+    let is_blank = !has_blocks && !feed_els.is_empty();
     let place = Place::of(&p.chat_scroll_handle);
     let centered_rows: Vec<AnyElement> = feed_els
         .into_iter()
@@ -2312,11 +2293,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .overflow_y_scroll()
                         .flex()
                         .flex_col()
+                        .when(is_blank, |d| if fresh { d.justify_end() } else { d.justify_center() })
                         .when(!p.cfg.chat.font.trim().is_empty(), |d| {
                             d.font_family(font_family(&p.cfg.chat.font))
                         })
                         .children(centered_rows)
-                        .child(feed_end)
+                        .children(feed_end)
                         .children(selection_bar)
                         .with_animation(
                             SharedString::from(format!("chat-shown-{}", p.shown_seq)),
@@ -2324,7 +2306,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             |el, t| el.opacity(t),
                         ),
                 )
-                .child(column_edges(p.cfg.chat.width, p.column_dragged, th, p.cb.on_press_edge.clone()))
+                .when(!fresh, |d| {
+                    d.child(column_edges(p.cfg.chat.width, p.column_dragged, th, p.cb.on_press_edge.clone()))
+                })
                 .when(f32::from(p.chat_scroll_handle.offset().y) < -2.0, |d| {
                     d.child(under_header(p.cfg, th))
                 })
@@ -2465,6 +2449,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 }),
         )
         .child(composer)
+        .child(below)
 }
 
 /// Whether `m` is the model a session reports, with or without its provider prefix.

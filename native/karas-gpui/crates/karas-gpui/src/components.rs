@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use gpui::{
-    App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle,
+    App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle, Div,
     ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, Font, GlobalElementId, Hsla, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, SharedString,
@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::assets::agent_icon_asset;
+use crate::mark::Key;
 use crate::markdown::highlight_code_syntect_cached;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -1533,6 +1534,52 @@ pub fn kbd_badge(label: impl Into<SharedString>, th: &KarasTheme) -> impl IntoEl
         .font_family("JetBrainsMono Nerd Font Mono")
         .child(label.into())
 }
+/// Makes `el` look like what floats over the window: menus, and with a larger radius dialogs.
+pub fn floating<E: Styled>(el: E, radius: f32, th: KarasTheme) -> E {
+    let shade = |y: f32, blur: f32, alpha: f32| {
+        gpui::BoxShadow::new(px(0.0), px(y), gpui::hsla(0.0, 0.0, 0.0, alpha)).blur_radius(px(blur))
+    };
+    let (far, near) = if th.dark { (0.46, 0.30) } else { (0.16, 0.08) };
+    el.rounded(px(radius))
+        .bg(th.popover)
+        .border_1()
+        .border_color(th.border)
+        .shadow(vec![shade(18.0, 48.0, far), shade(2.0, 6.0, near)])
+}
+
+/// A row of a menu. The one that is `picked` is what is set now, or what Enter takes.
+pub fn menu_row(id: impl Into<gpui::ElementId>, picked: bool, th: KarasTheme) -> gpui::Stateful<Div> {
+    bare_menu_row(id, th)
+        .when(picked, |d| d.bg(th.selected))
+        .when(!picked, |d| d.hover(move |s| s.bg(th.hover)))
+}
+
+/// A row for what can't be taken back. It comes last.
+pub fn danger_menu_row(id: impl Into<gpui::ElementId>, th: KarasTheme) -> gpui::Stateful<Div> {
+    bare_menu_row(id, th)
+        .text_color(th.danger)
+        .hover(move |s| s.bg(with_alpha(th.danger, 0.14)))
+}
+
+fn bare_menu_row(id: impl Into<gpui::ElementId>, th: KarasTheme) -> gpui::Stateful<Div> {
+    div()
+        .key(id)
+        .min_h(px(30.0))
+        .px(px(9.0))
+        .rounded(px(7.0))
+        .flex()
+        .items_center()
+        .gap(px(9.0))
+        .cursor(CursorStyle::PointingHand)
+        .text_size(px(13.0))
+        .text_color(th.fg)
+        .active(|s| s.opacity(0.72))
+}
+
+pub fn menu_sep(th: KarasTheme) -> Div {
+    div().h(px(1.0)).my(px(4.0)).mx(px(9.0)).bg(with_alpha(th.divider, 0.65))
+}
+
 /// Small circular status indicator dot.
 pub fn status_dot(color: Hsla, size_px: f32) -> impl IntoElement {
     div()

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, FontWeight, ImageSource, ObjectFit, SharedString, div, hsla,
+    AnyElement, CursorStyle, FontWeight, ImageSource, ObjectFit, SharedString, div,
     prelude::*, px,
 };
 use karas_core::i18n::{Lang, tr};
@@ -15,7 +15,7 @@ use karas_core::i18n::{Lang, tr};
 use crate::mark::Key;
 use crate::chat_view::PendingAttachment;
 use crate::command::{Command, Def};
-use crate::components::svg_icon;
+use crate::components::{floating, menu_row, svg_icon};
 use crate::image_cache::load_local_file_image;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -41,28 +41,8 @@ pub fn render_slash_popover(
         let command = def.command;
         let desc = def.about(lang);
         rows.push(
-            div()
-                .key(SharedString::from(format!("slash-cmd-{idx}")))
-                .h(px(28.0))
-                .px(px(9.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(12.0))
-                .cursor(CursorStyle::PointingHand)
-                .bg(if is_selected {
-                    th.selected
-                } else {
-                    hsla(0.0, 0.0, 0.0, 0.0)
-                })
-                .hover(move |s| {
-                    s.bg(if is_selected {
-                        th.selected
-                    } else {
-                        th.hover
-                    })
-                })
+            menu_row(SharedString::from(format!("slash-cmd-{idx}")), is_selected, th)
+                .flex_shrink_0()
                 .on_click(move |_, _, _| pick(command))
                 .child(
                     div()
@@ -100,21 +80,15 @@ pub fn render_slash_popover(
         );
     }
 
-    div()
-        .id("composer-slash-popover")
+    floating(div().id("composer-slash-popover"), 12.0, th)
         .occlude()
         .w(px(380.0))
-        .max_h(px(210.0))
+        .max_h(px(226.0))
         .overflow_y_scroll()
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .mb(px(6.0))
-        .p(px(4.0))
-        .rounded(px(10.0))
-        .bg(th.popover)
-        .border_1()
-        .border_color(with_alpha(th.border, 0.85))
-        .shadow_lg()
+        .p(px(5.0))
         .flex()
         .flex_col()
         .gap(px(1.0))
@@ -760,27 +734,8 @@ pub fn render_file_mention_popover(
         let pick = on_pick.clone();
         let picked_path = rel_path.clone();
         rows.push(
-            div()
-                .key(SharedString::from(format!("file-mention-{idx}")))
-                .h(px(28.0))
-                .px(px(9.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .cursor(CursorStyle::PointingHand)
-                .bg(if is_selected {
-                    th.selected
-                } else {
-                    hsla(0.0, 0.0, 0.0, 0.0)
-                })
-                .hover(move |s| {
-                    s.bg(if is_selected {
-                        th.selected
-                    } else {
-                        th.hover
-                    })
-                })
+            menu_row(SharedString::from(format!("file-mention-{idx}")), is_selected, th)
+                .flex_shrink_0()
                 .on_click(move |_, _, _| pick(picked_path.clone()))
                 .child(svg_icon(
                     "icons/file-text.svg",
@@ -808,21 +763,15 @@ pub fn render_file_mention_popover(
         );
     }
 
-    div()
-        .id("composer-file-mention-popover")
+    floating(div().id("composer-file-mention-popover"), 12.0, th)
         .occlude()
         .w(px(380.0))
-        .max_h(px(210.0))
+        .max_h(px(226.0))
         .overflow_y_scroll()
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .mb(px(6.0))
-        .p(px(4.0))
-        .rounded(px(10.0))
-        .bg(th.popover)
-        .border_1()
-        .border_color(with_alpha(th.border, 0.85))
-        .shadow_lg()
+        .p(px(5.0))
         .flex()
         .flex_col()
         .gap(px(1.0))

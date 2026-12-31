@@ -146,7 +146,9 @@ impl Render for KarasApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if this.sidebar_context_menu.take().is_some() {
+                    let menus = [&mut this.model_menu_open, &mut this.effort_menu_open];
+                    let open = menus.into_iter().fold(false, |any, menu| std::mem::take(menu) || any);
+                    if this.sidebar_context_menu.take().is_some() || open {
                         cx.notify();
                     }
                 }),

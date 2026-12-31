@@ -565,6 +565,71 @@ fn workspaces_filter_the_chats_and_take_sessions_from_outside() {
 }
 
 #[test]
+fn an_empty_session_has_its_composer_in_the_middle_until_something_is_sent() {
+    let one = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+    };
+    e2e(one, |t| {
+        t.open_session("t1");
+        t.bounds("empty-title");
+        t.run(900);
+        let window = t.bounds("karas-root-window");
+        let card = t.bounds("composer-card");
+        assert!((card.center().y - window.center().y).abs() < px(80.0), "{card:?}");
+        assert!(card.size.width < px(700.0), "{card:?}");
+
+        // Its menus have room there too.
+        t.click("cmp-model-btn");
+        let menu = t.bounds("composer-model-popover");
+        t.run(400);
+        assert!(menu.top() > px(50.0) && menu.bottom() <= card.top(), "{menu:?}");
+        t.click("cmp-model-btn");
+        t.until("a second press to close it", |t| !t.sees("composer-model-popover"));
+
+        t.click("composer-input");
+        t.type_text("Hello");
+        t.keys("enter");
+        t.until("the composer at the bottom", |t| {
+            t.find("composer-card").is_some_and(|card| card.bottom() > window.bottom() - px(60.0))
+        });
+    });
+}
+
+#[test]
+fn a_press_elsewhere_closes_the_menus_of_the_composer() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        t.until_text("First answer.");
+        for (button, menu) in [
+            ("cmp-model-btn", "composer-model-popover"),
+            ("cmp-effort-btn", "composer-effort-popover"),
+        ] {
+            t.click(button);
+            t.bounds(menu);
+            let words = t.text_bounds("First answer.").center();
+            t.click_at(words);
+            t.until("the menu to close", |t| !t.sees(menu));
+        }
+    });
+}
+
+#[test]
+fn the_palette_keeps_what_the_arrows_pick_in_sight() {
+    e2e(two_sessions, |t| {
+        t.keys("cmd-shift-p");
+        t.until("its entries", |t| !t.all("pal-item-0-").is_empty());
+        t.run(400);
+        let first = t.all("pal-item-0-").pop().unwrap();
+        let last = t.all("pal-item-23-").pop().unwrap();
+        assert!(t.sees(&first) && !t.sees(&last));
+        t.keys("up");
+        t.until("the last one", |t| t.sees(&last) && !t.sees(&first));
+        t.keys("down");
+        t.until("the first one again", |t| t.sees(&first) && !t.sees(&last));
+    });
+}
+
+#[test]
 fn switching_sessions_keeps_what_is_written_in_each() {
     e2e(two_sessions, |t| {
         t.open_session("t1");
