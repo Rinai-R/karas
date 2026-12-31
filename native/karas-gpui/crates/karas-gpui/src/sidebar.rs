@@ -5,6 +5,7 @@
 //! - Smooth drag-to-resize right edge handle + minimal borderless footer
 
 use std::cell::Cell;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -659,7 +660,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .iter()
         .filter(|t| !t.archived || data.active_topic == Some(t.id.as_str()))
         .collect();
-    topics.sort_by_key(|t| std::cmp::Reverse(t.updated));
+    topics.sort_by_key(|t| Reverse(t.updated));
     let topic_fits = |t: &Topic| t.title.to_lowercase().contains(&q);
     let topics_of = |bot: &str| {
         let led = topics.iter().filter(|t| t.leader().is_some_and(|m| m.bot == bot));
@@ -739,25 +740,25 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 let grp_status = grp_name.clone();
                 let is_active = data.active_bot_id == Some(bot.id.as_str());
                 let below = data.exits.bot_rows.get(&bot.id).and_then(Exit::shown);
-                let workers = data
-                    .partition
-                    .worker_panes_by_bot
-                    .get(&bot.id)
-                    .map(|v| v.as_slice())
-                    .unwrap_or(&[]);
+                let ids = data.partition.worker_panes_by_bot.get(&bot.id).into_iter().flatten();
+                let mut workers: Vec<&HerdrPane> =
+                    ids.filter_map(|id| pane_map.get(id.as_str()).copied()).collect();
+                // The core's time only changes with the state, so one at work stays where it is.
+                workers.sort_by_key(|p| (PaneRowKind::of(p), Reverse(p.last_active_ms)));
                 let own_topics = topics_of(&bot.id);
                 let count = workers.len() + own_topics.len();
                 let expanded = data.expanded_bots.contains(&bot.id);
                 // What a folded bot's workers and topics are up to shows on the bot itself.
-                let shown_workers: &[String] = if expanded { &[] } else { workers };
+                let shown_workers: &[&HerdrPane] = if expanded { &[] } else { &workers };
                 let folded_topics: &[&Topic] = if expanded { &[] } else { &own_topics };
                 let own: Vec<&HerdrPane> = data
                     .partition
                     .home_pane_by_bot
                     .get(&bot.id)
+                    .and_then(|id| pane_map.get(id.as_str()))
                     .into_iter()
                     .chain(shown_workers)
-                    .filter_map(|id| pane_map.get(id.as_str()).copied())
+                    .copied()
                     .chain(folded_topics.iter().flat_map(|t| topic_panes(t)))
                     .collect();
                 let status: Option<(&'static str, AnyElement)> =
@@ -978,46 +979,37 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
                 if let Some((_, folds)) = below {
                     let folds = folds || bots_fold;
-                    for wid in workers {
-                        if let Some(wp) = pane_map.get(wid.as_str()) {
-                            let is_w_active = data.active_pane_id == Some(wp.id.as_str());
-                            let show_addr = title_counts
-                                .get(&wp.conversation_title())
-                                .copied()
-                                .unwrap_or(0)
-                                > 1;
-                            let kind = if pane_needs_attention(wp) {
-                                PaneRowKind::NeedsYou
-                            } else if pane_is_working(wp) {
-                                PaneRowKind::Working
-                            } else {
-                                PaneRowKind::Settled
-                            };
-                            scroll_children.push_or_fold(wp.id.clone(), folds, render_pane_row(
-                                wp,
-                                kind,
-                                PaneRowFlags {
-                                    active: is_w_active,
-                                    indented: true,
-                                    show_address_tag: show_addr,
-                                    pinned: data.pinned_panes.contains(&wp.id),
-                                    muted: data.muted_panes.contains(&wp.id),
-                                    unread: data.unread_panes.contains(&wp.id),
-                                    has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
-                                    jump_num: None,
-                                    owned: true,
-                                },
-                                if folds { None } else { pane_anchor(wp) },
-                                now_ms,
-                                lang,
-                                th,
-                                data.cb.on_select_pane.clone(),
-                                data.cb.on_toggle_pin_pane.clone(),
-                                data.cb.on_toggle_mute_pane.clone(),
-                                data.cb.on_open_pane_context.clone(),
-                                data.cb.on_close_pane.clone(),
-                            ));
-                        }
+                    for wp in workers {
+                        let is_w_active = data.active_pane_id == Some(wp.id.as_str());
+                        let show_addr = title_counts
+                            .get(&wp.conversation_title())
+                            .copied()
+                            .unwrap_or(0)
+                            > 1;
+                        scroll_children.push_or_fold(wp.id.clone(), folds, render_pane_row(
+                            wp,
+                            PaneRowKind::of(wp),
+                            PaneRowFlags {
+                                active: is_w_active,
+                                indented: true,
+                                show_address_tag: show_addr,
+                                pinned: data.pinned_panes.contains(&wp.id),
+                                muted: data.muted_panes.contains(&wp.id),
+                                unread: data.unread_panes.contains(&wp.id),
+                                has_draft: !is_w_active && data.draft_panes.contains(&wp.id),
+                                jump_num: None,
+                                owned: true,
+                            },
+                            if folds { None } else { pane_anchor(wp) },
+                            now_ms,
+                            lang,
+                            th,
+                            data.cb.on_select_pane.clone(),
+                            data.cb.on_toggle_pin_pane.clone(),
+                            data.cb.on_toggle_mute_pane.clone(),
+                            data.cb.on_open_pane_context.clone(),
+                            data.cb.on_close_pane.clone(),
+                        ));
                     }
                 }
                 // A search also finds the topics of a folded bot.
@@ -1248,16 +1240,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         scroll_children
             .push("label-pinned", status_sublabel(tr(lang, "Pinned", "已置顶"), 6.0, th));
         for pane in &pinned_list {
-            let kind = if pane_needs_attention(pane) {
-                PaneRowKind::NeedsYou
-            } else if pane_is_working(pane) {
-                PaneRowKind::Working
-            } else {
-                PaneRowKind::Settled
-            };
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
-                kind,
+                PaneRowKind::of(pane),
                 make_flags(pane),
                 pane_anchor(pane),
                 now_ms,
@@ -1788,11 +1773,24 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .child(resize_handle)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a session is up to, the most pressing first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum PaneRowKind {
     NeedsYou,
     Working,
     Settled,
+}
+
+impl PaneRowKind {
+    fn of(pane: &HerdrPane) -> Self {
+        if pane_needs_attention(pane) {
+            Self::NeedsYou
+        } else if pane_is_working(pane) {
+            Self::Working
+        } else {
+            Self::Settled
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

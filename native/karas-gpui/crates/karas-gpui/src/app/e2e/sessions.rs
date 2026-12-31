@@ -295,6 +295,66 @@ fn what_a_bot_starts_is_listed_under_it_until_it_is_moved_to_the_chats() {
 }
 
 #[test]
+fn a_bots_workers_stand_by_what_they_are_up_to_and_stay_while_they_are() {
+    e2e(two_sessions, |t| {
+        working_bot(t);
+        let workers: Vec<String> = (0..5).map(|_| t.core.add_child("t3", "omp", "gamma")).collect();
+        let now = chrono::Utc::now().timestamp_millis();
+        let does = |t: &E2e, n: usize, status: serde_json::Value, minutes_ago: i64| {
+            t.core.set(&workers[n], "status", status);
+            t.core.set(&workers[n], "status_ms", json!(now - minutes_ago * 60_000));
+        };
+        does(t, 0, json!({ "state": "working" }), 30);
+        does(t, 1, json!({ "state": "done" }), 20);
+        does(t, 2, json!({ "state": "blocked", "kind": "approval" }), 50);
+        does(t, 3, json!({ "state": "working" }), 10);
+        does(t, 4, json!({ "state": "done" }), 5);
+        let asks = format!("sb-need-hc:{}", workers[2]);
+        t.until("the one that asks", |t| t.sees(&asks));
+        // The rows glide to their places.
+        t.run(600);
+        // Else it would show among the chats, too.
+        t.click("sb-ws-chip-alpha");
+        t.until("the chats of alpha", |t| {
+            t.app(|app, _| app.selected_workspace.as_deref() == Some("alpha"))
+        });
+        let order = |t: &E2e| -> Vec<usize> {
+            let top = |n: usize| {
+                let row = t.row(&workers[n]).and_then(|row| t.find(&row));
+                row.map_or(f32::MAX, |at| f32::from(at.top()))
+            };
+            let mut all: Vec<usize> = (0..workers.len()).collect();
+            all.sort_by(|a, b| top(*a).total_cmp(&top(*b)));
+            all
+        };
+        t.until("them in order", |t| order(t) == [2, 3, 0, 4, 1]);
+
+        // What one says while it works doesn't move it.
+        t.core.set(&workers[0], "title", json!("Halfway there"));
+        t.core.say(&workers[0], "Halfway there.");
+        t.core.set(&workers[0], "status", json!({ "state": "working" }));
+        t.until("its new title", |t| t.app(|app, _| {
+            app.sessions.snapshot().panes.iter().any(|p| p.title == "Halfway there")
+        }));
+        t.run(600);
+        assert_eq!(order(t), [2, 3, 0, 4, 1]);
+        t.shot("in-order");
+
+        // One that starts to work goes to the front of those, and doesn't jump there.
+        t.core.set(&workers[1], "status", json!({ "state": "working" }));
+        let row = format!("sb-work-hc:{}", workers[1]);
+        t.until("it at work", |t| t.sees(&row));
+        let mut tops = vec![f64::from(t.bounds(&row).top())];
+        for _ in 0..40 {
+            t.run(16);
+            tops.push(f64::from(t.bounds(&row).top()));
+        }
+        assert_glides(&tops, "the row");
+        assert_eq!(order(t), [2, 1, 3, 0, 4]);
+    });
+}
+
+#[test]
 fn a_worker_joins_its_bot_in_herdr_and_keeps_its_model() {
     e2e(two_sessions, |t| {
         working_bot(t);
