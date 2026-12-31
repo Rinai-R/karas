@@ -304,7 +304,9 @@ impl FakeCore {
             if t["status"]["state"] == "working" && value["state"] != "working" {
                 t["turn"] = json!(t["turn"].as_u64().unwrap() + 1);
             }
-            t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+            if t["status"]["state"] != value["state"] {
+                t["status_ms"] = json!(chrono::Utc::now().timestamp_millis());
+            }
         }
         t[key] = value;
         let now = t.clone();
