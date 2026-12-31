@@ -1,6 +1,5 @@
-import Constants from 'expo-constants'
 import { useEffect, useState } from 'react'
-import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { stay } from '../../modules/karas-stay'
 import { useComputers } from '../desk/desks'
@@ -13,6 +12,8 @@ import { canDictate } from '../ui/dictation'
 import { Icon, type IconName } from '../ui/icon'
 import { Card, Heading, Item } from '../ui/list'
 import { closeSheet, openSheet, toast } from '../ui/sheet'
+import { newsOf, useUpdate, VERSION } from '../updates'
+import { openAbout } from './about'
 import { nameOf, reachText } from './sheets'
 
 const looks = (): { value: Appearance; label: string }[] => [
@@ -204,6 +205,7 @@ export function Settings() {
   const s = useStyles(make)
   const insets = useSafeAreaInsets()
   const { appearance, language, notify, textSize, speech } = useSettings()
+  const update = useUpdate()
   const look = looks().find(({ value }) => value === appearance)?.label
   return (
     <ScrollView
@@ -255,8 +257,9 @@ export function Settings() {
         <Item
           icon="Info"
           title={tr('About Karas', '关于 Karas')}
-          end={Constants.expoConfig?.version}
-          onPress={() => void Linking.openURL('https://github.com/Rinai-R/karas')}
+          detail={newsOf(update)}
+          end={VERSION}
+          onPress={openAbout}
         />
       </Card>
     </ScrollView>
