@@ -27,7 +27,7 @@ The app is not notarized. Built like this it is ad-hoc signed as well, and doesn
 
 ## Releases
 
-Pushing a tag such as `v0.3.1`, the version in `Cargo.toml`, runs the tests and publishes a zip signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
+Pushing a tag such as `v0.3.2`, the version in `Cargo.toml`, runs the tests and publishes a zip signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
 
 ## Settings
 
