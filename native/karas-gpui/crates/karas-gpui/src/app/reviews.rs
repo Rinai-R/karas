@@ -344,11 +344,7 @@ impl KarasApp {
                 });
             }),
             on_open_lightbox: Arc::new(move |item| {
-                defer_app(&acx, &e, move |app, cx| {
-                    app.lightbox_item = Some(item);
-                    app.lightbox_zoom = 1.0;
-                    cx.notify();
-                });
+                defer_app(&acx, &e, move |app, cx| app.open_picture(item, cx));
             }),
         }
     }

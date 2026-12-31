@@ -503,10 +503,7 @@ impl KarasApp {
             TopicAction::CopyCode(code) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(code));
             }
-            TopicAction::Lightbox(item) => {
-                self.lightbox_item = Some(item);
-                self.lightbox_zoom = 1.0;
-            }
+            TopicAction::Lightbox(item) => self.open_picture(item, cx),
             TopicAction::FormChange(form, field, value) => {
                 self.openui_form_state.entry(form).or_default().insert(field, value);
             }

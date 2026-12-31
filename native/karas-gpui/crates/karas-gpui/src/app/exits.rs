@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{Context, ScrollHandle};
+use gpui::{Context, Entity, ScrollHandle};
 use karas_core::prompt::PendingPrompt;
 use karas_core::topic::Member;
 use karas_core::transcript::ChatItemKind;
@@ -17,7 +17,7 @@ use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_
 use crate::command::Def;
 use crate::files_panel::is_code_selected;
 use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
-use crate::rich_media::LightboxItem;
+use crate::picture_viewer::PictureViewer;
 use crate::sidebar::PaneMenu;
 
 #[derive(Default)]
@@ -28,7 +28,7 @@ pub struct Exits {
     pub bots: Exit,
     pub bot_rows: HashMap<String, Exit>,
     pub config_error: Exit<String>,
-    pub lightbox: Exit<(LightboxItem, f32)>,
+    pub viewer: Exit<Entity<PictureViewer>>,
     /// The open dialog and those on their way out.
     pub(super) modals: Vec<(ActiveModal, Exit)>,
     /// The triggers in the editor of a bot, and the one in the form. They may be deleted there.
@@ -96,8 +96,7 @@ impl KarasApp {
         exits.bots.follow((!self.bots_collapsed).then_some(()), LEAVE, cx);
         follow_each(&mut exits.bot_rows, &self.expanded_bots, LEAVE, cx);
         exits.config_error.follow(self.external_cfg_error.clone(), LEAVE, cx);
-        let picture = self.lightbox_item.clone().map(|item| (item, self.lightbox_zoom));
-        exits.lightbox.follow(picture, LEAVE, cx);
+        exits.viewer.follow(self.viewer.clone(), LEAVE, cx);
         let open = self.active_modal;
         if open != ActiveModal::None && exits.modals.iter().all(|(modal, _)| *modal != open) {
             exits.modals.push((open, Exit::default()));

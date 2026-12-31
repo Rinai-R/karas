@@ -3362,6 +3362,7 @@ fn render_message_images(
                     width: cw,
                     height: ch,
                     source_path: None,
+                    drawing: None,
                 });
             });
             img_els.push(thumb);

@@ -102,7 +102,7 @@ impl Render for KarasApp {
         let topic_page = self.render_topics(wh, cx);
         let panel_shown = topic_page.is_none();
         let modals = self.view_dialogs(wh, window.viewport_size().height, cx);
-        let lightbox_el = self.view_lightbox(cx);
+        let viewer = self.view_picture(cx);
         let ext_err_banner = self.view_config_error(wh, cx);
         let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
 
@@ -367,6 +367,6 @@ impl Render for KarasApp {
         .children(panel_toggle)
         .children(ext_err_banner)
         .children(modals)
-        .children(lightbox_el)
+        .children(viewer)
     }
 }

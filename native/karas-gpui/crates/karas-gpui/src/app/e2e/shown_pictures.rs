@@ -142,11 +142,11 @@ fn pictures_an_agent_looked_at_show_in_its_steps_and_its_answer() {
         assert!(text.contains("old.png · 图片无法显示"), "{text}");
 
         t.click("pic-r1-0");
-        t.bounds("lightbox-card");
+        t.bounds("viewer");
         t.run(500);
         t.shot("open");
         t.keys("escape");
-        t.until("the viewer to go", |t| !t.sees("lightbox-backdrop"));
+        t.until("the viewer to go", |t| !t.sees("viewer"));
     });
 }
 

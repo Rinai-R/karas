@@ -141,7 +141,7 @@ fn open_picture(t: &mut E2e) {
     t.until("the picture", |t| t.all("md-img-").iter().any(|id| t.sees(id)));
     let picture = t.all("md-img-").into_iter().find(|id| t.sees(id)).unwrap();
     t.click(&picture);
-    t.bounds("lightbox-card");
+    t.bounds("viewer");
 }
 
 #[test]
@@ -197,9 +197,9 @@ fn what_lies_over_a_conversation_fades_out() {
     e2e(a_long_session_and_a_picture, |t| {
         t.open_session("t1");
         open_picture(t);
-        assert_fades(t, "lightbox-card", |t| tap(t, "escape"));
+        assert_fades(t, "viewer-picture", |t| tap(t, "escape"));
         open_picture(t);
-        assert_fades(t, "lightbox-card", |t| poke_on(t, "lb-close"));
+        assert_fades(t, "viewer-picture", |t| poke_on(t, "viewer-close"));
 
         t.keys("cmd-f");
         t.type_text("number 3");

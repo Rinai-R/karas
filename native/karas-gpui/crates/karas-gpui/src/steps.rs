@@ -975,6 +975,7 @@ impl Steps<'_> {
                         width: whole.width,
                         height: whole.height,
                         source_path: None,
+                        drawing: None,
                     });
                 };
                 (width, picture_thumb(format!("pic-{key}"), render, (width, height), fit, th, on_open))

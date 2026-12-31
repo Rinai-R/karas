@@ -23,6 +23,7 @@ mod mascot;
 mod motion;
 mod openui_view;
 mod phones_page;
+mod picture_viewer;
 mod review_view;
 mod rich_media;
 mod selection_bar;
