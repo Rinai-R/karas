@@ -736,6 +736,27 @@ fn the_composer_glides_down_while_a_bot_starts() {
 }
 
 #[test]
+fn everything_offered_while_typing_is_in_sight() {
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        for n in 0..9 {
+            std::fs::write(t.home.join(format!("alpha/note{n}.md")), "").unwrap();
+        }
+        t.click("composer-input");
+        for (typed, row, count) in [("/", "slash-cmd-", 9), ("@note", "file-mention-", 8)] {
+            t.type_text(typed);
+            t.bounds(&format!("{row}0"));
+            t.run(500);
+            for n in 0..count {
+                let height = t.bounds(&format!("{row}{n}")).size.height;
+                assert!(height > px(29.0), "{row}{n} is cut off: {height:?}");
+            }
+            t.keys("cmd-a backspace");
+        }
+    });
+}
+
+#[test]
 fn the_menu_of_a_session_far_down_is_whole() {
     let many = |core: &FakeCore| {
         for _ in 0..22 {

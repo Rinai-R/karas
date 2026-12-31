@@ -84,7 +84,8 @@ pub fn render_slash_popover(
     floating(div().id("composer-slash-popover"), 12.0, th)
         .occlude()
         .w(px(380.0))
-        .max_h(px(226.0))
+        // All of them fit: the arrows don't scroll.
+        .max_h(px(300.0))
         .overflow_y_scroll()
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -804,7 +805,7 @@ pub fn render_file_mention_popover(
     floating(div().id("composer-file-mention-popover"), 12.0, th)
         .occlude()
         .w(px(380.0))
-        .max_h(px(226.0))
+        .max_h(px(300.0))
         .overflow_y_scroll()
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
