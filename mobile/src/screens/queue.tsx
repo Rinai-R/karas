@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native'
+import { notesIn } from '../desk/markup'
 import type { Leaving } from '../desk/outbox'
 import type { Queued } from '../desk/types'
 import { tr } from '../i18n'
@@ -39,7 +40,9 @@ function Acts({ acts }: { acts: { label: string; danger?: boolean; act: () => vo
   )
 }
 
-const shownText = (text: string, files: string[]): string => [text, ...files].filter(Boolean).join('\n')
+/** The names of files stand below the text. Below the notes on a page they would be folded away. */
+const shown = (text: string, files: string[]): { text: string; images?: number } =>
+  notesIn(text) ? { text, images: files.length } : { text: [text, ...files].filter(Boolean).join('\n') }
 
 /** A message in the queue of the computer, or one that is from there and not in the conversation
  * yet. */
@@ -57,7 +60,7 @@ export function QueuedMessage({ message, held, changing, onAct }: {
   return (
     <View>
       <Bubble
-        text={shownText(message.text, message.files)}
+        {...shown(message.text, message.files)}
         waiting={changing ? tr('Editing', '正在编辑') : queuedNote(message, held)}
       />
       {free && (
@@ -92,7 +95,7 @@ export function LeavingMessage({ message, onAgain, onRemove }: {
   }[state]
   return (
     <View>
-      <Bubble text={shownText(message.text, message.files.map((file) => file.name))} waiting={note} />
+      <Bubble {...shown(message.text, message.files.map((file) => file.name))} waiting={note} />
       {(state === 'left' || state === 'unsure') && (
         <Acts
           acts={[
