@@ -51,10 +51,11 @@ impl Drop for Lock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Folder;
 
     #[test]
     fn a_lock_is_free_once_it_is_dropped_even_if_a_new_process_has_the_file() {
-        let dir = std::env::temp_dir().join(format!("karas-lock-{}", uuid::Uuid::new_v4()));
+        let dir = Folder::new();
         let path = dir.join("a.lock");
         assert!(!Lock::is_taken(&path));
         let lock = Lock::take(&path).unwrap().unwrap();
@@ -64,6 +65,5 @@ mod tests {
         drop(lock);
         assert!(!Lock::is_taken(&path));
         assert!(Lock::take(&path).unwrap().is_some());
-        fs::remove_dir_all(&dir).unwrap();
     }
 }
