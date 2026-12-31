@@ -56,6 +56,21 @@ fn drawings_show_and_leave_nothing_behind_when_closed() {
 }
 
 #[test]
+fn a_diagram_shows_its_source_until_it_is_whole_and_when_it_is_wrong() {
+    e2e(saying("```mermaid\nflowchart LR\n  A[Start] --> B[Mid"), |t| {
+        t.until_text("B[Mid");
+        t.run(1000);
+        assert!(t.all("diag-body-").is_empty());
+        t.core.reply("t1", "```mermaid\nflowchart LR\n  A[Start] --> B[Middle]\n```\n");
+        t.until("the drawing", |t| t.all("diag-body-").len() == 1);
+        t.core.reply("t1", "```mermaid\nflowchart LR\n  C[Not closed --> D\n```\n");
+        t.until_text("C[Not closed --> D");
+        t.run(1500);
+        assert_eq!(t.all("diag-body-").len(), 1);
+    });
+}
+
+#[test]
 fn a_picture_opens_and_closes_with_escape_or_a_click_beside_it() {
     e2e(
         |core| {

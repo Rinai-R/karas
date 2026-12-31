@@ -20,6 +20,7 @@ mod macos_chrome;
 mod mark;
 mod markdown;
 mod mascot;
+mod mermaid;
 mod motion;
 mod openui_view;
 mod phones_page;

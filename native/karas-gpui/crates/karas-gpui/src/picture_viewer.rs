@@ -242,7 +242,7 @@ impl Job {
         let Some(drawing) = &self.item.drawing else {
             return (None, self.part.and_then(|part| part.draw_smaller(&self.whole)));
         };
-        let Some(svg) = drawing.svg(self.th) else { return (None, None) };
+        let Some(svg) = drawing.svg(self.th, &self.renderer) else { return (None, None) };
         let whole = self.is_stale.then(|| rasterize_svg_cached(&svg, self.th, &self.renderer));
         let svg = resolve_svg_theme_vars(&svg, self.th);
         let part = self.part.and_then(|part| part.draw_svg(&svg, natural, &self.renderer));
