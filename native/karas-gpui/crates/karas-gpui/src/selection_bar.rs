@@ -1,6 +1,7 @@
-//! The bar beside a finished selection, with what can be done with it. One for every feed text can
-//! be selected in.
+//! The bar where the mouse left a finished selection, with what can be done with it. One for every
+//! feed text can be selected in.
 
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use gpui::{
     prelude::*, px, size,
 };
 
-use crate::chat_selection::SelectionSpan;
+use crate::chat_selection::SelectionEnd;
 use crate::components::{floating, svg_icon};
 use crate::mark::Key;
 use crate::motion::come_and_go;
@@ -18,10 +19,36 @@ use crate::theme::{KarasTheme, with_alpha};
 
 /// Little more than a line of text, to fit beside one without touching those around it.
 const BAR_H: f32 = 28.0;
-/// Between the bar and the text it belongs to.
-const GAP: f32 = 7.0;
+/// Between the bar and the line the mouse was let go on.
+const GAP: f32 = 6.0;
 /// Between the bar and the edges of the view.
 const MARGIN: f32 = 8.0;
+
+/// Of the line the mouse was let go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Above,
+    Below,
+}
+
+impl Side {
+    fn top(self, line: &Range<Pixels>) -> Pixels {
+        match self {
+            Side::Above => line.start - px(GAP + BAR_H),
+            Side::Below => line.end + px(GAP),
+        }
+    }
+
+    /// The other one if only that has room for the bar in what is `seen`.
+    pub fn with_room(self, line: &Range<Pixels>, seen: &Range<Pixels>) -> Side {
+        let other = if self == Side::Above { Side::Below } else { Side::Above };
+        let fits = |side: Side| {
+            let top = side.top(line);
+            top >= seen.start + px(MARGIN) && top + px(BAR_H + MARGIN) <= seen.end
+        };
+        if !fits(self) && fits(other) { other } else { self }
+    }
+}
 
 /// One action of the bar.
 pub struct SelectionAction {
@@ -31,16 +58,16 @@ pub struct SelectionAction {
     pub run: Arc<dyn Fn() + 'static>,
 }
 
-/// The bar beside what is `shown` as selected in what `scroll` tracks, and whether it is on its way
-/// out. The first of the `actions` leads. Must be a child of the element that scrolls: it moves with
-/// the text.
+/// The bar where the mouse left what is `shown` as selected in what `scroll` tracks, and whether it
+/// is on its way out. The first of the `actions` leads. Must be a child of the element that scrolls:
+/// it moves with the text.
 pub fn render_selection_bar(
-    shown: Option<(&Rc<SelectionSpan>, bool)>,
+    shown: Option<(&Rc<SelectionEnd>, bool)>,
     scroll: &ScrollHandle,
     actions: Vec<SelectionAction>,
     th: KarasTheme,
 ) -> Option<AnyElement> {
-    let (span, gone) = shown?;
+    let (end, gone) = shown?;
     let (tint, more) = if th.dark { (0.2, 0.32) } else { (0.13, 0.22) };
     let actions = actions.into_iter().enumerate().map(|(n, action)| {
         let (leads, run) = (n == 0, action.run);
@@ -89,7 +116,7 @@ pub fn render_selection_bar(
     let bar = come_and_go("selection-bar-anim", gone, 4.0, bar);
     Some(
         Beside {
-            span: span.clone(),
+            end: end.clone(),
             scroll: scroll.clone(),
             bar: div().absolute().top_0().left_0().child(bar).into_any_element(),
         }
@@ -102,9 +129,9 @@ fn ground(th: KarasTheme) -> Hsla {
     if !th.dark || th.popover.l > th.canvas_bg.l { th.popover } else { th.card }
 }
 
-/// Puts the bar where it hides least, once it is known how wide it is.
+/// Puts the bar where the mouse was let go, once it is known how wide it is.
 struct Beside {
-    span: Rc<SelectionSpan>,
+    end: Rc<SelectionEnd>,
     scroll: ScrollHandle,
     bar: AnyElement,
 }
@@ -144,7 +171,7 @@ impl Element for Beside {
         let content = view.origin + point(px(0.0), self.scroll.offset().y);
         let seen = Bounds::new(view.origin - content, view.size);
         // It is measured higher while it comes and goes.
-        let place = content + place(&self.span, seen, size(bounds.size.width, px(BAR_H)));
+        let place = content + place(&self.end, seen, size(bounds.size.width, px(BAR_H)));
         let shift = place - bounds.origin;
         let shift = point(shift.x.round(), shift.y.round());
         window.with_element_offset(shift, |window| self.bar.prepaint(window, cx));
@@ -164,56 +191,13 @@ impl Element for Beside {
     }
 }
 
-/// Where a bar of this size goes: near what is selected, where it hides the least text and none that
-/// is selected. That is above it, below it, or level with one of the lines there, on the right of the
-/// text if there is room. All of it is in what is `seen` for as long as any of the selection is.
-fn place(span: &SelectionSpan, seen: Bounds<Pixels>, bar: Size<Pixels>) -> Point<Pixels> {
+/// Where a bar of this size goes: next to the line the mouse was let go on, centred on the mouse. All
+/// of it is in what is `seen` for as long as any of the line is, and then leaves with it.
+fn place(end: &SelectionEnd, seen: Bounds<Pixels>, bar: Size<Pixels>) -> Point<Pixels> {
     let room = seen.inset(px(MARGIN));
-    let (gap, half) = (px(GAP), bar.height / 2.0);
-    let across = |x: Pixels| x.min(room.right() - bar.width).max(room.left());
-    let (above, below) = (span.start.y - gap - bar.height, span.end.y + gap);
-
-    // Those at the ends of what can be seen of the selection, and two more around it.
-    let fits = |y: Pixels| y >= room.top() && y + bar.height <= room.bottom();
-    let level = span.lines.iter().filter(|line| fits(line.letters.center().y - half));
-    let level: Vec<_> = level.collect();
-    let around = |at: usize| &level[at.saturating_sub(2)..(at + 3).min(level.len())];
-    let first = level.iter().position(|line| line.selected).map(around);
-    let last = level.iter().rposition(|line| line.selected).map(around);
-    let near = first.into_iter().chain(last).flatten();
-    let tops = [above, below].into_iter().filter(|y| fits(*y));
-    let tops = tops.chain(near.map(|line| line.letters.center().y - half));
-
-    let left = across(span.start.x - px(4.0));
-    let places = tops.flat_map(|y| {
-        let level = span.lines.iter().map(|line| line.letters);
-        let level = level.filter(|line| line.bottom() > y && line.top() < y + bar.height);
-        let end = level.fold(room.left(), |end, line| end.max(line.right()));
-        let beside = end + gap + px(3.0);
-        let beside = (beside + bar.width <= room.right()).then_some(point(beside, y));
-        [Some(point(left, y)), beside].into_iter().flatten()
-    });
-    let cost = |at: Point<Pixels>| {
-        let bar = Bounds::new(at, bar);
-        let (mut hides, mut away) = (0.0, f32::INFINITY);
-        for line in &span.lines {
-            let hidden = line.letters.intersect(&bar).size;
-            if hidden.width > px(0.0) && hidden.height > px(0.0) {
-                let area = f32::from(hidden.width) * f32::from(hidden.height);
-                // One line that can't be read is better than two that are cut.
-                hides += 400.0 + if line.selected { area * 20.0 } else { area };
-            }
-            if let Some(marked) = span.marked(line) {
-                let apart = |a: Pixels, b: Pixels| f32::from(a.max(b)).max(0.0);
-                let x = apart(marked.left() - bar.right(), bar.left() - marked.right());
-                let y = apart(marked.top() - bar.bottom(), bar.top() - marked.bottom());
-                away = away.min(x + y);
-            }
-        }
-        // To hide one line less it may be at least 40 pixels further off.
-        hides + away.min(1000.0) * 10.0 + if at.y >= below { 40.0 } else { 0.0 }
-    };
-    let best = places.map(|at| (at, cost(at))).min_by(|a, b| a.1.total_cmp(&b.1));
-    // Without a place in the view it leaves with the text.
-    best.map_or(point(left, if span.end.y < room.top() { below } else { above }), |(at, _)| at)
+    let left = (end.x - bar.width / 2.0).min(room.right() - bar.width).max(room.left());
+    let top = end.side.with_room(&end.line, &(seen.top()..seen.bottom())).top(&end.line);
+    let is_seen = end.line.end > seen.top() && end.line.start < seen.bottom();
+    let top = if is_seen { top.min(room.bottom() - bar.height).max(room.top()) } else { top };
+    point(left, top)
 }

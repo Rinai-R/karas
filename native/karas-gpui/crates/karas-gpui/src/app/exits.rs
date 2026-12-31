@@ -12,7 +12,7 @@ use karas_core::transcript::ChatItemKind;
 use karas_core::triggers::Trigger;
 
 use super::{ActiveModal, KarasApp};
-use crate::chat_selection::{SelectionSpan, Surface, selection_span};
+use crate::chat_selection::{SelectionEnd, Surface, selection_end};
 use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
 use crate::command::Def;
 use crate::files_panel::is_code_selected;
@@ -61,10 +61,10 @@ pub struct Here {
     pub found: HashMap<String, Exit>,
     pub jump: Exit,
     /// What the bars beside a selection belong to.
-    pub selection: Exit<Rc<SelectionSpan>>,
-    pub side_selection: Exit<Rc<SelectionSpan>>,
+    pub selection: Exit<Rc<SelectionEnd>>,
+    pub side_selection: Exit<Rc<SelectionEnd>>,
     /// Only of code that can be commented on.
-    pub change_selection: Exit<Rc<SelectionSpan>>,
+    pub change_selection: Exit<Rc<SelectionEnd>>,
     pub side: Exit,
     pub topic_panel: Exit,
 }
@@ -148,10 +148,10 @@ impl KarasApp {
             && !self.chat_pinned_bottom
             && is_away_from_end(&self.chat_scroll_handle);
         here.jump.follow(away.then_some(()), LEAVE, cx);
-        let span = |surface, scroll: &ScrollHandle| selection_span(surface, scroll.bounds()).map(Rc::new);
-        here.selection.follow(span(Surface::Main, &self.chat_scroll_handle), LEAVE, cx);
-        here.side_selection.follow(span(Surface::Side, &self.side_scroll), LEAVE, cx);
-        let change = span(Surface::Changes, &self.reviews.scroll);
+        let end = |surface, scroll: &ScrollHandle| selection_end(surface, scroll.bounds()).map(Rc::new);
+        here.selection.follow(end(Surface::Main, &self.chat_scroll_handle), LEAVE, cx);
+        here.side_selection.follow(end(Surface::Side, &self.side_scroll), LEAVE, cx);
+        let change = end(Surface::Changes, &self.reviews.scroll);
         let change = change.filter(|_| self.can_review() && is_code_selected());
         here.change_selection.follow(change, LEAVE, cx);
         here.side.follow(self.side_open.then_some(()), REVEAL_CLOSE, cx);

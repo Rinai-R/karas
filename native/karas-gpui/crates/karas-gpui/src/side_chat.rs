@@ -20,7 +20,7 @@ use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
 
 use crate::mark::Key;
 use crate::chat_selection::{
-    SelectionSpan, Surface, selectable_plain_text, selection_surface,
+    SelectionEnd, Surface, selectable_plain_text, selection_surface,
 };
 use crate::chat_view::notice_label;
 use crate::components::{KarasTextInput, svg_icon};
@@ -114,7 +114,7 @@ pub struct SideChatProps<'a> {
     pub input: Entity<KarasTextInput>,
     pub scroll: ScrollHandle,
     /// What is selected, and whether its bar is on its way out.
-    pub selection_bar: Option<(&'a Rc<SelectionSpan>, bool)>,
+    pub selection_bar: Option<(&'a Rc<SelectionEnd>, bool)>,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub cb: SideChatCallbacks,
