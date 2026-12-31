@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
 import { keyOf } from '../desk/embed'
+import { cutPages, pageIn, pageOfLink, type PageLink } from '../desk/page-link'
 import type { Picture } from '../desk/types'
 import { tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
@@ -13,6 +14,9 @@ import { toast } from './sheet'
 
 /** The pictures of the message that is drawn, and where they are fetched from. */
 export const AlbumContext = createContext<Album | undefined>(undefined)
+
+/** Opens a page of the computer that is named in the text, where that is possible. */
+export const PageContext = createContext<((page: PageLink) => void) | undefined>(undefined)
 
 /** What the computer told of the picture a token stands for. It tells of none on the web, and an
  * older one of none at all. */
@@ -37,11 +41,41 @@ function openLink(url: string): void {
 
 type Styles = ReturnType<typeof make>
 
+function Link({ url, s, children }: { url: string; s: Styles; children: ReactNode }) {
+  const open = useContext(PageContext)
+  const page = open && pageOfLink(url)
+  return (
+    <Text style={s.link} accessibilityRole="link" onPress={() => (page ? open(page) : openLink(url))}>
+      {children}
+    </Text>
+  )
+}
+
+/** Text that may name pages, or be the name of one if it is `whole`. */
+function Named({ text, s, style, whole }: { text: string; s: Styles; style?: StyleProp<TextStyle>; whole?: boolean }) {
+  const open = useContext(PageContext)
+  const parts = !open ? [text] : whole ? ['', text] : cutPages(text)
+  return (
+    <Text style={style}>
+      {parts.map((part, at) => {
+        const page = at % 2 ? pageIn(part) : undefined
+        return page ? (
+          <Text key={at} style={s.link} accessibilityRole="link" onPress={() => open!(page)}>
+            {part}
+          </Text>
+        ) : (
+          part
+        )
+      })}
+    </Text>
+  )
+}
+
 function inline(nodes: Node[], s: Styles): ReactNode[] {
   return nodes.map(({ token, children }, key) => {
     switch (token.type) {
       case 'text':
-        return token.content
+        return cutPages(token.content).length > 1 ? <Named key={key} text={token.content} s={s} /> : token.content
       case 'mention':
         return (
           <Text key={key} style={s.mention}>
@@ -52,11 +86,7 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
       case 'hardbreak':
         return '\n'
       case 'code_inline':
-        return (
-          <Text key={key} style={s.code}>
-            {token.content}
-          </Text>
-        )
+        return <Named key={key} text={token.content} s={s} style={s.code} whole />
       case 'strong_open':
         return (
           <Text key={key} style={s.strong}>
@@ -75,16 +105,14 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
             {inline(children, s)}
           </Text>
         )
-      case 'link_open': {
-        const url = token.attrGet('href') ?? ''
+      case 'link_open':
         return (
-          <Text key={key} style={s.link} onPress={() => openLink(url)}>
+          <Link key={key} url={token.attrGet('href') ?? ''} s={s}>
             {inline(children, s)}
-          </Text>
+          </Link>
         )
-      }
       case 'image':
-        return <Named key={key} token={token} s={s} />
+        return <NamedPicture key={key} token={token} s={s} />
       default:
         return token.content
     }
@@ -92,7 +120,7 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
 }
 
 /** A picture by its name, where none can be shown. */
-function Named({ token, s }: { token: Token; s: Styles }) {
+function NamedPicture({ token, s }: { token: Token; s: Styles }) {
   const album = useContext(AlbumContext)
   const picture = told(token, album)
   const url = token.attrGet('src') ?? ''

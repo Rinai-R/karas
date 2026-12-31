@@ -2,10 +2,13 @@
 
 pub mod desk;
 mod direct;
+mod guard;
 pub mod link;
 pub mod noise;
+mod pages;
 pub mod pairing;
 pub mod phones;
 mod pictures;
+mod ports;
 pub mod streams;
 pub mod wire;

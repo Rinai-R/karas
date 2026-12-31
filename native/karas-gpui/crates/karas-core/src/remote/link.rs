@@ -106,18 +106,22 @@ impl Request {
     /// One that a phone waits for as long as the other is kept.
     pub(super) fn alone() -> (Self, Waiting) {
         let ((says, said), (replies, told)) = (unbounded_channel(), unbounded_channel());
-        (Self { id: 1, said, replies }, Waiting { _says: says, told })
+        (Self { id: 1, said, replies }, Waiting { says, told })
     }
 }
 
 #[cfg(test)]
 pub(super) struct Waiting {
-    _says: UnboundedSender<Message>,
+    says: UnboundedSender<Message>,
     told: UnboundedReceiver<Reply>,
 }
 
 #[cfg(test)]
 impl Waiting {
+    pub(super) fn say(&self, message: Message) {
+        self.says.send(message).unwrap();
+    }
+
     /// All it was answered so far.
     pub(super) fn heard(&mut self) -> Vec<Message> {
         let replies = std::iter::from_fn(|| self.told.try_recv().ok());

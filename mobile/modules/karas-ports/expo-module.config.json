@@ -1,0 +1,5 @@
+{
+  "platforms": ["android", "apple"],
+  "android": { "modules": ["dev.karas.ports.PortsModule"] },
+  "apple": { "modules": ["PortsModule"] }
+}

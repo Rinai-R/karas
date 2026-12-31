@@ -10,6 +10,8 @@ export type Pages = {
   BotPrompt: { computer: string; bot: string }
   NewBot: { computer: string }
   Topic: { computer: string; topic: string }
+  /** `address` as `nameOfPage` gives it. */
+  Page: { computer: string; session: string; address: string }
   Computer: { computer: string }
   Pair: undefined
 }
