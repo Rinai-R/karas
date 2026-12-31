@@ -28,6 +28,8 @@ const DRAWN: u32 = 0xe5484d;
 const BADGE: f32 = 12.0;
 /// From where a mark points to, to the middle of its number.
 const PIN: f32 = 23.0;
+/// How far around a point that was clicked belongs to it: half a line of large text.
+const AROUND: f32 = 20.0;
 /// The most pixels of a picture that goes out, and from how many bytes on it is a JPEG.
 const MOST_SENT: f32 = 6.0e6;
 const LARGE: usize = 4_000_000;
@@ -39,6 +41,12 @@ pub struct Mark {
     /// What was drawn, in the points of the picture, or only the one that was clicked.
     pub line: Vec<Point<f32>>,
     pub note: String,
+}
+
+impl Mark {
+    pub fn colour(&self) -> u32 {
+        if self.line.len() > 1 { DRAWN } else { PICKED }
+    }
 }
 
 /// Where the text of a note goes once it is done.
@@ -89,14 +97,21 @@ impl Shape {
         let within = |at: f32, start: f32, end: f32| at.min(end - room).max(start + room);
         badge.x = within(badge.x, picture.left(), picture.right());
         badge.y = within(badge.y, picture.top(), picture.bottom());
-        Self { line, badge, colour: if is_drawn { DRAWN } else { PICKED }, unit }
+        Self { line, badge, colour: mark.colour(), unit }
     }
 
     fn is_drawn(&self) -> bool {
         self.line.len() > 1
     }
 
-    /// All of it, for what has to be beside it.
+    /// What nothing may lie on while it is talked about.
+    pub fn keep_clear(&self) -> Bounds<f32> {
+        if self.is_drawn() {
+            return self.bounds();
+        }
+        self.bounds().union(&Bounds::centered_at(self.line[0], size(AROUND * 2.0, AROUND * 2.0)))
+    }
+
     pub fn bounds(&self) -> Bounds<f32> {
         let around = Bounds::centered_at(self.badge, size(BADGE * 2.0, BADGE * 2.0));
         self.line.iter().fold(around, |all, at| all.union(&Bounds::new(*at, size(0.0, 0.0))))
@@ -121,7 +136,8 @@ impl Shape {
         [tip, self.badge + side, self.badge - side]
     }
 
-    pub fn paint(&self, number: usize, window: &mut Window, cx: &mut App) {
+    /// `is_lit`: it is the one that is talked about.
+    pub fn paint(&self, number: usize, is_lit: bool, window: &mut Window, cx: &mut App) {
         let at = |at: Point<f32>| at.map(px);
         if self.is_drawn() {
             paint_line(&self.line, window);
@@ -138,12 +154,15 @@ impl Shape {
                 }
             }
         }
-        let mut disc = |radius: f32, colour: u32| {
+        let mut disc = |radius: f32, colour: gpui::Rgba| {
             let round = Bounds::centered_at(at(self.badge), size(px(radius * 2.0), px(radius * 2.0)));
-            window.paint_quad(fill(round, gpui::rgb(colour)).corner_radii(px(radius)));
+            window.paint_quad(fill(round, colour).corner_radii(px(radius)));
         };
-        disc(BADGE + 1.5, 0xffffff);
-        disc(BADGE, self.colour);
+        if is_lit {
+            disc(BADGE + 6.0, gpui::rgba(self.colour << 8 | 0x73));
+        }
+        disc(BADGE + 1.5, gpui::rgb(0xffffff));
+        disc(BADGE, gpui::rgb(self.colour));
         let mut font = window.text_style().font();
         font.weight = FontWeight::BOLD;
         let text = number.to_string();

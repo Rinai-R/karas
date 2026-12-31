@@ -20,11 +20,19 @@ fn marked<P: image::Pixel<Subpixel = u8>>(
     })
 }
 
+/// As [`marked`], of what is on the screen, without the bar and the numbers at the right.
+fn on_picture(t: &mut E2e, colour: [u8; 3]) -> Option<[u32; 4]> {
+    let mut seen = t.picture();
+    let numbers = t.find("viewer-strip").or(t.find("viewer-list"));
+    let right = numbers.map_or(u32::MAX, |at| 2 * f32::from(at.left()) as u32);
+    seen.enumerate_pixels_mut().filter(|(x, ..)| *x >= right).for_each(|(.., p)| p.0 = [0; 4]);
+    marked(&seen, colour, 120)
+}
+
 /// The tip of the only mark that was clicked.
 #[track_caller]
 fn tip(t: &mut E2e) -> Point<Pixels> {
-    // Below the bar.
-    let [l, _, r, b] = marked(&t.picture(), PICKED, 120).expect("a mark");
+    let [l, _, r, b] = on_picture(t, PICKED).expect("a mark");
     point(px((l + r) as f32 / 4.0), px(b as f32 / 2.0))
 }
 
@@ -142,7 +150,7 @@ fn no_escape_or_stray_click_loses_a_note() {
         assert!(t.sees("viewer-undo") && !t.sees("viewer-note"));
         t.keys("escape");
         t.until("the mode to end", |t| !t.sees("viewer-undo"));
-        assert!(marked(&t.picture(), PICKED, 120).is_none());
+        assert!(on_picture(t, PICKED).is_none());
         t.keys("escape");
         t.until("the viewer to go", |t| !t.sees("viewer"));
 
@@ -167,6 +175,156 @@ fn no_escape_or_stray_click_loses_a_note() {
         assert_eq!(marks(t), 1);
         t.click("viewer-undo");
         assert_eq!(marks(t), 2);
+    });
+}
+
+const LONG: &str = "This is a note that has a lot to say about what is there and goes on for more lines than \
+                    the field shows, so that it gets as high as it can and then begins to scroll its words, \
+                    which it does from the fifth line on, wherever it is in the window.";
+
+/// How far a point is from what is there, along and down, whichever is more.
+fn away(of: Bounds<Pixels>, at: Point<Pixels>) -> f32 {
+    let along = |at: Pixels, from: Pixels, to: Pixels| f32::from((from - at).max(at - to));
+    along(at.x, of.left(), of.right()).max(along(at.y, of.top(), of.bottom()))
+}
+
+#[test]
+fn the_field_never_lies_on_what_is_marked_and_stays_while_one_types() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        t.run(300);
+        let window = Bounds::new(Point::default(), size(px(1440.0), px(900.0)));
+        let check = |t: &mut E2e, away: &dyn Fn(Bounds<Pixels>) -> f32, least: f32| {
+            let short = t.bounds("viewer-note");
+            assert!(away(short) >= least, "{short:?} is only {} away", away(short));
+            t.type_text(LONG);
+            let long = t.bounds("viewer-note");
+            assert!(away(long) >= least, "{long:?} is only {} away", away(long));
+            assert!(window.contains(&long.origin) && window.contains(&long.bottom_right()), "{long:?}");
+            assert!(long.size.height > short.size.height * 2.0);
+            assert!((long.left(), long.top()) == (short.left(), short.top()) || long.bottom() == short.bottom());
+            t.click("viewer-remove-note");
+            assert!(!t.sees("viewer-note"));
+        };
+        for (x, y) in [(500.0, 330.0), (1325.0, 868.0), (110.0, 868.0), (720.0, 770.0), (1330.0, 62.0), (110.0, 62.0)] {
+            let at = point(px(x), px(y));
+            t.click_at(at);
+            check(t, &|field| away(field, at), 27.0);
+        }
+        for ([x, y], [to_x, to_y]) in [([300.0, 200.0], [600.0, 400.0]), ([300.0, 600.0], [900.0, 868.0]), ([200.0, 70.0], [420.0, 868.0]), ([800.0, 70.0], [1330.0, 868.0])] {
+            t.drag(point(px(x), px(y)), point(px(to_x), px(to_y)));
+            let stroke = Bounds::from_corners(point(px(x), px(y)), point(px(to_x), px(to_y)));
+            let apart = |field: Bounds<Pixels>| {
+                let along = (field.left() - stroke.right()).max(stroke.left() - field.right());
+                f32::from(along.max(field.top() - stroke.bottom()).max(stroke.top() - field.bottom()))
+            };
+            check(t, &apart, 5.0);
+        }
+
+        // Around all of it there is no room, so it is written in the list, which is beside the picture.
+        t.drag(point(px(120.0), px(66.0)), point(px(1320.0), px(868.0)));
+        t.run(500);
+        assert!(!t.sees("viewer-note"));
+        let list = t.bounds("viewer-list");
+        assert!(t.bounds("viewer-picture").right() <= list.left());
+        t.type_text("All of it");
+        t.keys("enter");
+        t.run(500);
+        assert!(!t.sees("viewer-list") && t.bounds("viewer-picture").right() > list.left());
+        assert_eq!(kept(t), ["All of it"]);
+    });
+}
+
+#[test]
+fn the_words_of_a_note_show_at_its_number_and_a_click_changes_them() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        let (one, two) = (point(px(500.0), px(330.0)), point(px(1300.0), px(120.0)));
+        for (at, words) in [(one, "The first"), (two, "The second")] {
+            t.click_at(at);
+            note(t, words);
+        }
+        let nowhere = point(px(800.0), px(700.0));
+        t.move_to(nowhere, None);
+        assert!(t.all("viewer-words-").is_empty());
+        t.move_to(one - point(px(0.0), px(23.0)), None);
+        let words = t.bounds("viewer-words-0");
+        assert!(away(words, one) >= 27.0, "{words:?}");
+        // At the right, too, and not on the mark that is right there.
+        t.hover("viewer-number-1");
+        let words = t.bounds("viewer-words-1");
+        assert!(away(words, two) >= 27.0, "{words:?}");
+        // Nor on another one.
+        t.hover("viewer-number-0");
+        let words = t.bounds("viewer-words-0");
+        assert!(away(words, two) >= 27.0 && away(words, one) >= 27.0, "{words:?}");
+        t.shot("words");
+        t.move_to(nowhere, None);
+        assert!(t.all("viewer-words-").is_empty());
+
+        // A click goes on from one to the other.
+        t.click("viewer-number-0");
+        t.type_text("!");
+        t.click_at(two - point(px(0.0), px(23.0)));
+        t.bounds("viewer-note");
+        t.type_text("?");
+        t.keys("enter");
+        assert_eq!(kept(t), ["The first!", "The second?"]);
+        t.click("viewer-number-0");
+        t.click("viewer-remove-note");
+        assert_eq!(kept(t), ["The second?"]);
+
+        // One that is out of sight comes back into it.
+        for _ in 0..8 {
+            pinch(t, point(px(200.0), px(860.0)), 0.3);
+        }
+        t.run(400);
+        assert!(on_picture(t, PICKED).is_none());
+        t.move_to(nowhere, None);
+        t.click("viewer-number-0");
+        t.run(500);
+        let field = t.bounds("viewer-note");
+        let [l, _, r, b] = on_picture(t, PICKED).expect("the mark");
+        assert!(away(field, point(px((l + r) as f32 / 4.0), px(b as f32 / 2.0))) >= 20.0);
+    });
+}
+
+#[test]
+fn the_list_of_notes_stays_unfolded() {
+    let first = |t: &mut E2e| {
+        open(t);
+        t.click("viewer-notes");
+        assert!(!t.sees("viewer-list") && !t.sees("viewer-strip"));
+        let at = point(px(500.0), px(330.0));
+        let wanted = part(t, at);
+        t.click_at(at);
+        note(t, "The first");
+        assert!(!t.sees("viewer-list"));
+        t.click("viewer-fold");
+        t.run(400);
+        let list = t.bounds("viewer-list");
+        assert!(t.bounds("viewer-picture").right() <= list.left());
+        t.move_to(point(px(700.0), px(890.0)), None);
+        assert!(t.sees("viewer-row-0") && !t.sees("viewer-strip"));
+        assert_points_at(t, wanted);
+        // It is still written at the mark.
+        t.click("viewer-row-0");
+        assert!(t.bounds("viewer-note").right() <= list.left());
+        t.type_text(" one");
+        t.keys("enter");
+        assert_eq!(kept(t), ["The first one"]);
+        t.shot("list");
+    };
+    e2e_and_again(a_photo, first, |t| {
+        open(t);
+        assert!(!t.sees("viewer-list"));
+        t.click("viewer-notes");
+        t.bounds("viewer-list");
+        t.click("viewer-fold");
+        t.run(400);
+        assert!(!t.sees("viewer-list"));
     });
 }
 
@@ -203,7 +361,7 @@ fn notes_go_to_the_session_the_picture_is_from() {
         // They are in the message now, and not on the picture anymore.
         open(t);
         t.click("viewer-notes");
-        assert!(marked(&t.picture(), PICKED, 120).is_none());
+        assert!(on_picture(t, PICKED).is_none());
         t.click_at(point(px(600.0), px(330.0)));
         note(t, "Smaller");
         // Another session is shown below it meanwhile.
@@ -346,7 +504,7 @@ fn a_diagram_goes_out_on_the_ground_it_was_drawn_for() {
             t.click("viewer-notes");
             let middle = t.bounds("viewer-picture").center();
             // The marks of the last time are still there.
-            if marked(&t.picture(), PICKED, 120).is_none() {
+            if on_picture(t, PICKED).is_none() {
                 t.click_at(middle);
                 note(t, "Rename");
             }

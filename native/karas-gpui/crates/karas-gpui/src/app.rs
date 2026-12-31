@@ -78,6 +78,7 @@ use crate::macos_chrome::set_dock_badge;
 use crate::markdown::openui_cards;
 use crate::picture_viewer::PictureViewer;
 use crate::picture_viewer::notes::{Desk, Kept, Notes};
+use crate::picture_viewer::noting::Unfolded;
 use crate::rich_media::LightboxItem;
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
@@ -1262,7 +1263,11 @@ impl KarasApp {
     /// Notes on it go to `desk`.
     fn open_picture(&mut self, item: LightboxItem, desk: Desk, cx: &mut Context<Self>) {
         let kept = self.picture_notes.clone();
-        let viewer = cx.new(|cx| PictureViewer::new(item, desk, kept, self.theme, self.lang, cx));
+        let is_unfolded = self.activity.lists_notes();
+        let viewer =
+            cx.new(|cx| PictureViewer::new(item, desk, kept, is_unfolded, self.theme, self.lang, cx));
+        cx.subscribe(&viewer, |app, _, unfolded: &Unfolded, _| app.activity.set_lists_notes(unfolded.0))
+            .detach();
         cx.subscribe(&viewer, |app, viewer, notes: &Notes, cx| app.put_notes(&viewer, notes, cx))
             .detach();
         cx.subscribe(&viewer, |app, _, _: &gpui::DismissEvent, cx| {
