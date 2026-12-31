@@ -6,6 +6,8 @@ Works with the sessions, bots and topics of a computer that runs Karas. Pair it 
 - `src/desk`: paired computers and what they tell, as made in `karas-core`'s `remote/desk.rs`
 - `src/screens` and `src/ui`: the pages, and what they are built from
 - `modules/karas-stay`: keeps the app connected in the background on Android, and shows notifications
+- `modules/karas-ports`: ports of the phone's own 127.0.0.1, at which pages of the computer are opened
+- `patches`: `react-native-webview` gave a page the camera without asking, as the app may use it
 
 Notifications don't come from a push service: the phone stays connected and makes them itself. An iPhone doesn't let an app do that, so there are none on it.
 

@@ -6,6 +6,7 @@ import { useComputer } from '../desk/desks'
 import { pickFiles, pickPhotos, type Picked } from '../desk/files'
 import { blocks, merge, turns, type Items } from '../desk/items'
 import { asksOf, askText, stateText, titleOf } from '../desk/look'
+import type { PageLink } from '../desk/page-link'
 import { forgetMessage, onRefused, sendAgain, sendMessage, settle, useLeaving, type Carried } from '../desk/outbox'
 import type { ChatNews, Models, Prompt, Queued, Sender, Session } from '../desk/types'
 import { tr } from '../i18n'
@@ -18,12 +19,14 @@ import { Composer, useDraft } from '../ui/composer'
 import { Conversation } from '../ui/conversation'
 import { Icon } from '../ui/icon'
 import { Card, Item } from '../ui/list'
+import { PageContext } from '../ui/markdown'
 import { Appear, Fold, Spinner } from '../ui/motion'
 import { Back, Bar } from '../ui/page'
 import { openSession } from '../ui/rows'
 import { closeSheet, openSheet, said, toast } from '../ui/sheet'
 import { useWriting } from '../ui/written'
 import { BlockView, Working } from './chat-items'
+import { openPage, openPages } from './pages'
 import { PromptCard } from './prompt-card'
 import { LeavingMessage, QueueBar, QueuedMessage, type QueueAct } from './queue'
 import { confirm, nameOf, openName } from './sheets'
@@ -185,6 +188,12 @@ function About({ computer, session, branch }: { computer: Computer; session: Ses
         }}
       />
       <Item
+        icon="Globe"
+        title={tr('Open a page', '打开页面')}
+        detail={tr('localhost and HTML files of this session', '这个会话的 localhost 和 HTML 文件')}
+        onPress={() => openPages(computer, session)}
+      />
+      <Item
         icon="Pencil"
         title={tr('Rename', '改名字')}
         onPress={() =>
@@ -257,6 +266,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     () => (computer ? { computer, session: id, known, senders, quote } : undefined),
     [computer, id, known, senders, quote]
   )
+  const showPage = useCallback((page: PageLink) => computer && openPage(computer, id, page), [computer, id])
   const { steps } = useSettings()
   // The turn is over once its answer is there, and only then makes way for it.
   const writes = useWriting(id)
@@ -485,7 +495,15 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
       })}
       items={shown}
       keyOf={(block) => block.id}
-      draw={(block) => (source ? <BlockView block={block} source={source} /> : <View />)}
+      draw={(block) =>
+        source ? (
+          <PageContext value={showPage}>
+            <BlockView block={block} source={source} />
+          </PageContext>
+        ) : (
+          <View />
+        )
+      }
       onOlder={older}
       empty={
         over ? (

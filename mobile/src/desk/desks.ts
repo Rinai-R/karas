@@ -6,6 +6,7 @@ import { forget, forgetPictures, keep, load } from '../disk'
 import type { RemoteBinding } from '../link/contract'
 import { Computer } from './computer'
 import { sendRest } from './outbox'
+import { forgetOpened } from './pages'
 import { forgetNews, keepStaying, stayAgain, stays, tellNews } from './stay'
 import type { Home } from './types'
 
@@ -104,6 +105,7 @@ export async function removeComputer(id: string): Promise<void> {
   forget(`home-${id}`)
   forget(near(id))
   forgetPictures(id)
+  forgetOpened(id)
   changed()
 }
 
