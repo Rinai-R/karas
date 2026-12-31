@@ -25,6 +25,7 @@ const WORKS: Trouble = Trouble("it is working", "它正在工作");
 const ASKS: Trouble = Trouble("it needs you", "它在等你处理");
 const BACKGROUND: Trouble =
     Trouble("something it started still runs in the background", "它启动的东西还在后台运行");
+const UNKNOWN: Trouble = Trouble("what runs in it can't be told", "无法确认它还在运行什么");
 const SIDE_CHAT: Trouble = Trouble("a side chat is open beside it", "它旁边还开着侧聊");
 const STARTED: Trouble = Trouble("a session it started is still open", "它启动的会话还开着");
 const IN_TOPIC: Trouble = Trouble("it is in an open topic", "它还在一个没有结束的话题里");
@@ -305,9 +306,17 @@ fn is_worker(command: &str) -> bool {
     command.contains("ipykernel") || command.contains("__omp_worker_")
 }
 
+/// Whether this is an agent itself. Codex from npm, for one, runs below a `node`, and what it starts
+/// is work.
+fn is_agent(command: &str) -> bool {
+    let program = command.split_whitespace().next().unwrap_or_default();
+    can_resume(program.rsplit('/').next().unwrap_or_default())
+}
+
 /// What runs below the agent `pid` that isn't a helper of its, going by what
-/// `ps -axo pid=,ppid=,etime=,command=` printed. Helpers start with the agent, or are known.
-fn left_running(ps: &str, pid: i64) -> Option<&str> {
+/// `ps -axo pid=,ppid=,etime=,command=` printed. Helpers start with the agent, or are known. Fails
+/// if the agent isn't there: that says nothing about what runs.
+fn left_running(ps: &str, pid: i64) -> Result<Option<&str>> {
     // No model answers this soon, so it isn't something it was asked for.
     const WITH_IT_SECS: u64 = 3;
     let rows: Vec<(i64, i64, u64, &str)> = ps
@@ -319,21 +328,22 @@ fn left_running(ps: &str, pid: i64) -> Option<&str> {
             Some((pid.parse().ok()?, parent.parse().ok()?, seconds_of(age)?, command.trim_start()))
         })
         .collect();
-    let agent = rows.iter().find(|row| row.0 == pid)?;
+    let agent = rows.iter().find(|row| row.0 == pid).context(UNKNOWN)?;
     let mut below = vec![pid];
     while let Some(parent) = below.pop() {
         for (pid, _, age, command) in rows.iter().filter(|row| row.1 == parent) {
             if command.contains("__omp_worker_subagent") {
-                return Some(command);
+                return Ok(Some(command));
             }
-            if is_worker(command) {
+            let with_it = age + WITH_IT_SECS >= agent.2;
+            if is_worker(command) || with_it && is_agent(command) {
                 below.push(*pid);
-            } else if age + WITH_IT_SECS < agent.2 && !HELPER.is_match(command) {
-                return Some(command);
+            } else if !with_it && !HELPER.is_match(command) {
+                return Ok(Some(command));
             }
         }
     }
-    None
+    Ok(None)
 }
 
 /// What is needed to put sessions away.
@@ -400,12 +410,12 @@ impl Archive {
     }
 
     fn runs_below(&self, pane: &HerdrPane) -> Result<Option<String>> {
-        let Some(pid) = self.client.agent_pid(&pane.address)? else { return Ok(None) };
+        let pid = self.client.agent_pid(&pane.address)?.context(UNKNOWN)?;
         let ps = std::process::Command::new("/bin/ps")
             .args(["-axo", "pid=,ppid=,etime=,command="])
             .output()
-            .context("what runs can't be looked up")?;
-        Ok(left_running(&String::from_utf8_lossy(&ps.stdout), pid).map(str::to_string))
+            .context(UNKNOWN)?;
+        Ok(left_running(&String::from_utf8_lossy(&ps.stdout), pid)?.map(str::to_string))
     }
 }
 
@@ -569,7 +579,7 @@ mod tests {
     #[test]
     fn what_an_agent_left_running_is_told_from_its_helpers() {
         let ps = |rows: &str| format!("    1     0 9-00:00:00 /sbin/launchd\n  100     1    10:00:00 omp\n{rows}");
-        let left = |rows: &str| left_running(&ps(rows), 100).map(str::to_string);
+        let left = |rows: &str| left_running(&ps(rows), 100).unwrap().map(str::to_string);
         assert_eq!(left(""), None);
         assert_eq!(left("  101   100    09:59:58 node some-helper.js\n"), None);
         // Its task may be the first thing an agent gets.
@@ -581,6 +591,15 @@ mod tests {
         assert_eq!(left(kernel).unwrap(), "sleep 9000");
         assert!(left("  101   100    09:59:59 bun __omp_worker_subagent x\n").is_some());
         assert_eq!(left("  101     1       05:00 python -m http.server\n"), None);
+        // An agent that is a program below the one in front.
+        let codex = "  101   100    10:00:00 /opt/codex/bin/codex -c mcp_servers.x.command=x\n";
+        assert_eq!(left(codex), None);
+        assert_eq!(left(&format!("{codex}  102   101       05:00 npm run dev\n")).unwrap(), "npm run dev");
+        assert_eq!(left("  101   100       05:00 codex exec Paint\n").unwrap(), "codex exec Paint");
+        // Without the agent in it, or anything at all, nothing is known.
+        for (rows, pid) in [(ps("  101   100       05:00 npm run dev\n"), 999), (String::new(), 100)] {
+            assert_eq!(left_running(&rows, pid).unwrap_err().to_string(), UNKNOWN.to_string());
+        }
     }
 
     #[test]

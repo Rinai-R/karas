@@ -1,5 +1,8 @@
 //! Workers that are put away and come back.
 
+use std::process::{Child, Command, Stdio};
+use std::sync::LazyLock;
+
 use karas_core::outbox::Queued;
 use karas_core::review_drafts::ReviewDraft;
 use karas_core::workspace::{KarasProfileSession, load_workspace};
@@ -10,12 +13,17 @@ use super::*;
 
 const HOUR: i64 = 3_600_000;
 
+/// Stands for an agent that runs nothing. It ends with the test, whose pipe it reads from.
+static AT_REST: LazyLock<Child> =
+    LazyLock::new(|| Command::new("/bin/cat").stdin(Stdio::piped()).spawn().unwrap());
+
 /// A worker of the bot in `t3` that did something `hours` ago.
 fn worker(t: &mut E2e, title: &str, hours: i64) -> String {
     let address = t.core.add_child("t3", "omp", "gamma");
     // A bot only unfolds for one it has just started, which it isn't anymore below.
     t.until("its row", |t| t.row(&address).is_some());
     t.core.reply(&address, &format!("{title}: done."));
+    t.core.set(&address, "foreground", json!({ "name": "omp", "pid": AT_REST.id() }));
     t.core.set(&address, "title", json!(title));
     was_quiet(t, &address, hours);
     address
@@ -149,6 +157,14 @@ fn nothing_is_closed_that_could_not_be_written_down_or_goes_on() {
         t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("written"))));
         lock("nouchg");
         assert!(told_to_leave(t).is_empty() && !is_archived(&quiet));
+
+        // The core can't say what runs in it.
+        let front = t.core.terminal(&quiet)["foreground"].clone();
+        t.core.set(&quiet, "foreground", json!({ "name": "omp" }));
+        menu(t, &quiet, "sb-ctx-archive");
+        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("can't be told"))));
+        assert!(told_to_leave(t).is_empty() && !is_archived(&quiet));
+        t.core.set(&quiet, "foreground", front);
 
         // The core refuses: it is still there, and still a worker.
         t.core.fail_next("terminal.keys", "not now");
