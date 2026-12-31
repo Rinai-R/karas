@@ -3,8 +3,8 @@
 //! - Native Mermaid diagram engine (`flowchart`/`graph` LR/TD, `sequenceDiagram`, `stateDiagram`) -> theme-aware SVG
 //! - Theme-aware SVG CSS-variable resolver (`var(--fg)`, `var(--accent)`, `currentColor`, ...) -> GPUI `SvgRenderer` Retina BGRA cache
 //! - Unified `diff` colored gutter block renderer (`+added` / `-removed` / `@@ hunk`)
-//! - Fullscreen Image & Diagram Lightbox viewer with zoom (`50%`–`300%`) and external open
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock};
@@ -25,8 +25,6 @@ use crate::chat_selection::tell_lines;
 use crate::mark::Key;
 use crate::components::svg_icon;
 use crate::image_cache::CachedImage;
-use crate::macos_chrome::open_external_path;
-use crate::motion::{modal_backdrop_fade, modal_card_glide};
 use crate::theme::{KarasTheme, with_alpha};
 const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SVG_CACHE: usize = 256;
@@ -34,6 +32,7 @@ const MAX_SVG_CACHE: usize = 256;
 static SVG_CACHE: LazyLock<Mutex<HashMap<(u64, &'static str, bool), Option<CachedImage>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// A picture to be seen on its own.
 #[derive(Clone)]
 pub struct LightboxItem {
     pub title: String,
@@ -41,6 +40,31 @@ pub struct LightboxItem {
     pub width: u32,
     pub height: u32,
     pub source_path: Option<String>,
+    /// What it is drawn from, if that isn't pixels.
+    pub drawing: Option<Drawing>,
+}
+
+/// The source of a picture that is sharp at any size.
+#[derive(Clone)]
+pub enum Drawing {
+    Mermaid(Arc<str>),
+    Svg(Arc<str>),
+}
+
+impl Drawing {
+    pub fn source(&self) -> &str {
+        match self {
+            Self::Mermaid(source) | Self::Svg(source) => source,
+        }
+    }
+
+    /// Its SVG, which may still name colours of the theme.
+    pub fn svg(&self, th: KarasTheme) -> Option<Cow<'_, str>> {
+        match self {
+            Self::Mermaid(source) => mermaid_to_svg(source, th).map(Cow::Owned),
+            Self::Svg(source) => Some(Cow::Borrowed(source)),
+        }
+    }
 }
 
 fn fast_hash(s: &str) -> u64 {
@@ -1273,7 +1297,7 @@ fn render_mermaid_sequence_svg(src: &str, th: KarasTheme) -> Option<String> {
 /// Renders a Mermaid or inline SVG diagram card with Retina Metal preview, click-to-lightbox, and Copy.
 pub fn render_vector_diagram_card(
     kind_label: &str,
-    raw_source: &str,
+    drawing: Drawing,
     svg_source: &str,
     th: KarasTheme,
     lang: Lang,
@@ -1297,8 +1321,8 @@ pub fn render_vector_diagram_card(
         width: cached.width,
         height: cached.height,
         source_path: None,
+        drawing: Some(drawing.clone()),
     };
-    let copy_payload = raw_source.to_string();
 
     Some(
         div()
@@ -1370,7 +1394,7 @@ pub fn render_vector_diagram_card(
                                     .text_size(px(11.0))
                                     .text_color(th.muted_fg)
                                     .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                                    .on_click(move |_, _, _| on_copy(copy_payload.clone()))
+                                    .on_click(move |_, _, _| on_copy(drawing.source().to_string()))
                                     .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
                                     .child(tr(lang, "Copy", "复制")),
                             ),
@@ -1544,183 +1568,6 @@ pub fn render_unified_diff_block(
                 .children(rows),
         )
         .into_any_element()
-}
-
-// =========================================================================
-// 5. Fullscreen Image & Diagram Lightbox Viewer Modal
-// =========================================================================
-
-pub fn render_lightbox_modal(
-    item: &LightboxItem,
-    zoom: f32,
-    th: KarasTheme,
-    lang: Lang,
-    on_close: Arc<dyn Fn() + 'static>,
-    on_zoom: Arc<dyn Fn(f32) + 'static>,
-) -> AnyElement {
-    let z = zoom.clamp(0.5, 3.0);
-    let base_w = (item.width as f32).min(960.0).max(240.0);
-    let base_h = (item.height as f32).min(620.0).max(160.0);
-    let scale = (base_w / item.width.max(1) as f32)
-        .min(base_h / item.height.max(1) as f32)
-        .min(1.5)
-        * z;
-    let disp_w = (item.width.max(1) as f32 * scale).clamp(160.0, 2400.0);
-    let disp_h = (item.height.max(1) as f32 * scale).clamp(100.0, 1800.0);
-
-    let on_bg_close = on_close.clone();
-    let on_x_close = on_close;
-    let on_z_out = on_zoom.clone();
-    let on_z_reset = on_zoom.clone();
-    let on_z_in = on_zoom;
-
-    let backdrop = div()
-        .key("lightbox-backdrop")
-        .absolute()
-        .inset_0()
-        .bg(hsla(0.0, 0.0, 0.0, 0.80))
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .p(px(28.0))
-        .on_click(move |_, _, _| on_bg_close())
-        .child(modal_card_glide(
-            "lightbox-card-glide",
-            div()
-                .key("lightbox-card")
-                .max_w(relative(0.92))
-                .max_h(relative(0.90))
-                .rounded(px(14.0))
-                .bg(th.card)
-                .border_1()
-                .border_color(th.border)
-                .shadow_lg()
-                .flex()
-                .flex_col()
-                .overflow_hidden()
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .h(px(46.0))
-                        .px(px(14.0))
-                        .border_b_1()
-                        .border_color(th.divider)
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(12.0))
-                        .child(
-                            div()
-                                .text_size(px(13.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(th.fg)
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(item.title.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.0))
-                                .child(
-                                    div()
-                                        .key("lb-zoom-out")
-                                        .px(px(8.0))
-                                        .py(px(3.5))
-                                        .rounded(px(6.0))
-                                        .bg(th.muted)
-                                        .cursor(CursorStyle::PointingHand)
-                                        .text_size(px(12.0))
-                                        .text_color(th.fg)
-                                        .hover(move |s| s.bg(th.hover))
-                                        .on_click(move |_, _, _| on_z_out((z - 0.25).max(0.5)))
-                                        .child("−"),
-                                )
-                                .child(
-                                    div()
-                                        .key("lb-zoom-reset")
-                                        .px(px(8.0))
-                                        .py(px(3.5))
-                                        .rounded(px(6.0))
-                                        .bg(th.muted)
-                                        .cursor(CursorStyle::PointingHand)
-                                        .text_size(px(11.5))
-                                        .font_family(MONO_FONT)
-                                        .text_color(th.muted_fg)
-                                        .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                                        .on_click(move |_, _, _| on_z_reset(1.0))
-                                        .child(format!("{:.0}%", z * 100.0)),
-                                )
-                                .child(
-                                    div()
-                                        .key("lb-zoom-in")
-                                        .px(px(8.0))
-                                        .py(px(3.5))
-                                        .rounded(px(6.0))
-                                        .bg(th.muted)
-                                        .cursor(CursorStyle::PointingHand)
-                                        .text_size(px(12.0))
-                                        .text_color(th.fg)
-                                        .hover(move |s| s.bg(th.hover))
-                                        .on_click(move |_, _, _| on_z_in((z + 0.25).min(3.0)))
-                                        .child("+"),
-                                )
-                                .when_some(item.source_path.clone(), |d, path| {
-                                    d.child(
-                                        div()
-                                            .key("lb-open-ext")
-                                            .px(px(9.0))
-                                            .py(px(3.5))
-                                            .rounded(px(6.0))
-                                            .bg(th.muted)
-                                            .cursor(CursorStyle::PointingHand)
-                                            .text_size(px(11.5))
-                                            .text_color(th.fg)
-                                            .hover(move |s| s.bg(th.hover))
-                                            .on_click(move |_, _, _| open_external_path(&path))
-                                            .child(tr(lang, "Open", "打开")),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .key("lb-close")
-                                        .size(px(28.0))
-                                        .rounded(px(6.0))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .cursor(CursorStyle::PointingHand)
-                                        .hover(move |s| s.bg(th.hover))
-                                        .on_click(move |_, _, _| on_x_close())
-                                        .child(svg_icon("icons/x.svg", 15.0, th.muted_fg)),
-                                ),
-                        ),
-                )
-                .child(
-                    div()
-                        .id("lb-img-scroll")
-                        .flex_1()
-                        .min_h(px(240.0))
-                        .p(px(20.0))
-                        // Clipping is square: it would stick out of the card's corners.
-                        .rounded_b(px(13.0))
-                        .bg(th.code_bg)
-                        .overflow_y_scroll()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            img(ImageSource::Render(item.render.clone()))
-                                .w(px(disp_w))
-                                .h(px(disp_h))
-                                .object_fit(ObjectFit::Contain),
-                        ),
-                ),
-        ));
-    modal_backdrop_fade("lightbox-backdrop-fade", backdrop)
 }
 
 #[cfg(test)]

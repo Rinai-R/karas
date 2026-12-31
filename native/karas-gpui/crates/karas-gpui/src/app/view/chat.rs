@@ -269,11 +269,7 @@ impl KarasApp {
                     on_open_lightbox: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |item| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                a.lightbox_item = Some(item);
-                                a.lightbox_zoom = 1.0;
-                                cx.notify();
-                            });
+                            defer_app(&acx, &e, move |a, cx| a.open_picture(item, cx));
                         })
                     },
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),

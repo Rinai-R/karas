@@ -38,12 +38,12 @@ fn drawings_show_and_leave_nothing_behind_when_closed() {
                 assert!(colours(&t.picture_of(bounds)) > 4, "{body} is empty");
                 let before = t.picture();
                 t.click(&body);
-                t.bounds("lightbox-card");
+                t.bounds("viewer");
                 t.run(400);
                 assert!(difference(&before, &t.picture()) > 100_000);
                 t.shot(&format!("open-{}", body.trim_start_matches("diag-body-")));
-                t.click("lb-close");
-                t.until("the viewer to go", |t| !t.sees("lightbox-backdrop"));
+                t.click("viewer-close");
+                t.until("the viewer to go", |t| !t.sees("viewer"));
                 t.move_to(point(px(700.0), px(5.0)), None);
                 t.run(500);
                 // No frame, shade or ring stays.
@@ -73,13 +73,13 @@ fn a_picture_opens_and_closes_with_escape_or_a_click_beside_it() {
             let red = t.picture_of(inside);
             assert!(red.pixels().all(|p| p[0] > 180 && p[1] < 90), "{:?}", red.get_pixel(5, 5));
             t.click(&picture);
-            t.bounds("lightbox-card");
+            t.bounds("viewer");
             t.keys("escape");
-            t.until("the viewer to go", |t| !t.sees("lightbox-backdrop"));
+            t.until("the viewer to go", |t| !t.sees("viewer"));
             t.click(&picture);
-            t.bounds("lightbox-card");
+            t.bounds("viewer");
             t.click_at(point(px(30.0), px(870.0)));
-            t.until("the viewer to go", |t| !t.sees("lightbox-backdrop"));
+            t.until("the viewer to go", |t| !t.sees("viewer"));
         },
     );
 }
