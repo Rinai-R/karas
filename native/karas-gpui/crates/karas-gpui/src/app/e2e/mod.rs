@@ -37,6 +37,7 @@ mod settings;
 mod shown_pictures;
 mod steps;
 mod terminal;
+mod terminal_pictures;
 mod topics;
 mod triggers;
 
