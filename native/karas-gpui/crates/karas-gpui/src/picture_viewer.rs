@@ -321,7 +321,7 @@ pub struct PictureViewer {
     /// What is being drawn, in the points of the picture.
     line: Vec<Point<f32>>,
     /// The picture that goes out is being made.
-    leaving: Option<Task<()>>,
+    leaving: Option<(Way, Task<()>)>,
     said: Option<&'static str>,
 }
 
@@ -726,8 +726,14 @@ impl PictureViewer {
         self.undone.clear();
     }
 
+    /// They are on their way into the message and forgotten then, so none may change until that is
+    /// done, or the change would be lost.
+    fn is_putting(&self) -> bool {
+        matches!(self.leaving, Some((Way::Put, _)))
+    }
+
     fn add(&mut self, line: Vec<Point<f32>>, cx: &mut Context<Self>) {
-        if line.is_empty() {
+        if line.is_empty() || self.is_putting() {
             return;
         }
         self.remember(self.marks.clone());
@@ -737,6 +743,9 @@ impl PictureViewer {
     }
 
     fn remove(&mut self, mark: usize, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
         self.close_field(cx);
         let before = self.marks.clone();
         self.remember(before.clone());
@@ -745,6 +754,9 @@ impl PictureViewer {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
         self.close_field(cx);
         if let Some(before) = self.past.pop() {
             self.undone.push(self.marks.clone());
@@ -753,6 +765,9 @@ impl PictureViewer {
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
         self.close_field(cx);
         if let Some(after) = self.undone.pop() {
             self.past.push(self.marks.clone());
@@ -761,6 +776,9 @@ impl PictureViewer {
     }
 
     fn open_field(&mut self, mark: usize, is_new: bool, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
         let (th, lang) = (self.th, self.lang);
         let note = self.marks[mark].note.clone();
         let input = cx.new(|cx| {
@@ -814,7 +832,7 @@ impl PictureViewer {
             lang: self.lang,
             renderer: cx.svg_renderer(),
         };
-        self.leaving = Some(cx.spawn(async move |this, cx| {
+        let drawing = cx.spawn(async move |this, cx| {
             let saved = cx.background_spawn(async move { out.save() }).await;
             let _ = this.update(cx, |this, cx| {
                 this.leaving = None;
@@ -831,7 +849,8 @@ impl PictureViewer {
                     }
                 }
             });
-        }));
+        });
+        self.leaving = Some((way, drawing));
         cx.notify();
     }
 
@@ -869,7 +888,7 @@ impl PictureViewer {
             .child(
                 self.button("viewer-undo")
                     .tooltip(tooltip_view(tr(lang, "Undo", "撤销"), Some("⌘Z"), th))
-                    .when(self.past.is_empty(), |d| d.opacity(0.4))
+                    .when(self.past.is_empty() || self.is_putting(), |d| d.opacity(0.4))
                     .on_click(cx.listener(|this, _, _, cx| this.undo(cx)))
                     .child(svg_icon("icons/undo-2.svg", 14.0, th.muted_fg)),
             )

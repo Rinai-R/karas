@@ -223,6 +223,86 @@ fn notes_go_to_the_session_the_picture_is_from() {
     });
 }
 
+/// As `E2e::input`, but nothing that was begun in the background gets on.
+fn while_it_draws(t: &mut E2e, event: PlatformInput) {
+    t.window(|window, cx| {
+        window.dispatch_event(event, cx);
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+}
+
+fn click_while_it_draws(t: &mut E2e, position: Point<Pixels>) {
+    let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+    while_it_draws(t, PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: None, modifiers }));
+    let down = MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false };
+    while_it_draws(t, PlatformInput::MouseDown(down));
+    while_it_draws(t, PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count: 1 }));
+}
+
+fn press_while_it_draws(t: &mut E2e, keys: &'static str) {
+    for key in keys.split(' ') {
+        let key = Keystroke::parse(key).unwrap();
+        t.window(|window, cx| {
+            window.dispatch_keystroke(key, cx);
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    }
+}
+
+fn kept(t: &mut E2e) -> Vec<String> {
+    t.app(|app, _| {
+        let notes = app.picture_notes.borrow();
+        notes.values().flatten().map(|mark| mark.note.clone()).collect()
+    })
+}
+
+#[test]
+fn no_note_is_lost_while_others_go_into_the_message() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        let at = point(px(500.0), px(330.0));
+        t.click_at(at);
+        note(t, "Larger");
+        let put = t.bounds("viewer-put-notes").center();
+
+        // Closed before they are in the message, they stay with the picture.
+        click_while_it_draws(t, put);
+        press_while_it_draws(t, "escape escape");
+        t.until("the viewer to go", |t| !t.sees("viewer"));
+        t.run(300);
+        assert_eq!((text_of_composer(t).as_str(), chips(t)), ("", 0));
+        assert_eq!(kept(t), ["Larger"]);
+
+        open(t);
+        t.click("viewer-notes");
+        click_while_it_draws(t, put);
+        click_while_it_draws(t, point(px(900.0), px(500.0)));
+        press_while_it_draws(t, "x");
+        assert_eq!(kept(t), ["Larger"], "a mark that would be forgotten");
+        // On the mark itself.
+        click_while_it_draws(t, at - point(px(0.0), px(20.0)));
+        press_while_it_draws(t, "x backspace cmd-z shift-cmd-z");
+        assert_eq!(kept(t), ["Larger"], "a change that would be forgotten");
+        let undo = t.find("viewer-undo").unwrap().center();
+        click_while_it_draws(t, undo);
+        assert_eq!(kept(t), ["Larger"], "an undo that would be forgotten");
+        // It moves all the same.
+        let before = t.find("viewer-picture").unwrap();
+        let pinch = gpui::PinchEvent { position: at, delta: 0.3, ..Default::default() };
+        while_it_draws(t, PlatformInput::Pinch(pinch));
+        assert!(t.find("viewer-picture").unwrap().size.width > before.size.width);
+        assert!(text_of_composer(t).is_empty(), "it was done before all that");
+
+        t.until("the viewer to go", |t| !t.sees("viewer"));
+        t.until("the picture", |t| chips(t) == 1);
+        assert!(text_of_composer(t).ends_with(":\n1. Larger"));
+        assert!(kept(t).is_empty());
+    });
+}
+
 #[test]
 fn notes_from_the_side_chat_go_there_with_the_path() {
     let photo_of = |core: &FakeCore| {

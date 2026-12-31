@@ -166,6 +166,10 @@ impl KarasApp {
         notes: &Notes,
         cx: &mut Context<Self>,
     ) {
+        // Closed meanwhile, it is only still seen going. The marks stay with the picture.
+        if self.viewer.as_ref() != Some(viewer) {
+            return;
+        }
         let desk = viewer.read(cx).desk.clone();
         let panes = &self.sessions.snapshot().panes;
         let is_there = |key: &String| panes.iter().any(|p| p.id == *key && p.ended.is_none());
