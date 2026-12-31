@@ -34,10 +34,34 @@ impl KarasApp {
     pub(super) fn stash_draft(&mut self, cx: &mut Context<Self>) {
         self.dictation = None;
         if let Some(key) = self.composer_key() {
-            let text = self.composer_input.read(cx).text().to_string();
-            let attachments = std::mem::take(&mut self.attachments);
-            self.composer_mem.save_draft(&key, text, attachments);
+            let draft = ComposerDraft {
+                text: self.composer_input.read(cx).text().to_string(),
+                attachments: std::mem::take(&mut self.attachments),
+                notes: std::mem::take(&mut self.notes.here),
+            };
+            self.composer_mem.save_draft(&key, draft);
         }
+    }
+
+    /// What the composer has.
+    pub(super) fn in_composer(&self, cx: &Context<Self>) -> ComposerDraft {
+        ComposerDraft {
+            text: self.composer_input.read(cx).text().to_string(),
+            attachments: self.attachments.clone(),
+            notes: self.notes.here.clone(),
+        }
+    }
+
+    pub(super) fn take_composer(&mut self, cx: &mut Context<Self>) -> ComposerDraft {
+        let draft = self.in_composer(cx);
+        self.fill_composer(ComposerDraft::default(), cx);
+        draft
+    }
+
+    pub(super) fn fill_composer(&mut self, draft: ComposerDraft, cx: &mut Context<Self>) {
+        self.attachments = draft.attachments;
+        self.notes.fill(draft.notes);
+        self.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
     }
 
     /// Writes down what is written but not sent, if it changed. What waits in the queue is kept
@@ -50,6 +74,7 @@ impl KarasApp {
             .keys()
             .chain(self.queue_edits.keys())
             .cloned()
+            .chain(self.notes.leaving_from())
             .chain(self.composer_key())
             .map(|key| {
                 let written = self.written(&key, cx);
@@ -122,9 +147,12 @@ impl KarasApp {
 
     /// Attaches these files, once they are on the machine of the open session.
     pub(super) fn attach_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let key = self.composer_key();
         let client = self.herdr.clone();
-        let address = self.active_pane().filter(|p| p.away.is_empty()).map(|p| p.address.clone());
-        let (key, edited) = (self.composer_key(), self.edited().map(str::to_string));
+        let panes = &self.sessions.snapshot().panes;
+        let pane = panes.iter().find(|p| Some(&p.id) == key.as_ref() && p.away.is_empty());
+        let address = pane.map(|p| p.address.clone());
+        let edited = key.as_ref().and_then(|key| self.queue_edits.get(key)).map(|edit| edit.id.clone());
         cx.spawn(async move |this, cx| {
             let upload = move |local: PathBuf| {
                 let name = local

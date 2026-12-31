@@ -206,7 +206,7 @@ impl KarasApp {
         self.recompute_partition();
         self.leave_gone_session(cx);
         // Kept with the drafts, as what was in the composer is.
-        self.composer_mem.save_draft(pane_id, unsent.text, unsent.attachments);
+        self.composer_mem.save_draft(pane_id, unsent);
         cx.notify();
     }
 }

@@ -11,9 +11,11 @@ use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
 use karas_core::topic_cli::{Runner, agent_name, find_member};
 
 use super::{KarasApp, defer_win};
+use crate::composer_extras::ComposerDraft;
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
 use crate::macos_chrome::open_external_path;
+use crate::picture_viewer::notes::Desk;
 use crate::settings_modal::launchable_agents;
 use crate::topic_view::{
     Candidate, OnTopic, TopicAction, TopicPageProps, render_topic_header, render_topic_page,
@@ -212,7 +214,7 @@ impl KarasApp {
         }
         if let Some(open) = self.topics.open.take() {
             let text = self.topics.input.read(cx).text().to_string();
-            self.composer_mem.save_draft(&draft_key(&open), text, Vec::new());
+            self.composer_mem.save_draft(&draft_key(&open), ComposerDraft::new(text, Vec::new()));
         }
         clear_selection();
         self.sync_terminal(cx);
@@ -503,7 +505,10 @@ impl KarasApp {
             TopicAction::CopyCode(code) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(code));
             }
-            TopicAction::Lightbox(item) => self.open_picture(item, cx),
+            TopicAction::Lightbox(item) => {
+                let Some(id) = self.topics.open.clone() else { return };
+                self.open_picture(item, Desk::Topic(id), cx);
+            }
             TopicAction::FormChange(form, field, value) => {
                 self.openui_form_state.entry(form).or_default().insert(field, value);
             }

@@ -12,7 +12,7 @@ pub(super) fn two_sessions(core: &FakeCore) {
     }
 }
 
-fn add_bot(t: &mut E2e) -> String {
+pub(super) fn add_bot(t: &mut E2e) -> String {
     t.click("sb-new-bot-btn");
     t.click("bot-name");
     t.type_text("Ann");

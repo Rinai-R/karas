@@ -28,14 +28,14 @@ impl KarasApp {
             return;
         }
         self.dictation = None;
-        let attachments = std::mem::take(&mut self.attachments);
-        self.composer_input.update(cx, |input, cx| input.clear(cx));
-        let files = attachments.iter().map(|a| format!("@{}", a.path));
-        let message = std::iter::once(text.clone()).filter(|t| !t.is_empty()).chain(files);
-        let message = message.collect::<Vec<_>>().join("\n");
-        self.starting_bots.insert(bot_id.clone(), message.clone());
+        let draft = ComposerDraft { text, ..self.take_composer(cx) };
         cx.notify();
-        self.launch_bot_session(bot_id, true, message, Starter::User(ComposerDraft { text, attachments }), cx);
+        if !draft.notes.is_empty() {
+            return self.start_bot_with_notes(bot_id, draft, cx);
+        }
+        let message = draft.plain();
+        self.starting_bots.insert(bot_id.clone(), message.clone());
+        self.launch_bot_session(bot_id, true, message, Starter::User(draft), cx);
     }
 
     /// Starts the bot's main session with `task`, or another one of its. In that a worker is at
@@ -76,7 +76,7 @@ impl KarasApp {
                 app.composer_input.update(cx, |input, cx| input.clear(cx));
             }
             let draft = app.composer_mem.take_draft(&key);
-            app.composer_mem.save_draft(&format!("hc:{address}"), draft.text, draft.attachments);
+            app.composer_mem.save_draft(&format!("hc:{address}"), draft);
         };
         let message = task.clone();
         let (cwd, show) = match &starter {
@@ -94,7 +94,7 @@ impl KarasApp {
             if home && started.is_err() {
                 app.starting_bots.remove(&bot_id);
             }
-            let mut draft = match starter {
+            let draft = match starter {
                 Starter::User(draft) if home && started.is_err() => draft,
                 Starter::User(_) => return,
                 Starter::Trigger { run, .. } => {
@@ -102,15 +102,7 @@ impl KarasApp {
                     return app.trigger_landed(&run, landed, cx);
                 }
             };
-            if app.composer_key().as_ref() == Some(&key) {
-                draft.append(app.composer_input.read(cx).text(), &app.attachments);
-                app.attachments = draft.attachments;
-                app.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
-            } else {
-                let since = app.composer_mem.take_draft(&key);
-                draft.append(&since.text, &since.attachments);
-                app.composer_mem.save_draft(&key, draft.text, draft.attachments);
-            }
+            app.put_back_draft(&key, draft, cx);
         };
         let (model, effort) = if home {
             (self.start_model.clone(), self.start_effort.clone())

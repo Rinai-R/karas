@@ -18,7 +18,7 @@ static AT_REST: LazyLock<Child> =
     LazyLock::new(|| Command::new("/bin/cat").stdin(Stdio::piped()).spawn().unwrap());
 
 /// A worker of the bot in `t3` that did something `hours` ago.
-fn worker(t: &mut E2e, title: &str, hours: i64) -> String {
+pub(super) fn worker(t: &mut E2e, title: &str, hours: i64) -> String {
     let address = t.core.add_child("t3", "omp", "gamma");
     // A bot only unfolds for one it has just started, which it isn't anymore below.
     t.until("its row", |t| t.row(&address).is_some());
@@ -29,7 +29,7 @@ fn worker(t: &mut E2e, title: &str, hours: i64) -> String {
     address
 }
 
-fn was_quiet(t: &mut E2e, address: &str, hours: i64) {
+pub(super) fn was_quiet(t: &mut E2e, address: &str, hours: i64) {
     let at = chrono::Utc::now().timestamp_millis() - hours * HOUR;
     t.core.set(address, "created_ms", json!(at));
     t.core.set(address, "status_ms", json!(at));
@@ -44,7 +44,7 @@ fn was_quiet(t: &mut E2e, address: &str, hours: i64) {
 }
 
 /// Looks for quiet ones as if the app had been open for long.
-fn look(t: &mut E2e) {
+pub(super) fn look(t: &mut E2e) {
     t.app(|app, cx| {
         let long = Duration::from_secs(700);
         let wall = chrono::Utc::now().timestamp_millis() - long.as_millis() as i64;
@@ -64,7 +64,7 @@ fn is_archived(address: &str) -> bool {
 }
 
 /// The terminals something was typed into to have the agent leave, or that were ended.
-fn told_to_leave(t: &E2e) -> Vec<Value> {
+pub(super) fn told_to_leave(t: &E2e) -> Vec<Value> {
     let calls = t.core.calls("terminal.keys").into_iter().chain(t.core.calls("terminal.kill"));
     let mut all: Vec<Value> = calls.map(|call| call["terminal"].clone()).collect();
     all.dedup();
@@ -83,7 +83,7 @@ fn menu(t: &mut E2e, address: &str, item: &str) {
 }
 
 /// Archives it by hand and opens it again to read. Returns the id of its record.
-fn archived_and_open(t: &mut E2e, bot: &str, address: &str) -> String {
+pub(super) fn archived_and_open(t: &mut E2e, bot: &str, address: &str) -> String {
     menu(t, address, "sb-ctx-archive");
     let line = format!("sb-archived-{bot}");
     t.until("it in the archive", |t| t.sees(&line) && t.row(address).is_none());

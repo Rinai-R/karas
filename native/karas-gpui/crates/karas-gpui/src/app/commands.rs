@@ -238,8 +238,11 @@ impl KarasApp {
 
     /// Closes what lies on top, if anything does.
     fn close_topmost(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.viewer.take().is_some() {
-            // It gives the keyboard back.
+        if let Some(viewer) = self.viewer.clone() {
+            if !viewer.update(cx, |viewer, cx| viewer.step_back(cx)) {
+                // It gives the keyboard back.
+                self.viewer = None;
+            }
         } else if self.active_modal == ActiveModal::Trigger {
             // It was opened from there.
             self.active_modal = ActiveModal::BotEditor;

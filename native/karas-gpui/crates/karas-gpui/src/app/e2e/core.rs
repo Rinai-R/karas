@@ -35,6 +35,8 @@ struct State {
     unanswered: Option<String>,
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
+    /// Files are really put, and omp has the pictures it was given in its transcript.
+    keeps_files: bool,
     screens: HashMap<String, Screen>,
     /// How often the screen of each terminal was read.
     reads: HashMap<String, usize>,
@@ -66,6 +68,8 @@ struct Screen {
     typed: Vec<u8>,
     /// What came in without counting as typed.
     pasted: Vec<u8>,
+    /// What is in the agent's input, which goes with the next message.
+    input: Vec<u8>,
     focused: bool,
     viewers: Vec<UnixStream>,
     /// The size of each viewer that types, the last active one last. The terminal has that one's.
@@ -200,7 +204,9 @@ impl FakeCore {
         // The first message is what neither is an option nor its value.
         let (mut words, mut task) = (argv.iter().skip(1), None);
         while let Some(word) = words.next() {
-            if word.starts_with('-') {
+            if *word == "--auto-approve" {
+                // It has no value.
+            } else if word.starts_with('-') {
                 words.next();
             } else {
                 task = Some(word.trim().to_string());
@@ -218,11 +224,45 @@ impl FakeCore {
         if text.starts_with('/') {
             return;
         }
-        self.record(address, json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
+        let (before, pictures) = self.take_input(address);
+        let mut content = vec![json!({ "type": "text", "text": format!("{before}{text}") })];
+        content.extend(pictures);
+        self.record(address, json!({ "role": "user", "content": content }));
         // Some agents never say what they do.
         if !self.terminal(address)["status"].is_null() {
             self.set(address, "status", json!({ "state": "working" }));
         }
+    }
+
+    /// What was in the input before a message, as omp writes it down: words, and pictures of which
+    /// only a space is left in the text.
+    fn take_input(&self, address: &str) -> (String, Vec<Value>) {
+        let mut state = self.0.lock();
+        let keeps_files = state.keeps_files;
+        let input = state.screens.get_mut(address).map(|screen| std::mem::take(&mut screen.input));
+        let input = String::from_utf8(input.filter(|_| keeps_files).unwrap_or_default()).unwrap();
+        let (mut words, mut pictures) = (String::new(), Vec::new());
+        for part in input.split("\x1b[200~").flat_map(|part| part.split("\x1b[201~")) {
+            let file = part.strip_prefix('\'').and_then(|part| part.strip_suffix('\''));
+            match file.and_then(|file| fs::read(file).ok()) {
+                Some(bytes) => {
+                    let kind = if bytes.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
+                    pictures.push(json!({ "type": "image", "mimeType": kind, "data": BASE64.encode(bytes) }));
+                    words.push(' ');
+                }
+                None => words += part,
+            }
+        }
+        (words, pictures)
+    }
+
+    pub fn keep_files(&self) {
+        self.0.lock().keeps_files = true;
+    }
+
+    /// Something was typed in the terminal and not sent.
+    pub fn leave_in_input(&self, address: &str, words: &str) {
+        self.0.lock().screens.get_mut(address).unwrap().input.extend_from_slice(words.as_bytes());
     }
 
     /// The agent answers and is done.
@@ -585,7 +625,10 @@ impl FakeCore {
                         screen.typed.extend_from_slice(&frame.payload);
                         screen.touch(viewer, None);
                     }
-                    FRAME_AUTOMATIC_INPUT => screen.pasted.extend_from_slice(&frame.payload),
+                    FRAME_AUTOMATIC_INPUT => {
+                        screen.pasted.extend_from_slice(&frame.payload);
+                        screen.input.extend_from_slice(&frame.payload);
+                    }
                     FRAME_FOCUS => {
                         screen.focused = frame.payload == [1];
                         if screen.focused {
@@ -714,6 +757,12 @@ impl FakeCore {
                 json!({})
             }
             "terminal.read" => json!({ "text": self.terminal(&address)["screen"] }),
+            "terminal.put" if self.0.lock().keeps_files => {
+                let file = self.0.lock().home.join("uploads").join(params["name"].as_str().unwrap());
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(&file, BASE64.decode(params["data"].as_str().unwrap()).unwrap()).unwrap();
+                json!({ "path": file })
+            }
             "terminal.put" => json!({ "path": format!("/uploads/{}", params["name"].as_str().unwrap()) }),
             "doc.get" => {
                 let state = self.0.lock();

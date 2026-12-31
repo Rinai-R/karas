@@ -197,8 +197,11 @@ pub enum Thumb {
     Ready(CachedImage),
 }
 
+/// Which picture, where it is, and how high the thumbnail is shown.
+type ThumbKey = (String, String, u32);
+
 struct ThumbJob {
-    key: (String, String),
+    key: ThumbKey,
     img_ref: Arc<str>,
     cwd: String,
 }
@@ -206,7 +209,7 @@ struct ThumbJob {
 #[derive(Default)]
 struct Thumbs {
     /// With when each was asked for, counted up.
-    made: HashMap<(String, String), (u64, Thumb)>,
+    made: HashMap<ThumbKey, (u64, Thumb)>,
     asked: u64,
     waiting: Vec<ThumbJob>,
     threads: usize,
@@ -214,19 +217,19 @@ struct Thumbs {
 
 static THUMBS: LazyLock<Mutex<Thumbs>> = LazyLock::new(Default::default);
 
-fn thumb_key(img_ref: &str, cwd: &str) -> (String, String) {
-    (short_key(img_ref), cwd.to_string())
+fn thumb_key(img_ref: &str, cwd: &str, height: f32) -> ThumbKey {
+    (short_key(img_ref), cwd.to_string(), height as u32)
 }
 
 /// The thumbnail of a picture, once it was asked for.
-pub fn thumb(img_ref: &str, cwd: &str) -> Option<Thumb> {
-    THUMBS.lock().made.get(&thumb_key(img_ref, cwd)).map(|(_, thumb)| thumb.clone())
+pub fn thumb(img_ref: &str, cwd: &str, height: f32) -> Option<Thumb> {
+    THUMBS.lock().made.get(&thumb_key(img_ref, cwd, height)).map(|(_, thumb)| thumb.clone())
 }
 
 /// Has a thumbnail made in the background. Returns the one that made way for it, if any, for the
 /// window to forget.
-pub fn ask_for_thumb(img_ref: &Arc<str>, cwd: &str) -> Option<Arc<RenderImage>> {
-    let key = thumb_key(img_ref, cwd);
+pub fn ask_for_thumb(img_ref: &Arc<str>, cwd: &str, height: f32) -> Option<Arc<RenderImage>> {
+    let key = thumb_key(img_ref, cwd, height);
     let mut thumbs = THUMBS.lock();
     if thumbs.made.contains_key(&key) {
         return None;
@@ -248,6 +251,12 @@ pub fn ask_for_thumb(img_ref: &Arc<str>, cwd: &str) -> Option<Arc<RenderImage>> 
     }
 }
 
+/// Has a thumbnail made anew the next time: its file is there only now.
+pub fn forget_thumb(path: &str) {
+    let name = short_key(path);
+    THUMBS.lock().made.retain(|(known, ..), _| *known != name);
+}
+
 fn make_thumbs() {
     loop {
         let job = {
@@ -259,14 +268,14 @@ fn make_thumbs() {
             };
             job
         };
-        let made = make_thumb(&job.img_ref, &job.cwd).map_or(Thumb::Missing, Thumb::Ready);
+        let made = make_thumb(&job.img_ref, &job.cwd, job.key.2 as f32).map_or(Thumb::Missing, Thumb::Ready);
         if let Some((_, thumb)) = THUMBS.lock().made.get_mut(&job.key) {
             *thumb = made;
         }
     }
 }
 
-fn make_thumb(img_ref: &str, cwd: &str) -> Option<CachedImage> {
+fn make_thumb(img_ref: &str, cwd: &str, shown: f32) -> Option<CachedImage> {
     let bytes = match img_ref.starts_with("data:") {
         true => decode_data_url(img_ref)?,
         false => std::fs::read(file_of(img_ref, cwd)?).ok()?,
@@ -275,7 +284,7 @@ fn make_thumb(img_ref: &str, cwd: &str) -> Option<CachedImage> {
     let (width, height) = (picture.width(), picture.height());
     // Sharp on a Retina screen, also when it fills its box and is cut off.
     let aspect = width as f32 / height.max(1) as f32;
-    let high = THUMB_HEIGHT * 2.0;
+    let high = shown * 2.0;
     let wide = high * aspect.clamp(*THUMB_ASPECTS.start(), *THUMB_ASPECTS.end());
     let scale = (wide / width as f32).max(high / height as f32);
     let small = if scale < 1.0 {

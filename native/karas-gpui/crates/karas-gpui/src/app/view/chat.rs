@@ -23,6 +23,7 @@ use crate::chat_view::{
 use crate::mark::Key;
 use crate::motion::FOLD;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
+use crate::picture_viewer::notes::Desk;
 use crate::side_chat::quote_block;
 
 impl KarasApp {
@@ -213,6 +214,10 @@ impl KarasApp {
                             });
                         })
                     },
+                    on_notes: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |act| defer_app(&acx, &e, move |a, cx| a.act_on_notes(act, cx)))
+                    },
                     on_toggle_model_menu: cb_app(|a, cx| {
                         a.model_menu_open = !a.model_menu_open;
                         a.effort_menu_open = false;
@@ -272,7 +277,9 @@ impl KarasApp {
                     on_open_lightbox: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |item| {
-                            defer_app(&acx, &e, move |a, cx| a.open_picture(item, cx));
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.open_picture(item, Desk::Composer(a.composer_key()), cx);
+                            });
                         })
                     },
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),
@@ -545,6 +552,9 @@ impl KarasApp {
                         .filter(|p| p.ended.is_some())
                         .map(|p| self.unsent_words(&p.id, cx)),
                     attachments: &self.attachments,
+                    notes: &self.notes.here,
+                    removed_notes: self.notes.removed_here(),
+                    noted: &self.notes.sent,
                     cb,
                 });
                 // There the composer isn't shown, but has the focus, which shortcuts go by.

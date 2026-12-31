@@ -893,9 +893,10 @@ impl Inner {
         let message = message.message(Some(&pane));
         let shown = message.shown();
         let _ = self.events.send(Event::Went { address: address.to_string(), shown: shown.clone() });
+        // The conversation has a review without its tag.
+        let told = Review::told(&shown, |around| around.trim().to_string()).map(|(_, text)| text);
         Ok(match message.send(client, address) {
-            // The conversation has a review without its tag.
-            (Ok(turn), _) => Trip::Arrived(turn, Review::read(&shown).map_or(shown, |review| review.plain())),
+            (Ok(turn), _) => Trip::Arrived(turn, told.unwrap_or(shown)),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
     }

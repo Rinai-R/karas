@@ -86,10 +86,11 @@ impl KarasApp {
     fn has_unsent(&self, pane: &HerdrPane, cx: &Context<Self>) -> Option<Trouble> {
         let id = &pane.id;
         let in_composer = self.active_pane_id.as_ref() == Some(id)
-            && !(self.composer_input.read(cx).text().trim().is_empty() && self.attachments.is_empty());
+            && !self.in_composer(cx).is_empty();
         let written = in_composer
             || self.composer_mem.draft_pane_ids().contains(id)
             || self.queue_edits.contains_key(id)
+            || self.notes.is_leaving(id)
             || self.reviews.has_unsent(id)
             || self.side_quotes.contains_key(id)
             || self.side_pending.contains_key(id);
@@ -364,8 +365,8 @@ impl KarasApp {
     fn move_draft(&mut self, from: &str, to: &str) {
         let mut draft = self.composer_mem.take_draft(from);
         let later = self.composer_mem.take_draft(to);
-        draft.append(&later.text, &later.attachments);
-        self.composer_mem.save_draft(to, draft.text, draft.attachments);
+        draft.append_draft(later);
+        self.composer_mem.save_draft(to, draft);
     }
 
     /// Whose the archived session that is open is.
@@ -400,7 +401,7 @@ impl KarasApp {
         let client = self.herdr.clone().filter(|_| !self.archive.waking.contains_key(&record));
         let Some(client) = client else {
             if !draft.is_empty() {
-                self.put_back(&away, draft.text, draft.attachments, Origin::Composer, cx);
+                self.put_back_draft(&away, draft, cx);
             }
             if self.herdr.is_none() {
                 let offline = super::launch::OFFLINE;
@@ -408,9 +409,13 @@ impl KarasApp {
             }
             return;
         };
-        self.archive.waking.insert(record.clone(), draft.text.clone());
+        let shown = match draft.notes.is_empty() {
+            true => draft.text.clone(),
+            false => self.shown_with_notes(&draft).1,
+        };
+        self.archive.waking.insert(record.clone(), shown);
         // On disk as well until it is on its way.
-        self.composer_mem.save_draft(&waking_key(&record), draft.text, draft.attachments);
+        self.composer_mem.save_draft(&waking_key(&record), draft);
         self.status_banner = None;
         cx.notify();
         let owner = self.workspace.sessions.iter().find(|s| s.id == record).map(|s| s.owner.clone());
@@ -426,7 +431,7 @@ impl KarasApp {
                     Ok(pane) => pane,
                     Err(err) => {
                         if !told.is_empty() {
-                            app.put_back(&away, told.text, told.attachments, Origin::Composer, cx);
+                            app.put_back_draft(&away, told, cx);
                         }
                         let failed = tr(app.lang, "It stays archived", "没能唤醒，仍在归档里");
                         return app.show_error(failed, &err, cx);
@@ -441,7 +446,9 @@ impl KarasApp {
                     false => app.move_draft(&away, &id),
                 }
                 app.sessions_changed(cx);
-                if !told.is_empty() {
+                if !told.notes.is_empty() {
+                    app.send_notes(&id, told, None, cx);
+                } else if !told.is_empty() {
                     app.send_message(&address, told.text, told.attachments, Origin::Composer, cx);
                 }
                 cx.notify();

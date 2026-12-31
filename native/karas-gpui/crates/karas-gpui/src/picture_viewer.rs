@@ -2,28 +2,35 @@
 //!
 //! It is shown from the raster the conversation has. Once it rests, the part that is seen is drawn
 //! anew for the size it has then, off the main thread, and laid over that.
+//!
+//! In a mode of its own a click or a drag puts a note on it, see [`notes`].
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use gpui::{
-    App, Bounds, ContentMask, Context, CursorStyle, DismissEvent, DispatchPhase, EventEmitter,
-    FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PinchEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, Size,
-    SvgRenderer, Task, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ContentMask, Context, CursorStyle, DismissEvent, DispatchPhase, Entity,
+    EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent,
+    Size, SvgRenderer, Task, Window, canvas, div, point, prelude::*, px, size,
 };
 use image::{Frame, GenericImageView, ImageBuffer, Rgba, RgbaImage, imageops};
 use karas_core::i18n::{Lang, tr};
 use smallvec::SmallVec;
 
 use crate::command::{Command, Run};
-use crate::components::{floating, svg_icon};
+use crate::components::{InputEvent, InputRedo, InputUndo, KarasTextInput, floating, svg_icon};
 use crate::macos_chrome::open_external_path;
 use crate::mark::Key;
 use crate::motion::{ease_out_expo, modal_backdrop_fade, tooltip_view};
 use crate::rich_media::{LightboxItem, rasterize_svg_cached, resolve_svg_theme_vars};
 use crate::theme::{KarasTheme, with_alpha};
+use notes::{Desk, Mark, Marked, Notes, Outgoing, Shape};
+use noting::{Over, over_picture};
+
+pub mod notes;
+pub mod noting;
 
 /// Between the picture and the edges of the window while all of it is seen, and what the controls
 /// need above it.
@@ -39,6 +46,8 @@ const SETTLE: Duration = Duration::from_millis(120);
 const MOST_PIXELS: f32 = 16.0 * 1024.0 * 1024.0;
 /// GPUI draws no SVG larger than this.
 const LONGEST: f32 = 8192.0;
+/// Points of a drawn line that are closer look the same.
+const APART: f32 = 2.5;
 
 /// Where the picture is in the window: its top left corner, and how large one of its points is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,6 +75,8 @@ impl Anchor {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Room {
     window: Size<f32>,
+    /// What isn't for the picture at the left and the right.
+    sides: (f32, f32),
     picture: Size<f32>,
     /// At which it can be read or has a pixel for each of its own.
     actual: f32,
@@ -73,7 +84,8 @@ struct Room {
 
 impl Room {
     fn fit_scale(&self) -> f32 {
-        let wide = (self.window.width - 2.0 * MARGIN).max(1.0) / self.picture.width;
+        let (left, right) = self.sides;
+        let wide = (self.window.width - left - right).max(1.0) / self.picture.width;
         let high = (self.window.height - TOP - MARGIN).max(1.0) / self.picture.height;
         // A small one isn't blown up.
         wide.min(high).min(1.0)
@@ -93,7 +105,8 @@ impl Room {
             if spare >= 0.0 { start + spare / 2.0 } else { at.clamp(start + spare, start) }
         };
         let (wide, high) = (self.picture.width * scale, self.picture.height * scale);
-        let x = along(view.at.x, wide, MARGIN, self.window.width - MARGIN);
+        let (left, right) = self.sides;
+        let x = along(view.at.x, wide, left, self.window.width - right);
         let y = along(view.at.y, high, TOP, self.window.height - MARGIN);
         View { scale, at: point(x, y) }
     }
@@ -259,6 +272,35 @@ struct Press {
     moved: bool,
 }
 
+/// The note of a mark is being written.
+struct Field {
+    mark: usize,
+    input: Entity<KarasTextInput>,
+    /// All of them as they were, if the mark isn't new.
+    before: Option<Vec<Mark>>,
+    /// It is in the list, as there is no room beside the mark.
+    is_listed: bool,
+    _heard: gpui::Subscription,
+}
+
+/// What becomes of the notes.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Copy,
+    Put,
+}
+
+/// What is known of a picture when it is opened.
+#[derive(Default)]
+pub struct Opened {
+    pub id: Option<String>,
+    pub marks: Vec<Mark>,
+    pub first: usize,
+    /// It takes notes from the start.
+    pub is_noting: bool,
+    pub is_unfolded: bool,
+}
+
 pub struct PictureViewer {
     item: LightboxItem,
     th: KarasTheme,
@@ -280,18 +322,55 @@ pub struct PictureViewer {
     /// The first click of a double click may have opened it.
     was_pressed: bool,
     focus: FocusHandle,
+
+    /// Where it was opened from.
+    pub desk: Desk,
+    /// It takes notes now.
+    is_noting: bool,
+    marks: Vec<Mark>,
+    /// How many notes are before these in the message.
+    first: usize,
+    /// What the picture is known by, once that is needed.
+    id: Option<String>,
+    /// How they were before each change, and what was undone.
+    past: Vec<Vec<Mark>>,
+    undone: Vec<Vec<Mark>>,
+    field: Option<Field>,
+    over: Option<Over>,
+    /// All notes are listed at the right, and not only their numbers.
+    is_unfolded: bool,
+    /// What is being drawn, in the points of the picture.
+    line: Vec<Point<f32>>,
+    /// The picture that goes out is being made.
+    leaving: Option<(Way, Task<()>)>,
+    said: Option<&'static str>,
 }
 
 impl EventEmitter<DismissEvent> for PictureViewer {}
 
+impl EventEmitter<Marked> for PictureViewer {}
+
+/// Notes that are to be put into the message at its desk.
+impl EventEmitter<Notes> for PictureViewer {}
+
 impl Focusable for PictureViewer {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.field.as_ref().map_or_else(|| self.focus.clone(), |field| field.input.focus_handle(cx))
     }
 }
 
 impl PictureViewer {
-    pub fn new(item: LightboxItem, th: KarasTheme, lang: Lang, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        item: LightboxItem,
+        desk: Desk,
+        opened: Opened,
+        th: KarasTheme,
+        lang: Lang,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let Opened { id, marks, first, is_noting, is_unfolded } = opened;
+        // A copy of a diagram may have the colours of another theme.
+        let is_stale = is_noting && item.drawing.is_some();
         cx.on_release(|this, cx| {
             if let Some(drawn) = this.drawn.take() {
                 cx.drop_image(drawn.image, None);
@@ -303,7 +382,7 @@ impl PictureViewer {
             item,
             th,
             lang,
-            is_stale: false,
+            is_stale,
             drawn: None,
             drawing: None,
             window: Size::default(),
@@ -314,12 +393,28 @@ impl PictureViewer {
             press: None,
             was_pressed: false,
             focus: cx.focus_handle(),
+            desk,
+            is_noting,
+            marks,
+            first,
+            id,
+            past: Vec::new(),
+            undone: Vec::new(),
+            field: None,
+            over: None,
+            is_unfolded,
+            line: Vec::new(),
+            leaving: None,
+            said: None,
         }
     }
 
     pub fn set_look(&mut self, th: KarasTheme, lang: Lang, cx: &mut Context<Self>) {
         let is_other = (self.th.id, self.th.dark) != (th.id, th.dark);
         (self.th, self.lang) = (th, lang);
+        if is_other && let Some(field) = &self.field {
+            field.input.update(cx, |input, _| input.apply_theme(&th));
+        }
         if is_other && self.item.drawing.is_some() {
             self.is_stale = true;
             self.draw_in(Duration::ZERO, cx);
@@ -331,6 +426,7 @@ impl PictureViewer {
         let actual = if self.item.drawing.is_some() { 0.5 } else { 1.0 / self.pixels_per_point };
         Room {
             window: self.window.map(f32::from),
+            sides: self.sides(),
             picture: size(self.item.width.max(1) as f32, self.item.height.max(1) as f32),
             actual,
         }
@@ -408,7 +504,8 @@ impl PictureViewer {
     }
 
     fn step(&mut self, by: f32, cx: &mut Context<Self>) {
-        let middle = point(self.window.width / 2.0, self.window.height / 2.0);
+        let (left, right) = self.sides();
+        let middle = point((self.window.width + px(left - right)) / 2.0, self.window.height / 2.0);
         self.zoom(self.view, self.view.scale * by, middle, Self::glide, cx);
     }
 
@@ -493,6 +590,22 @@ impl PictureViewer {
         self.was_pressed = true;
         let from = self.shown();
         self.go(from, cx);
+        if self.is_noting {
+            self.over = None;
+            let hit = self.mark_at(down.position);
+            // While a note is written, the first click only ends that, or goes on to another.
+            if let Some(written) = self.field.as_ref().map(|field| field.mark) {
+                self.close_field(cx);
+                if let Some(other) = hit.filter(|hit| *hit != written) {
+                    self.open_field(other, false, cx);
+                }
+                return;
+            }
+            if !self.place(from).contains(&down.position) {
+                return;
+            }
+            self.line = vec![self.within(down.position)];
+        }
         self.press = Some(Press { at: down.position, from, clicks: down.click_count, moved: false });
     }
 
@@ -505,7 +618,14 @@ impl PictureViewer {
         }
         let by = (to.position - press.at).map(f32::from);
         press.moved |= by.x.hypot(by.y) > 3.0;
-        if press.moved {
+        if self.is_noting {
+            let at = self.within(to.position);
+            let by = at - self.line.last().copied().unwrap_or(at);
+            if by.x.hypot(by.y) * self.view.scale >= APART {
+                self.line.push(at);
+                cx.notify();
+            }
+        } else if press.moved {
             let from = press.from;
             self.go(self.panned(from, by), cx);
         }
@@ -514,6 +634,17 @@ impl PictureViewer {
     fn on_release(&mut self, up: &MouseUpEvent, cx: &mut Context<Self>) {
         let Some(press) = self.press.take() else { return };
         cx.notify();
+        if self.is_noting {
+            let mut line = std::mem::take(&mut self.line);
+            if !press.moved {
+                line.truncate(1);
+            }
+            match self.mark_at(up.position).filter(|_| line.len() == 1) {
+                Some(mark) => self.open_field(mark, false, cx),
+                None => self.add(line, cx),
+            }
+            return;
+        }
         if press.moved {
             return;
         }
@@ -559,7 +690,8 @@ impl PictureViewer {
 
     fn on_key(&mut self, down: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let held = &down.keystroke.modifiers;
-        if held.platform || held.control || held.alt {
+        // What is typed is for the note.
+        if held.platform || held.control || held.alt || self.field.is_some() {
             return;
         }
         let mut pan = |x: f32, y: f32| {
@@ -588,27 +720,236 @@ impl PictureViewer {
         }
     }
 
+    /// Leaves the note that is written, or else the taking of notes. `false` if it does neither.
+    pub fn step_back(&mut self, cx: &mut Context<Self>) -> bool {
+        let had_field = self.field.is_some();
+        let steps_back = self.close_field(cx) || self.is_noting;
+        if steps_back && !had_field {
+            self.set_noting(false, cx);
+        }
+        steps_back
+    }
+
+    /// The place in the picture that is nearest to one in the window.
+    fn within(&self, at: Point<Pixels>) -> Point<f32> {
+        let along = |at: f32, start: f32, long: u32| ((at - start) / self.view.scale).clamp(0.0, long as f32);
+        let (at, view) = (at.map(f32::from), self.view);
+        point(along(at.x, view.at.x, self.item.width), along(at.y, view.at.y, self.item.height))
+    }
+
+    /// The marks where they are in the window.
+    fn shapes(&self) -> Vec<Shape> {
+        let view = self.shown();
+        let picture = self.place(view).map(f32::from);
+        self.marks.iter().map(|mark| Shape::new(mark, view, picture, 1.0)).collect()
+    }
+
+    fn mark_at(&self, at: Point<Pixels>) -> Option<usize> {
+        self.shapes().iter().rposition(|shape| shape.is_at(at.map(f32::from)))
+    }
+
+    fn set_marks(&mut self, marks: Vec<Mark>, cx: &mut Context<Self>) {
+        self.marks = marks;
+        (self.said, self.over) = (None, None);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn keep(&mut self, cx: &mut Context<Self>) {
+        self.id.get_or_insert_with(|| notes::id_of(&self.item));
+        cx.emit(Marked);
+    }
+
+    pub fn item(&self) -> &LightboxItem {
+        &self.item
+    }
+
+    pub fn id(&self) -> &str {
+        self.id.as_deref().unwrap_or_default()
+    }
+
+    pub fn marks(&self) -> &[Mark] {
+        &self.marks
+    }
+
+    pub fn is_done_noting(&self) -> bool {
+        self.is_noting && !self.marks.is_empty()
+    }
+
+    /// The notes before these in the message are as many now.
+    pub fn count_from(&mut self, first: usize, cx: &mut Context<Self>) {
+        if self.first != first {
+            self.first = first;
+            cx.notify();
+        }
+    }
+
+    fn remember(&mut self, before: Vec<Mark>) {
+        self.past.push(before);
+        self.undone.clear();
+    }
+
+    /// They are on their way into the message and forgotten then, so none may change until that is
+    /// done, or the change would be lost.
+    fn is_putting(&self) -> bool {
+        matches!(self.leaving, Some((Way::Put, _)))
+    }
+
+    fn add(&mut self, line: Vec<Point<f32>>, cx: &mut Context<Self>) {
+        if line.is_empty() || self.is_putting() {
+            return;
+        }
+        self.remember(self.marks.clone());
+        let mark = Mark { line, note: String::new() };
+        self.set_marks([self.marks.as_slice(), &[mark]].concat(), cx);
+        self.open_field(self.marks.len() - 1, true, cx);
+    }
+
+    fn remove(&mut self, mark: usize, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
+        self.close_field(cx);
+        let before = self.marks.clone();
+        self.remember(before.clone());
+        let others = before.into_iter().enumerate().filter(|(at, _)| *at != mark);
+        self.set_marks(others.map(|(_, mark)| mark).collect(), cx);
+    }
+
+    fn undo(&mut self, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
+        self.close_field(cx);
+        if let Some(before) = self.past.pop() {
+            self.undone.push(self.marks.clone());
+            self.set_marks(before, cx);
+        }
+    }
+
+    fn redo(&mut self, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
+        self.close_field(cx);
+        if let Some(after) = self.undone.pop() {
+            self.past.push(self.marks.clone());
+            self.set_marks(after, cx);
+        }
+    }
+
+    fn open_field(&mut self, mark: usize, is_new: bool, cx: &mut Context<Self>) {
+        if self.is_putting() {
+            return;
+        }
+        let (th, lang) = (self.th, self.lang);
+        let note = self.marks[mark].note.clone();
+        let input = cx.new(|cx| {
+            let ask = tr(lang, "What should change here?", "这里要怎么改？");
+            let mut input = KarasTextInput::new(cx, ask, true, true);
+            input.max_visible_lines = Some(4);
+            input.apply_theme(&th);
+            input.set_text(note, cx);
+            input
+        });
+        let heard = cx.subscribe(&input, |this, input, event, cx| match event {
+            InputEvent::Changed(_) => {
+                // At once, so that nothing that closes it loses any.
+                if let Some(mark) = this.field.as_ref().map(|field| field.mark) {
+                    this.marks[mark].note = input.read(cx).text().to_string();
+                    this.said = None;
+                    this.keep(cx);
+                }
+            }
+            InputEvent::Submitted(_) => {
+                this.close_field(cx);
+            }
+            InputEvent::NothingToUndo => this.undo(cx),
+            _ => {}
+        });
+        let before = (!is_new).then(|| self.marks.clone());
+        self.field = Some(Field { mark, input, before, is_listed: false, _heard: heard });
+        cx.notify();
+    }
+
+    /// Ends writing a note, if one is written. What it says stays.
+    fn close_field(&mut self, cx: &mut Context<Self>) -> bool {
+        let old = self.room();
+        let Some(field) = self.field.take() else { return false };
+        self.settle(old, cx);
+        if let Some(before) = field.before.filter(|before| *before != self.marks) {
+            self.remember(before);
+        }
+        cx.notify();
+        true
+    }
+
+    /// Makes the picture that goes out, and then does with it what was asked.
+    fn hand_out(&mut self, way: Way, cx: &mut Context<Self>) {
+        self.close_field(cx);
+        if self.marks.is_empty() || self.leaving.is_some() {
+            return;
+        }
+        let out = Outgoing {
+            item: self.item.clone(),
+            marks: self.marks.clone(),
+            first: self.first,
+            th: self.th,
+            lang: self.lang,
+            renderer: cx.svg_renderer(),
+        };
+        let drawing = cx.spawn(async move |this, cx| {
+            let saved = cx.background_spawn(async move { out.save() }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.leaving = None;
+                let lang = this.lang;
+                match (saved, way) {
+                    (Some((notes, picture)), Way::Copy) => {
+                        notes::copy(notes, &picture, cx);
+                        this.say(tr(lang, "Copied", "已复制"), cx);
+                    }
+                    (Some((notes, _)), Way::Put) => cx.emit(notes),
+                    (None, _) => {
+                        let failed = tr(lang, "The picture could not be made. Your marks are still here.", "图片没能生成，标注都还在。");
+                        this.say(failed, cx);
+                    }
+                }
+            });
+        });
+        self.leaving = Some((way, drawing));
+        cx.notify();
+    }
+
+    pub fn say(&mut self, what: &'static str, cx: &mut Context<Self>) {
+        self.said = Some(what);
+        cx.notify();
+    }
+
+    /// They are in a message now.
+    pub fn forget(&mut self, cx: &mut Context<Self>) {
+        (self.past, self.undone) = Default::default();
+        self.set_marks(Vec::new(), cx);
+    }
+
+    fn button(&self, id: &'static str) -> gpui::Stateful<gpui::Div> {
+        let th = self.th;
+        bare_button(id)
+            .text_color(th.muted_fg)
+            .hover(move |s| s.bg(with_alpha(th.fg, 0.10)).text_color(th.fg))
+    }
+
     fn controls(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (th, lang) = (self.th, self.lang);
-        let button = move |id: &'static str, tip: &'static str, key: Option<&'static str>| {
-            div()
-                .key(id)
-                .h(px(26.0))
-                .min_w(px(26.0))
-                .rounded(px(6.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor(CursorStyle::PointingHand)
-                .text_size(px(12.0))
-                .text_color(th.muted_fg)
-                .hover(move |s| s.bg(with_alpha(th.fg, 0.10)).text_color(th.fg))
-                .active(|s| s.opacity(0.68))
-                .tooltip(tooltip_view(tip, key, th))
+        let button = |id: &'static str, tip: &'static str, key: Option<&'static str>| {
+            self.button(id).tooltip(tooltip_view(tip, key, th))
         };
         let icon = |path: &'static str| svg_icon(path, 14.0, th.muted_fg);
+        let notes = match self.marks.len() {
+            0 => tr(lang, "Notes", "批注").to_string(),
+            count => format!("{} {count}", tr(lang, "Notes", "批注")),
+        };
         let percent = 100.0 * self.view.scale / self.room().fit_scale();
-        floating(div(), 9.0, th)
+        over_picture(div(), 9.0, th)
             .key("viewer-controls")
             .absolute()
             .top(px(12.0))
@@ -618,6 +959,15 @@ impl PictureViewer {
             .flex()
             .items_center()
             .gap(px(1.0))
+            .child(
+                button("viewer-notes", tr(lang, "Mark it up for the agent", "标注给智能体看"), None)
+                    .px(px(8.0))
+                    .gap(px(5.0))
+                    .when(self.is_noting, |d| d.bg(th.selected).text_color(th.fg))
+                    .on_click(cx.listener(|this, _, _, cx| this.set_noting(!this.is_noting, cx)))
+                    .child(svg_icon("icons/pencil.svg", 12.5, if self.is_noting { th.fg } else { th.muted_fg }))
+                    .child(notes),
+            )
             .child(
                 button("viewer-out", tr(lang, "Zoom out", "缩小"), Some("−"))
                     .when(self.is_fitted(), |d| d.opacity(0.4))
@@ -650,6 +1000,21 @@ impl PictureViewer {
                     .child(icon("icons/x.svg")),
             )
     }
+}
+
+fn bare_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
+    div()
+        .key(id)
+        .h(px(26.0))
+        .min_w(px(26.0))
+        .flex_shrink_0()
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor(CursorStyle::PointingHand)
+        .text_size(px(12.0))
+        .active(|s| s.opacity(0.68))
 }
 
 /// Paints the whole picture where nothing better was drawn, and that where it was.
@@ -686,6 +1051,9 @@ fn paint(
 impl Render for PictureViewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_window(window, cx);
+        if self.field.is_some() {
+            self.give_field_room(&self.shapes(), cx);
+        }
         let th = self.th;
         let view = self.shown();
         if self.glide.is_some_and(|(_, since)| since.elapsed() >= GLIDE) {
@@ -707,15 +1075,31 @@ impl Render for PictureViewer {
             };
             (image.clone(), at)
         });
-        let whole = self.whole.clone();
+        let (whole, first) = (self.whole.clone(), self.first);
         let is_held = self.press.is_some();
-        let grabs = is_held && !self.is_fitted();
+        let grabs = is_held && !self.is_fitted() && !self.is_noting;
+        let shapes = if self.is_noting { self.shapes() } else { Vec::new() };
+        let field = self.field_view(&shapes, cx);
+        let words = self.words_view(&shapes);
+        let notes = self.notes_view(cx);
+        let has_bar = self.is_noting && !self.is_listed();
+        let lit: Vec<_> = (0..shapes.len()).map(|mark| self.is_lit(mark)).collect();
+        let line: Vec<_> =
+            self.line.iter().map(|at| view.at + at.map(|along| along * view.scale)).collect();
         // Beside the picture too, and outside of the window.
         let this = cx.entity();
         let picture = canvas(
             |_, _, _| {},
-            move |_, (), window, _| {
+            move |_, (), window, cx| {
                 paint(&whole, place, drawn, window);
+                // What is talked about is above the others.
+                let marks = || shapes.iter().zip(&lit).zip(first + 1..);
+                for is_lit in [false, true] {
+                    marks().filter(|((_, lit), _)| **lit == is_lit).for_each(|((shape, _), number)| {
+                        shape.paint(number, is_lit, window, cx);
+                    });
+                }
+                notes::paint_line(&line, 1.0, window);
                 if !is_held {
                     return;
                 }
@@ -744,19 +1128,39 @@ impl Render for PictureViewer {
             .h(place.size.height)
             // One as light or dark as what is behind it would have no end.
             .when(self.item.drawing.is_none(), |d| d.border_1().border_color(with_alpha(th.fg, 0.10)))
-            .when(!self.is_fitted(), |d| d.cursor(CursorStyle::OpenHand));
+            .when(!self.is_fitted(), |d| d.cursor(CursorStyle::OpenHand))
+            .when(self.is_noting, |d| {
+                d.cursor(if self.over.is_some() { CursorStyle::PointingHand } else { CursorStyle::Crosshair })
+                    .on_mouse_move(cx.listener(|this, to: &MouseMoveEvent, _, cx| this.hover_picture(to.position, cx)))
+                    .on_hover(cx.listener(|this, is_over: &bool, _, cx| {
+                        // It may be on a number at the right by now.
+                        if !is_over && this.over.is_some_and(|over| over.row.is_none()) {
+                            this.hover(None, cx);
+                        }
+                    }))
+            });
         // Nothing shines through, which would look like dirt around a drawing.
         let ground = with_alpha(th.code_bg, 1.0);
+        // The bar needs more than a name: from the buttons of the window to the controls.
+        let is_wide = self.window.width > px(1180.0);
+        let (left, right) = match has_bar {
+            false if self.is_listed() => (84.0, self.sides().1),
+            false => (240.0, 240.0),
+            true if is_wide => (330.0, 330.0),
+            true => (84.0, 330.0),
+        };
         let title = div()
             .absolute()
             .top(px(12.0))
-            .left(px(240.0))
-            .right(px(240.0))
-            .h(px(30.0))
+            .left(px(left))
+            .right(px(right))
+            // As high as the controls beside it.
+            .h(px(if has_bar { 32.0 } else { 30.0 }))
             .flex()
             .items_center()
             .justify_center()
-            .child(
+            .when(has_bar, |d| d.child(self.notes_bar(cx)))
+            .when(!has_bar, |d| d.child(
                 div()
                     .px(px(10.0))
                     .py(px(4.0))
@@ -766,9 +1170,10 @@ impl Render for PictureViewer {
                     .text_color(th.muted_fg)
                     .truncate()
                     .child(self.item.title.clone()),
-            );
+            ));
         let viewer = div()
             .key("viewer")
+            .key_context("KarasPicture")
             .track_focus(&self.focus)
             .absolute()
             .inset_0()
@@ -776,11 +1181,18 @@ impl Render for PictureViewer {
             .bg(ground)
             .on_key_down(cx.listener(Self::on_key))
             .on_action(cx.listener(Self::on_command))
+            .when(self.is_noting, |d| {
+                d.on_action(cx.listener(|this, _: &InputUndo, _, cx| this.undo(cx)))
+                    .on_action(cx.listener(|this, _: &InputRedo, _, cx| this.redo(cx)))
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_press))
             .on_scroll(cx.listener(Self::on_scroll))
             .on_pinch(cx.listener(Self::on_pinch))
             .child(picture.absolute().inset_0())
             .child(over)
+            .children(words)
+            .children(field)
+            .children(notes)
             .child(title)
             .child(self.controls(cx));
         modal_backdrop_fade("viewer-fade", viewer)
@@ -794,6 +1206,7 @@ mod tests {
     fn room(picture: (f32, f32)) -> Room {
         Room {
             window: size(1440.0, 900.0),
+            sides: (MARGIN, MARGIN),
             picture: size(picture.0, picture.1),
             actual: 0.5,
         }
