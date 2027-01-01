@@ -17,7 +17,8 @@ use crate::components::{status_dot, svg_icon};
 use crate::glide::ListOrigin;
 use crate::mark::Key;
 use crate::motion::{QUICK_SPRING, TAB_SPRING, come_and_go, detail_tooltip_view};
-use crate::sidebar::{DraggedSession, terracotta_dot};
+use crate::sidebar::DraggedSession;
+use crate::status::terracotta;
 use crate::theme::{KarasTheme, with_alpha};
 
 /// How many names show when there are too many, with the one for all.
@@ -180,8 +181,9 @@ fn row(scale: f32) -> Div {
         .gap(px(5.0 * scale))
 }
 
+/// A dot as in Alma: something in there waits. The mark of it is on the session's own row.
 fn waits_dot(id: String, scale: f32, th: KarasTheme) -> impl IntoElement {
-    let dot = status_dot(terracotta_dot(th), 5.0 * scale);
+    let dot = status_dot(terracotta(th), 5.0 * scale);
     div().key(SharedString::from(id)).flex_shrink_0().child(dot)
 }
 

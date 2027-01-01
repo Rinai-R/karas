@@ -10,8 +10,8 @@ use super::workspaces::WorkspaceTab;
 use super::{ActiveModal, KarasApp};
 use crate::components::{InputEvent, KarasTextInput, context_menu, menu_row, status_dot, svg_icon};
 use crate::mark::Key;
-use crate::motion::{come_and_go, render_overlay_scrollbar, spinning_svg};
-use crate::sidebar::terracotta_dot;
+use crate::motion::{come_and_go, render_overlay_scrollbar};
+use crate::status::{Status, status_mark, terracotta};
 use crate::theme::with_alpha;
 use crate::workspace_bar::{BarPlaces, Opener};
 
@@ -218,9 +218,9 @@ impl KarasApp {
                     d.child(div().key(SharedString::from(format!("space-menu-on-{key}"))).child(status_dot(th.fg, 5.0)))
                 }))
                 .child(div().flex_1().min_w_0().truncate().child(row.label))
-                .when(waits, |d| d.child(status_dot(terracotta_dot(th), 6.0)))
+                .when(waits, |d| d.child(status_dot(terracotta(th), 6.0)))
                 .when(works && !waits, |d| {
-                    d.child(spinning_svg("icons/loader.svg", 10.0, with_alpha(th.muted_fg, 0.72)))
+                    d.child(status_mark(format!("space-menu-at-{key}"), Status::Work, 12.0, th))
                 })
                 .when(is_searched && sessions > 0, |d| {
                     let count = div().text_size(px(11.0)).text_color(th.muted_fg);

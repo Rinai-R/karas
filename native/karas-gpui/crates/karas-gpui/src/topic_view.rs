@@ -21,10 +21,11 @@ use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::notice_bar::notice_bar;
 use crate::mascot::corner;
 use crate::motion::{
-    Inert, come_and_go, render_overlay_scrollbar, spinning_svg, tooltip_view, with_fold,
+    Inert, come_and_go, render_overlay_scrollbar, tooltip_view, with_fold,
 };
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
+use crate::status::{Status, status_mark};
 use crate::theme::{KarasTheme, font_family, with_alpha};
 
 /// Between posts, and between those one member writes in a row.
@@ -415,16 +416,14 @@ fn activity(p: &TopicPageProps<'_>) -> Vec<AnyElement> {
     let mut rows = Vec::new();
     for member in &p.topic.members {
         let Some(pane) = p.sessions.get(&member.id) else { continue };
-        let (mark, label, color) = if pane_needs_attention(pane) {
-            let label = if pane.error.is_empty() {
-                tr(lang, "needs your answer in its session", "在它的会话里等你确认")
+        let (status, label, color) = if pane_needs_attention(pane) {
+            if pane.error.is_empty() {
+                (Status::Ask, tr(lang, "needs your answer in its session", "在它的会话里等你确认"), th.fg)
             } else {
-                tr(lang, "stopped by an error", "因出错停止")
-            };
-            (svg_icon("icons/shield-alert.svg", 12.5, th.warning).into_any_element(), label, th.fg)
+                (Status::Failed, tr(lang, "stopped by an error", "因出错停止"), th.fg)
+            }
         } else if pane_is_working(pane) {
-            let label = tr(lang, "is working", "正在处理");
-            (spinning_svg("icons/loader.svg", 12.5, th.muted_fg), label, th.muted_fg)
+            (Status::Work, tr(lang, "is working", "正在处理"), th.muted_fg)
         } else {
             continue;
         };
@@ -439,7 +438,7 @@ fn activity(p: &TopicPageProps<'_>) -> Vec<AnyElement> {
                 .text_color(color)
                 .hover(move |s| s.text_color(th.fg))
                 .on_click(click(&p.on, TopicAction::OpenSession(member.id.clone())))
-                .child(mark)
+                .child(status_mark(format!("topic-at-{}", member.id), status, 14.0, th))
                 .child(format!("{} {label}", member.name))
                 .into_any_element(),
         );

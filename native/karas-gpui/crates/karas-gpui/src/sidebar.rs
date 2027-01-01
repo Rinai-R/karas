@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use chrono::{Local, TimeZone};
 use gpui::{
     AnimationExt, AnyElement, Context, CursorStyle, Div, Entity, FontWeight,
-    Hsla, ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
+    ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
     canvas, div, hsla, img, prelude::*, px,
 };
 use karas_core::config::KarasConfig;
@@ -38,8 +38,9 @@ use crate::image_cache::load_data_url_image;
 use crate::mascot::{corner, render_mascot};
 use crate::motion::{
     Exit, HoverFade, TAB_SPRING, come_and_go, detail_tooltip_view, render_overlay_scrollbar,
-    rotating_chevron, spinning_svg, tooltip_view,
+    rotating_chevron, tooltip_view,
 };
+use crate::status::{Status, status_mark, terracotta};
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 use crate::topic_view::{OnTopic, TopicAction};
 use crate::workspace_bar::{BarPlaces, Opener, WorkspaceBar, header_name};
@@ -240,14 +241,6 @@ pub fn ordered_quick_jump_panes<'a>(
     needs
 }
 
-pub fn terracotta_dot(th: KarasTheme) -> Hsla {
-    if th.dark {
-        gpui::rgb(0xC88D6E).into()
-    } else {
-        gpui::rgb(0xC27850).into()
-    }
-}
-
 pub fn workspace_label_for_pane(pane: &HerdrPane) -> String {
     if !pane.workspace_label.trim().is_empty() {
         pane.workspace_label.clone()
@@ -432,12 +425,13 @@ fn render_topic_row(
     on_open: OnTopic,
 ) -> AnyElement {
     let id = topic.id.clone();
+    let mark = |status| {
+        status_mark(format!("sb-topic-at-{}", topic.id), status, 14.0, th).into_any_element()
+    };
     let status: Option<(&'static str, AnyElement)> = if panes.iter().any(|p| pane_needs_attention(p)) {
-        let dot = status_dot(terracotta_dot(th), 6.0).into_any_element();
-        Some((tr(lang, "Needs you", "待处理"), dot))
+        Some((tr(lang, "Needs you", "待处理"), mark(Status::Ask)))
     } else if panes.iter().any(|p| pane_is_working(p)) {
-        let spinner = spinning_svg("icons/loader.svg", 11.5, with_alpha(th.muted_fg, 0.72));
-        Some((tr(lang, "Working", "运行中"), spinner))
+        Some((tr(lang, "Working", "运行中"), mark(Status::Work)))
     } else if unread {
         Some((tr(lang, "New posts", "有新消息"), status_dot(th.primary, 6.0).into_any_element()))
     } else {
@@ -488,7 +482,7 @@ fn render_topic_row(
             d.child(
                 div()
                     .key(SharedString::from(format!("sb-topic-status-{}", topic.id)))
-                    .size(px(12.0))
+                    .size(px(14.0))
                     .flex_shrink_0()
                     .flex()
                     .items_center()
@@ -806,19 +800,20 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     .copied()
                     .chain(folded_topics.iter().flat_map(|t| topic_panes(t)))
                     .collect();
+                let mark = |status| {
+                    status_mark(format!("sb-bot-at-{}", bot.id), status, 14.0, th).into_any_element()
+                };
                 let status: Option<(&'static str, AnyElement)> =
                     if let Some(p) = own.iter().find(|p| pane_needs_attention(p)) {
                         Some(if p.error.is_empty() {
-                            (tr(lang, "Needs you", "待处理"), status_dot(terracotta_dot(th), 6.0).into_any_element())
+                            (tr(lang, "Needs you", "待处理"), mark(Status::Ask))
                         } else {
-                            (tr(lang, "Error", "出错"), status_dot(th.danger, 6.0).into_any_element())
+                            (tr(lang, "Error", "出错"), mark(Status::Failed))
                         })
                     } else if own.iter().any(|p| pane_is_working(p)) {
-                        let spinner =
-                            spinning_svg("icons/loader.svg", 12.5, with_alpha(th.muted_fg, 0.72));
-                        Some((tr(lang, "Working", "运行中"), spinner))
+                        Some((tr(lang, "Working", "运行中"), mark(Status::Work)))
                     } else if own.iter().any(|p| data.unread_panes.contains(&p.id)) {
-                        Some((tr(lang, "Finished", "已完成"), status_dot(th.primary, 6.0).into_any_element()))
+                        Some((tr(lang, "Finished", "已完成"), mark(Status::Done)))
                     } else if folded_topics.iter().any(|t| topic_unread(t)) {
                         Some((tr(lang, "New posts", "有新消息"), status_dot(th.primary, 6.0).into_any_element()))
                     } else {
@@ -1323,11 +1318,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     };
     let footer_notice = match (data.core, data.update) {
         (Some(core), _) => {
-            let mark = if core.busy {
-                spinning_svg("icons/loader.svg", 11.0, th.muted_fg)
-            } else {
-                status_dot(terracotta_dot(th), 5.5).into_any_element()
-            };
+            let status = if core.busy { Status::Start } else { Status::Ask };
+            let mark = status_mark("sb-core-at", status, 14.0, th).into_any_element();
             let act = data.cb.on_core_action.clone();
             let action = core.action.map(|job| notice_action("sb-core-action", job.label(lang), act));
             Some(notice("sb-core", mark, core.text.into(), core.detail).children(action))
@@ -1692,6 +1684,8 @@ fn render_pane_row(
         with_alpha(th.fg, 0.74)
     };
 
+    // It ends the row in every state, so it changes in place.
+    let mark = |status| status_mark(format!("sb-at-{}", pane.id), status, 14.0, th);
     let trailing: AnyElement = if let Some(num) = flags.jump_num {
         div()
             .px(px(5.0))
@@ -1723,10 +1717,6 @@ fn render_pane_row(
                 .items_center()
                 .gap(px(5.0))
                 .flex_shrink_0()
-                .child(status_dot(
-                    if pane.error.is_empty() { terracotta_dot(th) } else { th.danger },
-                    6.0,
-                ))
                 .child(
                     div()
                         .text_size(px(11.5))
@@ -1734,12 +1724,10 @@ fn render_pane_row(
                         .whitespace_nowrap()
                         .child(label),
                 )
+                .child(mark(if pane.error.is_empty() { Status::Ask } else { Status::Failed }))
                 .into_any_element()
         }
-        PaneRowKind::Working => div()
-            .flex_shrink_0()
-            .child(spinning_svg("icons/loader.svg", 12.5, with_alpha(th.muted_fg, 0.72)))
-            .into_any_element(),
+        PaneRowKind::Working => mark(Status::Work).into_any_element(),
         PaneRowKind::Settled => {
             let rel = format_relative_time(pane.last_active_ms, now_ms, &Local, lang);
             div()
@@ -1747,7 +1735,6 @@ fn render_pane_row(
                 .items_center()
                 .gap(px(5.0))
                 .flex_shrink_0()
-                .when(flags.unread, |d| d.child(status_dot(th.primary, 6.0)))
                 .child(
                     div()
                         .text_size(px(11.0))
@@ -1755,6 +1742,7 @@ fn render_pane_row(
                         .whitespace_nowrap()
                         .child(rel),
                 )
+                .when(flags.unread, |d| d.child(mark(Status::Done)))
                 .into_any_element()
         }
         }
@@ -1769,15 +1757,15 @@ fn render_pane_row(
     let color_mark = flags.active || kind == PaneRowKind::NeedsYou;
 
     div()
-        .key(SharedString::from(format!(
-            "sb-{}-{}",
-            match kind {
+        .id(SharedString::from(format!("sb-row-{}", pane.id)))
+        .named(|| {
+            let group = match kind {
                 PaneRowKind::NeedsYou => "need",
                 PaneRowKind::Working => "work",
                 PaneRowKind::Settled => "pane",
-            },
-            pane.id
-        )))
+            };
+            format!("sb-{group}-{}", pane.id)
+        })
         .group(grp_name)
         .relative()
         .mx(px(8.0))
@@ -1946,7 +1934,7 @@ fn render_pane_row(
                             "icons/bell-off.svg",
                             11.0,
                             if flags.muted {
-                                terracotta_dot(th)
+                                terracotta(th)
                             } else {
                                 th.muted_fg
                             },

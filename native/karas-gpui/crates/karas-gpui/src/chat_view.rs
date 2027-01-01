@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Local, TimeZone};
+use chrono::{DateTime, Local, TimeZone, Utc};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, CursorStyle, Div, ElementId, Entity, ExternalPaths,
     FontWeight, ImageSource, MouseButton, ObjectFit, RenderImage, ScrollDelta, ScrollHandle,
@@ -46,16 +46,17 @@ use crate::markdown::{
     LETTER_LINE, MarkdownRenderCtx, letter_start, render_markdown_message,
 };
 use crate::motion::{
-    HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, come_and_go, ease_out_expo, pulsing_dot,
-    render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
-    tooltip_view, with_fold,
+    HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, come_and_go, ease_out_expo,
+    render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, tooltip_view,
+    with_fold,
 };
 use crate::notice_bar::notice_bar;
 use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images, removed_notes};
 use crate::rich_media::LightboxItem;
 use crate::review_view::{OnReview, ReviewCard, ReviewText, card_group};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
-use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
+use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
+use crate::status::{Status, status_mark};
 use crate::steps::Steps;
 use crate::trigger_card::{TriggerCard, trigger_group};
 
@@ -76,16 +77,30 @@ pub(crate) fn notice_label(text: &str, lang: Lang) -> &str {
     }
 }
 
-/// What the agent is at, where no step says so itself.
-fn live_label(items: &[ChatItem], lang: Lang) -> &'static str {
+/// What the agent is at, where no step says so itself. `turn_secs` is for how long it has worked.
+fn live_status(items: &[ChatItem], turn_secs: u64) -> Status {
     let said = |it: &&ChatItem| {
         matches!(it.kind, ChatItemKind::Assistant { .. } | ChatItemKind::User { .. })
     };
     let mut since = items.iter().rev().take_while(|it| !said(it));
     if since.any(|it| matches!(it.kind, ChatItemKind::Thinking { .. })) {
-        tr(lang, "Thinking…", "思考中…")
-    } else {
-        tr(lang, "Working…", "执行中…")
+        return Status::Think;
+    }
+    // What was said before this turn isn't what it writes now.
+    let writes = items.last().is_some_and(|it| {
+        matches!(it.kind, ChatItemKind::Assistant { .. })
+            && DateTime::parse_from_rfc3339(&it.time)
+                .is_ok_and(|at| (Utc::now() - at.to_utc()).num_seconds() <= turn_secs as i64)
+    });
+    if writes { Status::Write } else { Status::Work }
+}
+
+fn live_label(status: Status, lang: Lang) -> &'static str {
+    match status {
+        Status::Think => tr(lang, "Thinking…", "思考中…"),
+        Status::Write => tr(lang, "Writing…", "正在写…"),
+        Status::Ask => tr(lang, "Waiting for your answer", "等你回答"),
+        _ => tr(lang, "Working…", "执行中…"),
     }
 }
 
@@ -714,6 +729,7 @@ const LIVE_GAP: f32 = 10.0;
 /// goes on, and only the time of the whole turn is left to tell.
 fn render_live_line(
     id: SharedString,
+    status: Status,
     label: Option<SharedString>,
     elapsed_secs: Option<u64>,
     size: f32,
@@ -724,7 +740,7 @@ fn render_live_line(
         Some(_) => clock,
         None => format!("{} {clock}", tr(lang, "Total", "共")),
     });
-    let spinner = label.is_some().then(|| spinning_svg("icons/loader.svg", 14.0, th.muted_fg));
+    let mark = label.is_some().then(|| status_mark("chat-live", status, 14.0, th));
     let line = div()
         .key("chat-working-line")
         .h(px(size + 12.0))
@@ -733,7 +749,7 @@ fn render_live_line(
         .items_center()
         .gap(px(8.0))
         .text_color(th.muted_fg)
-        .child(div().size(px(14.0)).flex_shrink_0().children(spinner))
+        .child(div().size(px(14.0)).flex_shrink_0().children(mark))
         .when_some(label, |d, label| {
             d.child(
                 div()
@@ -1401,6 +1417,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let current = todo.status == "in_progress";
             let mark = if is_todo_done(&todo.status) {
                 svg_icon("icons/check.svg", 12.0, th.success).into_any_element()
+            } else if current && is_working {
+                status_mark("todo-current", Status::Work, 12.0, th).into_any_element()
             } else {
                 let dot = if current { th.primary } else { with_alpha(th.muted_fg, 0.45) };
                 status_dot(dot, 6.0).into_any_element()
@@ -2253,17 +2271,26 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     }
     // Where an unread transcript will be, it would only jump to its place below that.
     let unread = p.transcript_loading && feed_els.is_empty();
-    let is_busy = is_working || waits || p.told;
+    // Else what it asks is right below.
+    let asks = pane_needs_attention(pane) && pane.error.is_empty() && pane.ended.is_none();
+    let is_busy = is_working || waits || p.told || asks;
+    let live_status = if asks {
+        Status::Ask
+    } else if waits || p.sent.is_some() {
+        Status::Work
+    } else {
+        live_status(&p.transcript.items, p.working_elapsed_secs.unwrap_or(0))
+    };
     let live_line = (is_busy && p.pending_prompt.is_none() && !unread).then(|| {
         // No step is about a message that was only just sent.
         let step_tells = step_tells && is_working && p.sent.is_none();
-        let label = if waits {
+        let label = if waits && !asks {
             Some(waiting_label(pane.background, lang))
         } else {
-            (!step_tells).then(|| live_label(&p.transcript.items, lang).into())
+            (!step_tells).then(|| live_label(live_status, lang).into())
         };
         let id = SharedString::from(format!("chat-working-{}", pane.id));
-        render_live_line(id, label, p.working_elapsed_secs, step_size, th, lang)
+        render_live_line(id, live_status, label, p.working_elapsed_secs, step_size, th, lang)
     });
     let feed_end = div()
         .w_full()
@@ -2513,7 +2540,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .on_click(move |_, _, _| on_jump())
                         .child(svg_icon("icons/chevron-down.svg", 13.0, th.fg))
                         .when(is_working, |b| {
-                            b.child(pulsing_dot(th.primary, 5.5))
+                            b.child(status_mark("chat-jump", live_status, 14.0, th))
                         });
                     d.child(
                         div()
@@ -3772,7 +3799,7 @@ fn render_pending_prompt_card(
                         .items_center()
                         .gap(px(8.0))
                         .min_w_0()
-                        .child(svg_icon("icons/shield-alert.svg", 15.0, badge_color))
+                        .child(status_mark("prompt-asks", Status::Ask, 15.0, th))
                         .child(
                             div()
                                 .px(px(6.5))
@@ -3892,13 +3919,15 @@ mod tests {
 
     #[test]
     fn what_the_agent_is_at_is_told_by_what_it_did_since_it_last_spoke() {
-        let item = |kind| ChatItem { id: String::new(), time: String::new(), kind };
+        let time = (Utc::now() - chrono::Duration::seconds(30)).to_rfc3339();
+        let item = |kind| ChatItem { id: String::new(), time: time.clone(), kind };
         let said = || item(ChatItemKind::Assistant { text: "So.".into() });
         let thought = || item(ChatItemKind::Thinking { text: "Hm.".into() });
-        assert_eq!(live_label(&[], Lang::En), "Working…");
-        assert_eq!(live_label(&[said(), thought()], Lang::En), "Thinking…");
-        assert_eq!(live_label(&[said(), thought()], Lang::Zh), "思考中…");
-        assert_eq!(live_label(&[thought(), said()], Lang::Zh), "执行中…");
+        assert_eq!(live_status(&[], 60), Status::Work);
+        assert_eq!(live_status(&[said(), thought()], 60), Status::Think);
+        assert_eq!(live_status(&[thought(), said()], 60), Status::Write);
+        // It said that before it was asked again.
+        assert_eq!(live_status(&[thought(), said()], 5), Status::Work);
         assert_eq!(waiting_label(1, Lang::En), "Waiting for a background task");
         assert_eq!(waiting_label(2, Lang::En), "Waiting for 2 background tasks");
         assert_eq!(waiting_label(2, Lang::Zh), "等待 2 个后台任务");
