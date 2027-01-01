@@ -37,8 +37,7 @@ use crate::motion::{
 };
 use crate::phones_page::render_phones_page;
 use crate::sidebar::render_bot_avatar;
-use crate::terminal_view::resolve_terminal_font;
-use crate::theme::{KarasTheme, font_family, hex_to_hsla, with_alpha};
+use crate::theme::{KarasTheme, font_family, hex_to_hsla, resolve_terminal_font, with_alpha};
 
 /// The three places whose font can be chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,7 +208,7 @@ fn page_title(page: SettingsPage, lang: Lang) -> &'static str {
         SettingsPage::Chat => tr(lang, "Conversation", "对话"),
         SettingsPage::Font(FontSlot::Ui) => tr(lang, "Interface font", "界面字体"),
         SettingsPage::Font(FontSlot::Chat) => tr(lang, "Conversation font", "对话字体"),
-        SettingsPage::Font(FontSlot::Terminal) => tr(lang, "Terminal font", "终端字体"),
+        SettingsPage::Font(FontSlot::Terminal) => tr(lang, "Terminal and code font", "终端和代码字体"),
         SettingsPage::Skills => tr(lang, "Skills", "技能"),
         SettingsPage::Dictation => tr(lang, "Dictation", "语音听写"),
         SettingsPage::Phones => tr(lang, "Phones", "手机"),
@@ -453,7 +452,7 @@ fn stepper_row(
                         .w(px(54.0))
                         .text_center()
                         .text_size(px(12.0))
-                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .font_family(th.fonts.mono)
                         .text_color(th.fg)
                         .child(val_str),
                 )
@@ -860,7 +859,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
                     .child(
                         div()
                             .text_size(px(11.5))
-                            .font_family("JetBrainsMono Nerd Font Mono")
+                            .font_family(th.fonts.mono)
                             .text_color(th.muted_fg)
                             .child(settings_path_label()),
                     ),
@@ -1248,7 +1247,7 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
         .child(font_row(p, FontSlot::Ui, tr(lang, "Font", "字体")));
 
     let terminal = settings_group(th)
-        .child(font_row(p, FontSlot::Terminal, tr(lang, "Font", "字体")))
+        .child(font_row(p, FontSlot::Terminal, tr(lang, "Font (terminal and code)", "字体（终端和代码）")))
         .child(row_sep(th))
         .child(stepper_row(
             "set-tf",
@@ -1697,8 +1696,8 @@ fn render_skills_page(p: &SettingsModalProps<'_>) -> Div {
 }
 
 /// Fixed-pitch families go by their names: measuring every installed font takes seconds. One that
-/// turns out proportional is replaced by the bundled font when the terminal is drawn.
-fn looks_monospaced(name: &str) -> bool {
+/// turns out proportional is replaced by the bundled font when it is chosen.
+pub fn looks_monospaced(name: &str) -> bool {
     const MARKS: &[&str] = &[
         "mono", "code", "menlo", "monaco", "courier", "consolas", "hack", "iosevka", "terminal",
         "fixed", "等宽",
@@ -1933,7 +1932,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
             div()
                 .flex_1()
                 .text_size(px(11.5))
-                .font_family("JetBrainsMono Nerd Font Mono")
+                .font_family(th.fonts.mono)
                 .text_color(th.muted_fg)
                 .child(settings_path_label()),
         )
@@ -2021,7 +2020,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
                         .child(
                             div()
                                 .text_size(px(12.0))
-                                .font_family("JetBrainsMono Nerd Font Mono")
+                                .font_family(th.fonts.mono)
                                 .text_color(th.fg)
                                 .child(ts),
                         )
@@ -2212,7 +2211,7 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
         .child(row_sep(th))
         .child(
             row(tr(lang, "Config File", "配置文件")).child(
-                value(settings_path_label().into()).font_family("JetBrainsMono Nerd Font Mono"),
+                value(settings_path_label().into()).font_family(th.fonts.mono),
             ),
         );
 
@@ -2591,7 +2590,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
                     d.child(
                         div()
                             .text_size(px(11.0))
-                            .font_family("JetBrainsMono Nerd Font Mono")
+                            .font_family(th.fonts.mono)
                             .text_color(with_alpha(th.muted_fg, if on { 1.0 } else { 0.55 }))
                             .child((i + 1).to_string()),
                     )
@@ -2611,7 +2610,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
                     .border_1()
                     .border_color(with_alpha(th.border, 0.6))
                     .text_size(px(10.0))
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .child(key),
             )
             .child(text)
@@ -2925,7 +2924,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                                 .rounded(px(4.5))
                                 .bg(with_alpha(th.fg, if th.dark { 0.08 } else { 0.06 }))
                                 .text_size(px(10.0))
-                                .font_family("JetBrainsMono Nerd Font Mono")
+                                .font_family(th.fonts.mono)
                                 .text_color(th.muted_fg)
                                 .child(kb),
                         )
@@ -2960,7 +2959,7 @@ pub fn render_command_palette_modal(p: CommandPaletteProps<'_>) -> AnyElement {
                         .rounded(px(4.5))
                         .bg(with_alpha(th.fg, if th.dark { 0.08 } else { 0.06 }))
                         .text_size(px(10.0))
-                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .font_family(th.fonts.mono)
                         .text_color(th.muted_fg)
                         .child("Esc"),
                 ),

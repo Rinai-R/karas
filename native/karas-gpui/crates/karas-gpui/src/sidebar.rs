@@ -58,6 +58,7 @@ impl Render for DraggedSession {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let th = self.theme;
         div()
+            .font_family(th.fonts.ui)
             .max_w(px(220.0))
             .h(px(PANE_ROW_H))
             .px(px(10.0))
@@ -978,7 +979,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                                 d.child(
                                                     div()
                                                         .text_size(px(10.5))
-                                                        .font_family("JetBrainsMono Nerd Font Mono")
+                                                        .font_family(th.fonts.mono)
                                                         .text_color(with_alpha(th.muted_fg, 0.65))
                                                         .child(format!("{count}")),
                                                 )
@@ -1902,7 +1903,7 @@ fn render_pane_row(
             .border_1()
             .border_color(with_alpha(th.primary, 0.40))
             .text_size(px(10.5))
-            .font_family("JetBrainsMono Nerd Font Mono")
+            .font_family(th.fonts.mono)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(th.primary)
             .child(format!("⌘{num}"))
@@ -2068,7 +2069,7 @@ fn render_pane_row(
                         div()
                             .flex_shrink_0()
                             .text_size(px(11.0))
-                            .font_family("JetBrainsMono Nerd Font Mono")
+                            .font_family(th.fonts.mono)
                             .text_color(with_alpha(th.muted_fg, 0.5))
                             .child(addr),
                     )

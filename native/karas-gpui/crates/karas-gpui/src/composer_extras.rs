@@ -59,7 +59,7 @@ pub fn render_slash_popover(
                         ))
                         .child(
                             div()
-                                .font_family("JetBrainsMono Nerd Font Mono")
+                                .font_family(th.fonts.mono)
                                 .text_size(px(12.5))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(th.fg)
@@ -568,7 +568,7 @@ pub fn render_prompt_queue_strip(
                                 .child(
                                     div()
                                         .text_size(px(10.0))
-                                        .font_family("JetBrainsMono Nerd Font Mono")
+                                        .font_family(th.fonts.mono)
                                         .text_color(th.muted_fg)
                                         .child(att_count.to_string()),
                                 ),
@@ -864,7 +864,7 @@ pub fn render_file_mention_popover(
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
-                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .font_family(th.fonts.mono)
                         .text_size(px(12.0))
                         .font_weight(if is_selected {
                             FontWeight::MEDIUM

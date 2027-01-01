@@ -44,7 +44,7 @@ use crate::chat_selection::{
     Surface, selectable_cover, selectable_message, selectable_plain_text, selection_surface,
 };
 use crate::markdown::{
-    LETTER_LINE, MONO_FONT, MarkdownRenderCtx, letter_start, plain_start, render_markdown_message,
+    LETTER_LINE, MarkdownRenderCtx, letter_start, plain_start, render_markdown_message,
 };
 use crate::motion::{
     HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, come_and_go, ease_out_expo, pulsing_dot,
@@ -758,7 +758,7 @@ fn render_live_line(
                     .key("chat-working-clock")
                     .flex_shrink_0()
                     .text_size(px(size - 1.0))
-                    .font_family(MONO_FONT)
+                    .font_family(th.fonts.mono)
                     .child(clock),
             )
         });
@@ -1361,7 +1361,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 div()
                     .flex_shrink_0()
                     .text_size(px(11.0))
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_color(with_alpha(th.muted_fg, 0.8))
                     .child(todo_count.clone()),
             )
@@ -1563,7 +1563,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 .rounded(px(4.0))
                                                 .bg(with_alpha(th.primary, 0.14))
                                                 .text_size(px(9.5))
-                                                .font_family("JetBrainsMono Nerd Font Mono")
+                                                .font_family(th.fonts.mono)
                                                 .text_color(th.primary)
                                                 .child("auto"),
                                         )
@@ -1572,7 +1572,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .child(
                                 div()
                                     .text_size(px(10.0))
-                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                    .font_family(th.fonts.mono)
                                     .text_color(with_alpha(th.muted_fg, 0.78))
                                     .overflow_hidden()
                                     .text_ellipsis()
@@ -1594,7 +1594,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         .rounded(px(5.0))
                                         .bg(th.muted)
                                         .text_size(px(10.0))
-                                        .font_family("JetBrainsMono Nerd Font Mono")
+                                        .font_family(th.fonts.mono)
                                         .text_color(th.muted_fg)
                                         .child(badge),
                                 )
@@ -1669,7 +1669,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 .rounded(px(5.0))
                                 .bg(with_alpha(th.fg, if th.dark { 0.06 } else { 0.05 }))
                                 .text_size(px(10.0))
-                                .font_family("JetBrainsMono Nerd Font Mono")
+                                .font_family(th.fonts.mono)
                                 .text_color(th.muted_fg)
                                 .child(format!("{total_matched}")),
                         ),
@@ -2068,7 +2068,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                     .gap(px(5.0))
                                                     .cursor(CursorStyle::PointingHand)
                                                     .text_size(px(11.0))
-                                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                                    .font_family(th.fonts.mono)
                                                     .text_color(meta_fg)
                                                     .hover(move |s| s.bg(th.hover).text_color(th.fg))
                                                     .active(|s| s.opacity(0.70))
@@ -2416,7 +2416,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                     .rounded(px(5.0))
                                     .bg(th.muted)
                                     .text_size(px(10.5))
-                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                    .font_family(th.fonts.mono)
                                     .text_color(if find_total == 0 {
                                         th.danger
                                     } else {
@@ -2672,7 +2672,7 @@ fn render_msg_actions(
             d.child(
                 div()
                     .text_size(px(10.5))
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_color(th.muted_fg)
                     .child(t),
             )
@@ -3551,7 +3551,7 @@ fn render_ended_card(
                     .rounded(px(8.0))
                     .bg(with_alpha(th.fg, 0.045))
                     .overflow_hidden()
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_size(px(11.5))
                     .line_height(px(17.0))
                     .text_color(with_alpha(th.fg, 0.8))
@@ -3662,7 +3662,7 @@ fn render_pending_prompt_card(
                 .flex_shrink_0()
                 .text_size(px(10.5))
                 .font_weight(FontWeight::SEMIBOLD)
-                .font_family("JetBrainsMono Nerd Font Mono")
+                .font_family(th.fonts.mono)
                 .text_color(if is_danger {
                     th.danger
                 } else if opt.selected {
@@ -3726,7 +3726,7 @@ fn render_pending_prompt_card(
                             .rounded(px(4.0))
                             .bg(with_alpha(badge_color, 0.16))
                             .text_size(px(10.0))
-                            .font_family("JetBrainsMono Nerd Font Mono")
+                            .font_family(th.fonts.mono)
                             .text_color(badge_color)
                             .child("⏎"),
                     )
@@ -3833,7 +3833,7 @@ fn render_pending_prompt_card(
                     .bg(th.code_bg)
                     .border_1()
                     .border_color(th.code_border)
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_size(px(11.5))
                     .text_color(th.fg)
                     .child(format!("$ {cmd}")),

@@ -55,7 +55,7 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
     "expand": { "thinking": true, "read": true, "edit": true, "bash": true, "other": true }
   },
   "sidebar": { "width": 266 },
-  "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 },
+  "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 }, // the font is also that of code
   "paneGap": 8, // 0, 4, 8, 12
   "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
   "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
