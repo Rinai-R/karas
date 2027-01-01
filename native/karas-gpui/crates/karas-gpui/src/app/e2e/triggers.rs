@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::agent_messages::{cards, toggle, use_settings};
 use super::memory::memory_as;
 use super::sessions::{two_sessions, words, working_bot};
+use super::terminal::{show_terminal, with_screen};
 use super::*;
 
 const DEPLOYS: &str = r#"{ "triggers": [
@@ -480,13 +481,25 @@ fn schedules_from_before_are_told_of_once_and_left_as_they_are() {
     ] })
     .to_string();
     let before = |core: &FakeCore| {
-        two_bots(core);
+        with_screen(core);
+        add_bots(&["Ann"]);
         fs::write(config("triggers.json"), &old).unwrap();
     };
-    let told = |t: &mut E2e| t.app(|app, _| app.status_banner.clone().unwrap_or_default());
+    let told = |t: &mut E2e| t.app(|app, _| app.said()).unwrap_or_default();
     let scenario = |t: &mut E2e| {
-        assert!(told(t).contains("those you had on (1) don't run"), "{}", told(t));
+        let is_told = |t: &mut E2e| told(t).contains("those you had on (1) don't run");
+        show_terminal(t);
+        t.run(3000);
+        assert!(is_told(t) && t.sees("hdr-notice"), "{}", told(t));
         t.shot("told");
+        // Neither what is said for a moment nor another thing to read takes its place for good.
+        t.app(|app, cx| app.flash_banner("Copied".to_string(), cx));
+        t.app(|app, cx| app.say_for_long("Archived 2 sessions".to_string(), cx));
+        t.until("it to be there again", is_told);
+        t.click("notice-close");
+        assert_eq!(told(t), "Archived 2 sessions");
+        t.click("notice-close");
+        assert_eq!(told(t), "");
     };
     e2e_and_again(before, scenario, |t| {
         assert_eq!(told(t), "");

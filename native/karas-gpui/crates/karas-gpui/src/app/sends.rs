@@ -6,13 +6,16 @@ use karas_core::asks::{ASKS, screen_asks};
 use karas_core::i18n::{Trouble, tr};
 pub(super) use karas_core::prompt::Answer;
 use karas_core::message::{Message, is_media};
-use karas_core::outbox::{Attachment, Editor, Event, Queued, View};
+use karas_core::outbox::{Attachment, Editor, Event, Queued, View, is_certain};
 use karas_core::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
 
 use super::launch::OFFLINE;
+use super::telling::About;
 use super::{KarasApp, address_in};
 use crate::composer_extras::ComposerDraft;
 use crate::sidebar::pane_needs_attention;
+
+const CHANGED: Trouble = Trouble("the question has changed", "问题已经变了");
 
 /// Where a message comes from, which is where it goes back to if it can't be sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +115,7 @@ impl KarasApp {
         cx.notify();
         let Some(client) = self.herdr.clone() else { return };
         let address = asked.address.clone();
+        let about = About::Session(format!("hc:{address}"));
         let unsaid = self.asked.is_none() && self.unsaid.remove(&address);
         cx.spawn(async move |this, cx| {
             let press = move || {
@@ -127,16 +131,12 @@ impl KarasApp {
                 match pressed {
                     Ok(true) => {}
                     Ok(false) => {
-                        let changed = tr(
-                            app.lang,
-                            "The question has changed, so nothing was answered",
-                            "问题已经变了，没有替你回答",
-                        );
-                        app.flash_banner(changed.to_string(), cx);
+                        let failed = tr(app.lang, "Nothing was answered", "没有替你回答");
+                        app.show_error(about, failed, &CHANGED.into(), cx);
                     }
                     Err(err) => {
                         let failed = tr(app.lang, "The answer didn't get there", "回答没有送达");
-                        app.show_error(failed, &err, cx);
+                        app.show_error(about, failed, &err, cx);
                     }
                 }
             });
@@ -194,8 +194,10 @@ impl KarasApp {
         }
         let ComposerDraft { text, attachments, .. } = draft;
         if self.has_to_wait(&pane) {
-            if let Err(err) = self.outbox.post(&pane.address, Queued::new(text, attachments)) {
-                self.flash_error(err, cx);
+            if let Err(err) = self.outbox.post(&pane.address, Queued::new(text.clone(), attachments.clone())) {
+                self.put_back_draft(&pane.id, ComposerDraft::new(text, attachments), cx);
+                let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+                self.show_error(About::Sending(pane.id), failed, &err, cx);
             }
             return;
         }
@@ -227,8 +229,8 @@ impl KarasApp {
         }
         let Some(client) = self.herdr.clone() else {
             self.put_back(&pane_id, text, attachments, origin, cx);
-            let offline = tr(self.lang, OFFLINE.0, OFFLINE.1).to_string();
-            self.flash_banner(offline, cx);
+            let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+            self.show_error(About::Sending(pane_id), failed, &OFFLINE.into(), cx);
             return;
         };
         let ride = self.outbox.ride(address);
@@ -248,7 +250,7 @@ impl KarasApp {
             let _ = this.update(cx, |app, cx| {
                 match sent {
                     Ok(_) => {
-                        app.status_banner = None;
+                        app.settle(&About::Sending(pane_id), cx);
                         if origin == Origin::Review {
                             app.note_review_sent(&text);
                         }
@@ -263,7 +265,7 @@ impl KarasApp {
                             "Not sent, your message is back",
                             "没有发出去，内容已放回",
                         );
-                        app.show_error(failed, &err, cx);
+                        app.show_error(About::Sending(pane_id.clone()), failed, &err, cx);
                         if err.downcast_ref() == Some(&ASKS) {
                             app.unsaid.insert(address);
                         }
@@ -287,7 +289,7 @@ impl KarasApp {
             Event::Changed => {}
             Event::Went { address, shown } => self.note_sent(&address, &shown),
             Event::Arrived { address, message } => {
-                self.status_banner = None;
+                self.settle(&About::Sending(format!("hc:{address}")), cx);
                 self.keep_queued_review(&message);
                 self.outbox.note_arrival(&address, &message.id);
             }
@@ -303,7 +305,7 @@ impl KarasApp {
                 } else {
                     tr(self.lang, "Not sent, it waits in the queue", "没有发出去，内容留在队列里")
                 };
-                self.show_error(failed, &err, cx);
+                self.show_error(About::Sending(format!("hc:{address}")), failed, &err, cx);
                 if err.downcast_ref() == Some(&ASKS) {
                     self.unsaid.insert(address.clone());
                     self.look_for_question(address, cx);
@@ -386,7 +388,7 @@ impl KarasApp {
         let Some(pane_id) = self.active_pane_id.clone() else { return };
         if let Err(err) = self.outbox.remove(address_in(&pane_id), id, Editor::Window) {
             let failed = tr(self.lang, "It can't be removed", "没有删除");
-            self.show_error(failed, &err, cx);
+            self.show_error(self.about_open(), failed, &err, cx);
         }
         // Not sooner, or it could still go.
         if self.edited() == Some(id) {
@@ -413,7 +415,7 @@ impl KarasApp {
         }
         if let Err(err) = self.outbox.send_now(&pane.address, id, Editor::Window) {
             let failed = tr(self.lang, "It still waits", "这条仍在排队");
-            self.show_error(failed, &err, cx);
+            self.show_error(About::Sending(pane.id), failed, &err, cx);
         }
         cx.notify();
     }
@@ -431,12 +433,37 @@ impl KarasApp {
         let Some(pane) = self.active_pane().cloned() else { return };
         self.outbox.hold(&pane.address);
         cx.notify();
-        if let Some(client) = self.herdr.clone() {
-            cx.background_executor()
-                .spawn(async move {
-                    let _ = client.interrupt(&pane.address);
-                })
-                .detach();
+        let Some(client) = self.herdr.clone() else {
+            return self.stop_failed(&pane, &OFFLINE.into(), cx);
+        };
+        cx.spawn(async move |this, cx| {
+            let address = pane.address.clone();
+            let stop = async move { client.interrupt(&address) };
+            let stopped = cx.background_executor().spawn(stop).await;
+            let _ = this.update(cx, |app, cx| match stopped {
+                Ok(()) => app.settle(&About::Stopping(pane.id), cx),
+                Err(err) => app.stop_failed(&pane, &err, cx),
+            });
+        })
+        .detach();
+    }
+
+    /// What waits stays held: the user wanted the agent to stop, and a message can't be taken back
+    /// from one that goes on. The queue says so, and has the button to let it go.
+    fn stop_failed(&mut self, pane: &HerdrPane, err: &anyhow::Error, cx: &mut Context<Self>) {
+        let mut what = match is_certain(err) {
+            true => tr(self.lang, "It wasn't stopped", "没能停下来"),
+            false => tr(self.lang, "It may not have stopped", "不确定有没有停下来"),
         }
+        .to_string();
+        if self.outbox.view(&pane.address).held {
+            what += tr(self.lang, ", and the queue is paused", "，排队的消息已暂停");
+        }
+        self.show_error(About::Stopping(pane.id.clone()), &what, err, cx);
+    }
+
+    /// The open session, for what failed there just now.
+    pub(super) fn about_open(&self) -> About {
+        self.active_pane_id.clone().map_or(About::Other, About::Session)
     }
 }

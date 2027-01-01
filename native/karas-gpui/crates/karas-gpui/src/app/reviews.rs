@@ -494,7 +494,7 @@ impl KarasApp {
             self.reviews.history.iter().filter(|s| s.review.id != id).cloned().collect();
         if let Err(err) = save_state(REVIEW_HISTORY_FILE, &rest) {
             let failed = tr(self.lang, "It can't be deleted", "没能删除");
-            return self.show_error(failed, &err, cx);
+            return self.show_error(self.about_open(), failed, &err, cx);
         }
         self.reviews.history = rest;
         self.leave_review_page();
@@ -880,7 +880,7 @@ impl KarasApp {
             if let Err(err) = put {
                 // It is in the panel still.
                 let failed = tr(self.lang, "The review isn't submitted", "评审没有提交");
-                self.show_error(failed, &err, cx);
+                self.show_error(self.about_open(), failed, &err, cx);
                 return false;
             }
         }
@@ -1004,7 +1004,7 @@ impl KarasApp {
                 Err(err) => {
                     self.outbox.leave(address, queued, Editor::Window);
                     let failed = tr(self.lang, "It can't be edited now", "现在不能编辑这条消息");
-                    self.show_error(failed, &err, cx);
+                    self.show_error(self.about_open(), failed, &err, cx);
                     return true;
                 }
             };

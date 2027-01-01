@@ -127,7 +127,7 @@ fn only_quiet_workers_that_nothing_waits_for_are_archived() {
         let stay = [&recent, &pinned, &queued, &reviewed, &drafted, &open];
         assert!(stay.iter().all(|w| t.row(w).is_some() && !is_archived(w)));
         // The first time it says where they are.
-        assert!(t.app(|app, _| app.status_banner.clone()).unwrap().contains("Archived 2 sessions"));
+        assert!(t.app(|app, _| app.said()).unwrap().contains("Archived 2 sessions"));
         let kept = record(&quiet).unwrap();
         assert_eq!((kept.owner.as_str(), kept.title.as_str(), kept.model.as_str()), (bot.as_str(), "Fix the roof", "fake/large"));
         t.hover(&format!("sb-archived-{bot}"));
@@ -154,7 +154,7 @@ fn nothing_is_closed_that_could_not_be_written_down_or_goes_on() {
         };
         lock("uchg");
         menu(t, &quiet, "sb-ctx-archive");
-        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("written"))));
+        t.until("why not", |t| t.app(|app, _| app.said().is_some_and(|b| b.contains("written"))));
         lock("nouchg");
         assert!(told_to_leave(t).is_empty() && !is_archived(&quiet));
 
@@ -162,20 +162,20 @@ fn nothing_is_closed_that_could_not_be_written_down_or_goes_on() {
         let front = t.core.terminal(&quiet)["foreground"].clone();
         t.core.set(&quiet, "foreground", json!({ "name": "omp" }));
         menu(t, &quiet, "sb-ctx-archive");
-        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("can't be told"))));
+        t.until("why not", |t| t.app(|app, _| app.said().is_some_and(|b| b.contains("can't be told"))));
         assert!(told_to_leave(t).is_empty() && !is_archived(&quiet));
         t.core.set(&quiet, "foreground", front);
 
         // The core refuses: it is still there, and still a worker.
         t.core.fail_next("terminal.keys", "not now");
         menu(t, &quiet, "sb-ctx-archive");
-        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("not now"))));
+        t.until("why not", |t| t.app(|app, _| app.said().is_some_and(|b| b.contains("not now"))));
         assert!(!is_archived(&quiet) && t.row(&quiet).is_some());
 
         t.core.set(&quiet, "status", json!({ "state": "working" }));
         t.until("it to work", |t| t.sees(&format!("sb-work-hc:{quiet}")));
         menu(t, &quiet, "sb-ctx-archive");
-        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("working") || b.contains("waiting"))));
+        t.until("why not", |t| t.app(|app, _| app.said().is_some_and(|b| b.contains("working") || b.contains("waiting"))));
         assert!(!is_archived(&quiet) && t.core.terminal(&quiet)["state"] == "live");
     });
 }
@@ -198,7 +198,7 @@ fn an_archived_session_is_read_without_starting_it_and_goes_on_with_a_message() 
         // It doesn't start: what was written is back, and so is the session in the archive.
         t.core.fail_next("terminal.run", "no room");
         t.send("And the chimney?");
-        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("no room"))));
+        t.until("why not", |t| t.app(|app, _| app.said().is_some_and(|b| b.contains("no room"))));
         let written = t.app(|app, cx| app.composer_input.read(cx).text().to_string());
         assert_eq!(written, "And the chimney?");
         assert!(is_archived(&old) && t.core.calls("terminal.send").iter().all(|c| c["text"] != "And the chimney?"));

@@ -10,6 +10,7 @@ use karas_core::prompt::PendingPrompt;
 use karas_core::topic::Member;
 use karas_core::transcript::ChatItemKind;
 
+use super::telling::Place;
 use super::text_menu::TextMenu;
 use super::{ActiveModal, KarasApp};
 use crate::chat_selection::{SelectionEnd, Surface, selection_end};
@@ -17,6 +18,7 @@ use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_
 use crate::command::Def;
 use crate::files_panel::is_code_selected;
 use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
+use crate::notice_bar::Notice;
 use crate::picture_viewer::PictureViewer;
 use crate::sidebar::PaneMenu;
 use crate::trigger_list::Row;
@@ -29,6 +31,8 @@ pub struct Exits {
     pub bots: Exit,
     pub bot_rows: HashMap<String, Exit>,
     pub config_error: Exit<String>,
+    /// What is said over everything else.
+    pub over: Exit<Notice>,
     pub viewer: Exit<Entity<PictureViewer>>,
     /// The open dialog and those on their way out.
     pub(super) modals: Vec<(ActiveModal, Exit)>,
@@ -47,7 +51,8 @@ pub struct Here {
     topic: Option<String>,
     surface: Option<ActiveSurface>,
 
-    pub banner: Exit<String>,
+    /// What is said above the composer, or in the header.
+    pub banner: Exit<Notice>,
     /// With the model and the effort that are marked.
     pub models: Exit<String>,
     pub efforts: Exit<String>,
@@ -110,6 +115,12 @@ impl KarasApp {
         exits.bot_triggers.follow(triggers, LEAVE, cx);
         exits.versions.follow(self.settings_versions_open.then_some(()), FOLD, cx);
 
+        let notice = self.notice();
+        let said = |over: bool| {
+            notice.as_ref().filter(|(_, place)| (*place == Place::Over) == over).map(|(said, _)| said.clone())
+        };
+        exits.over.follow(said(true), LEAVE, cx);
+
         let here = &mut exits.here;
         let surface = Some(self.shown_surface());
         if here.pane != self.active_pane_id
@@ -127,10 +138,7 @@ impl KarasApp {
             self.text_menu = None;
         }
         here.text_menu.follow(self.text_menu.clone(), LEAVE, cx);
-        let banner = self.status_banner.as_deref().or_else(|| {
-            if self.topics.is_shown() { self.leaderless() } else { self.slow_notice() }
-        });
-        here.banner.follow(banner.map(str::to_string), FOLD, cx);
+        here.banner.follow(said(false), FOLD, cx);
         let launch = (self.model_menu_open || self.effort_menu_open).then(|| self.active_launch());
         let transcript = &self.feed.snapshot;
         let marked = |open: bool, mark: fn(&_, &_) -> String| {

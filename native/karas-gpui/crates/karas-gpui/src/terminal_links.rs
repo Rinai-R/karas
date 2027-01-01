@@ -4,12 +4,13 @@
 use std::ops::Range;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Command;
 
 use ghostty_vt::Terminal;
 use ghostty_vt::screen::{CellWide, GridRef};
 use ghostty_vt::terminal::{Point, PointCoordinate, PointSpace};
 use karas_core::openui::resolve_image_path;
+
+use crate::opening::{self, Kind, present};
 
 /// A line may wrap over this many rows before and after the one looked at.
 const ROWS_AROUND: u32 = 40;
@@ -27,12 +28,14 @@ pub struct TerminalLink {
 impl TerminalLink {
     pub fn open(&self) {
         let path = Path::new(&self.target);
-        let mut open = Command::new("open");
-        // Opening a program would run it, and nothing on screen tells it from a text file.
-        if path.is_absolute() && (is_program(path) || path.extension().is_some_and(|e| e == "app")) {
-            open.arg("-R");
+        if !path.is_absolute() {
+            opening::open(Kind::Link, &self.target);
+        } else if is_program(path) || path.extension().is_some_and(|e| e == "app") {
+            // Opening a program would run it, and nothing on screen tells it from a text file.
+            opening::reveal(&self.target);
+        } else {
+            opening::open(Kind::File, &self.target);
         }
-        let _ = open.arg(&self.target).spawn();
     }
 }
 
@@ -214,18 +217,8 @@ fn path_at(line: &str, at: usize) -> Option<Range<usize>> {
 
 /// The full path of `name`, if there is such a file. `name` may end in a line and a column.
 fn existing(name: &str, folder: &str) -> Option<String> {
-    let mut name = name;
-    for _ in 0..3 {
-        if let Some(path) = resolve_image_path(name, folder).filter(|path| path.exists()) {
-            return Some(path.to_string_lossy().into_owned());
-        }
-        let (head, tail) = name.rsplit_once(':')?;
-        if tail.is_empty() || !tail.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        name = head;
-    }
-    None
+    let path = present(&resolve_image_path(name, folder)?.to_string_lossy())?;
+    Some(path.to_string_lossy().into_owned())
 }
 
 fn has_scheme(uri: &str) -> bool {

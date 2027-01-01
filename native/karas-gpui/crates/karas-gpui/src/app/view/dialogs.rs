@@ -10,10 +10,11 @@ use karas_core::i18n::tr;
 use karas_core::workspace::encode_avatar_file;
 
 use crate::app::core_host::CoreJob;
+use crate::app::telling::About;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::dialog::{AROUND_BODY, dialog, form_footer, input_field};
-use crate::macos_chrome::open_external_path;
 use crate::motion::leaving;
+use crate::opening::{self, Kind};
 use crate::settings_modal::{
     BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
     SettingsModalCallbacks, SettingsModalProps, filter_palette_items, launchable_agents,
@@ -260,7 +261,7 @@ impl KarasApp {
                         cx.notify();
                     }),
                     on_open_memory: self.bot_memory.clone().map(|dir| {
-                        Arc::new(move || open_external_path(&dir.to_string_lossy())) as Arc<dyn Fn()>
+                        Arc::new(move || opening::open(Kind::Folder, dir.to_string_lossy())) as Arc<dyn Fn()>
                     }),
                     on_pick_avatar: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -290,7 +291,10 @@ impl KarasApp {
                                             app.bot_draft.avatar = data_url;
                                             cx.notify();
                                         }
-                                        Err(err) => app.flash_error(err, cx),
+                                        Err(err) => {
+                                            let what = tr(app.lang, "This picture can't be used", "这张图片用不了");
+                                            app.show_error(About::Other, what, &err, cx);
+                                        }
                                     });
                                 })
                                 .detach();

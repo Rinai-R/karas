@@ -5,12 +5,14 @@ use karas_core::herdr::AgentStart;
 use karas_core::i18n::{Trouble, tr};
 use karas_core::workspace::KarasProfileSession;
 
+use super::telling::About;
 use super::topics::bot_key;
 use super::{ActiveModal, KarasApp};
 use crate::composer_extras::ComposerDraft;
 use crate::settings_modal::launchable_agents;
 
 pub(super) const OFFLINE: Trouble = Trouble("herdr is offline", "herdr 未连接");
+const NOT_STARTED: Trouble = Trouble("The session didn't start", "会话没有启动");
 
 impl KarasApp {
     /// Starts the bot's session with what is in the composer.
@@ -106,7 +108,7 @@ impl KarasApp {
         cx: &mut Context<Self>,
     ) {
         let Some(client) = self.herdr.clone() else {
-            self.flash_banner(tr(self.lang, OFFLINE.0, OFFLINE.1).to_string(), cx);
+            self.show_error(About::Other, tr(self.lang, NOT_STARTED.0, NOT_STARTED.1), &OFFLINE.into(), cx);
             then(self, Err(OFFLINE.into()), cx);
             return;
         };
@@ -124,7 +126,7 @@ impl KarasApp {
                     then(app, Ok(&address), cx);
                 }
                 Err(err) => {
-                    app.flash_error(&err, cx);
+                    app.show_error(About::Other, tr(app.lang, NOT_STARTED.0, NOT_STARTED.1), &err, cx);
                     then(app, Err(err), cx);
                 }
             });

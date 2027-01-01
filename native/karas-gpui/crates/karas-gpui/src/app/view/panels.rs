@@ -11,7 +11,7 @@ use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat_selection::clear_change_selection;
 use crate::composer_extras::ComposerDraft;
 use crate::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, render_files_panel};
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::settings_modal::SettingsPage;
 use crate::sidebar::{SidebarCallbacks, SidebarViewData, render_sidebar};
 
@@ -198,7 +198,7 @@ impl KarasApp {
                 Arc::new(move |cwd| {
                     defer_app(&acx, &e, move |a, cx| {
                         a.sidebar_context_menu = None;
-                        open_external_path(&cwd);
+                        opening::open(Kind::Folder, &cwd);
                         cx.notify();
                     });
                 })

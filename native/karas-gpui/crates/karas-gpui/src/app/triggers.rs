@@ -14,13 +14,13 @@ const TOLD_FILE: &str = "schedules-told.json";
 
 impl KarasApp {
     /// Says once that the schedules from when Karas had its own don't wake a bot anymore.
-    pub(super) fn tell_of_old_schedules(&mut self) {
+    pub(super) fn tell_of_old_schedules(&mut self, cx: &mut Context<Self>) {
         let count = old_schedules();
         if count == 0 || load_state::<bool>(TOLD_FILE) {
             return;
         }
         let _ = save_state(TOLD_FILE, &true);
-        self.status_banner = Some(match self.lang {
+        let text = match self.lang {
             Lang::Zh => format!(
                 "Karas 不再自带定时，你原来启用的 {count} 个不会再运行，原文件 triggers.json 还留着。\
                  改用 launchd 或脚本叫醒机器人：让任意一个机器人读 Karas skill triggers，它会帮你换。"
@@ -30,7 +30,8 @@ impl KarasApp {
                  triggers.json is still there. launchd or a script can wake a bot instead: have one \
                  read `Karas skill triggers`, and it changes them for you."
             ),
-        });
+        };
+        self.say_for_long(text, cx);
     }
 
     /// Those of the bot in the editor, and those whose bot can't be told, which nobody else shows.

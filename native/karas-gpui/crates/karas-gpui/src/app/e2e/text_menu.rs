@@ -2,11 +2,13 @@
 
 use super::diff::{a_change, code, comment, open_panel, submit, turn};
 use super::selection::{answered, select};
+use super::telling::notices;
 use super::terminal::{cell, print, show_terminal, with_screen};
 use super::topics::{member_says, one_session, start_topic};
 use super::*;
 use crate::chat_selection::selected_text;
 use crate::components::{InputCopy, KarasTextInput};
+use crate::copy_button::IS_STUCK;
 use crate::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
 
 const MENU: &str = "text-menu";
@@ -30,7 +32,7 @@ fn set_clipboard(t: &mut E2e, text: &str) {
 }
 
 fn said(t: &mut E2e) -> Option<String> {
-    t.app(|app, _| app.status_banner.clone())
+    t.app(|app, _| app.said())
 }
 
 /// The rows of the menu, which has to be whole in the window.
@@ -233,16 +235,18 @@ fn a_field_is_edited_from_its_menu() {
         // All of it is still selected. A clipboard that takes nothing costs nothing either.
         t.run(1800);
         set_clipboard(t, "before");
-        crate::copy_button::IS_STUCK.set(true);
+        IS_STUCK.set(true);
         for id in [COPY, "text-menu-cut"] {
             right_click(t, at);
             t.click(id);
             assert_eq!((composer(t).as_str(), t.clipboard().as_str()), ("a draft", "before"), "{id}");
-            assert_eq!(said(t).as_deref(), Some("Failed"), "{id}");
+            assert_eq!(said(t).as_deref(), Some("Not copied: the clipboard didn't take it"), "{id}");
             t.run(1800);
-            assert_eq!(said(t), None, "{id}");
+            assert_eq!(notices(t), ["chat-notice"], "{id}: it went by itself");
+            t.click("notice-close");
+            t.until("it to go", |t| notices(t).is_empty());
         }
-        crate::copy_button::IS_STUCK.set(false);
+        IS_STUCK.set(false);
         right_click(t, at);
         t.click("text-menu-cut");
         assert_eq!((composer(t), t.clipboard().as_str()), (String::new(), "a draft"));
@@ -265,8 +269,7 @@ fn a_password_is_neither_copied_nor_cut_from_its_menu() {
         right_click(t, point(account.left() + px(16.0), account.center().y));
         assert_eq!(rows(t), FIELD);
         assert_eq!(copies(t), "me");
-        // The dialog lies over the banner.
-        assert!(t.sees("text-copied"));
+        assert_eq!(notices(t), ["notice-over"]);
         t.shot("dialog");
 
         t.click("phone-password");
@@ -314,11 +317,25 @@ fn a_right_click_copies_and_pastes_in_the_terminal() {
         assert_eq!(rows(t), [COPY, "text-menu-paste"]);
         t.shot("selected");
         assert_eq!(copies(t), "some words");
-        // There is no banner beside a terminal.
-        assert!(t.sees("text-copied"));
+        assert_eq!(notices(t), ["hdr-notice"]);
         t.shot("copied");
         t.keys("cmd-c");
         assert_eq!(t.clipboard(), "some words", "it isn't selected anymore");
+
+        // A clipboard that takes nothing is said as any other failure, and only once too.
+        set_clipboard(t, "before");
+        IS_STUCK.set(true);
+        right_click(t, away);
+        t.click(COPY);
+        t.run(3000);
+        assert_eq!(said(t).as_deref(), Some("Not copied: the clipboard didn't take it"));
+        assert_eq!(notices(t), ["hdr-notice"]);
+        t.shot("not-copied");
+        IS_STUCK.set(false);
+        right_click(t, away);
+        assert_eq!(copies(t), "some words");
+        t.run(2000);
+        assert_eq!(said(t), None, "the failure isn't taken back");
 
         // Escape is for the menu and not for the program.
         right_click(t, away);

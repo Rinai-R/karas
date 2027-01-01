@@ -11,7 +11,7 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::{Trouble, tr};
+use karas_core::i18n::tr;
 use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::sessions::Field;
 use karas_core::transcript::{
@@ -21,6 +21,8 @@ use karas_core::transcript::{
 use karas_core::watch::{Watch, watch};
 use futures::StreamExt;
 
+use super::launch::OFFLINE;
+use super::telling::About;
 use super::{KarasApp, Origin, defer_app, defer_win};
 use crate::chat_selection::{clear_selection, selected_text};
 use crate::chat_view::is_model_selected;
@@ -431,41 +433,6 @@ impl KarasApp {
         }
     }
 
-    /// Shows a banner that goes away by itself.
-    pub(super) fn flash_banner(&mut self, text: String, cx: &mut Context<Self>) {
-        self.status_banner = Some(text.clone());
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1600))
-                .await;
-            let _ = this.update(cx, |app, cx| {
-                if app.status_banner.as_deref() == Some(text.as_str()) {
-                    app.status_banner = None;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
-    /// Says for a moment what went wrong. The log keeps it.
-    pub(super) fn flash_error(&mut self, err: impl std::fmt::Display, cx: &mut Context<Self>) {
-        log::warn!("{err:#}");
-        self.flash_banner(format!("{err:#}"), cx);
-    }
-
-    /// Says what went wrong until something else is said. The log keeps it.
-    pub(super) fn show_error(&mut self, what: &str, err: &anyhow::Error, cx: &mut Context<Self>) {
-        log::warn!("{what}: {err:#}");
-        let why = match err.downcast_ref::<Trouble>() {
-            Some(Trouble(en, zh)) => tr(self.lang, en, zh).to_string(),
-            None => err.to_string(),
-        };
-        self.status_banner = Some(format!("{what}: {why}"));
-        cx.notify();
-    }
-
     /// Puts an already quoted `block` below what is typed in the composer, to write about it there.
     pub(super) fn quote_into_composer(
         &mut self,
@@ -541,8 +508,8 @@ impl KarasApp {
             return;
         }
         let Some(client) = self.herdr.clone() else {
-            let offline = tr(self.lang, "herdr is offline", "herdr 未连接").to_string();
-            self.flash_banner(offline, cx);
+            let failed = tr(self.lang, "Side chat failed", "侧边对话失败");
+            self.show_error(About::Session(main.id), failed, &OFFLINE.into(), cx);
             return;
         };
         let quotes = self.side_quotes.remove(&main.id).unwrap_or_default();
@@ -605,9 +572,10 @@ impl KarasApp {
                 }
                 Err(err) => {
                     app.side_pending.remove(&main.id);
-                    app.side_quotes.insert(main.id, quotes);
+                    app.side_quotes.insert(main.id.clone(), quotes);
                     app.side_input.update(cx, |input, cx| input.set_text(text, cx));
-                    app.show_error(tr(app.lang, "Side chat failed", "侧边对话失败"), &err, cx);
+                    let failed = tr(app.lang, "Side chat failed", "侧边对话失败");
+                    app.show_error(About::Session(main.id), failed, &err, cx);
                 }
             });
         })
@@ -631,7 +599,8 @@ impl KarasApp {
                     if let Err(err) = killed {
                         let _ = this.update(cx, |app, cx| {
                             app.sessions.goes_on(&address);
-                            app.flash_error(err, cx);
+                            let failed = tr(app.lang, "The side chat didn't start anew", "侧边对话没有重新开始");
+                            app.show_error(About::Other, failed, &err, cx);
                         });
                     }
                 })
@@ -661,7 +630,8 @@ impl KarasApp {
                     app.select_pane(pane.id, cx);
                 }
                 Err(err) => {
-                    app.show_error(tr(app.lang, "Side chat failed", "侧边对话失败"), &err, cx);
+                    let failed = tr(app.lang, "Side chat failed", "侧边对话失败");
+                    app.show_error(About::Other, failed, &err, cx);
                 }
             });
         })

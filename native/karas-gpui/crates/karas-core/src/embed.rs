@@ -68,33 +68,50 @@ pub fn read_embed(html: &str) -> TagRead {
         let begins = |tag: &str| tag.starts_with(&name.to_ascii_lowercase());
         return if begun && (begins("img") || begins("iframe")) { TagRead::Unfinished } else { TagRead::Other };
     }
-    let mut rest = &inner[name.len()..];
+    let rest = &inner[name.len()..];
     if !rest.is_empty() && !rest.starts_with(|c: char| c.is_whitespace() || "/>".contains(c)) {
         return TagRead::Other;
     }
+    let (mut said, after) = match read_attributes(rest) {
+        Attributes::Said(said, after) => (said, after),
+        Attributes::Unfinished => return TagRead::Unfinished,
+        Attributes::Other => return TagRead::Other,
+    };
+    let mut take = |key: &str| said.remove(key).unwrap_or_default();
+    let (src, title) = (take("src").trim().to_string(), take("title"));
+    let embed = if is("img") {
+        let alt = Some(take("alt")).filter(|alt| !alt.is_empty()).unwrap_or(title);
+        let [width, height] = ["width", "height"].map(|key| Extent::read(&take(key)));
+        Embed::Image { src, alt, width, height }
+    } else {
+        let title = Some(title).filter(|title| !title.trim().is_empty());
+        Embed::Page { title: title.unwrap_or_else(|| src.clone()), url: src }
+    };
+    TagRead::Embed(embed, html.len() - after.len())
+}
+
+enum Attributes<'a> {
+    /// With what is after the tag.
+    Said(HashMap<String, String>, &'a str),
+    Unfinished,
+    Other,
+}
+
+/// Reads on from a tag's name to its end.
+fn read_attributes(mut rest: &str) -> Attributes<'_> {
     let mut said: HashMap<String, String> = HashMap::new();
     loop {
         rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
         if rest.is_empty() {
-            return TagRead::Unfinished;
+            return Attributes::Unfinished;
         }
         if let Some(after) = rest.strip_prefix('>') {
-            let mut take = |key: &str| said.remove(key).unwrap_or_default();
-            let (src, title) = (take("src").trim().to_string(), take("title"));
-            let embed = if is("img") {
-                let alt = Some(take("alt")).filter(|alt| !alt.is_empty()).unwrap_or(title);
-                let [width, height] = ["width", "height"].map(|key| Extent::read(&take(key)));
-                Embed::Image { src, alt, width, height }
-            } else {
-                let title = Some(title).filter(|title| !title.trim().is_empty());
-                Embed::Page { title: title.unwrap_or_else(|| src.clone()), url: src }
-            };
-            return TagRead::Embed(embed, html.len() - after.len());
+            return Attributes::Said(said, after);
         }
         let in_key = |c: char| c.is_ascii_alphanumeric() || "-_:.@".contains(c);
         let (key, after) = rest.split_at(rest.find(|c| !in_key(c)).unwrap_or(rest.len()));
         if key.is_empty() {
-            return TagRead::Other;
+            return Attributes::Other;
         }
         rest = after;
         let mut value = "";
@@ -105,7 +122,7 @@ pub fn read_embed(html: &str) -> TagRead {
                 Some(quote) => after[1..].find(quote).map(|at| at + 1),
                 None => after.find(|c: char| c.is_whitespace() || c == '>'),
             };
-            let Some(end) = end else { return TagRead::Unfinished };
+            let Some(end) = end else { return Attributes::Unfinished };
             let skip = usize::from(quote.is_some());
             (value, rest) = (&after[skip..end], &after[end + skip..]);
         }
@@ -119,7 +136,68 @@ fn plain_html(value: &str) -> String {
     marks.iter().fold(value.to_string(), |text, (entity, mark)| text.replace(entity, mark))
 }
 
+/// The tags of HTML an answer may have. Any other, such as `<name>`, is something it says.
+const TAGS: [&str; 78] = [
+    "a", "abbr", "address", "article", "aside", "b", "bdi", "bdo", "big", "blockquote", "body", "br", "button",
+    "caption", "center", "cite", "code", "col", "colgroup", "dd", "del", "details", "dfn", "div", "dl", "dt", "em",
+    "fieldset", "figcaption", "figure", "font", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "head",
+    "header", "hr", "html", "i", "ins", "kbd", "label", "li", "main", "mark", "nav", "ol", "p", "picture", "pre",
+    "q", "s", "samp", "section", "small", "source", "span", "strike", "strong", "style", "sub", "summary", "sup",
+    "table", "tbody", "td", "tfoot", "th", "thead", "tr", "tt", "u", "ul",
+];
+
+/// A tag that only changes how words look, or where they are.
+pub struct HtmlTag {
+    pub name: &'static str,
+    pub closes: bool,
+    /// Of an `<a>`.
+    pub href: Option<String>,
+}
+
+fn known_tag(name: &str) -> Option<&'static str> {
+    if name.eq_ignore_ascii_case("iframe") {
+        return Some("iframe");
+    }
+    TAGS.into_iter().find(|tag| tag.eq_ignore_ascii_case(name))
+}
+
+/// Reads the tag that `html` starts with, and tells how long it is.
+pub fn read_tag(html: &str) -> Option<(HtmlTag, usize)> {
+    let inner = html.strip_prefix('<')?;
+    let (closes, inner) = inner.strip_prefix('/').map_or((false, inner), |inner| (true, inner));
+    let name = &inner[..inner.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(inner.len())];
+    let rest = &inner[name.len()..];
+    if !rest.starts_with(|c: char| c.is_whitespace() || "/>".contains(c)) {
+        return None;
+    }
+    let name = known_tag(name)?;
+    let (href, after) = match read_attributes(rest) {
+        Attributes::Said(mut said, after) => (said.remove("href"), after),
+        // Written wrongly, but still no words.
+        _ => (None, rest.split_once('>')?.1),
+    };
+    let href = href.filter(|href| name == "a" && !href.trim().is_empty());
+    Some((HtmlTag { name, closes, href }, html.len() - after.len()))
+}
+
+/// Whether the text ends within the tag that `html` starts with. `a <b` may as well be a comparison.
+pub fn is_unfinished_tag(html: &str) -> bool {
+    let Some(inner) = html.strip_prefix('<') else { return false };
+    let (closes, inner) = inner.strip_prefix('/').map_or((false, inner), |inner| (true, inner));
+    let name = inner[..inner.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(inner.len())].to_ascii_lowercase();
+    let rest = &inner[name.len()..];
+    if rest.is_empty() {
+        return (closes || name.len() > 1) && TAGS.iter().any(|tag| tag.starts_with(&name));
+    }
+    let attributes = rest.trim();
+    known_tag(&name).is_some()
+        && rest.starts_with(char::is_whitespace)
+        && !rest.contains(['<', '>'])
+        && (attributes.contains('=') || !attributes.contains(char::is_whitespace))
+}
+
 pub enum HtmlPart {
+    /// As Markdown. What `<` is still in them is no tag.
     Words(String),
     Embed(Embed),
 }
@@ -163,10 +241,10 @@ pub fn after_list_marks(mut line: &str) -> &str {
     }
 }
 
-/// What a block of HTML shows, without its other tags. `None` if it embeds nothing.
-pub fn read_html_block(html: &str) -> Option<Vec<HtmlPart>> {
+/// What a block of HTML shows, without its other tags.
+pub fn read_html_block(html: &str) -> Vec<HtmlPart> {
     let (mut parts, mut words, mut rest) = (Vec::new(), String::new(), html);
-    let mut embeds = false;
+    let mut links: Vec<Option<String>> = Vec::new();
     while let Some(at) = rest.find('<') {
         words.push_str(&rest[..at]);
         rest = &rest[at..];
@@ -176,27 +254,53 @@ pub fn read_html_block(html: &str) -> Option<Vec<HtmlPart>> {
         }
         match read_embed(rest) {
             TagRead::Embed(embed, len) => {
-                embeds = true;
                 parts.push(HtmlPart::Words(std::mem::take(&mut words)));
                 parts.push(HtmlPart::Embed(embed));
                 rest = &rest[len..];
             }
             TagRead::Unfinished => rest = "",
+            TagRead::Other if is_unfinished_tag(rest) => rest = "",
             TagRead::Other => {
-                let is_tag = rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/');
-                let end = rest.find('>').filter(|_| is_tag).map_or(1, |end| end + 1);
-                match &rest[..end] {
-                    "<" => words.push('<'),
-                    tag if is_line_break_tag(tag) => words.push_str("  \n"),
-                    _ => {}
-                }
-                rest = &rest[end..];
+                let Some((tag, len)) = read_tag(rest) else {
+                    words.push('<');
+                    rest = &rest[1..];
+                    continue;
+                };
+                rest = &rest[len..];
+                let apart = match tag.name {
+                    "br" => "  \n",
+                    "li" if !tag.closes => "\n- ",
+                    "hr" => "\n\n---\n\n",
+                    "td" | "th" => " ",
+                    // Its lines count as they are.
+                    "pre" | "style" => {
+                        words.push_str(if tag.closes { "\n~~~\n\n" } else { "\n\n~~~\n" });
+                        continue;
+                    }
+                    "a" => {
+                        if !tag.closes {
+                            words.push_str(if tag.href.is_some() { "[" } else { "" });
+                            links.push(tag.href);
+                        } else if let Some(url) = links.pop().flatten() {
+                            let url = url.replace(' ', "%20").replace('(', "%28").replace(')', "%29");
+                            words.push_str(&format!("]({url})"));
+                        }
+                        continue;
+                    }
+                    "abbr" | "b" | "bdi" | "bdo" | "big" | "button" | "cite" | "code" | "del" | "dfn" | "em"
+                    | "font" | "i" | "iframe" | "ins" | "kbd" | "label" | "mark" | "picture" | "q" | "s" | "samp"
+                    | "small" | "source" | "span" | "strike" | "strong" | "sub" | "sup" | "tt" | "u" => continue,
+                    _ => "\n\n",
+                };
+                words.push_str(apart);
+                // Indented as HTML is, it would be code.
+                rest = rest.trim_start();
             }
         }
     }
     words.push_str(rest);
     parts.push(HtmlPart::Words(words));
-    embeds.then_some(parts)
+    parts
 }
 
 /// The pictures a message shows, as it refers to them. Those on the web aren't among them, and
@@ -225,12 +329,14 @@ pub fn pictures_in(text: &str) -> Vec<String> {
             Event::Start(Tag::HtmlBlock) => html.clear(),
             Event::Html(line) => html.push_str(&line),
             Event::End(TagEnd::HtmlBlock) => {
-                for part in read_html_block(&html).into_iter().flatten() {
+                for part in read_html_block(&html) {
                     match part {
                         HtmlPart::Embed(Embed::Image { src, .. }) => add(src),
                         HtmlPart::Embed(Embed::Page { .. }) => {}
                         // Shown as Markdown, too.
-                        HtmlPart::Words(words) => pictures_in(&words).into_iter().for_each(&mut add),
+                        HtmlPart::Words(words) => {
+                            pictures_in(&words.replace('<', "(")).into_iter().for_each(&mut add);
+                        }
                     }
                 }
             }
@@ -278,6 +384,12 @@ mod tests {
             - x <IMG src=\"~/e.png\" />\n\n`![f](f.png)` `<img src=\"g.png\">`\n\n```\n![h](h.png)\n<img src=\"i.png\">\n```\n\n\
             <!-- <img src=\"j.png\"> -->\n\n![a again](/a.png) [k](k.png) <img src=\"l.png\"";
         assert_eq!(pictures_in(text), ["/a.png", "c d.png", "d.png", "~/e.png"]);
+    }
+
+    #[test]
+    fn pictures_in_other_tags_and_blocks_are_found() {
+        let text = "<div>\n![a](a.png)\n</div>\n\n<!DOCTYPE ![b](b.png)>\n\n:::note Look\n![c](c.png)\n<img src=\"d.png\">\n:::";
+        assert_eq!(pictures_in(text), ["a.png", "b.png", "c.png", "d.png"]);
     }
 
     #[test]
