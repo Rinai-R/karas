@@ -194,9 +194,133 @@ fn notes_are_kept_with_the_draft_and_can_be_removed_and_had_back() {
         t.click("composer-notes-undo");
         assert_eq!(noted(t).iter().map(Vec::len).collect::<Vec<_>>(), [3, 1]);
         assert_eq!(text(t), "Half a thought");
+    });
+}
+
+#[test]
+fn what_was_removed_can_be_had_back_for_a_moment_or_be_done_with() {
+    e2e(two_pictures, |t| {
+        three(t);
+        t.run(600);
+        let elsewhere = point(px(900.0), px(300.0));
+        let line = "composer-notes-removed";
+        let wait = |t: &mut E2e, seconds: u64| (0..seconds * 10).for_each(|_| super::exits::step(t, 100));
+        let all = [vec!["Too pale", "Why here?"], vec!["Another arrow"]];
+
+        // While the mouse is there it stays, and for five seconds after.
         t.click("composer-notes-remove");
-        t.run(12_500);
-        assert!(!t.sees("composer-notes-undo") && noted(t).is_empty());
+        wait(t, 12);
+        assert!(t.sees(line), "it went while the mouse was on it");
+        t.move_to(elsewhere, None);
+        wait(t, 3);
+        t.hover("composer-notes-undo");
+        wait(t, 4);
+        t.move_to(elsewhere, None);
+        wait(t, 4);
+        assert!(t.sees(line), "the time didn't begin anew");
+        t.shot("removed");
+        t.click("composer-notes-undo");
+        assert_eq!(noted(t), all);
+        assert!(!t.sees(line));
+
+        t.click("composer-notes-remove");
+        t.move_to(elsewhere, None);
+        // It folds, and what is below it doesn't jump.
+        let top = |t: &mut E2e| f64::from(f32::from(t.bounds("composer-card").top()));
+        wait(t, 4);
+        let mut tops = vec![top(t)];
+        for _ in 0..180 {
+            super::exits::step(t, 10);
+            tops.push(top(t));
+        }
+        assert!(!t.sees(line) && noted(t).is_empty());
+        super::exits::assert_glides(&tops, "the composer");
+        t.app(|app, _| assert!(app.notes.removed_here().is_none()));
+
+        // Twice in a row, each has its own time.
+        note(t, 0, &[(0.3, 0.4, "First")]);
+        t.click("composer-notes-remove");
+        t.move_to(elsewhere, None);
+        wait(t, 3);
+        note(t, 0, &[(0.3, 0.4, "Second")]);
+        t.click("composer-notes-remove");
+        t.move_to(elsewhere, None);
+        wait(t, 4);
+        assert!(t.sees(line), "the time of the first took the second away");
+        t.click("composer-notes-undo");
+        assert_eq!(noted(t), [["Second"]]);
+
+        // Closed at once, and they stay removed.
+        t.click("composer-notes-remove");
+        t.click("composer-notes-forget");
+        t.run(500);
+        assert!(!t.sees(line) && noted(t).is_empty());
+        // A double click where they are removed isn't one on that.
+        note(t, 0, &[(0.3, 0.4, "Third")]);
+        t.hover("composer-notes-remove");
+        for clicks in [1, 2] {
+            t.press(MouseButton::Left, clicks);
+            t.release(MouseButton::Left, clicks);
+        }
+        t.click("composer-notes-undo");
+        assert_eq!(noted(t), [["Third"]]);
+    });
+}
+
+#[test]
+fn what_was_removed_elsewhere_has_its_own_time() {
+    let sessions = |core: &FakeCore| {
+        two_pictures(core);
+        let other = core.add_session("omp", "other");
+        core.reply(&other, "Nothing to see.");
+    };
+    e2e(sessions, |t| {
+        t.open_session("t1");
+        note(t, 0, &[(0.3, 0.4, "Here")]);
+        t.click("composer-notes-remove");
+        t.open_session("t2");
+        assert!(!t.sees("composer-notes-removed"));
+        (0..30).for_each(|_| super::exits::step(t, 100));
+        t.open_session("t1");
+        note(t, 0, &[(0.3, 0.4, "Again")]);
+        t.click("composer-notes-remove");
+        t.move_to(point(px(900.0), px(300.0)), None);
+        (0..40).for_each(|_| super::exits::step(t, 100));
+        t.click("composer-notes-undo");
+        assert_eq!(noted(t), [["Again"]]);
+    });
+}
+
+#[test]
+fn a_change_that_is_given_up_can_be_closed_too() {
+    e2e(two_pictures, |t| {
+        note(t, 0, &[(0.3, 0.4, "Too pale")]);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the message", |t| cards(t).len() == 1 && t.app(|app, _| app.reviews.history.len()) == 1);
+        t.core.reply("t1", "On it.");
+        t.until_text("On it.");
+        t.run(600);
+        let give_up = |t: &mut E2e| {
+            change(t, 0);
+            t.bounds("viewer-picture");
+            t.run(500);
+            done(t);
+            t.click("composer-notes-remove");
+            assert!(t.sees("composer-notes-removed") && noted(t).is_empty());
+        };
+        give_up(t);
+        // It goes on with the change, as before.
+        t.click("composer-notes-undo");
+        assert!(noted(t) == [["Too pale"]] && t.app(|app, _| app.notes.follows.is_some()));
+        t.click("composer-notes-remove");
+        t.click("composer-notes-forget");
+        t.run(500);
+        assert!(!t.sees("composer-notes-removed") && t.app(|app, _| app.notes.follows.is_none()));
+        give_up(t);
+        t.move_to(point(px(900.0), px(300.0)), None);
+        (0..60).for_each(|_| super::exits::step(t, 100));
+        assert!(!t.sees("composer-notes-removed"));
     });
 }
 

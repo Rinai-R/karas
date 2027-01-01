@@ -1,15 +1,25 @@
-//! What is around the picture while notes are put on it: the field beside a mark, the words of the
-//! others, and the numbers at the right, which unfold to a list.
+//! What is around the picture while notes are put on it: the words beside each mark, which are a
+//! field while they are written, and the numbers at the right, which unfold to a list.
 
-use gpui::{BoxShadow, SharedString};
+use gpui::{BoxShadow, SharedString, TextRun};
 
+use super::placing::{Areas, Needed, Place, arrange};
 use super::*;
 
-/// The field for a note, and the most it takes in height.
-const FIELD: Size<f32> = size(300.0, 96.0);
-/// Between it and what was marked.
-const GAP: f32 = 8.0;
+/// The words of a note: how large they are, and the most of them that is shown of one that nobody
+/// reads, and of one that is written. More of it is scrolled.
+const TEXT: f32 = 13.0;
 const LINE_HEIGHT: f32 = 18.85;
+const SHORT: usize = 2;
+const LONG: usize = 4;
+/// What is around them: the number before, the button behind, and above and below.
+const DISC: f32 = 16.0;
+const BUTTON: f32 = 20.0;
+const PAD: f32 = 5.0;
+const SIDES: f32 = 2.0 + PAD + DISC + 6.0 + 2.0 + BUTTON + 3.0;
+const MOST_WIDE: f32 = 300.0;
+/// Room for the caret, which an input keeps free.
+const CARET: f32 = 1.5;
 /// What the numbers and the list take of the window at the right.
 const STRIP: f32 = 60.0;
 const PANEL: f32 = 312.0;
@@ -24,56 +34,69 @@ impl EventEmitter<Unfolded> for PictureViewer {}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Over {
     mark: usize,
-    /// How far down in the window, if it is on its number at the right.
-    pub row: Option<f32>,
-}
-
-/// Where the field goes. The edge that is nearest to the mark stays while the field grows.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Spot {
-    left: f32,
-    edge: Edge,
+    pub at: At,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Edge {
-    Top(f32),
-    Bottom(f32),
+pub(super) enum At {
+    Mark,
+    Words,
+    /// On its number at the right, this far down in the window.
+    Row(f32),
 }
 
-impl Spot {
-    /// Beside `marked`, all of it within `area`. `None` if there is no room on any side.
-    fn beside(marked: Bounds<f32>, area: Bounds<f32>) -> Option<Self> {
-        let (right, bottom) = (area.right() - FIELD.width, area.bottom() - FIELD.height);
-        if right < area.left() || bottom < area.top() {
-            return None;
+/// How much room the words of a note take, without what is around them.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Extent {
+    wide: f32,
+    rows: usize,
+}
+
+/// How wide a text is, and where each of its rows begins. They break as those of an input do, so that
+/// the same words are at the same place in one.
+fn rows_of(text: &str, window: &Window) -> (f32, Vec<usize>) {
+    let font = window.text_style().font();
+    let run = TextRun { len: text.len(), font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+    let whole = SharedString::from(text.to_string());
+    let shape = |wrap| {
+        window.text_system().shape_text(whole.clone(), px(TEXT), std::slice::from_ref(&run), wrap, None).unwrap_or_default()
+    };
+    let most = MOST_WIDE - SIDES;
+    let wide = shape(None).iter().fold(px(0.0), |wide, line| wide.max(line.width()));
+    let wide = (f32::from(wide).ceil() + 2.0).min(most);
+    let lines = shape((wide == most).then(|| px(most - CARET)));
+    let (mut starts, mut start) = (Vec::new(), 0);
+    for line in &lines {
+        starts.push(start);
+        let breaks = line.wrap_boundaries().iter();
+        starts.extend(breaks.map(|at| start + line.runs()[at.run_ix].glyphs[at.glyph_ix].index));
+        start += line.text.len() + 1;
+    }
+    (wide, starts)
+}
+
+/// As much of a text as so many rows take, if that isn't all.
+pub fn shortened(text: &str, rows: usize, window: &Window) -> Option<String> {
+    let end = *rows_of(text, window).1.get(rows)?;
+    let mut kept = text[..end].trim_end();
+    loop {
+        let short = format!("{kept}…");
+        if kept.is_empty() || rows_of(&short, window).1.len() <= rows {
+            return Some(short);
         }
-        // Only what is seen of it can be covered.
-        let within = |at: Point<f32>| {
-            point(at.x.clamp(area.left(), area.right()), at.y.clamp(area.top(), area.bottom()))
-        };
-        let (from, to) = (within(marked.origin), within(marked.bottom_right()));
-        let left = from.x.min(right);
-        if to.y + GAP <= bottom {
-            return Some(Self { left, edge: Edge::Top(to.y + GAP) });
-        }
-        if from.y - GAP - FIELD.height >= area.top() {
-            return Some(Self { left, edge: Edge::Bottom(from.y - GAP) });
-        }
-        let edge = Edge::Top(from.y.min(bottom));
-        if to.x + GAP <= right {
-            return Some(Self { left: to.x + GAP, edge });
-        }
-        let left = from.x - GAP - FIELD.width;
-        (left >= area.left()).then_some(Self { left, edge })
+        kept = kept[..kept.char_indices().next_back().map_or(0, |(at, _)| at)].trim_end();
+    }
+}
+
+impl Extent {
+    fn of(text: &str, window: &Window) -> Self {
+        let (wide, rows) = rows_of(text, window);
+        Self { wide, rows: rows.len().max(1) }
     }
 
-    fn put(self, el: gpui::Stateful<gpui::Div>, window: f32) -> gpui::Stateful<gpui::Div> {
-        let el = el.absolute().left(px(self.left));
-        match self.edge {
-            Edge::Top(top) => el.top(px(top)),
-            Edge::Bottom(bottom) => el.bottom(px(window - bottom)),
-        }
+    /// With all that is around so many rows.
+    fn with_sides(self, rows: usize) -> Size<f32> {
+        size(self.wide + SIDES, 2.0 + 2.0 * PAD + rows as f32 * LINE_HEIGHT)
     }
 }
 
@@ -135,14 +158,75 @@ impl PictureViewer {
         self.glide(if was_fitted { room.fit() } else { room.hold(self.view) }, cx);
     }
 
-    /// Writes in the list if there is no room beside the mark, as for one around all that is seen.
-    pub(super) fn give_field_room(&mut self, shapes: &[Shape], cx: &mut Context<Self>) {
-        let area = self.area();
-        let old = self.room();
-        let Some(field) = self.field.as_mut().filter(|field| !field.is_listed) else { return };
-        if Spot::beside(shapes[field.mark].keep_clear(), area).is_none() {
-            field.is_listed = true;
+    /// Where things are once one goes there. It is the same wherever in the picture one is, so that
+    /// no words move while it is moved.
+    fn whole(&self) -> Bounds<f32> {
+        let (area, room) = (self.area(), self.room());
+        let picture = self.place(self.view).map(f32::from);
+        let (left, right) = (room.sides.0, room.window.width - room.sides.1);
+        let bottom = room.window.height - MARGIN;
+        let along = |is_longer: bool, picture: f32, area: f32, edge: f32| {
+            if is_longer { picture + area - edge } else { area }
+        };
+        let (is_wider, is_higher) = (picture.size.width > right - left, picture.size.height > bottom - TOP);
+        Bounds::from_corners(
+            point(
+                along(is_wider, picture.left(), area.left(), left),
+                along(is_higher, picture.top(), area.top(), TOP),
+            ),
+            point(
+                along(is_wider, picture.right(), area.right(), right),
+                along(is_higher, picture.bottom(), area.bottom(), bottom),
+            ),
+        )
+    }
+
+    pub(super) fn ask(&self) -> &'static str {
+        tr(self.lang, "What should change here?", "这里要怎么改？")
+    }
+
+    /// Finds room for the words of each mark. What is written goes into the list if there is none
+    /// beside its mark, as for one around all that is seen.
+    pub(super) fn arrange(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !self.is_noting {
+            return;
+        }
+        let written = self.field.as_ref().map(|field| field.mark);
+        let ask = self.ask();
+        let extent = |(at, mark): (usize, &Mark)| {
+            let words = if Some(at) == written { &mark.note } else { mark.note.trim_end() };
+            Extent::of(if words.trim().is_empty() { ask } else { words }, window)
+        };
+        self.extents = self.marks.iter().enumerate().map(extent).collect();
+        if let Some(field) = &mut self.field {
+            let extent = &mut self.extents[field.mark];
+            extent.wide = extent.wide.max(*field.least.get_or_insert(extent.wide));
+        }
+        let needed = |(at, extent): (usize, &Extent)| Needed {
+            now: extent.with_sides(extent.rows.min(if Some(at) == written { LONG } else { SHORT })),
+            most: match Some(at) == written {
+                true => Extent { wide: MOST_WIDE - SIDES, rows: LONG }.with_sides(LONG),
+                false => extent.with_sides(extent.rows.min(LONG)),
+            },
+            is_empty: self.marks[at].note.trim().is_empty(),
+        };
+        let needed: Vec<_> = self.extents.iter().enumerate().map(needed).collect();
+        self.places.resize(self.marks.len(), None);
+        let is_listed = self.field.as_ref().is_some_and(|field| field.is_listed);
+        // Where it glides to, or words would go to and fro on the way.
+        let shapes = self.shapes_in(self.view);
+        let areas = Areas { seen: self.area(), whole: self.whole() };
+        self.places = arrange(&shapes, &needed, &self.places, written.filter(|_| !is_listed), areas);
+        let Some(mark) = written else { return };
+        if is_listed {
+            self.places[mark] = None;
+        } else if self.places[mark].is_none() {
+            let old = self.room();
+            if let Some(field) = &mut self.field {
+                field.is_listed = true;
+            }
             self.settle(old, cx);
+            self.arrange(window, cx);
         }
     }
 
@@ -176,13 +260,18 @@ impl PictureViewer {
 
     pub(super) fn hover_picture(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let mark = self.mark_at(at).filter(|_| self.is_noting && self.press.is_none());
-        self.hover(mark.map(|mark| Over { mark, row: None }), cx);
+        self.hover(mark.map(|mark| Over { mark, at: At::Mark }), cx);
     }
 
     /// The mark that is written about or that the pointer is on stands out.
     pub(super) fn is_lit(&self, mark: usize) -> bool {
         self.over.is_some_and(|over| over.mark == mark)
             || self.field.as_ref().is_some_and(|field| field.mark == mark)
+    }
+
+    #[cfg(test)]
+    pub fn lit(&self) -> Vec<bool> {
+        (0..self.marks.len()).map(|mark| self.is_lit(mark)).collect()
     }
 
     /// Writes about a mark that was picked at the right, which may be out of sight.
@@ -271,33 +360,159 @@ impl PictureViewer {
             })
     }
 
-    fn remove_button(&self, mark: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn remove_button(&self, id: &'static str, mark: usize, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let (th, lang) = (self.th, self.lang);
-        self.button("viewer-remove-note")
+        self.button(id)
             .tooltip(tooltip_view(tr(lang, "Remove the mark", "移除这个标注"), None, th))
-            .on_click(cx.listener(move |this, _, _, cx| this.remove(mark, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                // What it is on would be written otherwise.
+                cx.stop_propagation();
+                this.remove(mark, cx);
+            }))
             .child(svg_icon("icons/trash-2.svg", 13.0, th.muted_fg))
     }
 
-    /// Beside the mark and never on it.
-    pub(super) fn field_view(&self, shapes: &[Shape], cx: &mut Context<Self>) -> Option<AnyElement> {
-        let field = self.field.as_ref().filter(|field| !field.is_listed)?;
-        let spot = Spot::beside(shapes[field.mark].keep_clear(), self.area())?;
-        let field_view = over_picture(div(), 9.0, self.th)
-            .key("viewer-note")
+    /// What the words of a mark are in, whether they are read or written.
+    fn card(&self, id: impl Into<SharedString>, mark: usize, here: Bounds<f32>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let colour = self.marks[mark].colour();
+        over_picture(div(), 9.0, self.th)
+            .key(id.into())
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .w(px(FIELD.width));
-        let field_view = spot
-            .put(field_view, self.window.height.into())
-            .p(px(4.0))
-            .pl(px(10.0))
+            .on_scroll(cx.listener(Self::on_scroll))
+            .on_pinch(cx.listener(Self::on_pinch))
+            .absolute()
+            .left(px(here.left()))
+            .top(px(here.top()))
+            .w(px(here.size.width))
+            .h(px(here.size.height))
+            .border_color(with_alpha(gpui::rgb(colour).into(), if self.is_lit(mark) { 1.0 } else { 0.45 }))
+            .pt(px(PAD))
+            .pl(px(PAD))
+            .pr(px(3.0))
             .flex()
             .items_start()
-            .gap(px(6.0))
-            .child(div().flex_1().min_w_0().py(px(4.0)).flex().child(field.input.clone()))
-            .child(self.remove_button(field.mark, cx));
-        Some(field_view.into_any_element())
+            .child(disc(self.number_of(mark), colour, DISC).mt(px((LINE_HEIGHT - DISC) / 2.0)).mr(px(6.0)))
+    }
+
+    fn small_button(&self, id: &'static str, mark: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let button = self.remove_button(id, mark, cx).size(px(BUTTON)).min_w(px(BUTTON)).ml_auto();
+        button.mt(px((LINE_HEIGHT - BUTTON) / 2.0)).rounded(px(5.0))
+    }
+
+    /// Where the words of a mark are now, if there is room for them.
+    fn words_at(&self, shapes: &[Shape], mark: usize, rows: usize) -> Option<Bounds<f32>> {
+        let place = self.places[mark]?;
+        Some(place.of(shapes[mark].keep_clear(), self.extents[mark].with_sides(rows)))
+    }
+
+    /// The words of the mark that is written about.
+    pub(super) fn field_view(&self, shapes: &[Shape], cx: &mut Context<Self>) -> Option<AnyElement> {
+        let field = self.field.as_ref().filter(|field| !field.is_listed)?;
+        let (mark, extent) = (field.mark, self.extents[field.mark]);
+        let here = self.words_at(shapes, mark, extent.rows.min(LONG))?;
+        let input = div().w(px(extent.wide)).flex_shrink_0().flex().child(field.input.clone());
+        let card = self.card("viewer-note", mark, here, cx).child(input);
+        Some(card.child(self.small_button("viewer-remove-note", mark, cx)).into_any_element())
+    }
+
+    /// The words of a mark to be read. A click goes on with them right there.
+    fn read(&self, id: String, mark: usize, here: Bounds<f32>, rows: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let (extent, note) = (self.extents[mark], self.marks[mark].note.trim_end());
+        let is_empty = note.trim().is_empty();
+        let text: SharedString = match is_empty {
+            true => self.ask().into(),
+            false => shortened(note, rows, window).unwrap_or_else(|| note.to_string()).into(),
+        };
+        let muted = with_alpha(self.th.muted_fg, 0.72);
+        let words = div()
+            .w(px(extent.wide - CARET))
+            .flex_shrink_0()
+            .text_size(px(TEXT))
+            .line_height(px(LINE_HEIGHT))
+            .text_color(if is_empty { muted } else { self.th.fg })
+            .child(text);
+        // While one draws, what is below them can be seen.
+        let is_drawing = self.press.as_ref().is_some_and(|press| press.moved);
+        let this = cx.weak_entity();
+        let is_over = self.over == Some(Over { mark, at: At::Words });
+        self.card(id, mark, here, cx)
+            .cursor(CursorStyle::IBeam)
+            .when(is_drawing, |d| d.opacity(0.25))
+            .on_hover(move |is_over, _, cx| {
+                let over = Over { mark, at: At::Words };
+                let _ = this.update(cx, |this, cx| {
+                    if *is_over && this.press.is_none() {
+                        this.hover(Some(over), cx);
+                    } else if this.over == Some(over) {
+                        this.hover(None, cx);
+                    }
+                });
+            })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.close_field(cx);
+                this.over = None;
+                this.open_field(mark, false, cx);
+            }))
+            .child(words)
+            .when(is_over, |d| d.child(self.small_button("viewer-remove-words", mark, cx)))
+            .into_any_element()
+    }
+
+    /// The words of all marks that have room for them, those last that the pointer is on.
+    pub(super) fn words_view(&self, shapes: &[Shape], window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let all_seen = Bounds::new(Point::default(), self.window.map(f32::from));
+        let written = self.field.as_ref().map(|field| field.mark);
+        let mut marks: Vec<_> = (0..shapes.len()).filter(|mark| Some(*mark) != written).collect();
+        marks.sort_by_key(|mark| self.is_lit(*mark));
+        let words = marks.into_iter().filter_map(|mark| {
+            let all = self.extents[mark].rows;
+            let short = self.words_at(shapes, mark, all.min(SHORT)).filter(|here| here.intersects(&all_seen))?;
+            let rows = if self.is_lit(mark) { self.fitting(mark, short) } else { all.min(SHORT) };
+            let here = self.words_at(shapes, mark, rows)?;
+            Some(self.read(format!("viewer-words-{mark}"), mark, here, rows, window, cx))
+        });
+        words.collect()
+    }
+
+    /// As many rows as there is room for in the window, away from the mark.
+    fn fitting(&self, mark: usize, short: Bounds<f32>) -> usize {
+        let (area, all) = (self.area(), self.extents[mark].rows);
+        let room = match self.places[mark].is_some_and(Place::grows_up) {
+            true => short.bottom() - area.top(),
+            false => area.bottom() - short.top(),
+        };
+        all.min(((room - 2.0 - 2.0 * PAD) / LINE_HEIGHT) as usize).max(all.min(SHORT))
+    }
+
+    /// The words of the mark that the pointer is on, if they have no room or are out of sight.
+    pub(super) fn hidden_words_view(&self, shapes: &[Shape], window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let over = self.over.filter(|over| !matches!(over.at, At::Row(_)) || !self.is_listed())?;
+        let (mark, area) = (over.mark, self.area());
+        let extent = self.extents[mark];
+        let is_seen = |here: Bounds<f32>| here.intersects(&area);
+        if self.field.as_ref().is_some_and(|field| field.mark == mark)
+            || self.words_at(shapes, mark, extent.rows.min(SHORT)).is_some_and(is_seen)
+        {
+            return None;
+        }
+        let rows = extent.rows.min(LONG);
+        let now = extent.with_sides(rows);
+        // Beside its number at the right, if that hides no mark.
+        let row = match over.at {
+            At::Row(row) => {
+                let top = (row - 17.0).min(area.bottom() - now.height).max(area.top());
+                Some(Bounds::new(point(area.right() - now.width, top), now))
+            }
+            _ => None,
+        };
+        let row = row.filter(|row| !shapes.iter().any(|shape| row.intersects(&shape.keep_clear())));
+        let here = row.or_else(|| {
+            let marked = shapes[mark].keep_clear();
+            let needed = Needed { now, most: now, is_empty: false };
+            Some(Place::beside(marked, needed, area)?.of(marked, now))
+        })?;
+        Some(self.read(format!("viewer-hidden-words-{mark}"), mark, here, rows, window, cx))
     }
 
     fn words(&self, mark: &Mark) -> gpui::Div {
@@ -312,33 +527,6 @@ impl PictureViewer {
             .line_height(px(LINE_HEIGHT))
             .text_color(if is_empty { th.muted_fg } else { th.fg })
             .child(words)
-    }
-
-    /// The words of the mark that the pointer is on, unless they are there to be read already.
-    pub(super) fn words_view(&self, shapes: &[Shape]) -> Option<AnyElement> {
-        let over = self.over.filter(|over| over.row.is_none() || !self.is_listed())?;
-        if self.field.as_ref().is_some_and(|field| field.mark == over.mark) {
-            return None;
-        }
-        let (window, area) = (self.window.map(f32::from), self.area());
-        let marked = shapes[over.mark].keep_clear();
-        let words = over_picture(div(), 9.0, self.th)
-            .key(SharedString::from(format!("viewer-words-{}", over.mark)))
-            .max_w(px(FIELD.width))
-            .px(px(10.0))
-            .py(px(7.0))
-            .child(self.words(&self.marks[over.mark]).line_clamp(4));
-        // Beside its number at the right, if that hides no mark.
-        let row = over.row.map(|row| {
-            let top = (row - 17.0).min(area.bottom() - FIELD.height).max(area.top());
-            Bounds::new(point(area.right() - FIELD.width, top), FIELD)
-        });
-        let hides = |row: &Bounds<f32>| shapes.iter().any(|shape| row.intersects(&shape.keep_clear()));
-        let words = match row.filter(|row| !hides(row)) {
-            Some(row) => words.absolute().top(px(row.top())).right(px(window.width - row.right())),
-            None => Spot::beside(marked, area)?.put(words, window.height),
-        };
-        Some(words.into_any_element())
     }
 
     fn number(&self, mark: usize, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
@@ -359,11 +547,11 @@ impl PictureViewer {
     fn on_row(&self, mark: usize, cx: &mut Context<Self>) -> impl Fn(&bool, &mut Window, &mut App) + use<> {
         let this = cx.weak_entity();
         move |is_over, window, cx| {
-            let row = Some(window.mouse_position().y.into());
+            let over = Over { mark, at: At::Row(window.mouse_position().y.into()) };
             let _ = this.update(cx, |this, cx| {
                 if *is_over {
-                    this.hover(Some(Over { mark, row }), cx);
-                } else if this.over.is_some_and(|over| over.mark == mark && over.row.is_some()) {
+                    this.hover(Some(over), cx);
+                } else if this.over.is_some_and(|over| over.mark == mark && matches!(over.at, At::Row(_))) {
                     this.hover(None, cx);
                 }
             });
@@ -501,7 +689,8 @@ impl PictureViewer {
             .border_color(if is_written { with_alpha(th.primary, 0.7) } else { gpui::transparent_black() })
             .when(is_written, |d| d.bg(with_alpha(th.primary, 0.08)))
             .when(!is_written, |d| {
-                d.cursor(CursorStyle::PointingHand)
+                d.when(self.is_lit(mark), |d| d.bg(th.hover))
+                    .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(th.hover))
                     .on_click(cx.listener(move |this, _, _, cx| this.go_to_mark(mark, cx)))
             })
@@ -514,50 +703,6 @@ impl PictureViewer {
                 Some(input) => div().flex_1().min_w_0().flex().child(input),
                 None => div().flex_1().min_w_0().child(self.words(&self.marks[mark])),
             })
-            .when(is_here, |d| d.child(div().my(px(-4.0)).child(self.remove_button(mark, cx))))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_field_is_beside_what_was_marked_wherever_that_is() {
-        let area = Bounds::from_corners(point(12.0, 56.0), point(1380.0, 888.0));
-        let mut sides = [0; 4];
-        for (wide, high) in [(40.0, 60.0), (500.0, 300.0), (300.0, 780.0), (1300.0, 500.0), (1000.0, 640.0)] {
-            for step in 0..400 {
-                let at = point((step % 20) as f32 * 80.0 - 100.0, (step / 20) as f32 * 55.0 - 100.0);
-                let marked = Bounds::new(at, size(wide, high));
-                let seen = marked.intersect(&area);
-                let Some(Spot { left, edge }) = Spot::beside(marked, area) else {
-                    assert!(seen.size.width > 1368.0 - 2.0 * 308.0 && seen.size.height > 832.0 - 2.0 * 104.0, "{marked:?}");
-                    continue;
-                };
-                // As high as it gets, and with a single line.
-                for high in [FIELD.height, 38.0] {
-                    let top = match edge {
-                        Edge::Top(top) => top,
-                        Edge::Bottom(bottom) => bottom - high,
-                    };
-                    let field = Bounds::new(point(left, top), size(FIELD.width, high));
-                    assert!(area.contains(&field.origin) && field.right() <= 1380.0 && field.bottom() <= 888.0, "{field:?}");
-                    let is_apart = field.top() >= marked.bottom() + GAP - 0.01
-                        || field.bottom() <= marked.top() - GAP + 0.01
-                        || field.left() >= marked.right() + GAP - 0.01
-                        || field.right() <= marked.left() - GAP + 0.01;
-                    assert!(is_apart, "{field:?} at {marked:?}");
-                }
-                let side = match edge {
-                    Edge::Bottom(_) => 1,
-                    Edge::Top(top) if top >= marked.bottom() => 0,
-                    Edge::Top(_) if left >= marked.right() => 2,
-                    Edge::Top(_) => 3,
-                };
-                sides[side] += 1;
-            }
-        }
-        assert!(sides.iter().all(|times| *times > 0), "{sides:?}");
+            .when(is_here, |d| d.child(div().my(px(-4.0)).child(self.remove_button("viewer-remove-note", mark, cx))))
     }
 }

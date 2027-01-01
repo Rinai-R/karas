@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
-use gpui::{AppContext, Context, Entity};
+use gpui::{AppContext, Context, Entity, Task};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::i18n::{Trouble, tr};
 use karas_core::outbox::{Attachment, Editor, Queued};
@@ -26,8 +26,8 @@ use crate::picture_viewer::noting::Unfolded;
 use crate::picture_viewer::{Opened, PictureViewer};
 use crate::rich_media::LightboxItem;
 
-/// How long what was removed can be had back.
-const UNDO_FOR: Duration = Duration::from_secs(12);
+/// How long what was removed can be had back once the mouse is elsewhere.
+const UNDO_FOR: Duration = Duration::from_secs(5);
 const NOT_DRAWN: Trouble = Trouble("a picture with notes could not be drawn", "有一张带批注的图没能生成");
 
 /// A picture with what it takes to draw its marks. The picture itself may have to be read first.
@@ -44,15 +44,21 @@ struct Leaving {
     queued: Option<(String, bool)>,
 }
 
+/// Notes that were just removed from the composer.
+struct Removed {
+    notes: Vec<NotedPicture>,
+    follows: Option<Base>,
+    /// Forgets them in a while, unless the mouse is on the line that gives them back.
+    forgets: Option<Task<()>>,
+}
+
 #[derive(Default)]
 pub(super) struct Notes {
     /// Those in the composer.
     pub here: Vec<NotedPicture>,
     /// What these change, if they were sent before.
     pub follows: Option<Base>,
-    /// Those just removed from it, and the how manieth time that was.
-    removed: (Vec<NotedPicture>, Option<Base>),
-    removals: usize,
+    removed: Option<Removed>,
     leaving: Vec<Leaving>,
     /// The pictures of messages that were sent, by review.
     pub sent: HashMap<String, Vec<NotedPicture>>,
@@ -68,13 +74,13 @@ impl Notes {
 
     pub fn fill(&mut self, notes: Vec<NotedPicture>, follows: Option<Base>) {
         (self.here, self.follows) = (notes, follows);
-        self.removed = Default::default();
+        self.removed = None;
     }
 
     /// How many were removed. With none of them changes were.
     pub fn removed_here(&self) -> Option<usize> {
-        let (notes, follows) = &self.removed;
-        (!notes.is_empty()).then(|| if follows.is_some() { 0 } else { count_marks(notes) })
+        let Removed { notes, follows, .. } = self.removed.as_ref()?;
+        Some(if follows.is_some() { 0 } else { count_marks(notes) })
     }
 
     /// The pictures of notes for a session, or of a queued message, are being drawn.
@@ -263,29 +269,37 @@ impl KarasApp {
                 self.open_viewer(item, Desk::Composer(self.composer_key()), Some(picture.id), true, cx);
             }
             NotesAct::Remove => {
-                self.notes.removed = (std::mem::take(&mut self.notes.here), self.notes.follows.take());
-                self.notes.removals += 1;
-                let removal = self.notes.removals;
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(UNDO_FOR).await;
-                    let _ = this.update(cx, |app, cx| {
-                        if app.notes.removals == removal {
-                            app.notes.removed = Default::default();
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
+                let (notes, follows) = (std::mem::take(&mut self.notes.here), self.notes.follows.take());
+                let forgets = Some(Self::forget_removed_later(cx));
+                self.notes.removed = Some(Removed { notes, follows, forgets });
             }
+            NotesAct::Hold(is_held) => {
+                if let Some(removed) = &mut self.notes.removed {
+                    removed.forgets = (!is_held).then(|| Self::forget_removed_later(cx));
+                }
+                return;
+            }
+            NotesAct::Forget => self.notes.removed = None,
             NotesAct::Undo => {
-                let of = |(notes, follows)| ComposerDraft { notes, follows, ..ComposerDraft::default() };
-                let mut draft = of(std::mem::take(&mut self.notes.removed));
-                draft.append_draft(of((std::mem::take(&mut self.notes.here), self.notes.follows.take())));
+                let Some(Removed { notes, follows, .. }) = self.notes.removed.take() else { return };
+                let of = |notes, follows| ComposerDraft { notes, follows, ..ComposerDraft::default() };
+                let mut draft = of(notes, follows);
+                draft.append_draft(of(std::mem::take(&mut self.notes.here), self.notes.follows.take()));
                 (self.notes.here, self.notes.follows) = (draft.notes, draft.follows);
             }
             NotesAct::Change(id) => return self.change_notes(&id, cx),
         }
         cx.notify();
+    }
+
+    fn forget_removed_later(cx: &Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(UNDO_FOR).await;
+            let _ = this.update(cx, |app, cx| {
+                app.notes.removed = None;
+                cx.notify();
+            });
+        })
     }
 
     /// Takes notes that were sent back into the composer, as they are by now.

@@ -49,6 +49,8 @@ pub struct Here {
     surface: Option<ActiveSurface>,
 
     pub banner: Exit<String>,
+    /// How many were removed from the composer.
+    pub removed_notes: Exit<usize>,
     /// With the model and the effort that are marked.
     pub models: Exit<String>,
     pub efforts: Exit<String>,
@@ -134,6 +136,11 @@ impl KarasApp {
             if self.topics.is_shown() { self.leaderless() } else { self.slow_notice() }
         });
         here.banner.follow(banner.map(str::to_string), FOLD, cx);
+        here.removed_notes.follow(self.notes.removed_here(), FOLD, cx);
+        if !self.notes.here.is_empty() {
+            // They are back, at the same place.
+            here.removed_notes.forget();
+        }
         let launch = (self.model_menu_open || self.effort_menu_open).then(|| self.active_launch());
         let transcript = &self.feed.snapshot;
         let marked = |open: bool, mark: fn(&_, &_) -> String| {
