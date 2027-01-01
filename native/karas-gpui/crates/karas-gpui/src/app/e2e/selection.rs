@@ -295,7 +295,7 @@ fn assert_only_the_person_copies(t: &mut E2e, text: &str) {
         COPY_SIGNS.set(None);
         t.run(60);
         assert_eq!(t.clipboard(), if copies { text } else { "before" }, "{what}");
-        assert_eq!(t.app(|app, _| app.status_banner.clone()), None, "{what}");
+        assert_eq!(t.app(|app, _| app.said()), None, "{what}");
     }
 }
 

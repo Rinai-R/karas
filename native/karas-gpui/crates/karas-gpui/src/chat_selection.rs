@@ -23,7 +23,7 @@ use crate::app::text_menu::{Edit, TextMenu};
 use crate::components::word_range_at;
 use crate::copy_button::{Copied, write_text};
 use crate::fade::faded;
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::selection_bar::Side;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -704,8 +704,8 @@ pub fn selection_surface(
                 }
                 if let Some((url, cwd)) = with_selection(|s| s.release(viewport, ev, window)) {
                     match resolve_image_path(&url, &cwd) {
-                        Some(local) => open_external_path(&local.to_string_lossy()),
-                        None => open_external_path(&url),
+                        Some(local) => opening::open(Kind::Named, local.to_string_lossy()),
+                        None => opening::open(Kind::Link, url.as_str()),
                     }
                 }
                 window.refresh();
