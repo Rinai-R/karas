@@ -43,6 +43,7 @@ mod sessions;
 mod settings;
 mod shown_pictures;
 mod steps;
+mod telling;
 mod terminal;
 mod terminal_pictures;
 mod terminal_size;

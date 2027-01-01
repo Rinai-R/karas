@@ -1,9 +1,10 @@
 //! Draws the window: the cards side by side, what lies over them, and dragging their edges.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    Context, ExternalPaths, ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent,
+    AnyElement, Context, ExternalPaths, ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent,
     PlatformInput, Window, div, prelude::*,
 };
 use karas_core::config::ChatConfig;
@@ -15,10 +16,11 @@ use crate::backdrop::Panes;
 use crate::chat_view::header_icon_btn;
 use crate::column::ColumnDrag;
 use crate::command::{Command, Run};
-use crate::components::{InputCopy, InputPaste};
+use crate::components::{InputCopy, InputPaste, floating};
 use crate::macos_chrome::{RELEASED, is_toolbar_copy};
 use crate::mark::Key;
-use crate::motion::{REVEAL_CLOSE, tooltip_view, with_fold};
+use crate::motion::{REVEAL_CLOSE, come_and_go, tooltip_view, with_fold};
+use crate::notice_bar::notice_bar;
 use crate::side_chat::SIDE_CHAT_W;
 use crate::sidebar::sidebar_icon_btn;
 
@@ -66,6 +68,27 @@ impl KarasApp {
         self.resizing_inspector = false;
         self.resizing_split = false;
     }
+
+    /// What is said while a dialog or a picture lies over the rest.
+    fn view_notice_over(&self, on_close: Arc<dyn Fn() + 'static>) -> Option<AnyElement> {
+        let (notice, gone) = self.exits.over.shown()?;
+        let th = self.theme.plain(&self.cfg);
+        let bar = notice_bar(notice, false, th, self.lang, on_close);
+        let card = floating(div(), 9.0, th)
+            .key("notice-over")
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .max_w(gpui::px(560.0))
+            .child(bar);
+        // A dialog has its buttons at the bottom, and a picture at the top.
+        let at_bottom = self.viewer.is_some();
+        let place = div().absolute().left_0().right_0().px(gpui::px(16.0)).flex().justify_center();
+        let place = match at_bottom {
+            true => place.bottom(gpui::px(18.0)),
+            false => place.top(gpui::px(10.0)),
+        };
+        Some(place.child(come_and_go("notice-over-anim", gone, 0.0, card)).into_any_element())
+    }
 }
 
 impl Render for KarasApp {
@@ -104,6 +127,7 @@ impl Render for KarasApp {
         let modals = self.view_dialogs(wh, window.viewport_size().height, cx);
         let viewer = self.view_picture(cx);
         let ext_err_banner = self.view_config_error(wh, cx);
+        let over = self.view_notice_over(cb_app(Self::close_notice));
         let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
 
         let mut root = div()
@@ -368,5 +392,6 @@ impl Render for KarasApp {
         .children(ext_err_banner)
         .children(modals)
         .children(viewer)
+        .children(over)
     }
 }

@@ -16,6 +16,7 @@ use karas_core::review_drafts::{
 
 use super::launch::{OFFLINE, Starter};
 use super::reviews::short_id;
+use super::telling::About;
 use super::topics::bot_key;
 use super::{KarasApp, address_in};
 use crate::composer_extras::ComposerDraft;
@@ -258,7 +259,7 @@ impl KarasApp {
                 let item = self.notes.items.get(&picture.id).cloned().or_else(|| notes::item_of(&picture));
                 let Some(item) = item else {
                     let gone = tr(self.lang, "The picture can't be read", "图片读不出来");
-                    return self.flash_banner(gone.to_string(), cx);
+                    return self.show_error(About::Other, gone, &anyhow::anyhow!(picture.name), cx);
                 };
                 self.open_viewer(item, Desk::Composer(self.composer_key()), Some(picture.id), true, cx);
             }
@@ -363,8 +364,12 @@ impl KarasApp {
     ) {
         let pane = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id).cloned();
         let (Some(pane), Some(client)) = (pane, self.herdr.clone()) else {
+            let failed = match &queued {
+                Some(_) => tr(self.lang, "The change isn't saved", "修改没有保存"),
+                None => tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回"),
+            };
             self.notes_came_back(pane_id, draft, queued.map(|(id, _)| id), cx);
-            return self.flash_banner(tr(self.lang, OFFLINE.0, OFFLINE.1).to_string(), cx);
+            return self.show_error(About::Sending(pane_id.to_string()), failed, &OFFLINE.into(), cx);
         };
         let (id, shown) = self.shown_with_notes(&draft);
         if queued.is_none() && !self.has_to_wait(&pane) {
@@ -408,7 +413,7 @@ impl KarasApp {
                 None => tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回"),
             };
             self.notes_came_back(&pane.id, draft, place, cx);
-            return self.show_error(failed, &err, cx);
+            return self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
         }
         for picture in &draft.notes {
             self.notes.items.remove(&picture.id);
@@ -416,7 +421,8 @@ impl KarasApp {
         if let Some((queued, true)) = queued
             && let Err(err) = self.outbox.send_now(&pane.address, &queued, Editor::Window)
         {
-            self.show_error(tr(self.lang, "It still waits", "这条仍在排队"), &err, cx);
+            let failed = tr(self.lang, "It still waits", "这条仍在排队");
+            self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
         }
     }
 
@@ -463,7 +469,7 @@ impl KarasApp {
                         app.starting_bots.remove(&bot_id);
                         app.put_back_draft(&key, draft, cx);
                         let failed = tr(app.lang, "Not sent, your message is back", "没有发出去，内容已放回");
-                        return app.show_error(failed, &err, cx);
+                        return app.show_error(About::Sending(key), failed, &err, cx);
                     }
                 };
                 let out = outgoing(&id, &draft, &drawn, &key, "");

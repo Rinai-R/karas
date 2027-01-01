@@ -10,6 +10,7 @@ use karas_core::i18n::tr;
 use karas_core::message::is_media;
 use karas_core::outbox::Attachment;
 
+use super::telling::About;
 use super::topics::draft_key;
 use super::{DRAFTS_FILE, KarasApp, MAX_ATTACHMENTS};
 use crate::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
@@ -242,7 +243,8 @@ impl KarasApp {
                             DictationEvent::Failed(err) => Some(err),
                         };
                         if let Some(err) = failed {
-                            app.flash_error(err.message(app.lang), cx);
+                            let what = tr(app.lang, "No dictation", "不能听写");
+                            app.show_error(About::Other, what, &anyhow::anyhow!(err.message(app.lang)), cx);
                         }
                         app.dictation = None;
                         cx.notify();
@@ -290,8 +292,8 @@ impl KarasApp {
             return;
         };
         let addr = pane.address.clone();
-        let toast = cmd.clone();
-        self.status_banner = Some(format!("→ {toast}"));
+        let toast = format!("→ {cmd}");
+        self.say(toast.clone(), cx);
         cx.spawn(async move |this, cx| {
             let res = cx
                 .background_executor()
@@ -301,16 +303,13 @@ impl KarasApp {
                 .timer(Duration::from_secs(2))
                 .await;
             let _ = this.update(cx, |app, cx| {
+                app.unsay(&toast, cx);
                 if let Err(err) = res {
                     let failed = tr(app.lang, "Command failed", "命令执行失败");
-                    app.show_error(failed, &err, cx);
-                } else if app.status_banner.as_deref() == Some(&format!("→ {toast}")) {
-                    app.status_banner = None;
+                    app.show_error(About::Session(pane.id), failed, &err, cx);
                 }
-                cx.notify();
             });
         })
         .detach();
-        cx.notify();
     }
 }

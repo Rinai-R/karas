@@ -194,7 +194,7 @@ impl KarasApp {
                 Err(err) => {
                     // What was read last stays until the file is fixed.
                     self.workspace_mtime = Some(mt);
-                    self.flash_error(err, cx);
+                    self.show_workspace_error(&err, cx);
                 }
             }
             cx.notify();

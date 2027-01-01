@@ -18,7 +18,7 @@ use karas_core::config::{
 };
 use karas_core::core_setup;
 use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
-use karas_core::i18n::{Lang, detect_lang, resolve_lang};
+use karas_core::i18n::{Lang, detect_lang, resolve_lang, tr};
 use karas_core::live;
 use karas_core::models::{AgentLaunch, load_agent_models_cached, refresh_agent_models};
 use karas_core::openui::OpenUiNode;
@@ -48,6 +48,7 @@ mod queue_edit;
 mod reviews;
 mod sends;
 mod settings;
+mod telling;
 mod topics;
 mod triggers;
 pub mod updates;
@@ -61,6 +62,7 @@ use feed::{Feed, FeedSlot, SidePending};
 use queue_edit::QueueEdit;
 use reviews::Reviews;
 use sends::{Asked, Origin, says_it_asks};
+use telling::{About, Told};
 use phones::PhonesState;
 use picture_notes::Notes;
 use topics::{TopicsState, bot_key};
@@ -78,6 +80,7 @@ use crate::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
 use crate::macos_chrome::{hide_app, set_dock_badge};
 use crate::markdown::openui_cards;
+use crate::opening;
 use crate::picture_viewer::PictureViewer;
 use crate::picture_viewer::notes::{Desk, Mark};
 use crate::settings_modal::SettingsPage;
@@ -225,7 +228,7 @@ pub struct KarasApp {
     attachments: Vec<Attachment>,
     /// The notes on pictures that go with what is in the composer.
     notes: Notes,
-    status_banner: Option<String>,
+    told: Told,
     active_modal: ActiveModal,
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
@@ -665,7 +668,7 @@ impl KarasApp {
             effort_menu_open: false,
             attachments: Vec::new(),
             notes: Notes::default(),
-            status_banner: None,
+            told: Told::default(),
             active_modal: ActiveModal::None,
             modal_shown: ActiveModal::None,
             exits: Exits::default(),
@@ -802,8 +805,18 @@ impl KarasApp {
         });
         self._bg_tasks.push(outbox_task);
         if let Some(why) = self.outbox.trouble() {
-            self.status_banner = Some(why.in_lang(self.lang).to_string());
+            self.say_for_long(why.in_lang(self.lang).to_string(), cx);
         }
+
+        let mut unopened = opening::listen();
+        let opening_task = cx.spawn(async move |this, cx| {
+            while let Some(unopened) = unopened.next().await {
+                if this.update(cx, |app, cx| app.tell_unopened(unopened, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        self._bg_tasks.push(opening_task);
 
         let (tell, mut told) = futures::channel::mpsc::unbounded();
         let queue = self.outbox.clone();
@@ -1065,10 +1078,15 @@ impl KarasApp {
                 true
             }
             Err(err) => {
-                self.flash_error(err, cx);
+                self.show_error(About::Other, tr(self.lang, "Not saved", "没有保存"), &err, cx);
                 false
             }
         }
+    }
+
+    fn show_workspace_error(&mut self, err: &anyhow::Error, cx: &mut Context<Self>) {
+        let failed = tr(self.lang, "Bots and workspaces can't be read", "机器人和工作区读不出来");
+        self.show_error(About::Other, failed, err, cx);
     }
 
     fn drop_gone_workspace(&mut self) {
@@ -1104,7 +1122,8 @@ impl KarasApp {
                 let _ = this.update(cx, |app, cx| {
                     app.sessions.undo(&address, Field::Workspace);
                     app.drop_gone_workspace();
-                    app.flash_error(err, cx);
+                    let failed = tr(app.lang, "It stays in its workspace", "没有移到那个工作区");
+                    app.show_error(About::Session(format!("hc:{address}")), failed, &err, cx);
                 });
             }
         })
@@ -1537,7 +1556,8 @@ impl KarasApp {
             if let Err(err) = renamed {
                 let _ = this.update(cx, |app, cx| {
                     app.sessions.undo(&address, Field::Name);
-                    app.flash_error(err, cx);
+                    let failed = tr(app.lang, "It keeps its name", "名称没有改");
+                    app.show_error(About::Session(format!("hc:{address}")), failed, &err, cx);
                 });
             }
         })
@@ -1566,13 +1586,16 @@ impl KarasApp {
             return;
         };
         let (outbox, address) = (self.outbox.clone(), pane.address.clone());
+        let about = About::Session(pane.id.clone());
         cx.spawn(async move |this, cx| {
             let closed = cx
                 .background_executor()
                 .spawn(async move { outbox.close(&client, &address) })
                 .await;
             if let Err(err) = closed {
-                let _ = this.update(cx, |app, cx| app.flash_error(err, cx));
+                let _ = this.update(cx, |app, cx| {
+                    app.show_error(about, tr(app.lang, "It wasn't closed", "没有关闭"), &err, cx);
+                });
             }
         })
         .detach();

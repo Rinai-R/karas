@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use gpui::{AnyElement, Context, Pixels, px};
 use karas_core::config::karas_config_dir;
+use karas_core::i18n::tr;
 use karas_core::triggers::{
     Clock, Engine, Job, Landed, Main, Said, Session, Setup, Stage, To, Trigger, View,
 };
@@ -13,6 +14,7 @@ use parking_lot::Mutex;
 
 use super::launch::Starter;
 use super::sends::Origin;
+use super::telling::About;
 use super::{ActiveModal, KarasApp, defer_app};
 use crate::dialog::AROUND_BODY;
 use crate::sidebar::{pane_is_working, pane_needs_attention};
@@ -197,7 +199,8 @@ impl KarasApp {
     pub(super) fn forget_triggers_of(&mut self, bot: &str, cx: &mut Context<Self>) {
         let removed = self.triggers.engine.lock().remove_bot(bot);
         if let Err(err) = removed {
-            self.flash_error(err, cx);
+            let failed = tr(self.lang, "Its triggers are still there", "它的触发器没有删掉");
+            self.show_error(About::Other, failed, &err, cx);
         }
         self.reread_triggers(cx);
     }
@@ -239,7 +242,12 @@ impl KarasApp {
             TriggerAct::Turn(id, on) => {
                 let turned = self.triggers.engine.lock().turn(&id, on);
                 if let Err(err) = turned {
-                    self.flash_error(Said::of(&err).text(self.lang), cx);
+                    let failed = match on {
+                        true => tr(self.lang, "The trigger isn't on", "触发器没有打开"),
+                        false => tr(self.lang, "The trigger isn't off", "触发器没有关掉"),
+                    };
+                    let why = anyhow::anyhow!(Said::of(&err).text(self.lang).to_string());
+                    self.show_error(About::Other, failed, &why, cx);
                 }
                 self.reread_triggers(cx);
             }

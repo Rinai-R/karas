@@ -11,6 +11,7 @@ use karas_core::i18n::{Lang, Trouble, tr};
 use karas_core::workspace::{KarasProfileSession, load_workspace, update_workspace};
 
 use super::sends::Origin;
+use super::telling::About;
 use super::{ActiveModal, KarasApp, address_in, defer_app};
 use crate::components::svg_icon;
 use crate::composer_extras::ComposerDraft;
@@ -24,6 +25,7 @@ const LOOK: Duration = Duration::from_secs(60);
 /// One that couldn't be put away is left alone for as long.
 const AGAIN: Duration = Duration::from_secs(600);
 const TOLD_FILE: &str = "archive.json";
+const STAYS: Trouble = Trouble("It stays archived", "没能唤醒，仍在归档里");
 
 const DRAFT: Trouble = Trouble("there is something you wrote for it and didn't send", "里面还有你没发出的内容");
 const AT_HAND: Trouble = Trouble("it is pinned or open", "它已置顶或正打开着");
@@ -162,7 +164,7 @@ impl KarasApp {
         }
         let _ = save_state(TOLD_FILE, &true);
         let hours = self.cfg.archive.after_hours;
-        self.status_banner = Some(match self.lang {
+        let text = match self.lang {
             Lang::Zh => format!(
                 "已归档 {count} 个超过 {hours} 小时没有动静的会话。它们在各个机器人下面的「已归档」里，需要时可以唤醒。"
             ),
@@ -170,8 +172,8 @@ impl KarasApp {
                 "Archived {count} sessions that were quiet for {hours} h. They are under \
                  “Archived” below their bot, and can be woken again."
             ),
-        });
-        cx.notify();
+        };
+        self.say_for_long(text, cx);
     }
 
     /// Puts a session away. Unless the user `asked`, not one they keep at hand.
@@ -221,7 +223,7 @@ impl KarasApp {
     fn reread_workspace(&mut self, cx: &mut Context<Self>) {
         match load_workspace() {
             Ok((file, mtime)) => self.take_workspace(file, mtime, cx),
-            Err(err) => self.flash_error(err, cx),
+            Err(err) => self.show_workspace_error(&err, cx),
         }
     }
 
@@ -230,11 +232,12 @@ impl KarasApp {
         cx.notify();
         let snapshot = self.sessions.snapshot();
         let Some(pane) = snapshot.panes.iter().find(|p| p.id == pane_id).cloned() else { return };
+        let about = About::Session(pane.id.clone());
         let task = self.put_away(pane, true, cx);
         cx.spawn(async move |this, cx| {
             if let Err(err) = task.await {
                 let _ = this.update(cx, |app, cx| {
-                    app.show_error(tr(app.lang, "Not archived", "没有归档"), &err, cx);
+                    app.show_error(about, tr(app.lang, "Not archived", "没有归档"), &err, cx);
                 });
             }
         })
@@ -404,8 +407,8 @@ impl KarasApp {
                 self.put_back_draft(&away, draft, cx);
             }
             if self.herdr.is_none() {
-                let offline = super::launch::OFFLINE;
-                self.flash_banner(tr(self.lang, offline.0, offline.1).to_string(), cx);
+                let failed = tr(self.lang, STAYS.0, STAYS.1);
+                self.show_error(About::Session(away), failed, &super::launch::OFFLINE.into(), cx);
             }
             return;
         };
@@ -416,7 +419,7 @@ impl KarasApp {
         self.archive.waking.insert(record.clone(), shown);
         // On disk as well until it is on its way.
         self.composer_mem.save_draft(&waking_key(&record), draft);
-        self.status_banner = None;
+        self.settle(&About::Session(away.clone()), cx);
         cx.notify();
         let owner = self.workspace.sessions.iter().find(|s| s.id == record).map(|s| s.owner.clone());
         cx.spawn(async move |this, cx| {
@@ -433,8 +436,8 @@ impl KarasApp {
                         if !told.is_empty() {
                             app.put_back_draft(&away, told, cx);
                         }
-                        let failed = tr(app.lang, "It stays archived", "没能唤醒，仍在归档里");
-                        return app.show_error(failed, &err, cx);
+                        let failed = tr(app.lang, STAYS.0, STAYS.1);
+                        return app.show_error(About::Session(away), failed, &err, cx);
                     }
                 };
                 let (id, address) = (pane.id.clone(), pane.address.clone());

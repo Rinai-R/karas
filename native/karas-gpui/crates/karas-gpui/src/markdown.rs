@@ -37,7 +37,7 @@ use crate::components::svg_icon;
 use crate::copy_button::CopyButton;
 use crate::fade::FadingText;
 use crate::image_cache::{load_data_url_image, load_local_file_image};
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::mermaid::{Diagram, diagram};
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
 use crate::rich_media::{
@@ -1642,7 +1642,7 @@ fn render_inline_image(
             .text_size(px(12.0))
             .text_color(th.muted_fg)
             .when_some(open_target, |d, path| {
-                d.cursor_pointer().on_click(move |_ev, _win, _cx| open_external_path(&path))
+                d.cursor_pointer().on_click(move |_ev, _win, _cx| opening::open(Kind::Named, &path))
             })
             .child(svg_icon("icons/image.svg", 12.0, th.muted_fg))
             .child(label)
@@ -1676,7 +1676,7 @@ fn render_inline_image(
         .text_color(th.primary)
         .cursor_pointer()
         .on_click(move |_ev, _win, _cx| {
-            open_external_path(&url);
+            opening::open(Kind::Link, &url);
         })
         .child(svg_icon("icons/external-link.svg", 12.0, th.primary))
         .child(label)
@@ -2196,7 +2196,7 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
                 .cursor_pointer()
                 .hover(move |s| s.bg(th.hover).border_color(with_alpha(th.primary, 0.55)))
                 .on_click(move |_ev, _win, _cx| {
-                    open_external_path(&open_path);
+                    opening::open(Kind::Named, &open_path);
                 })
                 .child(
                     div()
