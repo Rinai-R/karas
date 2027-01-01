@@ -295,6 +295,9 @@ struct Field {
     is_listed: bool,
     /// How wide its words were at first. It gets no narrower while one writes.
     least: Option<f32>,
+    /// Backspace asks for what is marked to go. Not once anything was written here: then it may be
+    /// one press too many.
+    can_say_remove: bool,
     _heard: gpui::Subscription,
 }
 
@@ -434,6 +437,7 @@ impl PictureViewer {
         (self.th, self.lang) = (th, lang);
         if is_other && let Some(field) = &self.field {
             field.input.update(cx, |input, _| input.apply_theme(&th));
+            self.show_removal(cx);
         }
         if is_other && self.item.drawing.is_some() {
             self.is_stale = true;
@@ -936,7 +940,10 @@ impl PictureViewer {
             return;
         }
         let (th, ask) = (self.th, self.ask());
-        let note = self.marks[mark].note.clone();
+        let is_removal = self.marks[mark].is_removal();
+        // What is typed takes its place.
+        let note = if is_removal { String::new() } else { self.marks[mark].note.clone() };
+        let can_say_remove = note.trim().is_empty() && !is_removal;
         let input = cx.new(|cx| {
             let mut input = KarasTextInput::new(cx, ask, true, true);
             input.max_visible_lines = Some(4);
@@ -947,12 +954,15 @@ impl PictureViewer {
         let heard = cx.subscribe(&input, |this, input, event, cx| match event {
             InputEvent::Changed(_) => {
                 // At once, so that nothing that closes it loses any.
-                if let Some(mark) = this.field.as_ref().map(|field| field.mark) {
-                    this.marks[mark].note = input.read(cx).text().to_string();
+                if let Some(field) = &mut this.field {
+                    field.can_say_remove = false;
+                    this.marks[field.mark].note = input.read(cx).text().to_string();
                     this.said = None;
+                    this.show_removal(cx);
                     this.keep(cx);
                 }
             }
+            InputEvent::NothingToDelete => this.say_remove(cx),
             InputEvent::Submitted(_) => {
                 this.close_field(cx);
             }
@@ -960,8 +970,35 @@ impl PictureViewer {
             _ => {}
         });
         let before = (!is_new).then(|| self.marks.clone());
-        self.field = Some(Field { mark, input, before, is_listed: false, least: None, _heard: heard });
+        self.field = Some(Field { mark, input, before, is_listed: false, least: None, can_say_remove, _heard: heard });
+        self.show_removal(cx);
         cx.notify();
+    }
+
+    /// Asks for what is marked to go, in place of words.
+    fn say_remove(&mut self, cx: &mut Context<Self>) {
+        let Some(field) = self.field.as_mut().filter(|field| field.can_say_remove) else { return };
+        field.can_say_remove = false;
+        let (mark, before) = (field.mark, self.marks.clone());
+        self.marks[mark].note = notes::remove_this(self.lang).to_string();
+        self.said = None;
+        self.take_step(before, cx);
+        self.show_removal(cx);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    /// The field says so while nothing is written in it.
+    fn show_removal(&mut self, cx: &mut Context<Self>) {
+        let (ask, th) = (self.ask(), self.th);
+        let Some(field) = &self.field else { return };
+        let mark = &self.marks[field.mark];
+        let removal = mark.is_removal().then(|| mark.note.clone());
+        field.input.update(cx, |input, cx| {
+            input.placeholder_color = if removal.is_some() { th.danger } else { with_alpha(th.muted_fg, 0.72) };
+            input.placeholder = removal.map_or(ask.into(), Into::into);
+            cx.notify();
+        });
     }
 
     /// Ends writing a note, if one is written. What it says stays.

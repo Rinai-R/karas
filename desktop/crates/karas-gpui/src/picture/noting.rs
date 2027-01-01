@@ -350,6 +350,10 @@ impl PictureViewer {
         let is_written = |mark| self.field.as_ref().is_some_and(|field| field.mark == mark);
         match self.over.map(|over| over.at) {
             Some(At::Mark(Grip::Corner { .. })) => tr(lang, "Drag to change its size.", "拖动可改大小。"),
+            // The pointer is still on what was just drawn.
+            _ if self.field.as_ref().is_some_and(|field| field.can_say_remove) => {
+                tr(lang, "Backspace asks to remove this.", "按退格键，表示去掉这个。")
+            }
             Some(At::Mark(Grip::All)) if self.over.is_some_and(|over| is_written(over.mark)) => {
                 tr(lang, "Drag to move it.", "拖动可移走。")
             }
@@ -459,12 +463,17 @@ impl PictureViewer {
             false => shortened(note, rows, window).unwrap_or_else(|| note.to_string()).into(),
         };
         let muted = with_alpha(self.th.muted_fg, 0.72);
+        let colour = match &self.marks[mark] {
+            _ if is_empty => muted,
+            mark if mark.is_removal() => self.th.danger,
+            _ => self.th.fg,
+        };
         let words = div()
             .w(px(extent.wide - CARET))
             .flex_shrink_0()
             .text_size(px(TEXT))
             .line_height(px(LINE_HEIGHT))
-            .text_color(if is_empty { muted } else { self.th.fg })
+            .text_color(colour)
             .child(text);
         // While one draws, what is below them can be seen.
         let is_drawing = self.press.as_ref().is_some_and(|press| press.moved);
@@ -559,7 +568,11 @@ impl PictureViewer {
         div()
             .text_size(px(13.0))
             .line_height(px(LINE_HEIGHT))
-            .text_color(if is_empty { th.muted_fg } else { th.fg })
+            .text_color(match mark.is_removal() {
+                true => th.danger,
+                false if is_empty => th.muted_fg,
+                false => th.fg,
+            })
             .child(words)
     }
 

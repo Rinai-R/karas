@@ -2,6 +2,7 @@
 
 use karas_core::review::Review;
 use karas_core::sessions::outbox::Queued;
+use karas_core::system::i18n::Lang;
 use karas_core::transcript::ChatItemKind;
 use serde_json::json;
 
@@ -626,7 +627,6 @@ fn a_mark_that_was_sent_is_moved_with_another_message() {
         let number = place.origin + point(place.size.width * 0.3, place.size.height * 0.4 - px(23.0));
         t.drag(number, number + point(place.size.width * 0.2, px(0.0)));
         done(t);
-        assert!(t.text().contains("1 moved. Only that is sent."), "{}", t.text());
         t.click("composer-input");
         t.keys("enter");
         t.until("the change", |t| cards(t).len() == 2 && t.all("notes-card-").len() == 2);
@@ -634,13 +634,12 @@ fn a_mark_that_was_sent_is_moved_with_another_message() {
         assert!(said.contains("\n1. was moved, see the picture. It says: Too pale\n</karas-review>"), "{said}");
         // It is drawn where it is now.
         let (review, images) = cards(t).remove(1);
-        assert_eq!(images, 1);
+        assert_eq!((images, review.summary(Lang::En).as_str()), (1, "1 moved"));
         let drawn = image::open(&review.pictures[0].sent).unwrap().to_rgb8();
         let is_marked = |x: u32| drawn.enumerate_pixels().any(|(at, _, p)| at.abs_diff(x) < 8 && p.0 == [0x3e, 0x7b, 0xfa]);
         assert_eq!([270, 450, 630].map(is_marked), [false, true, true]);
         t.run(900);
         t.shot("moved");
-        assert_eq!(t.text().matches("Moved").count(), 2, "{}", t.text());
     });
 }
 

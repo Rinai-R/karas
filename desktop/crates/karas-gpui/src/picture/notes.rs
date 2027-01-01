@@ -95,7 +95,19 @@ pub struct Mark {
     pub number: Option<usize>,
 }
 
+/// What a note says that only asks for the thing to go. It is known by its words, whatever the
+/// language was when it was made.
+const REMOVE: (&str, &str) = ("Remove this.", "去掉这个。");
+
+pub fn remove_this(lang: Lang) -> &'static str {
+    tr(lang, REMOVE.0, REMOVE.1)
+}
+
 impl Mark {
+    pub fn is_removal(&self) -> bool {
+        [REMOVE.0, REMOVE.1].contains(&self.note.trim())
+    }
+
     pub fn colour(&self) -> u32 {
         if self.line.len() > 1 { DRAWN } else { PICKED }
     }

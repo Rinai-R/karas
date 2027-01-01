@@ -1,5 +1,7 @@
 //! Notes on a picture in the viewer, and where they go.
 
+use karas_core::system::i18n::Lang;
+
 use super::viewer::{a_photo, assert_part, drawing, open, part, pinch, scroll};
 use super::*;
 use crate::picture::noting::shortened;
@@ -628,8 +630,12 @@ fn a_mark_is_dragged_and_a_click_on_it_still_writes() {
             pinch(t, point(px(640.0), px(430.0)), 0.12);
         }
         t.run(400);
-        t.drag(number(to), number(to) + point(px(50.0), px(-40.0)));
-        assert_around(t, 0, [690.0, 390.0, 690.0, 390.0]);
+        let (at, by) = (tip(t), point(px(50.0), px(-40.0)));
+        t.drag(number(at), number(at) + by);
+        assert!(!t.sees("viewer-note"), "it drew");
+        t.move_to(point(px(300.0), px(800.0)), None);
+        let off = tip(t) - at - by;
+        assert!(off.x.abs() < px(1.5) && off.y.abs() < px(1.5), "{off:?}");
     });
 }
 
@@ -687,6 +693,74 @@ fn what_was_drawn_is_moved_by_its_line_and_resized_by_its_corners() {
         t.move_to(point(px(300.0), px(300.0)), None);
         t.drag(point(px(400.0), px(300.0)), point(px(500.0), px(380.0)));
         assert_around(t, 1, [200.0, 300.0, 500.0, 300.0]);
+    });
+}
+
+/// The words there are in the colour of what goes.
+#[track_caller]
+fn assert_red(t: &mut E2e, id: &str, is_red: bool) {
+    let at = t.bounds(id);
+    let danger = t.app(|app, _| app.theme.danger.to_rgb());
+    let danger = [danger.r, danger.g, danger.b].map(|part| (part * 255.0).round() as u8);
+    assert_eq!(marked(&t.picture_of(at), danger, 0).is_some(), is_red, "{id}");
+}
+
+#[test]
+fn backspace_on_a_new_mark_asks_to_remove_what_is_there() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        let (one, two, three) = (point(px(300.0), px(330.0)), point(px(700.0), px(330.0)), point(px(1000.0), px(330.0)));
+        t.click_at(one);
+        assert_red(t, "viewer-note", false);
+        // Held for a while it says no more than that.
+        t.keys("backspace backspace backspace");
+        assert_eq!(kept(t), ["Remove this."]);
+        assert_red(t, "viewer-note", true);
+        t.shot("field");
+        t.keys("enter");
+        t.move_to(point(px(900.0), px(800.0)), None);
+        assert_red(t, "viewer-words-0", true);
+        t.shot("words");
+
+        // What is typed takes its place, and it can be had again.
+        t.click("viewer-words-0");
+        assert_red(t, "viewer-note", true);
+        t.keys("backspace");
+        assert_eq!(kept(t), ["Remove this."]);
+        t.type_text("Larger");
+        assert_eq!(kept(t), ["Larger"]);
+        assert_red(t, "viewer-note", false);
+        t.keys("enter");
+        t.keys("cmd-z");
+        assert_eq!(kept(t), ["Remove this."]);
+        // Undone, the mark is there without words, and then it isn't.
+        t.keys("cmd-z");
+        assert_eq!(kept(t), [""]);
+        t.keys("shift-cmd-z");
+        assert_eq!(kept(t), ["Remove this."]);
+
+        // Where something was written, one press too many does nothing.
+        t.click_at(two);
+        t.type_text("ab");
+        t.keys("backspace backspace backspace backspace");
+        assert_eq!(kept(t), ["Remove this.", ""]);
+        t.type_text("Darker");
+        t.keys("enter");
+        t.click("viewer-words-1");
+        t.keys("cmd-a backspace backspace");
+        assert_eq!(kept(t), ["Remove this.", ""]);
+        t.keys("enter");
+        // Without words it still can be asked for, in the language of the window.
+        t.app(|app, _| app.lang = Lang::Zh);
+        t.click("viewer-words-1");
+        t.keys("backspace");
+        assert_eq!(kept(t), ["Remove this.", "去掉这个。"]);
+        t.keys("enter");
+        // Enter alone leaves a mark without words, as it always did.
+        t.click_at(three);
+        t.keys("enter");
+        assert_eq!(kept(t), ["Remove this.", "去掉这个。", ""]);
     });
 }
 

@@ -268,6 +268,8 @@ pub enum InputEvent {
     TabComplete,
     /// Undo was asked for, and all of it is undone.
     NothingToUndo,
+    /// Backspace was pressed, and there is no text.
+    NothingToDelete,
 }
 
 /// One row of text as it is shown. A line wider than the input takes several.
@@ -618,6 +620,9 @@ impl KarasTextInput {
     }
 
     fn on_backspace(&mut self, _: &InputBackspace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.content.is_empty() {
+            return cx.emit(InputEvent::NothingToDelete);
+        }
         if self.selected_range.is_empty() {
             let cur = self.cursor_offset();
             if cur > 0 {
