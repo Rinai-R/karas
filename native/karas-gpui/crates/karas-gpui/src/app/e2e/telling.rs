@@ -171,7 +171,8 @@ fn a_failure_in_a_dialog_is_said_over_it() {
         t.until("its failure", |t| t.sees("notice-over") && t.sees("notice-error"));
         t.run(400);
         t.shot("dialog");
-        assert!(said(t).starts_with("Not saved: "));
+        let said = said(t);
+        assert!(said.starts_with("Not saved: ") && said.contains("directory"), "no reason: {said}");
         assert_eq!(notices(t), 1);
         // The dialog is there with what was written, also after this was closed.
         t.click("notice-close");

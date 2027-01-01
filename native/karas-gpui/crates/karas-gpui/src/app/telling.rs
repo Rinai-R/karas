@@ -102,7 +102,7 @@ impl KarasApp {
         log::warn!("{what}: {err:#}");
         let why = match err.downcast_ref::<Trouble>() {
             Some(Trouble(en, zh)) => tr(self.lang, en, zh).to_string(),
-            None => err.to_string(),
+            None => format!("{err:#}"),
         };
         let panes = &self.sessions.snapshot().panes;
         let pane = about.pane().and_then(|id| panes.iter().find(|p| p.id == id));
