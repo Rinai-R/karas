@@ -14,6 +14,7 @@ use karas_core::agents::openui::{build_openui_submit_payload, parse_openui_echo}
 use karas_core::herdr::HerdrPane;
 use karas_core::herdr::watch::{Watch, watch};
 use karas_core::sessions::Field;
+use karas_core::sessions::arrivals::{Arrivals, Went};
 use karas_core::system::i18n::tr;
 use karas_core::transcript::{
     ChatItemKind, Commands, ToolCall, ToolKind, TranscriptLoad, TranscriptSnapshot, TranscriptStore,
@@ -99,12 +100,10 @@ pub(super) struct SidePending {
     pub(super) address: Option<String>,
 }
 
-/// A message to a session that isn't in its transcript yet.
+/// A message to a session that may not be in its transcript yet.
 pub(super) struct Sent {
-    text: String,
-    /// How many items the transcript had when it was sent.
-    after: usize,
-    at: Instant,
+    id: String,
+    went: Went,
 }
 
 impl KarasApp {
@@ -286,28 +285,48 @@ impl KarasApp {
             || snapshot.panes.iter().any(|p| !p.is_working() && now - p.last_active_ms < LAST_LINES)
             || unread(&self.feed)
             || unread(&self.side_feed)
-            || !self.sent.is_empty()
+            || !self.sent_messages().is_empty()
             || !self.side_pending.is_empty()
             || (self.inspector_open && self.inspector_stale)
     }
 
-    /// Shows a message in the open conversation until the transcript has it.
-    pub(super) fn note_sent(&mut self, address: &str, text: &str) {
-        let open = self.active_pane().filter(|p| p.address == address).map(|p| p.id.clone());
-        if let Some(id) = open
-            && self.feed.pane_id.as_ref() == Some(&id)
-        {
-            let after = self.feed.snapshot.total_items;
-            self.sent.insert(id, Sent { text: text.to_string(), after, at: Instant::now() });
+    /// Shows the message `id` in its conversation until the transcript has it.
+    pub(super) fn note_sent(&mut self, address: &str, id: &str, text: &str) {
+        let pane = self.sessions.snapshot().panes.iter().find(|p| p.address == address);
+        let turn = pane.map_or(0, |p| p.turns);
+        let all = self.sent.entry(format!("hc:{address}")).or_default();
+        // Nobody may have looked at those from earlier turns.
+        all.retain(|sent| sent.id != id && turn <= sent.went.turn + 1);
+        all.push(Sent { id: id.to_string(), went: Went::now(text.to_string(), turn) });
+    }
+
+    /// It didn't go.
+    pub(super) fn forget_sent(&mut self, pane_id: &str, id: &str) {
+        if let Some(all) = self.sent.get_mut(pane_id) {
+            all.retain(|sent| sent.id != id);
         }
     }
 
-    pub(super) fn sent_message(&self) -> Option<&str> {
-        let open = self.active_pane()?;
-        let sent = self.sent.get(&open.id)?;
-        // Some of what is sent, like a command, never gets there.
-        let recent = sent.at.elapsed() < Duration::from_secs(20);
-        (recent || self.outbox.is_under_way(&open.address)).then_some(sent.text.as_str())
+    /// What was sent to the open session and isn't in its transcript yet, by the ids.
+    pub(super) fn sent_messages(&self) -> Vec<(&str, &str)> {
+        let Some(open) = self.active_pane().filter(|p| self.feed.pane_id.as_ref() == Some(&p.id)) else {
+            return Vec::new();
+        };
+        let Some(all) = self.sent.get(&open.id).filter(|all| !all.is_empty() && !self.feed.loading()) else {
+            return Vec::new();
+        };
+        let TranscriptSnapshot { items, total_items, .. } = &self.feed.snapshot;
+        let mut arrivals = Arrivals::default();
+        arrivals.read(total_items - items.len(), items);
+        let mut went: Vec<_> = all.iter().map(|sent| sent.went.clone()).collect();
+        // The terminal may hold it back for long.
+        if let Some(last) = went.last_mut().filter(|_| self.outbox.is_under_way(&open.address)) {
+            last.arrived = Instant::now();
+        }
+        let went: Vec<_> = went.iter().collect();
+        let to_come = arrivals.to_come(&went, open);
+        let to_come = all.iter().zip(to_come).filter_map(|(sent, to_come)| to_come.then_some(sent));
+        to_come.map(|sent| (sent.id.as_str(), sent.went.shown.as_str())).collect()
     }
 
     fn show_feed(&mut self, slot: FeedSlot, pane_id: Option<String>) {
@@ -399,12 +418,6 @@ impl KarasApp {
         if slot == FeedSlot::Main {
             self.note_reviews_read(cx);
             self.inspector_stale = true;
-            let total = self.feed.snapshot.total_items;
-            if let Some(id) = &self.feed.pane_id
-                && self.sent.get(id).is_some_and(|sent| total > sent.after)
-            {
-                self.sent.remove(id);
-            }
         }
         if slot == FeedSlot::Side {
             let asked = self.side_feed.questions();

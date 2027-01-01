@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type StyleProp,
   type TextStyle,
   type ViewStyle
@@ -22,7 +23,7 @@ import { tr } from '../i18n'
 import { faint, useStyles, useTheme, type Theme } from '../theme'
 import { Press } from './basics'
 import { Icon, type IconName } from './icon'
-import { inlineOf, metaOf, normalizeLink, readAnswer, words, type Node, type Token } from './marks'
+import { columnsIn, inlineOf, metaOf, normalizeLink, readAnswer, words, type Node, type Token } from './marks'
 import { Shown, openPicture, usePicture, type Album } from './picture'
 import { toast } from './sheet'
 
@@ -390,27 +391,50 @@ function CopyCode({ text, style }: { text: string; style: StyleProp<ViewStyle> }
   )
 }
 
+/** The size of the letters in a table, and the room after a cell. */
+const CELL = 14.5
+const CELL_APART = 14
+
 const alignOf = (cell: Token): TextStyle['textAlign'] =>
   /text-align:(center|right)/.exec(cell.attrGet('style') ?? '')?.[1] as TextStyle['textAlign']
 
+/** How wide the words of a cell are, in heights of its letters. */
+const wide = (text: string): number =>
+  [...text].reduce((sum, c) => sum + (c.charCodeAt(0) > 0x2e80 ? 1 : 0.57), 0)
+
 function Table({ node, s }: { node: Node; s: Styles }) {
-  const [room, setRoom] = useState(0)
+  const theme = useTheme()
+  const { width, fontScale } = useWindowDimensions()
+  // Nearly right until it is laid out, so that nothing jumps.
+  const [room, setRoom] = useState(width - 36)
+  const [hides, setHides] = useState({ start: false, end: true })
   const rows = node.children.flatMap((part) => part.children)
-  // As wide as its words, within bounds.
-  const widths: number[] = []
+  const letter = CELL * theme.text * fontScale
+  const asks: number[] = []
+  const least: number[] = []
   for (const row of rows) {
     row.children.forEach((cell, at) => {
       const text = words(inlineOf(cell.children[0]))
-      const wide = [...text].reduce((sum, c) => sum + (c.charCodeAt(0) > 0x2e80 ? 15 : 8.2), 26)
-      widths[at] = Math.min(240, Math.max(widths[at] ?? 56, wide))
+      const word = Math.max(0, ...(text.match(/[^\s\u2e80-\uffff]+/g) ?? []).map(wide))
+      asks[at] = Math.max(asks[at] ?? 56, (wide(text) + 0.8) * letter + CELL_APART)
+      // Five Chinese letters, or a word if that isn't too long.
+      least[at] = Math.max(least[at] ?? 0, Math.min(10, Math.max(5, word + 0.5)) * letter + CELL_APART)
     })
   }
-  // A narrow one takes all the room there is.
-  const spread = Math.max(1, room / widths.reduce((sum, width) => sum + width, 0))
+  const widths = columnsIn(room, asks, least)
+  const over = widths.reduce((sum, width) => sum + width, 0) - room
+  const moved = (by: number): void => {
+    const now = { start: by > 1, end: by < over - 1 }
+    setHides((was) => (was.start === now.start && was.end === now.end ? was : now))
+  }
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      // Shows where there is more, on whatever it stands. Android fades both ends wherever it is.
+      fadingEdgeLength={over > 1 ? { start: hides.start ? 32 : 0, end: hides.end ? 32 : 0 } : 0}
+      onScroll={(event) => moved(event.nativeEvent.contentOffset.x)}
+      scrollEventThrottle={32}
       style={s.table}
       onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
     >
@@ -423,7 +447,7 @@ function Table({ node, s }: { node: Node; s: Styles }) {
                 style={[
                   s.cell,
                   at === 0 && s.cellHead,
-                  { width: (widths[column] ?? 56) * spread, textAlign: alignOf(cell.token) }
+                  { width: widths[column], textAlign: alignOf(cell.token) }
                 ]}
                 selectable
               >
@@ -611,7 +635,7 @@ const make = (t: Theme) =>
     table: { marginVertical: 6 },
     tableRow: { flexDirection: 'row' },
     tableLine: { borderTopWidth: 1, borderTopColor: t.borderSubtle },
-    cell: { paddingRight: 14, paddingVertical: 9, fontSize: 14.5 * t.text, lineHeight: 20 * t.text, color: t.textPrimary },
+    cell: { paddingRight: CELL_APART, paddingVertical: 9, fontSize: CELL * t.text, lineHeight: 20 * t.text, color: t.textPrimary },
     cellHead: { fontSize: 13 * t.text, color: t.textSecondary }
   })
 

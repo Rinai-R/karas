@@ -12,6 +12,7 @@ use crate::herdr::{HerdrPane, HerdrSnapshot, derive_workspace_label};
 
 pub mod activity;
 pub mod archive;
+pub mod arrivals;
 pub mod asks;
 pub mod message;
 pub(crate) mod open_session;

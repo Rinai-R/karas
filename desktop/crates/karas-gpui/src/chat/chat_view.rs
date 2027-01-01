@@ -503,8 +503,8 @@ pub struct ChatBodyProps<'a> {
     pub sessions: &'a HerdrSnapshot,
     pub workspace: &'a KarasWorkspaceFile,
     pub transcript: &'a TranscriptSnapshot,
-    /// A message that was sent but isn't in the transcript yet.
-    pub sent: Option<&'a str>,
+    /// The messages that were sent but aren't in the transcript yet, by their ids.
+    pub sent: &'a [(&'a str, &'a str)],
     /// Its first read is still running, so an empty transcript isn't final.
     pub transcript_loading: bool,
     /// Changes when another conversation is shown, to fade it in.
@@ -924,13 +924,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let blocks: Vec<FeedBlock<'_>> = all_blocks.into_iter().skip(block_start).collect();
     let has_blocks = !blocks.is_empty();
-    let unknown = p.transcript_loading && p.sent.is_none();
+    let unknown = p.transcript_loading && p.sent.is_empty();
     // Nothing was said yet: what to write is all there is to do, so the composer is in the middle.
     let fresh = !has_blocks
         && !unknown
         && pane.is_new_conversation()
         && pane.ended.is_none()
-        && p.sent.is_none()
+        && p.sent.is_empty()
         && !p.told
         && p.pending_prompt.is_none();
     // Another conversation is simply there. Only sending the first message moves the composer,
@@ -1015,7 +1015,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         ..th
     };
 
-    if blocks.is_empty() && (p.transcript_loading || p.sent.is_some() || is_working) {
+    if blocks.is_empty() && (p.transcript_loading || !p.sent.is_empty() || is_working) {
         // Nothing yet: the transcript fades in as soon as it is read.
     } else if blocks.is_empty() {
         let title = match (p.bot, place_name(pane), lang) {
@@ -1350,29 +1350,31 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             }
         }
     }
-    if p.sent.is_some() && is_letter && let Some(gap) = gaps.last_mut() {
+    if !p.sent.is_empty() && is_letter && let Some(gap) = gaps.last_mut() {
         *gap = FEED_GAP;
     }
-    if let Some((review, text)) = p.sent.and_then(|sent| Review::told(sent, |s| s.trim().to_string())) {
-        let card = review_message(&p, "sent", &Arc::new(review), (&text, &[]), &changed, chat_font, None, None);
-        feed_els.push(div().w_full().opacity(0.72).child(card).into_any_element());
-    } else if let Some(text) = p.sent {
-        let bubble = render_user_message(
-            "sent",
-            "",
-            text,
-            &[],
-            cwd,
-            chat_font,
-            p.copied("sent"),
-            FindMatchState::None,
-            th,
-            lang,
-            p.cb.on_open_lightbox.clone(),
-            p.cb.on_quote_message.clone(),
-            p.cb.on_resend_message.clone(),
-        );
-        feed_els.push(div().w_full().opacity(0.72).child(bubble).into_any_element());
+    for (id, text) in p.sent {
+        let id = format!("sent-{id}");
+        let message = if let Some((review, text)) = Review::told(text, |s| s.trim().to_string()) {
+            review_message(&p, &id, &Arc::new(review), (&text, &[]), &changed, chat_font, None, None)
+        } else {
+            render_user_message(
+                &id,
+                "",
+                text,
+                &[],
+                cwd,
+                chat_font,
+                p.copied(&id),
+                FindMatchState::None,
+                th,
+                lang,
+                p.cb.on_open_lightbox.clone(),
+                p.cb.on_quote_message.clone(),
+                p.cb.on_resend_message.clone(),
+            )
+        };
+        feed_els.push(div().w_full().opacity(0.72).child(message).into_any_element());
     }
 
     // The agent's tasks: a line while there are some to do, and a mark below the composer once
@@ -2276,14 +2278,14 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let is_busy = is_working || waits || p.told || asks;
     let live_status = if asks {
         Status::Ask
-    } else if waits || p.sent.is_some() {
+    } else if waits || !p.sent.is_empty() {
         Status::Work
     } else {
         live_status(&p.transcript.items, p.working_elapsed_secs.unwrap_or(0))
     };
     let live_line = (is_busy && p.pending_prompt.is_none() && !unread).then(|| {
         // No step is about a message that was only just sent.
-        let step_tells = step_tells && is_working && p.sent.is_none();
+        let step_tells = step_tells && is_working && p.sent.is_empty();
         let label = if waits && !asks {
             Some(waiting_label(pane.background, lang))
         } else {

@@ -37,6 +37,8 @@ struct State {
     held: Option<String>,
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
+    /// What was told to agents that take it when a test says so.
+    late: Option<Vec<(String, String)>>,
     /// Files are really put, and omp has the pictures it was given in its transcript.
     keeps_files: bool,
     screens: HashMap<String, Screen>,
@@ -470,6 +472,12 @@ impl FakeCore {
         self.0.lock().deaf = true;
     }
 
+    /// Agents that are at work take what they are told later, when this is called again.
+    pub fn take_late(&self) {
+        let late = self.0.lock().late.replace(Vec::new());
+        late.into_iter().flatten().for_each(|(address, text)| self.told(&address, &text));
+    }
+
     /// The program in the terminal prints this.
     pub fn print(&self, address: &str, output: &str) {
         let mut state = self.0.lock();
@@ -761,6 +769,8 @@ impl FakeCore {
                     // It leaves it in its input.
                 } else if std::mem::take(&mut self.0.lock().deaf) {
                     started = json!(false);
+                } else if let Some(late) = &mut self.0.lock().late {
+                    late.push((address.clone(), text.to_string()));
                 } else {
                     self.told(&address, text);
                     // The core takes one that says nothing for idle if another in the same terminal

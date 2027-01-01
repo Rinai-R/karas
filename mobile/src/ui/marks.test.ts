@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import cases from '../../../desktop/crates/karas-gpui/src/content/reply_cases.json'
 import { mend, settledTo } from '../desk/pace'
-import { inlineOf, metaOf, readAnswer, readLetter, type Node } from './marks'
+import { columnsIn, inlineOf, metaOf, readAnswer, readLetter, type Node } from './marks'
 
 /** The words of an answer, as `told` in the desktop's `markdown.rs`. */
 function told(nodes: Node[]): string {
@@ -101,4 +101,16 @@ it('nests no deeper than is drawn, whatever a log has', () => {
       expect(told(nodes).includes('at 299')).toBe(text.startsWith('- at'))
     }
   }
+})
+
+it('fits a table into the room there is, unless it gets too narrow to read', () => {
+  const least = [90, 90, 90]
+  expect(columnsIn(360, [60, 60, 60], least)).toEqual([120, 120, 120])
+  // Sentences wrap, and what is short stays as it is.
+  const wraps = columnsIn(360, [60, 700, 900], least)
+  expect(wraps.map(Math.round)).toEqual([60, 150, 150])
+  expect(wraps.reduce((sum, width) => sum + width)).toBeLessThanOrEqual(360)
+  expect(columnsIn(360, [500, 500, 500], [90, 150, 90]).map(Math.round)).toEqual([105, 150, 105])
+  // Six don't fit, and then none is narrower than it has to be.
+  expect(columnsIn(360, [500, 500, 60, 500, 500, 500], Array(6).fill(90))).toEqual([90, 90, 60, 90, 90, 90])
 })
