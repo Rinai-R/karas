@@ -13,7 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
 use crate::archive::{Ask, Kept};
-use crate::config::{karas_config_dir, write_file_atomic};
+use crate::config::{karas_config_dir, read_dated, write_file_atomic};
 use crate::herdr::{HerdrPane, HerdrSnapshot, HerdrWorkspace};
 
 /// The colors to choose from for the tile behind a bot's animal, the default first.
@@ -269,12 +269,11 @@ pub fn load_workspace() -> anyhow::Result<(KarasWorkspaceFile, Option<SystemTime
 
 fn load_workspace_in(dir: &Path) -> anyhow::Result<(KarasWorkspaceFile, Option<SystemTime>)> {
     let path = dir.join("workspace.json");
-    let Ok(raw) = fs::read(&path) else {
+    let Ok((raw, mtime)) = read_dated(&path) else {
         return Ok((KarasWorkspaceFile::default(), None));
     };
     let wf = serde_json::from_slice(&raw)
         .with_context(|| format!("{} can't be read", path.display()))?;
-    let mtime = fs::metadata(&path).ok().and_then(|m| m.modified().ok());
     Ok((wf, mtime))
 }
 

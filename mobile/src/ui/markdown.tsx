@@ -1,18 +1,33 @@
 import * as Clipboard from 'expo-clipboard'
 import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
-import { Linking, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import {
+  Image,
+  Linking,
+  PixelRatio,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle
+} from 'react-native'
 import { keyOf } from '../desk/embed'
 import { cutPages, pageIn, pageOfLink, type PageLink } from '../desk/page-link'
-import type { Picture } from '../desk/types'
+import type { Callout } from '../desk/reply'
+import { sketchOf } from '../desk/sketches'
+import type { Picture, Sketch } from '../desk/types'
 import { tr } from '../i18n'
-import { useStyles, useTheme, type Theme } from '../theme'
+import { faint, useStyles, useTheme, type Theme } from '../theme'
 import { Press } from './basics'
-import { Icon } from './icon'
-import { inlineOf, normalizeLink, readAnswer, words, type Node, type Token } from './marks'
-import { Shown, openPicture, type Album } from './picture'
+import { Icon, type IconName } from './icon'
+import { inlineOf, metaOf, normalizeLink, readAnswer, words, type Node, type Token } from './marks'
+import { Shown, openPicture, usePicture, type Album } from './picture'
 import { toast } from './sheet'
 
-/** The pictures of the message that is drawn, and where they are fetched from. */
+/** The pictures of the message that is drawn, and where they are fetched from. Formulas and diagrams
+ * are drawn there, too. */
 export const AlbumContext = createContext<Album | undefined>(undefined)
 
 /** Opens a page of the computer that is named in the text, where that is possible. */
@@ -71,11 +86,44 @@ function Named({ text, s, style, whole }: { text: string; s: Styles; style?: Sty
   )
 }
 
+/** How the tags look that a text is in. */
+function tagged(token: Token, s: Styles): StyleProp<TextStyle> {
+  const { tags = [] } = metaOf(token)
+  const is = (...names: string[]): boolean => names.some((name) => tags.includes(name))
+  return (
+    tags.length > 0 && [
+      is('b', 'strong') && s.strong,
+      is('i', 'em') && s.em,
+      is('u', 'ins') && s.underlined,
+      is('s', 'del', 'strike') && s.struck,
+      is('mark') && s.marked
+    ]
+  )
+}
+
 function inline(nodes: Node[], s: Styles): ReactNode[] {
   return nodes.map(({ token, children }, key) => {
+    const { href } = metaOf(token)
+    if (href) {
+      return (
+        <Link key={key} url={href} s={s}>
+          <Text style={[token.type === 'code_inline' && s.code, tagged(token, s)]}>{token.content}</Text>
+        </Link>
+      )
+    }
     switch (token.type) {
       case 'text':
-        return cutPages(token.content).length > 1 ? <Named key={key} text={token.content} s={s} /> : token.content
+        return cutPages(token.content).length > 1 || token.meta ? (
+          <Named key={key} text={token.content} s={s} style={tagged(token, s)} />
+        ) : (
+          token.content
+        )
+      case 'math_inline':
+        return (
+          <Text key={key} style={s.formula}>
+            {token.content}
+          </Text>
+        )
       case 'mention':
         return (
           <Text key={key} style={s.mention}>
@@ -86,7 +134,7 @@ function inline(nodes: Node[], s: Styles): ReactNode[] {
       case 'hardbreak':
         return '\n'
       case 'code_inline':
-        return <Named key={key} text={token.content} s={s} style={s.code} whole />
+        return <Named key={key} text={token.content} s={s} style={[s.code, tagged(token, s)]} whole />
       case 'strong_open':
         return (
           <Text key={key} style={s.strong}>
@@ -181,10 +229,6 @@ export function Code({ text, language, most, lines }: {
   const theme = useTheme()
   const diff = language === 'diff'
   const shown = text.split('\n', lines)
-  const copy = (): void => {
-    void Clipboard.setStringAsync(text)
-    toast(tr('Copied', '已复制'))
-  }
   return (
     <View style={s.block}>
       {!!language && !diff && <Text style={s.language}>{language}</Text>}
@@ -214,12 +258,140 @@ export function Code({ text, language, most, lines }: {
           </Text>
         </ScrollView>
       </ScrollView>
-      <Press style={s.copy} onPress={copy} accessibilityLabel={tr('Copy', '复制')}>
-        <Icon name="Copy" size={15} color={theme.textMuted} />
-      </Press>
+      <CopyCode text={text} style={s.copy} />
     </View>
   )
 }
+
+/** A formula or a diagram, drawn by the computer. Its source stands there until it comes, and for
+ * good where it can't: an older computer doesn't draw, and not everything can be read. */
+function Sketched({ kind, source }: { kind: Sketch['kind']; source: string }) {
+  const album = useContext(AlbumContext)
+  const theme = useTheme()
+  const ratio = PixelRatio.get()
+  const picture = useMemo(() => {
+    const isMath = kind === 'math'
+    return sketchOf({
+      kind,
+      source,
+      dark: theme.isDark,
+      ink: theme.textPrimary,
+      ground: theme.chatPanel,
+      size: isMath ? 18 * theme.text : 0,
+      scale: isMath ? ratio : ratio * theme.text
+    })
+  }, [kind, source, theme, ratio])
+  const text = <Code text={source} language={kind === 'math' ? 'latex' : kind} />
+  return album && picture ? <Fetched album={album} picture={picture} ratio={ratio} without={text} /> : text
+}
+
+function Fetched({ album, picture, ratio, without }: {
+  album: Album
+  picture: Picture
+  ratio: number
+  without: ReactNode
+}) {
+  const s = useStyles(make)
+  const [got] = usePicture(album, picture)
+  const { kind, source } = picture.sketch!
+  if (!got?.uri || !got.size) {
+    return without
+  }
+  const size = { width: got.size.width / ratio, height: got.size.height / ratio }
+  const name = { math: tr('Formula', '公式'), mermaid: tr('Diagram', '图表'), svg: tr('Drawing', '图形') }[kind]
+  return (
+    <View style={[s.block, kind === 'math' && s.formulaBlock]}>
+      {kind !== 'math' && <Text style={s.language}>{kind}</Text>}
+      <ScrollView
+        horizontal
+        style={kind === 'math' && s.grow}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.drawn}
+      >
+        <Press
+          onPress={() => openPicture(album, { ...picture, ...size }, name)}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={`${name}: ${source}`}
+        >
+          <Image source={{ uri: got.uri }} style={size} />
+        </Press>
+      </ScrollView>
+      <CopyCode text={source} style={kind === 'math' ? s.copyBeside : s.copy} />
+    </View>
+  )
+}
+
+const CALLOUTS: Record<Callout, { icon: IconName; title: () => string; color: (theme: Theme) => string }> = {
+  note: { icon: 'Info', title: () => tr('Note', '说明'), color: (t) => t.actionText },
+  tip: { icon: 'Lightbulb', title: () => tr('Tip', '提示'), color: (t) => t.statusGreen },
+  important: {
+    icon: 'MessageSquareWarning',
+    title: () => tr('Important', '重要'),
+    color: (t) => (t.isDark ? '#b794f4' : '#7c3aed')
+  },
+  warning: { icon: 'TriangleAlert', title: () => tr('Warning', '注意'), color: (t) => t.agentWorking },
+  caution: { icon: 'ShieldAlert', title: () => tr('Caution', '小心'), color: (t) => t.statusRed },
+  insight: { icon: 'Sparkles', title: () => tr('Insight', '洞察'), color: (t) => (t.isDark ? '#5ccfe6' : '#0e7490') }
+}
+
+function Note({ callout, title, s, children }: {
+  callout: Callout
+  title: Token | undefined
+  s: Styles
+  children: ReactNode
+}) {
+  const theme = useTheme()
+  const look = CALLOUTS[callout]
+  const color = look.color(theme)
+  return (
+    <View style={[s.note, { backgroundColor: faint(color, 0.08), borderColor: faint(color, 0.3) }]}>
+      <View style={s.noteHead}>
+        <View style={s.noteIcon}>
+          <Icon name={look.icon} size={16} color={color} />
+        </View>
+        <Text style={[s.text, s.strong, s.grow, { color }]} selectable>
+          {title ? inline(inlineOf({ token: title, children: [] }), s) : look.title()}
+        </Text>
+      </View>
+      {children}
+    </View>
+  )
+}
+
+/** What a list item begins with. */
+function Mark({ token, number, s }: { token: Token; number: number | undefined; s: Styles }) {
+  const theme = useTheme()
+  const { done } = metaOf(token)
+  if (done !== undefined) {
+    return (
+      <View
+        style={[s.task, done && { backgroundColor: theme.statusGreen, borderColor: theme.statusGreen }]}
+        accessible
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: done, disabled: true }}
+      >
+        {done && <Icon name="Check" size={11} weight={3.5} color={theme.chatCanvas} />}
+      </View>
+    )
+  }
+  return number === undefined ? <View style={s.dot} /> : <Text style={s.number}>{token.meta ?? `${number}.`}</Text>
+}
+
+function CopyCode({ text, style }: { text: string; style: StyleProp<ViewStyle> }) {
+  const theme = useTheme()
+  const copy = (): void => {
+    void Clipboard.setStringAsync(text)
+    toast(tr('Copied', '已复制'))
+  }
+  return (
+    <Press style={style} onPress={copy} accessibilityLabel={tr('Copy', '复制')}>
+      <Icon name="Copy" size={15} color={theme.textMuted} />
+    </Press>
+  )
+}
+
+const alignOf = (cell: Token): TextStyle['textAlign'] =>
+  /text-align:(center|right)/.exec(cell.attrGet('style') ?? '')?.[1] as TextStyle['textAlign']
 
 function Table({ node, s }: { node: Node; s: Styles }) {
   const [room, setRoom] = useState(0)
@@ -248,7 +420,11 @@ function Table({ node, s }: { node: Node; s: Styles }) {
             {row.children.map((cell, column) => (
               <Text
                 key={column}
-                style={[s.cell, at === 0 && s.cellHead, { width: (widths[column] ?? 56) * spread }]}
+                style={[
+                  s.cell,
+                  at === 0 && s.cellHead,
+                  { width: (widths[column] ?? 56) * spread, textAlign: alignOf(cell.token) }
+                ]}
                 selectable
               >
                 {inline(inlineOf(cell.children[0]), s)}
@@ -292,11 +468,7 @@ function Block({ node, s, tight, first }: { node: Node; s: Styles; tight?: boole
         <View style={[!tight && s.apart, first && s.first]}>
           {children.map((item, at) => (
             <View key={at} style={s.listItem}>
-              {token.type === 'bullet_list_open' ? (
-                <View style={s.dot} />
-              ) : (
-                <Text style={s.number}>{item.token.meta ?? `${start + at}.`}</Text>
-              )}
+              <Mark token={item.token} number={token.type === 'bullet_list_open' ? undefined : start + at} s={s} />
               <View style={s.grow}>
                 {item.children.map((child, k) => (
                   <Block key={k} node={child} s={s} tight />
@@ -309,11 +481,30 @@ function Block({ node, s, tight, first }: { node: Node; s: Styles; tight?: boole
     }
     case 'blockquote_open':
       return <View style={s.quote}>{blocks()}</View>
-    case 'fence':
-    case 'code_block':
+    case 'callout_open':
       return (
-        <Code text={token.content.replace(/\n$/, '')} language={token.info.trim().split(/\s/)[0]} lines={node.most} />
+        <Note callout={metaOf(token).callout!} title={metaOf(token).title} s={s}>
+          {blocks()}
+        </Note>
       )
+    case 'math_block':
+      return metaOf(token).closed ? (
+        <Sketched kind="math" source={token.content} />
+      ) : (
+        <Code text={token.content} language="latex" />
+      )
+    case 'fence':
+    case 'code_block': {
+      const text = token.content.replace(/\n$/, '')
+      const language = token.info.trim().split(/\s/)[0]
+      const kind = language?.toLowerCase()
+      // Only once it is whole, or there would be another with each word.
+      return (kind === 'mermaid' || kind === 'svg') && metaOf(token).closed && !node.most ? (
+        <Sketched kind={kind} source={text} />
+      ) : (
+        <Code text={text} language={language} lines={node.most} />
+      )
+    }
     case 'table_open':
       return <Table node={node} s={s} />
     case 'hr':
@@ -361,6 +552,9 @@ const make = (t: Theme) =>
     strong: { fontWeight: '600' },
     em: { fontStyle: 'italic' },
     struck: { textDecorationLine: 'line-through' },
+    underlined: { textDecorationLine: 'underline' },
+    marked: { backgroundColor: faint(t.agentWorking, 0.28) },
+    formula: { fontStyle: 'italic', color: t.actionText },
     link: { color: t.actionText },
     mention: { fontWeight: '500', color: t.actionText },
     // Without a ground: Android would fill the whole height of the line.
@@ -397,6 +591,22 @@ const make = (t: Theme) =>
       height: 40,
       alignItems: 'center',
       justifyContent: 'center'
+    },
+    drawn: { flexGrow: 1, justifyContent: 'center' },
+    formulaBlock: { flexDirection: 'row', alignItems: 'center' },
+    copyBeside: { width: 36, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+    note: { marginVertical: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, borderWidth: 1 },
+    noteHead: { flexDirection: 'row', gap: 8 },
+    noteIcon: { height: 26 * t.text, justifyContent: 'center' },
+    task: {
+      width: 15,
+      height: 15,
+      marginTop: 5.5 * t.text,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 4,
+      borderWidth: 1.5,
+      borderColor: t.textMuted
     },
     table: { marginVertical: 6 },
     tableRow: { flexDirection: 'row' },

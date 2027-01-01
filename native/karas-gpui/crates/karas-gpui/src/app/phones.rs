@@ -19,6 +19,7 @@ use super::{ActiveModal, KarasApp};
 use crate::components::{InputEvent, KarasTextInput};
 use crate::phones_page::QrImage;
 use crate::settings_modal::SettingsPage;
+use crate::sketches;
 use crate::theme::KarasTheme;
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -151,7 +152,7 @@ impl KarasApp {
             return;
         }
         let (tell, mut told) = mpsc::unbounded();
-        let opened = Desk::open(self.transcripts.clone(), self.outbox.clone()).and_then(|desk| {
+        let opened = Desk::open(self.transcripts.clone(), self.outbox.clone(), sketches::drawer(cx.svg_renderer())).and_then(|desk| {
             Phones::open(phones_dir(), Arc::new(desk), move || {
                 // Nobody listens once the window is gone.
                 let _ = tell.unbounded_send(());

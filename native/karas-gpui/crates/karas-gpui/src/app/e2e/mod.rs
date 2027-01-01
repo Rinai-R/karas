@@ -255,10 +255,16 @@ impl E2e {
 
     /// Waits for `done`, and fails with a screenshot if it doesn't come.
     #[track_caller]
-    fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+    fn until(&mut self, what: &str, done: impl FnMut(&mut Self) -> bool) {
+        self.until_within(PATIENCE, what, done);
+    }
+
+    /// As [`Self::until`], for what has a limit of its own.
+    #[track_caller]
+    fn until_within(&mut self, limit: Duration, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let start = Instant::now();
         while !done(self) {
-            if start.elapsed() > PATIENCE {
+            if start.elapsed() > limit {
                 let shot = self.shot("failed");
                 let names = PLACES.with_borrow(|p| p.keys().cloned().collect::<Vec<_>>());
                 panic!("no {what}, see {}\non screen: {names:?}\n{}", shot.display(), self.text());

@@ -3234,6 +3234,7 @@ dependencies = [
  "ratex-svg",
  "ratex-types",
  "regex",
+ "roxmltree",
  "serde",
  "serde_json",
  "smallvec",

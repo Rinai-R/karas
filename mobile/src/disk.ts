@@ -48,6 +48,16 @@ export function keptPicture(computer: string, name: string): string | undefined 
   }
 }
 
+/** The first bytes of a kept picture. */
+export function headOf(uri: string, length: number): Uint8Array {
+  const file = new File(uri).open()
+  try {
+    return file.readBytesSync(length)
+  } finally {
+    file.close()
+  }
+}
+
 export function keepPicture(computer: string, name: string, bytes: Uint8Array): string {
   if (!trimmed) {
     trimmed = true
