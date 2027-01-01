@@ -293,6 +293,7 @@ struct Said {
     colour: u32,
     words: Option<String>,
     was: Option<String>,
+    moved: bool,
     /// What became of it later.
     state: Option<&'static str>,
 }
@@ -389,7 +390,7 @@ impl NotesCard<'_> {
         // One more line would take as much room as saying so.
         let shown = if is_open || all.len() <= SHOWN + 1 { all.len() } else { SHOWN };
         let rest = all.len() - shown;
-        let lines = all.into_iter().take(shown).map(|Said { number, colour, words, was, state }| {
+        let lines = all.into_iter().take(shown).map(|Said { number, colour, words, was, moved, state }| {
             let line = small * 1.45;
             let text = |words: String, part: &str| {
                 if words.is_empty() {
@@ -407,7 +408,9 @@ impl NotesCard<'_> {
                 was.text_size(px(small - 0.5))
             });
             let words = div().children(words).children(was);
-            let tag = state.map(|label| {
+            let is_past = state.is_some();
+            let moved = moved.then(|| tr(self.lang, "Moved", "已移动"));
+            let tag = state.or(moved).map(|label| {
                 div()
                     .flex_shrink_0()
                     .px(px(6.0))
@@ -424,7 +427,7 @@ impl NotesCard<'_> {
                 .flex()
                 .items_start()
                 .gap(px(8.0))
-                .when(tag.is_some(), |d| d.opacity(0.62))
+                .when(is_past, |d| d.opacity(0.62))
                 .child(div().pt(px((line - 16.0) / 2.0)).child(disc(number, colour, 16.0)))
                 .child(words.flex_1().min_w_0().text_size(px(small)).line_height(px(line)))
                 .children(tag)
@@ -449,7 +452,8 @@ impl NotesCard<'_> {
                 })
                 .child(svg_icon("icons/chevron-down.svg", 10.5, th.muted_fg))
         });
-        let places = (!picture.places.is_empty()).then(|| self.places(&key, picture, first, small));
+        let has_places = !picture.places.is_empty() || picture.drawn_from.is_some();
+        let places = has_places.then(|| self.places(&key, picture, first, small));
         let name = Path::new(&picture.name).file_name().unwrap_or_default().to_string_lossy();
         let name = if picture.name.starts_with('/') { name.into_owned() } else { picture.name.clone() };
         let list = div()
@@ -478,7 +482,8 @@ impl NotesCard<'_> {
         }
     }
 
-    /// Where the notes are on their page, which is for the agent and folded.
+    /// Where the notes are on their page, or what the diagram is drawn from, which is for the agent
+    /// and folded.
     fn places(&self, key: &str, picture: &Picture, first: usize, small: f32) -> Div {
         let th = self.th;
         let open_key = format!("notes-places-{key}");
@@ -494,17 +499,23 @@ impl NotesCard<'_> {
             .text_color(th.muted_fg)
             .hover(move |s| s.text_color(th.fg))
             .on_click(move |_, _, _| on(turned.clone(), !is_open))
-            .child(tr(self.lang, "Details for the agent", "给智能体的定位信息"))
+            .child(match picture.drawn_from {
+                Some(_) => tr(self.lang, "The diagram's source, for the agent", "图的源码（给智能体）"),
+                None => tr(self.lang, "Details for the agent", "给智能体的定位信息"),
+            })
             .child(svg_icon(if is_open { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" }, 10.5, th.muted_fg));
-        let lines = (first + 1..).zip(&picture.places).filter(|_| is_open).map(|(number, place)| {
-            let id = SharedString::from(format!("notes-place-{key}-{number}"));
+        let line = |part: String, text: String| {
             div()
                 .text_size(px((small - 1.0).max(10.0)))
                 .line_height(px(small * 1.4))
                 .text_color(th.muted_fg)
-                .child(selectable_plain_text(id, format!("{number}. {place}"), th))
-        });
-        div().w_full().min_w_0().flex().flex_col().gap(px(5.0)).child(head).children(lines)
+                .child(selectable_plain_text(SharedString::from(format!("notes-place-{key}-{part}")), text, th))
+        };
+        let places = (first + 1..).zip(&picture.places).filter(|_| is_open);
+        let lines = places.map(|(number, place)| line(number.to_string(), format!("{number}. {place}")));
+        let source = picture.drawn_from.as_ref().filter(|_| is_open);
+        let source = source.map(|from| line("source".into(), from.source().to_string()).font_family(th.fonts.mono));
+        div().w_full().min_w_0().flex().flex_col().gap(px(5.0)).child(head).children(lines).children(source)
     }
 
     /// What is said about a picture.
@@ -525,21 +536,26 @@ impl NotesCard<'_> {
             _ => PICKED,
         };
         let notes = (first + 1..).zip(&picture.notes).map(|(number, words)| {
-            let state = self.changed.and_then(|changed| changed.get(&number)).map(|change| match change.now {
+            let state = self.changed.and_then(|changed| changed.get(&number)).map(|change| match &change.now {
+                Some(now) if now == words => tr(self.lang, "Moved", "已移动"),
                 Some(_) => tr(self.lang, "Changed", "已修改"),
                 None => tr(self.lang, "Taken back", "已撤回"),
             });
-            Said { number, colour: colour(number), words: Some(words.clone()), was: None, state }
+            Said { number, colour: colour(number), words: Some(words.clone()), was: None, moved: false, state }
         });
-        let changes = picture.changes.iter().map(|Change { number, was, now }| {
+        let changes = picture.changes.iter().map(|change| {
+            let Change { number, was, now, moved } = change;
             // A later message may have changed it once more.
-            let is_last = self.changed.and_then(|changed| changed.get(number)).is_none_or(|last| last.now == *now);
+            let later = self.changed.and_then(|changed| changed.get(number)).filter(|last| *last != change);
             let state = match now {
-                Some(_) if is_last => None,
-                Some(_) => Some(tr(self.lang, "Changed", "已修改")),
+                Some(_) => later.map(|last| match last.now == *now {
+                    true => tr(self.lang, "Moved", "已移动"),
+                    false => tr(self.lang, "Changed", "已修改"),
+                }),
                 None => Some(tr(self.lang, "Taken back", "已撤回")),
             };
-            Said { number: *number, colour: colour(*number), words: now.clone(), was: was.clone(), state }
+            let was = was.clone().filter(|_| !change.is_only_moved());
+            Said { number: *number, colour: colour(*number), words: now.clone(), was, moved: *moved, state }
         });
         notes.chain(changes).collect()
     }

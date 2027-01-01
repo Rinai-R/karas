@@ -2,6 +2,7 @@
 
 use karas_core::review::Review;
 use karas_core::sessions::outbox::Queued;
+use karas_core::system::i18n::Lang;
 use karas_core::transcript::ChatItemKind;
 use serde_json::json;
 
@@ -606,6 +607,86 @@ fn notes_that_were_sent_are_changed_with_another_message() {
         let changes: Vec<_> = review.changes().map(|c| (c.number, c.now.as_deref())).collect();
         assert_eq!(changes, [(4, None), (5, Some("Fifth"))]);
         assert_eq!(review.follows, Some(cards(t)[0].0.id.clone()));
+    });
+}
+
+#[test]
+fn a_mark_that_was_sent_is_moved_with_another_message() {
+    e2e(two_pictures, |t| {
+        note(t, 0, &[(0.3, 0.4, "Too pale"), (0.7, 0.6, "Why here?")]);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the message", |t| cards(t).len() == 1 && t.app(|app, _| app.reviews.history.len()) == 1);
+        t.core.reply("t1", "On it.");
+        t.until_text("On it.");
+        t.run(600);
+        change(t, 0);
+        t.bounds("viewer-picture");
+        t.run(500);
+        let place = t.bounds("viewer-picture");
+        let number = place.origin + point(place.size.width * 0.3, place.size.height * 0.4 - px(23.0));
+        t.drag(number, number + point(place.size.width * 0.2, px(0.0)));
+        done(t);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the change", |t| cards(t).len() == 2 && t.all("notes-card-").len() == 2);
+        let said = sent(t).remove(1);
+        assert!(said.contains("\n1. was moved, see the picture. It says: Too pale\n</karas-review>"), "{said}");
+        // It is drawn where it is now.
+        let (review, images) = cards(t).remove(1);
+        assert_eq!((images, review.summary(Lang::En).as_str()), (1, "1 moved"));
+        let drawn = image::open(&review.pictures[0].sent).unwrap().to_rgb8();
+        let is_marked = |x: u32| drawn.enumerate_pixels().any(|(at, _, p)| at.abs_diff(x) < 8 && p.0 == [0x3e, 0x7b, 0xfa]);
+        assert_eq!([270, 450, 630].map(is_marked), [false, true, true]);
+        t.run(900);
+        t.shot("moved");
+    });
+}
+
+const TWO_FLOWS: &str = "Before:\n\n```mermaid\nflowchart LR\n  A[Cart] --> B[Checkout]\n  B --> C[Ship]\n```\n\nAfter:\n\n```mermaid\nflowchart LR\n  A[Cart] --> B[Checkout]\n  B --> D[Pay]\n  D --> C[Ship]\n```\n";
+
+/// Both begin with the same words, by which they were told apart before.
+#[test]
+fn notes_on_a_diagram_take_the_source_of_that_one_along() {
+    let two_flows = |core: &FakeCore| {
+        core.keep_files();
+        let address = core.add_session("omp", "work");
+        core.reply(&address, TWO_FLOWS);
+    };
+    e2e(two_flows, |t| {
+        t.until("the diagrams", |t| t.all("diag-body-").len() == 2);
+        t.run(400);
+        let mut all: Vec<_> = t.all("diag-body-").into_iter().filter_map(|id| Some((t.find(&id)?.top(), id))).collect();
+        all.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        t.click(&all[1].1);
+        t.bounds("viewer-picture");
+        t.run(500);
+        t.click("viewer-notes");
+        say(t, (0.5, 0.5), "Call it payment");
+        // Where only words go, they have it too, and end with the picture.
+        t.click("viewer-copy-notes");
+        t.until("the words", |t| t.clipboard().contains("Call it payment"));
+        let source = "```mermaid\nflowchart LR\n  A[Cart] --> B[Checkout]\n  B --> D[Pay]\n  D --> C[Ship]\n```\n";
+        let copied = t.clipboard();
+        assert!(copied.contains(&format!("{source}The picture with the marks: /")), "{copied}");
+        done(t);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the card", |t| cards(t).len() == 1 && t.all("notes-card-").len() == 1);
+        let said = sent(t).remove(0);
+        assert!(said.contains("\n1. Call it payment\nIt is drawn from the Mermaid source below. "), "{said}");
+        assert!(said.ends_with(&format!("{source}</karas-review>")), "{said}");
+        assert_eq!(said.matches("flowchart LR\n").count(), 1, "{said}");
+
+        // The card has it folded.
+        t.run(600);
+        let shown = |t: &E2e| t.text().matches("B --> D[Pay]").count();
+        let before = shown(t);
+        let fold = t.all("notes-places-").remove(0);
+        t.click(&fold);
+        t.until("the source", |t| shown(t) == before + 1);
+        t.run(300);
+        t.shot("source");
     });
 }
 
