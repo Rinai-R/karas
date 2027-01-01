@@ -6,7 +6,7 @@ use gpui::{AnyWindowHandle, Context, Div, Window, div, prelude::*};
 use karas_core::system::i18n::tr;
 
 use super::{KarasApp, defer_win};
-use crate::chat::chat_view::ActiveSurface;
+use crate::chat::header::ActiveSurface;
 use crate::chat::side_chat::quote_block;
 use crate::content::chat_selection::selected_text;
 use crate::content::selection_bar::{SelectionAction, selection_bar};
