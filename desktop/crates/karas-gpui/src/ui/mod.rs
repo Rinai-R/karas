@@ -1,6 +1,7 @@
 //! What any view can use: inputs, buttons, dialogs, motion, marks and the theme.
 
 pub mod assets;
+pub mod avatar;
 pub mod backdrop;
 pub mod background;
 pub mod components;

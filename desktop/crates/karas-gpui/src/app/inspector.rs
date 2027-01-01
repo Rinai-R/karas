@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gpui::{Context, Focusable, Window, prelude::*};
 
 use super::KarasApp;
-use crate::chat::chat_view::resolve_open;
+use crate::chat::open_state::resolve_open;
 use crate::content::chat_selection::clear_change_selection;
 use crate::inspector::browser::BrowserPane;
 use crate::inspector::files_panel::{

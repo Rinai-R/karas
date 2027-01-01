@@ -26,7 +26,7 @@ use crate::app::phones::{PhoneAct, PhonesState};
 use crate::app::updates::Update;
 use crate::command::{COMMANDS, Command};
 use crate::settings::phones_page::render_phones_page;
-use crate::sidebar::render_bot_avatar;
+use crate::ui::avatar::render_bot_avatar;
 use crate::ui::backdrop::paint_around;
 use crate::ui::background::{Drag, Laid};
 use crate::ui::components::{KarasTextInput, floating, menu_row, svg_icon};
@@ -2574,7 +2574,7 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
                     }
                 })
                 .on_click(move |_, _, _| launch(i))
-                .child(crate::sidebar::render_agent_mark(agent, true, 16.0, th))
+                .child(crate::ui::avatar::render_agent_mark(agent, true, 16.0, th))
                 .child(
                     div()
                         .flex_1()

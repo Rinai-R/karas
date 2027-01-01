@@ -13,7 +13,7 @@ use karas_core::review::review_drafts::{Base, NotedPicture, count_marks};
 use karas_core::review::{Change, Picture, Review, count_changes, count_notes};
 use karas_core::system::i18n::{Lang, tr};
 
-use crate::chat::chat_view::{OpenState, resolve_open};
+use crate::chat::open_state::{OpenState, resolve_open};
 use crate::chat::steps::ask_in_view;
 use crate::content::chat_selection::selectable_plain_text;
 use crate::content::image_cache::{Thumb, load_any_image_ref, thumb};

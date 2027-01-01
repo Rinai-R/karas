@@ -15,7 +15,7 @@ use super::telling::About;
 use super::{ActiveModal, KarasApp, address_in, defer_app};
 use crate::chat::composer_extras::ComposerDraft;
 use crate::settings::settings_modal::{PaletteAction, PaletteItem};
-use crate::sidebar::format_relative_time;
+use crate::sidebar::panes::format_relative_time;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
 use crate::ui::theme::with_alpha;
