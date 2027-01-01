@@ -27,10 +27,12 @@ use crate::motion::{ease_out_expo, modal_backdrop_fade, tooltip_view};
 use crate::rich_media::{LightboxItem, rasterize_svg_cached, resolve_svg_theme_vars};
 use crate::theme::{KarasTheme, with_alpha};
 use notes::{Desk, Mark, Marked, Notes, Outgoing, Shape};
-use noting::{Over, over_picture};
+use noting::{At, Extent, Over, over_picture};
+use placing::Place;
 
 pub mod notes;
 pub mod noting;
+mod placing;
 
 /// Between the picture and the edges of the window while all of it is seen, and what the controls
 /// need above it.
@@ -280,6 +282,8 @@ struct Field {
     before: Option<Vec<Mark>>,
     /// It is in the list, as there is no room beside the mark.
     is_listed: bool,
+    /// How wide its words were at first. It gets no narrower while one writes.
+    least: Option<f32>,
     _heard: gpui::Subscription,
 }
 
@@ -337,6 +341,9 @@ pub struct PictureViewer {
     undone: Vec<Vec<Mark>>,
     field: Option<Field>,
     over: Option<Over>,
+    /// Where the words of each mark are, if there is room, and how large.
+    places: Vec<Option<Place>>,
+    extents: Vec<Extent>,
     /// All notes are listed at the right, and not only their numbers.
     is_unfolded: bool,
     /// What is being drawn, in the points of the picture.
@@ -402,6 +409,8 @@ impl PictureViewer {
             undone: Vec::new(),
             field: None,
             over: None,
+            places: Vec::new(),
+            extents: Vec::new(),
             is_unfolded,
             line: Vec::new(),
             leaving: None,
@@ -739,7 +748,10 @@ impl PictureViewer {
 
     /// The marks where they are in the window.
     fn shapes(&self) -> Vec<Shape> {
-        let view = self.shown();
+        self.shapes_in(self.shown())
+    }
+
+    fn shapes_in(&self, view: View) -> Vec<Shape> {
         let picture = self.place(view).map(f32::from);
         self.marks.iter().map(|mark| Shape::new(mark, view, picture, 1.0)).collect()
     }
@@ -749,6 +761,12 @@ impl PictureViewer {
     }
 
     fn set_marks(&mut self, marks: Vec<Mark>, cx: &mut Context<Self>) {
+        // The words of those that are still there stay where they are.
+        let place = |mark: &Mark| {
+            let at = self.marks.iter().position(|old| old.line == mark.line)?;
+            self.places.get(at).copied().flatten()
+        };
+        self.places = marks.iter().map(place).collect();
         self.marks = marks;
         (self.said, self.over) = (None, None);
         self.keep(cx);
@@ -846,10 +864,9 @@ impl PictureViewer {
         if self.is_putting() {
             return;
         }
-        let (th, lang) = (self.th, self.lang);
+        let (th, ask) = (self.th, self.ask());
         let note = self.marks[mark].note.clone();
         let input = cx.new(|cx| {
-            let ask = tr(lang, "What should change here?", "这里要怎么改？");
             let mut input = KarasTextInput::new(cx, ask, true, true);
             input.max_visible_lines = Some(4);
             input.apply_theme(&th);
@@ -872,7 +889,7 @@ impl PictureViewer {
             _ => {}
         });
         let before = (!is_new).then(|| self.marks.clone());
-        self.field = Some(Field { mark, input, before, is_listed: false, _heard: heard });
+        self.field = Some(Field { mark, input, before, is_listed: false, least: None, _heard: heard });
         cx.notify();
     }
 
@@ -1055,9 +1072,7 @@ fn paint(
 impl Render for PictureViewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_window(window, cx);
-        if self.field.is_some() {
-            self.give_field_room(&self.shapes(), cx);
-        }
+        self.arrange(window, cx);
         let th = self.th;
         let view = self.shown();
         if self.glide.is_some_and(|(_, since)| since.elapsed() >= GLIDE) {
@@ -1084,7 +1099,8 @@ impl Render for PictureViewer {
         let grabs = is_held && !self.is_fitted() && !self.is_noting;
         let shapes = if self.is_noting { self.shapes() } else { Vec::new() };
         let field = self.field_view(&shapes, cx);
-        let words = self.words_view(&shapes);
+        let words = self.words_view(&shapes, window, cx);
+        let hidden_words = self.hidden_words_view(&shapes, window, cx);
         let notes = self.notes_view(cx);
         let has_bar = self.is_noting && !self.is_listed();
         let lit: Vec<_> = (0..shapes.len()).map(|mark| self.is_lit(mark)).collect();
@@ -1137,8 +1153,8 @@ impl Render for PictureViewer {
                 d.cursor(if self.over.is_some() { CursorStyle::PointingHand } else { CursorStyle::Crosshair })
                     .on_mouse_move(cx.listener(|this, to: &MouseMoveEvent, _, cx| this.hover_picture(to.position, cx)))
                     .on_hover(cx.listener(|this, is_over: &bool, _, cx| {
-                        // It may be on a number at the right by now.
-                        if !is_over && this.over.is_some_and(|over| over.row.is_none()) {
+                        // It may be on its words or a number at the right by now.
+                        if !is_over && this.over.is_some_and(|over| over.at == At::Mark) {
                             this.hover(None, cx);
                         }
                     }))
@@ -1196,6 +1212,7 @@ impl Render for PictureViewer {
             .child(over)
             .children(words)
             .children(field)
+            .children(hidden_words)
             .children(notes)
             .child(title)
             .child(self.controls(cx));

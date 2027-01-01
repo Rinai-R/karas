@@ -91,9 +91,7 @@ impl KarasApp {
                 self.share_seen(cx);
             }
             Command::GroupByWorkspace => self.toggle_group_by_workspace(cx),
-            Command::Settings if self.active_modal == ActiveModal::Settings => {
-                self.active_modal = ActiveModal::None;
-            }
+            Command::Settings if self.active_modal == ActiveModal::Settings => self.close_modal(),
             Command::Settings => self.open_settings(SettingsPage::Home, cx),
             Command::EditConfig => self.open_settings(SettingsPage::Config, cx),
             Command::Shortcuts => self.open_settings(SettingsPage::Shortcuts, cx),
@@ -243,11 +241,8 @@ impl KarasApp {
                 // It gives the keyboard back.
                 self.viewer = None;
             }
-        } else if self.active_modal == ActiveModal::Trigger {
-            // It was opened from there.
-            self.active_modal = ActiveModal::BotEditor;
         } else if self.active_modal != ActiveModal::None {
-            self.active_modal = ActiveModal::None;
+            self.close_modal();
         } else if self.terminal_view.read(cx).is_find_open() {
             self.terminal_view.update(cx, |tv, cx| tv.close_find(window, cx));
         } else if self.chat_find_open {
