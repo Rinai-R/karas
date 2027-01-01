@@ -13,7 +13,6 @@ use karas_core::triggers::Event;
 
 use crate::chat_selection::{SelectableText, selectable_message, selectable_plain_text};
 use crate::chat_view::{OpenState, resolve_open};
-use crate::components::svg_icon;
 use crate::mark::Key;
 use crate::motion::Reveal;
 use crate::theme::{KarasTheme, with_alpha};
@@ -22,8 +21,10 @@ use crate::theme::{KarasTheme, with_alpha};
 const LINES: usize = 6;
 const LINE: f32 = 1.65;
 const PAD: f32 = 12.0;
-const ICON: f32 = 28.0;
-const GAP: f32 = 10.0;
+/// How far words are from the edge of the card, also those on the ground within it.
+const EDGE: f32 = PAD * 2.0;
+/// Above the first line and below the last one.
+const ROOM: f32 = 16.0;
 
 pub struct TriggerCard<'a> {
     pub id: &'a str,
@@ -52,15 +53,6 @@ impl TriggerCard<'_> {
     pub fn render(self) -> AnyElement {
         let Self { id, event, size, th, lang, .. } = self;
         let key = |part: &str| SharedString::from(format!("trigger-{part}-{id}"));
-        let icon = div()
-            .size(px(ICON))
-            .flex_shrink_0()
-            .rounded(px(8.0))
-            .bg(with_alpha(th.primary, 0.16))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(svg_icon("icons/zap.svg", 15.0, th.primary));
         let kind = tr(lang, "Trigger", "触发器");
         let meta = self.came.map_or_else(|| kind.to_string(), |came| format!("{kind} · {came}"));
         let who = div()
@@ -76,24 +68,22 @@ impl TriggerCard<'_> {
                     .child(event.trigger.clone()),
             )
             .child(div().truncate().text_size(px(size - 2.5)).text_color(th.muted_fg).child(meta));
+        // Beside the name, not both lines.
+        let actions = div().h(px(size * 1.35)).flex_shrink_0().flex().items_center().child(self.actions);
         let head = div()
-            .pl(px(PAD))
+            .key(key("head"))
+            .pl(px(EDGE))
             .pr(px(PAD))
-            .py(px(11.0))
             .flex()
-            .items_center()
-            .gap(px(GAP))
-            .child(icon)
+            .gap(px(PAD))
             .child(who)
             // There is only something to copy if something came.
-            .when(!event.text.is_empty(), |d| d.child(self.actions));
+            .when(!event.text.is_empty(), |d| d.child(actions));
         let prompt = (!event.prompt.is_empty()).then(|| {
             div()
                 .key(key("prompt"))
-                // Where the name begins.
-                .pl(px(PAD + ICON + GAP))
-                .pr(px(PAD))
-                .pb(px(PAD))
+                .px(px(EDGE))
+                .pt(px(8.0))
                 .text_size(px(size))
                 .line_height(relative(1.6))
                 .child(selectable_plain_text(key("prompt-text"), event.prompt.clone(), th))
@@ -102,8 +92,8 @@ impl TriggerCard<'_> {
             let well = div()
                 .key(key("well"))
                 .mx(px(PAD))
-                .mb(px(PAD))
-                .px(px(PAD))
+                .mt(px(PAD))
+                .px(px(EDGE - PAD))
                 .py(px(10.0))
                 .rounded(px(8.0))
                 // Deeper than the card in every theme.
@@ -120,6 +110,8 @@ impl TriggerCard<'_> {
             .border_color(with_alpha(th.fg, 0.11))
             .bg(self.found.unwrap_or(with_alpha(th.card, 0.55)))
             .text_color(th.fg)
+            .pt(px(ROOM))
+            .pb(px(if well.is_some() { PAD } else { ROOM }))
             .flex()
             .flex_col()
             .child(head)

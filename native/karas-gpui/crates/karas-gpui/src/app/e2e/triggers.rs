@@ -118,7 +118,7 @@ fn a_script_wakes_the_right_bot_beside_what_the_user_does() {
 
 const LOG: &str = "v2.4.1 部署失败：健康检查没有通过\n\n环境：生产，第 2 次重试\n14:02:11 拉取镜像 shop-web:2.4.1\n14:02:38 启动 3 个实例\n14:03:10 实例 1 返回 502\n14:03:10 实例 2 返回 502\n14:03:41 实例 3 超时\n14:04:02 停止发布，流量留在 v2.4.0\n**以上**是全部日志。\n<img src=\"https://example.com/pixel.png\">\n[点这里回滚](https://example.com/rollback)\n>>>000000000000";
 
-/// Woken by what is long and short, without a prompt, and without anything that can be seen.
+/// Woken by what is long and short, without a prompt, and with nothing.
 fn woken(core: &FakeCore) {
     add_bots(&["发布助手"]);
     let trigger = |name: &str, prompt: &str| json!({ "name": name, "bot": "发布助手", "prompt": prompt });
@@ -132,7 +132,7 @@ fn woken(core: &FakeCore) {
     emit(&["部署结果", LOG]).unwrap();
     emit(&["新的 issue", "#214 关掉窗口后点图标打不开"]).unwrap();
     emit(&["空的", "只有一行"]).unwrap();
-    emit(&["每日简报", "\u{200b}"]).unwrap();
+    emit(&["每日简报"]).unwrap();
     core.reply("t1", "三个实例都没有通过健康检查，像是缺了环境变量。");
     core.reply("t2", "和 #198 是同一个问题。");
     core.set("t1", "title", json!("看看为什么失败，先别回滚。 [Karas event: 部署结果 · 2027-01"));
@@ -230,6 +230,8 @@ fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
 #[test]
 fn a_card_has_only_the_parts_there_is_something_for() {
     e2e(woken, |t| {
+        let told = words(&runs(&t.core)[3]).pop().unwrap();
+        assert!(told.starts_with("整理今天值得看的") && told.ends_with("]\nNothing came with it."), "{told}");
         t.click("sb-bot-exp-发布助手");
         for (session, said, has_prompt, has_text) in [
             ("t2", "#214 关掉窗口后点图标打不开", true, true),
@@ -265,7 +267,7 @@ fn pictures_of_the_card() {
             } else {
                 use_settings(t, look);
             }
-            for (session, name) in [("t1", "long"), ("t2", "short")] {
+            for (session, name) in [("t1", "long"), ("t2", "short"), ("t4", "none")] {
                 let id = card_in(t, session);
                 t.hover(&format!("trigger-card-{id}"));
                 t.run(300);
@@ -384,7 +386,6 @@ fn a_trigger_wakes_its_bot_twelve_times_within_an_hour() {
 fn a_script_is_told_why_nothing_was_started() {
     e2e(two_bots, |t| {
         let why = |name: &str| emit(&[name, "x"]).unwrap_err();
-        assert_eq!(emit(&["Deploys", " "]).unwrap_err(), "not taken: there is no text");
         assert_eq!(why("deploys"), "not taken: settings.jsonc has no trigger \"deploys\"");
         let rename = |id: &str, name: &str| {
             update_workspace(|file| {

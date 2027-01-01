@@ -96,7 +96,6 @@ impl AssetSource for KarasAssets {
             "lightbulb",
             "message-square-warning",
             "triangle-alert",
-            "zap",
         )
     }
 
