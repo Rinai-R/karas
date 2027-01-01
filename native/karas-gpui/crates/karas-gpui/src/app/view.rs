@@ -188,6 +188,7 @@ impl Render for KarasApp {
                 cx.listener(|this, _, _, cx| {
                     let menus = [&mut this.model_menu_open, &mut this.effort_menu_open];
                     let open = menus.into_iter().fold(false, |any, menu| std::mem::take(menu) || any);
+                    let open = this.spaces.open.take().is_some() || open;
                     if this.sidebar_context_menu.take().is_some() || open {
                         cx.notify();
                     }
@@ -387,6 +388,7 @@ impl Render for KarasApp {
         .children(panel)
         .child(sidebar_toggle)
         .children(panel_toggle)
+        .children(self.view_space_menu(window, cx))
         .children(ext_err_banner)
         .children(modals)
         .children(viewer)

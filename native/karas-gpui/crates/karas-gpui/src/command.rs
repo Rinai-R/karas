@@ -43,7 +43,6 @@ pub enum Command {
     SmallerText,
     DefaultText,
     MarkAllRead,
-    GroupByWorkspace,
     Settings,
     EditConfig,
     Shortcuts,
@@ -176,12 +175,6 @@ pub static COMMANDS: &[Def] = &[
     )
     .keys("cmd-0"),
     Def::new(Command::MarkAllRead, "Mark All Read", "全部标为已读", "icons/check-circle.svg"),
-    Def::new(
-        Command::GroupByWorkspace,
-        "Group Chats by Workspace",
-        "会话按工作区分组",
-        "icons/folder.svg",
-    ),
     Def::new(Command::Settings, "Settings", "设置", "icons/settings.svg")
         .keys("cmd-,")
         .slash("/settings", "Open Karas preferences", "打开 Karas 偏好设置"),
@@ -304,7 +297,6 @@ const MENUS: [&[Option<Command>]; 4] = [
         Some(Command::SplitView),
         None,
         Some(Command::Sidebar),
-        Some(Command::GroupByWorkspace),
         Some(Command::Panel),
         Some(Command::Files),
         None,

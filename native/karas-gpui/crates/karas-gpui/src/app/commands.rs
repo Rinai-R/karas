@@ -2,6 +2,7 @@
 
 use gpui::{Context, Focusable, KeyDownEvent, Window};
 use karas_core::config::ChatConfig;
+use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
 use karas_core::logging::log_path;
 use karas_core::models::compact_command;
@@ -97,7 +98,6 @@ impl KarasApp {
                 self.activity.mark_all_read();
                 self.share_seen(cx);
             }
-            Command::GroupByWorkspace => self.toggle_group_by_workspace(cx),
             Command::Settings if self.active_modal == ActiveModal::Settings => self.close_modal(),
             Command::Settings => self.open_settings(SettingsPage::Home, cx),
             Command::EditConfig => self.open_settings(SettingsPage::Config, cx),
@@ -186,6 +186,19 @@ impl KarasApp {
             cx.stop_propagation();
             return;
         }
+        if self.spaces.open.is_some()
+            && !ks.modifiers.modified()
+            && ks.key != "escape"
+            && !self.any_text_surface_focused(window, cx)
+        {
+            if self.on_space_menu_key(&ks.key, cx) {
+                cx.stop_propagation();
+                return;
+            }
+            // Without a field to search, what is typed goes to the composer.
+            self.spaces.open = None;
+            cx.notify();
+        }
         if ks.key == "escape" && self.close_topmost(window, cx) {
             cx.notify();
             cx.stop_propagation();
@@ -239,6 +252,8 @@ impl KarasApp {
             }
         } else if self.active_modal != ActiveModal::None {
             self.close_modal();
+        } else if self.spaces.open.is_some() {
+            self.step_back_in_space_menu(cx);
         } else if self.terminal_view.read(cx).is_find_open() {
             self.terminal_view.update(cx, |tv, cx| tv.close_find(window, cx));
         } else if self.chat_find_open {
@@ -304,16 +319,21 @@ impl KarasApp {
         true
     }
 
+    /// Those of the picked workspace, in the order of the sidebar.
+    pub(super) fn sessions_in_view(&self) -> Vec<&HerdrPane> {
+        ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition, self.selected_workspace())
+    }
+
     fn jump_to_session(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         let Ok(number @ 1..=9) = key.parse::<usize>() else { return false };
-        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
+        let ordered = self.sessions_in_view();
         let Some(id) = ordered.get(number - 1).map(|p| p.id.clone()) else { return false };
         self.select_pane(id, cx);
         true
     }
 
     fn step_session(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
+        let ordered = self.sessions_in_view();
         if ordered.is_empty() {
             return;
         }
@@ -328,7 +348,7 @@ impl KarasApp {
     }
 
     fn jump_next_attention_pane(&mut self, cx: &mut Context<Self>) {
-        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
+        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition, None);
         let unread = self.activity.unread_set();
         let candidate = ordered
             .iter()
@@ -417,8 +437,11 @@ impl KarasApp {
         let lang = self.lang;
         let mut out = Vec::new();
 
-        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition);
-        for (idx, p) in ordered.into_iter().enumerate() {
+        // Any can be looked for. The numbers go by those in the sidebar.
+        let numbered = self.sessions_in_view();
+        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition, None);
+        for p in ordered {
+            let number = numbered.iter().position(|shown| shown.id == p.id);
             out.push(PaletteItem {
                 id: format!("pane-{}", p.id),
                 category: tr(lang, "Sessions", "会话"),
@@ -428,7 +451,7 @@ impl KarasApp {
                 } else {
                     p.display_agent().to_string()
                 },
-                shortcut: JUMPS.get(idx).copied(),
+                shortcut: number.and_then(|number| JUMPS.get(number).copied()),
                 at: String::new(),
                 icon: "icons/message-square.svg",
                 action: PaletteAction::SelectPane(p.id.clone()),
@@ -449,17 +472,10 @@ impl KarasApp {
         }
 
         for def in COMMANDS.iter().filter(|def| def.listed) {
-            let grouped = def.command == Command::GroupByWorkspace
-                && self.activity.group_by_workspace();
-            let title = if grouped {
-                tr(lang, "Group Chats by Status", "会话按状态分组")
-            } else {
-                def.title(lang)
-            };
             out.push(PaletteItem {
                 id: format!("act-{:?}", def.command),
                 category: tr(lang, "Actions", "常用命令"),
-                title: title.to_string(),
+                title: def.title(lang).to_string(),
                 subtitle: String::new(),
                 shortcut: Some(def.command.shortcut()).filter(|keys| !keys.is_empty()),
                 at: String::new(),

@@ -48,14 +48,17 @@ mod queue_edit;
 mod reviews;
 mod sends;
 mod settings;
+mod space_menu;
 mod telling;
 pub mod text_menu;
 mod topics;
 mod triggers;
 pub mod updates;
 mod view;
+pub mod workspaces;
 
 use archive::ArchiveState;
+use space_menu::SpaceMenu;
 use composer::DictationRun;
 use core_host::CoreHost;
 use exits::Exits;
@@ -84,7 +87,7 @@ use crate::opening;
 use crate::picture_viewer::PictureViewer;
 use crate::picture_viewer::notes::{Desk, Mark};
 use crate::settings_modal::SettingsPage;
-use crate::sidebar::pane_needs_attention;
+use crate::sidebar::{is_in_view, pane_needs_attention};
 use crate::background::{Background, Place};
 use crate::terminal_view::GhosttyTerminalView;
 use crate::side_chat::side_font;
@@ -133,7 +136,7 @@ pub struct KarasApp {
     feed_cache: HashMap<String, Feed>,
     feed_seq: u64,
     sidebar_active_row: Rc<Cell<Option<(gpui::Pixels, gpui::Pixels)>>>,
-    sidebar_active_chip: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    spaces: SpaceMenu,
     chat_scroll_handle: gpui::ScrollHandle,
     sidebar_scroll_handle: gpui::ScrollHandle,
     model_list_scroll: gpui::ScrollHandle,
@@ -179,7 +182,6 @@ pub struct KarasApp {
     chat_column: Rc<Cell<f32>>,
     split_ratio: f32,
     inspector_width: f32,
-    selected_workspace: Option<String>,
     bots_collapsed: bool,
     expanded_bots: HashSet<String>,
     open_state: OpenState,
@@ -307,7 +309,9 @@ impl KarasApp {
         let snapshot = sessions.snapshot();
 
         let partition = partition_bot_panes(&workspace, &snapshot.panes);
-        let active_pane_id = snapshot.panes.first().map(|p| p.id.clone());
+        let activity = ActivityTracker::load();
+        let shown = snapshot.panes.iter().find(|p| is_in_view(p, activity.workspace(), &partition));
+        let active_pane_id = shown.or(snapshot.panes.first()).map(|p| p.id.clone());
 
         let terminal_view = cx.new(|cx| GhosttyTerminalView::new(herdr.clone(), &cfg, theme, cx));
 
@@ -342,6 +346,13 @@ impl KarasApp {
             inp.apply_theme(&theme);
             inp
         });
+        let space_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "", false, true);
+            inp.font_size = 12.5;
+            inp.apply_theme(&theme);
+            inp
+        });
+        cx.subscribe(&space_input, |this, _, ev, cx| this.on_space_search(ev, cx)).detach();
         let font_search_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", false, false);
             inp.font_size = 12.5;
@@ -601,7 +612,7 @@ impl KarasApp {
             feed_cache: HashMap::new(),
             feed_seq: 0,
             sidebar_active_row: Rc::default(),
-            sidebar_active_chip: Rc::default(),
+            spaces: SpaceMenu::new(space_input),
             chat_scroll_handle: gpui::ScrollHandle::new(),
             sidebar_scroll_handle: gpui::ScrollHandle::new(),
             model_list_scroll: gpui::ScrollHandle::new(),
@@ -614,7 +625,7 @@ impl KarasApp {
             unsaid: HashSet::new(),
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
-            activity: ActivityTracker::load(),
+            activity,
             window_active: window.is_window_active(),
             put_away: false,
             notices: HashSet::new(),
@@ -635,7 +646,6 @@ impl KarasApp {
             chat_column: Rc::default(),
             split_ratio: 0.54,
             inspector_width: 400.0,
-            selected_workspace: None,
             bots_collapsed: false,
             expanded_bots: HashSet::new(),
             open_state: OpenState::new(),
@@ -1059,8 +1069,8 @@ impl KarasApp {
         self.workspace = wf;
         self.workspace_mtime = mtime;
         self.sessions.arrange(&self.workspace.workspaces);
-        self.drop_gone_workspace();
         self.recompute_partition();
+        self.forget_gone_workspace();
         self.follow_open_archived(cx);
         self.heed_archive_asks(cx);
     }
@@ -1092,11 +1102,6 @@ impl KarasApp {
         self.show_error(About::Other, failed, err, cx);
     }
 
-    fn drop_gone_workspace(&mut self) {
-        let shown = &self.sessions.snapshot().workspaces;
-        self.selected_workspace.take_if(|name| !shown.iter().any(|w| w.label == *name));
-    }
-
     /// Puts a session in a workspace, or with `None` back where its folder puts it.
     fn put_in_workspace(
         &mut self,
@@ -1113,7 +1118,7 @@ impl KarasApp {
         let name = name.unwrap_or_default();
         let address = pane.address.clone();
         self.sessions.change(&address, Field::Workspace, &name);
-        self.drop_gone_workspace();
+        self.forget_gone_workspace();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let to = address.clone();
@@ -1124,7 +1129,7 @@ impl KarasApp {
             if let Err(err) = put {
                 let _ = this.update(cx, |app, cx| {
                     app.sessions.undo(&address, Field::Workspace);
-                    app.drop_gone_workspace();
+                    app.forget_gone_workspace();
                     let failed = tr(app.lang, "It stays in its workspace", "没有移到那个工作区");
                     app.show_error(About::Session(format!("hc:{address}")), failed, &err, cx);
                 });
@@ -1154,8 +1159,8 @@ impl KarasApp {
         self.note_activity(cx);
         let panes = &self.sessions.snapshot().panes;
         set_dock_badge(panes.iter().filter(|p| pane_needs_attention(p)).count());
-        self.drop_gone_workspace();
         self.recompute_partition();
+        self.forget_gone_workspace();
         self.follow_open_archived(cx);
         self.leave_gone_session(cx);
         // An agent started or left in the open terminal changes what is shown.
@@ -1169,7 +1174,7 @@ impl KarasApp {
             None => self.active_bot_id.is_none(),
         };
         if gone {
-            match self.sessions.snapshot().panes.first().map(|p| p.id.clone()) {
+            match self.first_session() {
                 Some(next) => self.select_pane_internal(next, cx),
                 None if self.active_pane_id.is_some() => {
                     self.stash_draft(cx);
@@ -1229,14 +1234,9 @@ impl KarasApp {
         }
     }
 
-    fn toggle_group_by_workspace(&mut self, cx: &mut Context<Self>) {
-        let next = !self.activity.group_by_workspace();
-        self.activity.set_group_by_workspace(next);
-        cx.notify();
-    }
-
     fn select_pane(&mut self, pane_id: String, cx: &mut Context<Self>) {
         self.leave_topic(cx);
+        self.follow_session_to_workspace(&pane_id, cx);
         if self.active_pane_id.as_deref() == Some(pane_id.as_str()) {
             self.activity.mark_read(&pane_id);
             self.share_seen(cx);
@@ -1261,6 +1261,7 @@ impl KarasApp {
                 if let Some(cur) = self.active_pane_id.clone() {
                     self.nav_fwd.push(cur);
                 }
+                self.follow_session_to_workspace(&target, cx);
                 self.select_pane_internal(target, cx);
                 return;
             }
@@ -1275,6 +1276,7 @@ impl KarasApp {
                 if let Some(cur) = self.active_pane_id.clone() {
                     self.nav_back.push(cur);
                 }
+                self.follow_session_to_workspace(&target, cx);
                 self.select_pane_internal(target, cx);
                 return;
             }
@@ -1355,7 +1357,9 @@ impl KarasApp {
                 // A click on anything else gives it to the window, where typing goes nowhere.
                 ActiveSurface::Terminal => {
                     composer.is_focused(window)
-                        || self.focus_handle.is_focused(window) && self.sidebar_context_menu.is_none()
+                        || self.focus_handle.is_focused(window)
+                            && self.sidebar_context_menu.is_none()
+                            && self.spaces.open.is_none()
                 }
                 ActiveSurface::Chat => terminal.is_focused(window),
                 ActiveSurface::Split => false,
@@ -1370,10 +1374,13 @@ impl KarasApp {
             (self.chat_find_open, &self.chat_find_input),
             (self.model_menu_open, &self.model_search_input),
             (self.side_open, &self.side_input),
+            (self.spaces.open.is_some(), &self.spaces.input),
         ]
         .iter()
         .any(|(open, input)| !open && input.read(cx).focus_handle(cx).is_focused(window));
+        let menu_closed = self.spaces.open.is_none() && std::mem::take(&mut self.spaces.has_keys);
         let stranded = misplaced
+            || menu_closed && self.focus_handle.is_focused(window)
             || in_closed_field
             || hidden_phone_field
             || hidden_composer
