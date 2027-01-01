@@ -301,7 +301,7 @@ impl KarasApp {
         } else {
             serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}\n".to_string())
         };
-        let theme = KarasTheme::resolve(&cfg, window.appearance());
+        let theme = KarasTheme::resolve(&cfg, window.appearance()).with_fonts(&cfg, cx.text_system());
         window.set_background_appearance(KarasTheme::window_background_appearance(&cfg));
         let version_history = load_version_history();
         let (workspace, workspace_mtime) = load_workspace().unwrap_or_default();
