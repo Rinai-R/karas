@@ -59,11 +59,13 @@ use karas_core::i18n::{Lang, resolve_lang, tr};
 use karas_core::message::quote_path;
 use smallvec::SmallVec;
 
+use crate::app::text_menu::{Edit, TextMenu};
 use crate::mark::Key;
 use crate::command::{Command, Run};
 use crate::components::{
     InputCopy, InputEvent, InputPaste, InputSelectAll, KarasTextInput, svg_icon,
 };
+use crate::copy_button::{Copied, write_text};
 use crate::motion::{Exit, LEAVE, come_and_go, tooltip_view};
 use crate::terminal_links::{TerminalLink, link_at};
 use crate::theme::{KarasTheme, with_alpha};
@@ -1211,6 +1213,25 @@ impl GhosttyTerminalView {
         }
 
         let reported = self.is_mouse_reporting(&event.modifiers);
+        // A program that takes the mouse clears the selection with every click it gets. So if there
+        // is one the user made it past the program, with shift or ⌘A, and this is about that.
+        let selected = self.selected_text().is_some();
+        if event.button == MouseButton::Right && (selected || !reported) {
+            let view = cx.entity();
+            let run = move |edit, _: &mut Window, cx: &mut App| {
+                view.update(cx, |view, cx| match edit {
+                    Edit::Copy => view.copy(cx),
+                    _ => {
+                        view.paste(cx);
+                        None
+                    }
+                })
+            };
+            let edits = vec![(Edit::Copy, selected), (Edit::Paste, true)];
+            TextMenu::open(event.position, edits, run, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if !reported && event.button != MouseButton::Left {
             return;
         }
@@ -1405,12 +1426,10 @@ impl GhosttyTerminalView {
         cx.notify();
     }
 
-    /// Copies what is selected, if anything is. It stays selected: tools that offer things to do
-    /// with a selection copy it to see what it is.
-    fn copy(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(text) = self.selected_text() else { return false };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        true
+    /// Copies what is selected, if anything is, and tells whether that worked. It stays selected:
+    /// tools that offer things to do with a selection copy it to see what it is.
+    fn copy(&self, cx: &App) -> Option<Copied> {
+        self.selected_text().map(|text| write_text(&text, cx))
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) -> bool {
@@ -1463,7 +1482,7 @@ impl GhosttyTerminalView {
         };
         if ks.modifiers.platform {
             let done = match ks.key.as_str() {
-                "c" => self.copy(cx),
+                "c" => self.copy(cx).is_some(),
                 "v" => self.paste(cx),
                 "a" => self.select_all(cx),
                 _ => return,

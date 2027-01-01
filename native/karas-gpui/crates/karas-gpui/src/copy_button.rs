@@ -28,7 +28,11 @@ pub enum Copied {
 }
 
 impl Copied {
-    fn look(self, th: KarasTheme, lang: Lang) -> (&'static str, &'static str, Hsla) {
+    fn when(it_worked: bool) -> Self {
+        if it_worked { Self::Yes } else { Self::No }
+    }
+
+    pub fn look(self, th: KarasTheme, lang: Lang) -> (&'static str, &'static str, Hsla) {
         match self {
             Self::Yes => ("icons/check.svg", tr(lang, "Copied", "已复制"), th.success),
             Self::No => ("icons/x.svg", tr(lang, "Failed", "失败"), th.danger),
@@ -69,7 +73,7 @@ pub fn copied_message(cx: &App) -> Option<(&str, Copied)> {
 }
 
 fn copy(text: &SharedString, button: GlobalElementId, view: EntityId, cx: &mut App) {
-    let copied = if write(text, cx) { Copied::Yes } else { Copied::No };
+    let copied = write_text(text, cx);
     let end = cx.spawn(async move |cx| {
         cx.background_executor().timer(ANSWER).await;
         cx.update(|cx| {
@@ -86,20 +90,20 @@ fn copy(text: &SharedString, button: GlobalElementId, view: EntityId, cx: &mut A
 
 /// Whether the clipboard took it, which GPUI doesn't tell.
 #[cfg(not(test))]
-fn write(text: &SharedString, cx: &App) -> bool {
+pub fn write_text(text: &str, cx: &App) -> Copied {
     let board = NSPasteboard::generalPasteboard();
     let before = board.changeCount();
     cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
-    has_new_text(&board, before)
+    Copied::when(has_new_text(&board, before))
 }
 
 /// Tests have a clipboard of their own.
 #[cfg(test)]
-fn write(text: &SharedString, cx: &App) -> bool {
+pub fn write_text(text: &str, cx: &App) -> Copied {
     if !IS_STUCK.get() {
         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
     }
-    cx.read_from_clipboard().and_then(|item| item.text()).as_deref() == Some(text.as_ref())
+    Copied::when(cx.read_from_clipboard().and_then(|item| item.text()).as_deref() == Some(text))
 }
 
 /// Whether text was put there since it was changed `before` times. What it says isn't read: macOS

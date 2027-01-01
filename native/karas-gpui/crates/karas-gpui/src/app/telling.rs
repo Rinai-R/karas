@@ -19,6 +19,7 @@ pub enum About {
     Sending(String),
     Stopping(String),
     Session(String),
+    Copying,
     Other,
 }
 
@@ -26,7 +27,7 @@ impl About {
     fn pane(&self) -> Option<&str> {
         match self {
             Self::Sending(id) | Self::Stopping(id) | Self::Session(id) => Some(id),
-            Self::Other => None,
+            Self::Copying | Self::Other => None,
         }
     }
 }

@@ -12,6 +12,7 @@ use karas_core::transcript::ChatItemKind;
 use karas_core::triggers::Trigger;
 
 use super::telling::Place;
+use super::text_menu::TextMenu;
 use super::{ActiveModal, KarasApp};
 use crate::chat_selection::{SelectionEnd, Surface, selection_end};
 use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
@@ -70,6 +71,7 @@ pub struct Here {
     pub side_selection: Exit<Rc<SelectionEnd>>,
     /// Only of code that can be commented on.
     pub change_selection: Exit<Rc<SelectionEnd>>,
+    pub text_menu: Exit<Rc<TextMenu>>,
     pub side: Exit,
     pub topic_panel: Exit,
 }
@@ -136,7 +138,9 @@ impl KarasApp {
                 surface,
                 ..Default::default()
             };
+            self.text_menu = None;
         }
+        here.text_menu.follow(self.text_menu.clone(), LEAVE, cx);
         here.banner.follow(said(false), FOLD, cx);
         let launch = (self.model_menu_open || self.effort_menu_open).then(|| self.active_launch());
         let transcript = &self.feed.snapshot;
@@ -155,7 +159,11 @@ impl KarasApp {
             && !self.chat_pinned_bottom
             && is_away_from_end(&self.chat_scroll_handle);
         here.jump.follow(away.then_some(()), LEAVE, cx);
-        let end = |surface, scroll: &ScrollHandle| selection_end(surface, scroll.bounds()).map(Rc::new);
+        // The bars make way for the menu, and come back when it goes.
+        let has_menu = self.text_menu.is_some();
+        let end = |surface, scroll: &ScrollHandle| {
+            selection_end(surface, scroll.bounds()).filter(|_| !has_menu).map(Rc::new)
+        };
         here.selection.follow(end(Surface::Main, &self.chat_scroll_handle), LEAVE, cx);
         here.side_selection.follow(end(Surface::Side, &self.side_scroll), LEAVE, cx);
         let change = end(Surface::Changes, &self.reviews.scroll);

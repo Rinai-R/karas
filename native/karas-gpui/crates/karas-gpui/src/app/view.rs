@@ -13,6 +13,7 @@ use karas_core::i18n::tr;
 use super::{KarasApp, app_callbacks};
 use crate::theme::KarasTheme;
 use crate::backdrop::Panes;
+use crate::chat_selection::copy_selection;
 use crate::chat_view::header_icon_btn;
 use crate::column::ColumnDrag;
 use crate::command::{Command, Run};
@@ -156,9 +157,9 @@ impl Render for KarasApp {
                 }
             })
             // Picked in the menu bar while no text field has the focus.
-            .on_action(cx.listener(|this, _: &InputCopy, _, cx| {
-                this.copy_selection(cx);
-            }))
+            .on_action(|_: &InputCopy, _, cx| {
+                copy_selection(cx);
+            })
             .on_action(cx.listener(|this, _: &InputPaste, window, cx| {
                 this.paste_into_main_input(window, cx);
             }))
@@ -393,5 +394,6 @@ impl Render for KarasApp {
         .children(modals)
         .children(viewer)
         .children(over)
+        .children(self.view_text_menu(cx))
     }
 }

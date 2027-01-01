@@ -52,10 +52,10 @@ fn said(t: &mut E2e) -> String {
     t.app(|app, _| app.said()).unwrap_or_default()
 }
 
-/// How often something is said on screen.
-fn notices(t: &mut E2e) -> usize {
+/// Where something is said on screen.
+pub(super) fn notices(t: &mut E2e) -> Vec<&'static str> {
     t.frame();
-    SAID_AT.iter().filter(|place| t.sees(place)).count()
+    SAID_AT.into_iter().filter(|place| t.sees(place)).collect()
 }
 
 const SAID_AT: [&str; 4] = ["chat-notice", "topic-notice", "hdr-notice", "notice-over"];
@@ -88,7 +88,7 @@ fn a_failure_is_said_once_above_a_terminal_and_beside_one() {
         t.run(500);
         t.shot("terminal");
         assert_eq!(said(t), KEPT);
-        assert!(t.sees("hdr-notice") && notices(t) == 1);
+        assert_eq!(notices(t), ["hdr-notice"]);
         let notice = t.bounds("hdr-notice");
         assert!(notice.bottom() <= pane.top(), "{notice:?} covers the terminal at {pane:?}");
         assert!(notice.right() <= t.bounds("hdr-mode-chat").left());
@@ -98,16 +98,16 @@ fn a_failure_is_said_once_above_a_terminal_and_beside_one() {
         t.click("hdr-mode-split");
         t.run(900);
         t.shot("split");
-        assert!(t.sees("chat-notice") && notices(t) == 1);
+        assert_eq!(notices(t), ["chat-notice"]);
         t.click("hdr-mode-chat");
         t.run(900);
-        assert!(t.sees("chat-notice") && notices(t) == 1);
+        assert_eq!(notices(t), ["chat-notice"]);
         // It can be closed above the terminal as well, and leaves the size alone.
         t.click("hdr-mode-term");
         t.until("it above the terminal", |t| t.sees("hdr-notice"));
         t.run(500);
         t.click("notice-close");
-        t.until("it to go", |t| notices(t) == 0);
+        t.until("it to go", |t| notices(t).is_empty());
         assert_eq!(t.core.screen_size("t1"), size);
     });
 }
@@ -122,7 +122,7 @@ fn a_failure_is_said_where_nothing_can_be_written() {
         t.run(400);
         t.shot("ended");
         assert!(said(t).starts_with("Bakery · "));
-        assert!(t.sees("hdr-notice") && notices(t) == 1);
+        assert_eq!(notices(t), ["hdr-notice"]);
     });
 }
 
@@ -135,14 +135,15 @@ fn a_failure_is_said_without_a_session_and_in_an_archived_topic() {
     e2e(|_| {}, |t| {
         fail(t);
         t.shot("welcome");
-        assert!(t.sees("hdr-notice") && t.sees("notice-error") && notices(t) == 1);
+        assert!(t.sees("notice-error"));
+        assert_eq!(notices(t), ["hdr-notice"]);
         t.click("notice-close");
-        t.until("it to go", |t| notices(t) == 0);
+        t.until("it to go", |t| notices(t).is_empty());
 
         std::fs::create_dir_all(t.home.join("work")).unwrap();
         start_topic(t, "Release plan", &[]);
         fail(t);
-        assert!(t.sees("topic-notice") && notices(t) == 1);
+        assert_eq!(notices(t), ["topic-notice"]);
         t.click("notice-close");
         if !t.sees("topic-archive") {
             t.click("topic-panel");
@@ -152,7 +153,7 @@ fn a_failure_is_said_without_a_session_and_in_an_archived_topic() {
         t.run(400);
         fail(t);
         t.shot("archived");
-        assert!(t.sees("notice-over") && notices(t) == 1);
+        assert_eq!(notices(t), ["notice-over"]);
     });
 }
 
@@ -173,10 +174,10 @@ fn a_failure_in_a_dialog_is_said_over_it() {
         t.shot("dialog");
         let said = said(t);
         assert!(said.starts_with("Not saved: ") && said.contains("directory"), "no reason: {said}");
-        assert_eq!(notices(t), 1);
+        assert_eq!(notices(t), ["notice-over"]);
         // The dialog is there with what was written, also after this was closed.
         t.click("notice-close");
-        t.until("it to go", |t| notices(t) == 0);
+        t.until("it to go", |t| notices(t).is_empty());
         assert!(t.sees("bot-save-btn"));
     });
 }
@@ -207,7 +208,7 @@ fn a_failure_stays_in_every_session_until_it_is_closed_or_another_comes() {
         rename(t, "t2", Some("the disk is full"));
         t.until("the new failure", |t| said(t) == KEPT.replace(LOST, "the disk is full"));
         t.click("notice-close");
-        t.until("it to go", |t| notices(t) == 0);
+        t.until("it to go", |t| notices(t).is_empty());
         t.run(300);
         assert_eq!(said(t), "", "the one before comes back");
     });
@@ -228,7 +229,7 @@ fn a_failure_to_send_is_taken_back_once_it_is_sent() {
         t.run(300);
         assert!(t.sees("notice-error"));
         t.click("cmp-send-btn");
-        t.until("it to be taken back", |t| notices(t) == 0);
+        t.until("it to be taken back", |t| notices(t).is_empty());
     });
 }
 
@@ -363,7 +364,7 @@ fn a_stop_without_an_answer_isnt_called_failed_and_one_that_works_takes_it_back(
         t.until("its failure", |t| t.sees("notice-error"));
         assert!(said(t).starts_with("It may not have stopped: "), "{}", said(t));
         t.click("cmp-stop-btn");
-        t.until("it to be taken back", |t| notices(t) == 0);
+        t.until("it to be taken back", |t| notices(t).is_empty());
         assert_eq!(t.core.calls("terminal.interrupt").len(), 2);
     });
 }

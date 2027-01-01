@@ -9,7 +9,7 @@ use crate::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
 
 const ANSWER: &str = "A short line.\n\nThe receiver stays simple and needs no buffer. The price is that two good frames were sent twice, which costs a lot on a line that loses many of them, and the longer the line is the more of them are under way when one is lost, so the more are sent again for nothing.\n\n- One point\n- Another point\n- The last point\n\nThe end of it.";
 
-fn answered(core: &FakeCore) {
+pub(super) fn answered(core: &FakeCore) {
     let address = core.add_session("omp", "alpha");
     core.record(&address, json!({ "role": "user", "content": [{ "type": "text", "text": "Why?" }] }));
     core.reply(&address, &(0..12).map(|_| ANSWER).collect::<Vec<_>>().join("\n\n").replacen("A short", "The first short", 1));
@@ -20,7 +20,7 @@ fn feed(t: &mut E2e) -> Bounds<Pixels> {
 }
 
 /// Selects from the start of the first text with `from` to the end of the next with `to`.
-fn select(t: &mut E2e, from: &str, to: &str) -> (Bounds<Pixels>, Bounds<Pixels>) {
+pub(super) fn select(t: &mut E2e, from: &str, to: &str) -> (Bounds<Pixels>, Bounds<Pixels>) {
     let (from, to) = (t.text_bounds(from), t.text_bounds(to));
     let start = point(from.left() + px(1.0), from.top() + px(9.0));
     t.drag(start, point(to.right() - px(1.0), to.bottom() - px(9.0)));
