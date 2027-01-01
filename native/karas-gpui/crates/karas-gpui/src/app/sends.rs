@@ -8,7 +8,6 @@ pub(super) use karas_core::prompt::Answer;
 use karas_core::message::{Message, is_media};
 use karas_core::outbox::{Attachment, Editor, Event, Queued, View};
 use karas_core::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
-use karas_core::triggers::Landed;
 
 use super::launch::OFFLINE;
 use super::{KarasApp, address_in};
@@ -24,8 +23,6 @@ pub(super) enum Origin {
     SideChat,
     /// A form in a reply, by its key.
     Form(String),
-    /// A run of a trigger. It keeps what became of it itself.
-    Trigger(String),
 }
 
 /// A question on the screen of a session.
@@ -229,22 +226,12 @@ impl KarasApp {
             return;
         }
         let Some(client) = self.herdr.clone() else {
-            if let Origin::Trigger(run) = origin {
-                return self.trigger_landed(&run, Err(OFFLINE.into()), cx);
-            }
             self.put_back(&pane_id, text, attachments, origin, cx);
             let offline = tr(self.lang, OFFLINE.0, OFFLINE.1).to_string();
             self.flash_banner(offline, cx);
             return;
         };
-        let ride = match &origin {
-            // A phone may have been quicker since the trigger was found to be due.
-            Origin::Trigger(run) => match pane.and_then(|pane| self.outbox.ride_if_free(pane)) {
-                Some(ride) => ride,
-                None => return self.trigger_landed(run, Err(ASKS.into()), cx),
-            },
-            _ => self.outbox.ride(address),
-        };
+        let ride = self.outbox.ride(address);
         self.note_sent(address, &message.shown());
         let (mut ride, address) = (ride, address.to_string());
         let to = address.clone();
@@ -260,18 +247,11 @@ impl KarasApp {
             let (sent, pasted, screen) = cx.background_executor().spawn(send).await;
             let _ = this.update(cx, |app, cx| {
                 match sent {
-                    Ok(turn) => {
-                        if let Origin::Trigger(run) = &origin {
-                            app.trigger_landed(run, Ok(Landed { address, turn }), cx);
-                        }
+                    Ok(_) => {
                         app.status_banner = None;
                         if origin == Origin::Review {
                             app.note_review_sent(&text);
                         }
-                    }
-                    Err(err) if let Origin::Trigger(run) = &origin => {
-                        app.sent.remove(&pane_id);
-                        app.trigger_landed(run, Err(err), cx);
                     }
                     Err(err) => {
                         app.sent.remove(&pane_id);
@@ -373,7 +353,6 @@ impl KarasApp {
             Origin::Form(key) => {
                 self.submitted_openui.remove(&key);
             }
-            Origin::Trigger(_) => {}
         }
     }
 
@@ -445,12 +424,6 @@ impl KarasApp {
             self.outbox.resume(address_in(id));
         }
         cx.notify();
-    }
-
-    /// It would start on a message at once, and none waits for it, whoever wrote that. One that is
-    /// paused or being changed waits as well, so nothing gets in between.
-    pub(super) fn takes_message(&self, pane: &HerdrPane) -> bool {
-        !pane.is_working() && !asks(pane) && self.outbox.is_free(pane)
     }
 
     /// Stops the open session. What waits for it doesn't go on by itself then.

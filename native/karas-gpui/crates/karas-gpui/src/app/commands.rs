@@ -243,9 +243,6 @@ impl KarasApp {
                 // It gives the keyboard back.
                 self.viewer = None;
             }
-        } else if self.active_modal == ActiveModal::Trigger {
-            // It was opened from there.
-            self.active_modal = ActiveModal::BotEditor;
         } else if self.active_modal != ActiveModal::None {
             self.active_modal = ActiveModal::None;
         } else if self.terminal_view.read(cx).is_find_open() {

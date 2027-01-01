@@ -3184,7 +3184,6 @@ dependencies = [
  "hmac",
  "httparse",
  "image",
- "jiff",
  "libc",
  "log",
  "parking_lot",

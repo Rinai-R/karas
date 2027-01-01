@@ -9,7 +9,6 @@ use gpui::{Context, Entity, ScrollHandle};
 use karas_core::prompt::PendingPrompt;
 use karas_core::topic::Member;
 use karas_core::transcript::ChatItemKind;
-use karas_core::triggers::Trigger;
 
 use super::text_menu::TextMenu;
 use super::{ActiveModal, KarasApp};
@@ -20,6 +19,7 @@ use crate::files_panel::is_code_selected;
 use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
 use crate::picture_viewer::PictureViewer;
 use crate::sidebar::PaneMenu;
+use crate::trigger_list::Row;
 
 #[derive(Default)]
 pub struct Exits {
@@ -32,9 +32,8 @@ pub struct Exits {
     pub viewer: Exit<Entity<PictureViewer>>,
     /// The open dialog and those on their way out.
     pub(super) modals: Vec<(ActiveModal, Exit)>,
-    /// The triggers in the editor of a bot, and the one in the form. They may be deleted there.
-    pub bot_triggers: Exit<Vec<Trigger>>,
-    pub form_trigger: Exit<Option<Trigger>>,
+    /// What the editor of a bot says of its triggers. It may be deleted there.
+    pub bot_triggers: Exit<Vec<Row>>,
     pub versions: Exit,
     pub here: Here,
 }
@@ -109,8 +108,6 @@ impl KarasApp {
         });
         let triggers = (open == ActiveModal::BotEditor).then(|| self.bot_triggers());
         exits.bot_triggers.follow(triggers, LEAVE, cx);
-        let trigger = (open == ActiveModal::Trigger).then(|| self.form_trigger());
-        exits.form_trigger.follow(trigger, LEAVE, cx);
         exits.versions.follow(self.settings_versions_open.then_some(()), FOLD, cx);
 
         let here = &mut exits.here;

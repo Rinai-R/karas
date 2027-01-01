@@ -39,7 +39,7 @@ mod terminal_links;
 mod terminal_view;
 mod theme;
 mod topic_view;
-mod trigger_form;
+mod trigger_list;
 
 use futures::StreamExt;
 use gpui::{
@@ -62,6 +62,7 @@ Usage: Karas <command>
   workspace   arrange the sidebar's workspaces, and start sessions in one
   topic       group chats of agents
   memory      what a bot keeps between its sessions
+  trigger     wake a bot from a script
   skill       what agents can learn about Karas
   app         tell the open window to do something
 
@@ -73,6 +74,7 @@ fn main() {
         Some("workspace") => Some(karas_core::workspace_cli::run(&args[1..])),
         Some("topic") => Some(karas_core::topic_cli::run(&args[1..])),
         Some("memory") => Some(karas_core::memory_cli::run(&args[1..])),
+        Some("trigger") => Some(karas_core::triggers::run(&args[1..])),
         Some("skill") => Some(karas_core::skills::run(&args[1..])),
         Some("app") => Some(command::run_for_agent(&args[1..])),
         Some("help" | "--help" | "-h") => Some(Ok(HELP.to_string())),

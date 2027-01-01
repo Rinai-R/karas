@@ -8,7 +8,7 @@ use serde_json::json;
 use super::diff::{a_change, comment, open_panel, submit, turn};
 use super::viewer::scroll;
 use super::*;
-use crate::app::launch::Starter;
+use crate::composer_extras::ComposerDraft;
 
 /// Two pictures: one that has its notes beside it, and one that has them below.
 fn two_pictures(core: &FakeCore) {
@@ -577,15 +577,13 @@ fn notes_for_a_bot_never_go_to_a_session_that_a_notification_opens() {
         assert_eq!(put_aside(t, &key), ["Too pale", "Why here?"]);
 
         // Its session starts meanwhile, and gets what was written for the bot.
-        let folder = t.home.join("work").display().to_string();
         t.app(|app, cx| {
-            let run = Starter::Trigger { run: "r".into(), folder };
-            app.launch_bot_session(bot.clone(), true, "Morning.".into(), run, cx);
+            app.launch_bot_session(bot.clone(), true, "Morning.".into(), ComposerDraft::default(), cx);
         });
         t.until("its session", |t| t.app(|app, _| app.partition.home_pane_by_bot.contains_key(&bot)));
-        say(t, (0.5, 0.8), "Third");
-        assert_eq!(put_aside(t, "hc:t2"), ["Too pale", "Why here?", "Third"]);
-        assert!(noted(t).is_empty() && put_aside(t, &key).is_empty());
+        t.until("it to open", |t| t.is_open("t2"));
+        assert_eq!(noted(t).concat(), ["Too pale", "Why here?"]);
+        assert!(put_aside(t, &key).is_empty());
     });
 }
 

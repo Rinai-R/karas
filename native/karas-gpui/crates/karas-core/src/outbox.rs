@@ -1317,7 +1317,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_trigger_passes_nothing_that_waits_and_is_not_passed() {
+    fn who_asks_for_a_free_session_passes_nothing_that_waits_and_is_not_passed() {
         let fake = Fake::new();
         let outbox = fake.open();
         let pane = &fake.snapshot().panes[0];
