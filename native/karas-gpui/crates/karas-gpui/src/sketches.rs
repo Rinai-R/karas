@@ -1,13 +1,13 @@
 //! Draws formulas and diagrams for phones, as PNG in the phone's colours.
 
 use std::io::Cursor;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::thread;
 
 use gpui::{DevicePixels, RenderImage, SvgRenderer, SvgSize, size};
 use image::{ImageFormat, Rgb, RgbImage};
 use karas_core::remote::sketches::{Draw, Sketch, SketchKind};
-use regex::{Captures, Regex};
+use roxmltree::{Document, ParsingOptions};
 
 use crate::mermaid::diagram_now;
 use crate::rich_media::{math_svg, resolve_svg_theme_vars};
@@ -55,22 +55,27 @@ fn draw(sketch: &Sketch, renderer: &SvgRenderer) -> Option<Vec<u8>> {
     }
 }
 
-static LINK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(href\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).expect("valid regex"));
-
 /// Only what is in the SVG itself is drawn. The renderer would read any picture on this computer that
 /// it names.
 fn without_files(svg: &str) -> Option<String> {
-    // One could hide a name from what is looked for below.
+    // What is in one has no place of its own in the source.
     if svg.contains("<!ENTITY") {
         return None;
     }
-    let inner = LINK.replace_all(svg, |link: &Captures| {
-        let to = link.get(2).or(link.get(3)).map_or("", |to| to.as_str());
-        let is_inside = to.starts_with('#') || to.starts_with("data:");
-        if is_inside { link[0].to_string() } else { format!("{}\"\"", &link[1]) }
-    });
-    Some(inner.into_owned())
+    // As the renderer reads it, so that both see the same names.
+    let options = ParsingOptions { allow_dtd: true, ..Default::default() };
+    let read = Document::parse_with_options(svg, options).ok()?;
+    let is_outside = |to: &str| !to.starts_with('#') && !to.starts_with("data:");
+    let links: Vec<_> = (read.descendants().flat_map(|node| node.attributes()))
+        .filter(|link| link.name() == "href" && is_outside(link.value()))
+        .map(|link| link.range_value())
+        .collect();
+    let mut inner = svg.to_string();
+    // From the end, as what follows one moves.
+    for link in links.into_iter().rev() {
+        inner.replace_range(link, "");
+    }
+    Some(inner)
 }
 
 /// On its ground, as a phone may show it on another.
@@ -152,7 +157,7 @@ mod tests {
         RgbImage::from_pixel(8, 8, Rgb([200, 0, 0])).save(&path).unwrap();
         let file = path.display().to_string();
         let encoded = file.replacen('/', "&#47;", 1);
-        let is_red = |picture: RgbImage| picture.pixels().any(|pixel| pixel[0] > 150 && pixel[1] < 80);
+        let is_red = |pixel: &Rgb<u8>| pixel[0] > 150 && pixel[1] < 80;
         let with = |before: &str, tag: &str| {
             format!("{before}<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 40 40\">{tag}</svg>")
         };
@@ -160,16 +165,25 @@ mod tests {
         let svg = with("", &format!("<image href=\"{file}\" width=\"40\" height=\"40\"/>"));
         let renderer = SvgRenderer::new(Arc::new(KarasAssets));
         let raw = renderer.render_parsed(&renderer.parse_svg(svg.as_bytes()).unwrap(), 1.0).unwrap();
-        assert!(is_red(image::load_from_memory(&png_of(&raw, "#ffffff").unwrap()).unwrap().to_rgb8()));
-        for tag in [
+        let raw = image::load_from_memory(&png_of(&raw, "#ffffff").unwrap()).unwrap().to_rgb8();
+        assert!(raw.pixels().any(is_red));
+        let mut tags = vec![
             format!("<image href=\"{file}\" width=\"40\" height=\"40\"/>"),
             format!("<image xlink:href = '{file}' width=\"40\" height=\"40\"/>"),
             format!("<image href=\"{encoded}\" width=\"40\" height=\"40\"/>"),
             format!("<filter id=\"f\"><feImage href=\"{file}\"/></filter><rect width=\"40\" height=\"40\" filter=\"url(#f)\"/>"),
-        ] {
-            let picture = drawn(&sketch(SketchKind::Svg, &with("", &tag)));
-            assert!(!picture.is_some_and(is_red), "{tag}");
-        }
+            // What looks like a harmless name, within another value.
+            format!("<image id=\"href='#\" href=\"{file}\" class=\"'\" width=\"40\" height=\"40\"/>"),
+            format!("<image id=\"href='data:\" href=\"{file}\" class=\"'\" width=\"40\" height=\"40\"/>"),
+            format!("<image xmlns:x=\"http://www.w3.org/1999/xlink\" x:href=\"{file}\" href=\"{file}\" width=\"40\" height=\"40\"/>"),
+        ];
+        tags.retain(|tag| drawn(&sketch(SketchKind::Svg, &with("", tag))).expect(tag).pixels().any(is_red));
+        assert!(tags.is_empty(), "{tags:#?}");
+        let diagram = format!("flowchart LR\n A@{{ img: \"{file}\", w: 40, h: 40 }} --> B");
+        assert!(!drawn(&sketch(SketchKind::Mermaid, &diagram)).unwrap().pixels().any(is_red));
+        // A link is no picture, and what is within is drawn.
+        let link = with("<!DOCTYPE svg>", "<a href=\"https://example.com/é\"><rect width=\"40\" height=\"40\" fill=\"#c80000\"/></a>");
+        assert!(drawn(&sketch(SketchKind::Svg, &link)).unwrap().pixels().any(is_red));
         let hidden = with(
             &format!("<!DOCTYPE svg [<!ENTITY a '<image href=\"{file}\" width=\"40\" height=\"40\"/>'>]>"),
             "&a;",
