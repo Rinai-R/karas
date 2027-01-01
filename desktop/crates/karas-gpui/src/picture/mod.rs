@@ -22,9 +22,10 @@ use smallvec::SmallVec;
 use crate::command::{Command, Run};
 use crate::content::rich_media::{LightboxItem, rasterize_svg_cached, resolve_svg_theme_vars};
 use crate::platform::opening::{self, Kind};
-use crate::ui::components::{InputEvent, InputRedo, InputUndo, KarasTextInput, floating, svg_icon};
+use crate::ui::components::{InputRedo, InputUndo, floating, svg_icon};
 use crate::ui::mark::Key;
 use crate::ui::motion::{ease_out_expo, modal_backdrop_fade, tooltip_view};
+use crate::ui::note_field::{NoteEvent, NoteField, NoteKind, Steps};
 use crate::ui::theme::{KarasTheme, with_alpha};
 use notes::{Desk, Grip, Mark, Marked, Notes, Outgoing, Shape};
 use noting::{At, Extent, Over, over_picture};
@@ -288,16 +289,11 @@ struct Held {
 /// The note of a mark is being written.
 struct Field {
     mark: usize,
-    input: Entity<KarasTextInput>,
-    /// All of them as they were, if the mark isn't new.
-    before: Option<Vec<Mark>>,
+    note: Entity<NoteField>,
     /// It is in the list, as there is no room beside the mark.
     is_listed: bool,
     /// How wide its words were at first. It gets no narrower while one writes.
     least: Option<f32>,
-    /// Backspace asks for what is marked to go. Not once anything was written here: then it may be
-    /// one press too many.
-    can_say_remove: bool,
     _heard: gpui::Subscription,
 }
 
@@ -350,9 +346,7 @@ pub struct PictureViewer {
     first: usize,
     /// What the picture is known by, once that is needed.
     id: Option<String>,
-    /// How they were before each change, and what was undone.
-    past: Vec<Vec<Mark>>,
-    undone: Vec<Vec<Mark>>,
+    steps: Steps<Vec<Mark>>,
     field: Option<Field>,
     over: Option<Over>,
     /// Where the words of each mark are, if there is room, and how large.
@@ -376,7 +370,7 @@ impl EventEmitter<Notes> for PictureViewer {}
 
 impl Focusable for PictureViewer {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.field.as_ref().map_or_else(|| self.focus.clone(), |field| field.input.focus_handle(cx))
+        self.field.as_ref().map_or_else(|| self.focus.clone(), |field| field.note.focus_handle(cx))
     }
 }
 
@@ -419,8 +413,7 @@ impl PictureViewer {
             marks,
             first,
             id,
-            past: Vec::new(),
-            undone: Vec::new(),
+            steps: Steps::default(),
             field: None,
             over: None,
             places: Vec::new(),
@@ -436,8 +429,7 @@ impl PictureViewer {
         let is_other = (self.th.id, self.th.dark) != (th.id, th.dark);
         (self.th, self.lang) = (th, lang);
         if is_other && let Some(field) = &self.field {
-            field.input.update(cx, |input, _| input.apply_theme(&th));
-            self.show_removal(cx);
+            field.note.update(cx, |note, cx| note.apply_theme(&th, cx));
         }
         if is_other && self.item.drawing.is_some() {
             self.is_stale = true;
@@ -868,22 +860,12 @@ impl PictureViewer {
         }
     }
 
-    fn remember(&mut self, before: Vec<Mark>) {
-        self.past.push(before);
-        self.undone.clear();
-    }
-
-    /// Something else than its words was changed, maybe while these are written: what was written
-    /// until then is undone after it, and what is written from now on before.
+    /// Something else than the words was changed, maybe while these are written.
     fn take_step(&mut self, before: Vec<Mark>, cx: &mut Context<Self>) {
-        if let Some(field) = &mut self.field {
-            let written = field.before.replace(self.marks.clone()).filter(|written| *written != before);
-            field.input.update(cx, |input, _| input.forget_undo());
-            if let Some(written) = written {
-                self.remember(written);
-            }
+        if let Some(field) = &self.field {
+            field.note.update(cx, |note, cx| note.forget_undo(cx));
         }
-        self.remember(before);
+        self.steps.step(before, &self.marks);
     }
 
     /// They are on their way into the message and forgotten then, so none may change until that is
@@ -896,9 +878,10 @@ impl PictureViewer {
         if line.is_empty() || self.is_putting() {
             return;
         }
-        self.remember(self.marks.clone());
+        let before = self.marks.clone();
         let mark = Mark { line, note: String::new(), number: None };
         self.set_marks([self.marks.as_slice(), &[mark]].concat(), cx);
+        self.steps.step(before, &self.marks);
         self.open_field(self.marks.len() - 1, true, cx);
     }
 
@@ -908,9 +891,10 @@ impl PictureViewer {
         }
         self.close_field(cx);
         let before = self.marks.clone();
-        self.remember(before.clone());
-        let others = before.into_iter().enumerate().filter(|(at, _)| *at != mark);
-        self.set_marks(others.map(|(_, mark)| mark).collect(), cx);
+        let mut others = before.clone();
+        others.remove(mark);
+        self.set_marks(others, cx);
+        self.steps.step(before, &self.marks);
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
@@ -918,8 +902,7 @@ impl PictureViewer {
             return;
         }
         self.close_field(cx);
-        if let Some(before) = self.past.pop() {
-            self.undone.push(self.marks.clone());
+        if let Some(before) = self.steps.undo(&self.marks) {
             self.set_marks(before, cx);
         }
     }
@@ -929,8 +912,7 @@ impl PictureViewer {
             return;
         }
         self.close_field(cx);
-        if let Some(after) = self.undone.pop() {
-            self.past.push(self.marks.clone());
+        if let Some(after) = self.steps.redo(&self.marks) {
             self.set_marks(after, cx);
         }
     }
@@ -939,76 +921,45 @@ impl PictureViewer {
         if self.is_putting() {
             return;
         }
-        let (th, ask) = (self.th, self.ask());
-        let is_removal = self.marks[mark].is_removal();
-        // What is typed takes its place.
-        let note = if is_removal { String::new() } else { self.marks[mark].note.clone() };
-        let can_say_remove = note.trim().is_empty() && !is_removal;
-        let input = cx.new(|cx| {
-            let mut input = KarasTextInput::new(cx, ask, true, true);
-            input.max_visible_lines = Some(4);
-            input.apply_theme(&th);
-            input.set_text(note, cx);
-            input
-        });
-        let heard = cx.subscribe(&input, |this, input, event, cx| match event {
-            InputEvent::Changed(_) => {
-                // At once, so that nothing that closes it loses any.
-                if let Some(field) = &mut this.field {
-                    field.can_say_remove = false;
-                    this.marks[field.mark].note = input.read(cx).text().to_string();
+        let kind = NoteKind { ask: self.ask(), rows: noting::LONG, can_remove: true };
+        let (th, lang, words) = (self.th, self.lang, &self.marks[mark].note);
+        let note = cx.new(|cx| NoteField::new(words, kind, &th, lang, cx));
+        let heard = cx.subscribe(&note, |this, _, event, cx| match event {
+            NoteEvent::Written(words) => {
+                if let Some(field) = &this.field {
+                    this.marks[field.mark].note = words.clone();
                     this.said = None;
-                    this.show_removal(cx);
                     this.keep(cx);
+                    cx.notify();
                 }
             }
-            InputEvent::NothingToDelete => this.say_remove(cx),
-            InputEvent::Submitted(_) => {
+            NoteEvent::Removal(words) => {
+                let Some(mark) = this.field.as_ref().map(|field| field.mark) else { return };
+                let before = this.marks.clone();
+                this.marks[mark].note = words.clone();
+                this.said = None;
+                this.take_step(before, cx);
+                this.keep(cx);
+                cx.notify();
+            }
+            NoteEvent::Done => {
                 this.close_field(cx);
             }
-            InputEvent::NothingToUndo => this.undo(cx),
-            _ => {}
+            NoteEvent::NothingToUndo => this.undo(cx),
         });
-        let before = (!is_new).then(|| self.marks.clone());
-        self.field = Some(Field { mark, input, before, is_listed: false, least: None, can_say_remove, _heard: heard });
-        self.show_removal(cx);
+        self.steps.begin((!is_new).then(|| self.marks.clone()));
+        self.field = Some(Field { mark, note, is_listed: false, least: None, _heard: heard });
         cx.notify();
-    }
-
-    /// Asks for what is marked to go, in place of words.
-    fn say_remove(&mut self, cx: &mut Context<Self>) {
-        let Some(field) = self.field.as_mut().filter(|field| field.can_say_remove) else { return };
-        field.can_say_remove = false;
-        let (mark, before) = (field.mark, self.marks.clone());
-        self.marks[mark].note = notes::remove_this(self.lang).to_string();
-        self.said = None;
-        self.take_step(before, cx);
-        self.show_removal(cx);
-        self.keep(cx);
-        cx.notify();
-    }
-
-    /// The field says so while nothing is written in it.
-    fn show_removal(&mut self, cx: &mut Context<Self>) {
-        let (ask, th) = (self.ask(), self.th);
-        let Some(field) = &self.field else { return };
-        let mark = &self.marks[field.mark];
-        let removal = mark.is_removal().then(|| mark.note.clone());
-        field.input.update(cx, |input, cx| {
-            input.placeholder_color = if removal.is_some() { th.danger } else { with_alpha(th.muted_fg, 0.72) };
-            input.placeholder = removal.map_or(ask.into(), Into::into);
-            cx.notify();
-        });
     }
 
     /// Ends writing a note, if one is written. What it says stays.
     fn close_field(&mut self, cx: &mut Context<Self>) -> bool {
         let old = self.room();
-        let Some(field) = self.field.take() else { return false };
-        self.settle(old, cx);
-        if let Some(before) = field.before.filter(|before| *before != self.marks) {
-            self.remember(before);
+        if self.field.take().is_none() {
+            return false;
         }
+        self.settle(old, cx);
+        self.steps.end(&self.marks);
         cx.notify();
         true
     }
@@ -1056,7 +1007,7 @@ impl PictureViewer {
 
     /// They are in a message now.
     pub fn forget(&mut self, cx: &mut Context<Self>) {
-        (self.past, self.undone) = Default::default();
+        self.steps = Steps::default();
         self.set_marks(Vec::new(), cx);
     }
 

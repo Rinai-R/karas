@@ -5,13 +5,14 @@ use gpui::{BoxShadow, SharedString, TextRun};
 
 use super::placing::{Areas, Needed, Place, arrange};
 use super::*;
+use crate::ui::note_field::disc;
 
 /// The words of a note: how large they are, and the most of them that is shown of one that nobody
 /// reads, and of one that is written. More of it is scrolled.
 const TEXT: f32 = 13.0;
 const LINE_HEIGHT: f32 = 18.85;
 const SHORT: usize = 2;
-const LONG: usize = 4;
+pub(super) const LONG: usize = 4;
 /// What is around them: the number before, the button behind, and above and below.
 const DISC: f32 = 16.0;
 const BUTTON: f32 = 20.0;
@@ -107,23 +108,6 @@ impl Extent {
 pub(super) fn over_picture<E: Styled>(el: E, radius: f32, th: KarasTheme) -> E {
     let shade = gpui::hsla(0.0, 0.0, 0.0, if th.dark { 0.22 } else { 0.12 });
     floating(el, radius, th).shadow(vec![BoxShadow::new(px(0.0), px(2.0), shade).blur_radius(px(8.0))])
-}
-
-/// A number as the pictures have them.
-pub fn disc(number: usize, colour: u32, side: f32) -> gpui::Div {
-    div()
-        .size(px(side))
-        .flex_shrink_0()
-        .rounded_full()
-        .bg(gpui::rgb(colour))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(if number < 100 { side * 0.6 } else { side * 0.45 }))
-        .line_height(px(side))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white())
-        .child(number.to_string())
 }
 
 impl PictureViewer {
@@ -332,7 +316,7 @@ impl PictureViewer {
                     .truncate()
                     .text_size(px(12.0))
                     .text_color(th.muted_fg)
-                    .child(self.said.unwrap_or(self.hint())),
+                    .child(self.said.unwrap_or(self.hint(cx))),
             )
             .child(
                 self.button("viewer-copy-notes")
@@ -345,13 +329,13 @@ impl PictureViewer {
             .child(self.done_button(cx))
     }
 
-    fn hint(&self) -> &'static str {
+    fn hint(&self, cx: &App) -> &'static str {
         let lang = self.lang;
         let is_written = |mark| self.field.as_ref().is_some_and(|field| field.mark == mark);
         match self.over.map(|over| over.at) {
             Some(At::Mark(Grip::Corner { .. })) => tr(lang, "Drag to change its size.", "拖动可改大小。"),
             // The pointer is still on what was just drawn.
-            _ if self.field.as_ref().is_some_and(|field| field.can_say_remove) => {
+            _ if self.field.as_ref().is_some_and(|field| field.note.read(cx).can_say_remove()) => {
                 tr(lang, "Backspace asks to remove this.", "按退格键，表示去掉这个。")
             }
             Some(At::Mark(Grip::All)) if self.over.is_some_and(|over| is_written(over.mark)) => {
@@ -370,7 +354,7 @@ impl PictureViewer {
         let (th, lang) = (self.th, self.lang);
         self.button("viewer-undo")
             .tooltip(tooltip_view(tr(lang, "Undo", "撤销"), Some("⌘Z"), th))
-            .when(self.past.is_empty() || self.is_putting(), |d| d.opacity(0.4))
+            .when(!self.steps.can_undo() || self.is_putting(), |d| d.opacity(0.4))
             .on_click(cx.listener(|this, _, _, cx| this.undo(cx)))
             .child(svg_icon("icons/undo-2.svg", 14.0, th.muted_fg))
     }
@@ -449,7 +433,7 @@ impl PictureViewer {
         let field = self.field.as_ref().filter(|field| !field.is_listed)?;
         let (mark, extent) = (field.mark, self.extents[field.mark]);
         let here = self.words_at(shapes, mark, extent.rows.min(LONG))?;
-        let input = div().w(px(extent.wide)).flex_shrink_0().flex().child(field.input.clone());
+        let input = div().w(px(extent.wide)).flex_shrink_0().flex().child(field.note.read(cx).input().clone());
         let card = self.card("viewer-note", mark, here, cx).child(input);
         Some(card.child(self.small_button("viewer-remove-note", mark, cx)).into_any_element())
     }
@@ -669,7 +653,7 @@ impl PictureViewer {
                     .truncate()
                     .text_size(px(11.5))
                     .text_color(th.muted_fg)
-                    .child(self.said.unwrap_or(self.hint())),
+                    .child(self.said.unwrap_or(self.hint(cx))),
             )
             .child(self.undo_button(cx))
             .child(
@@ -723,7 +707,7 @@ impl PictureViewer {
         let field = self.field.as_ref().filter(|field| field.mark == mark);
         let is_written = field.is_some();
         // Unless it is written beside the mark.
-        let input = field.filter(|field| field.is_listed).map(|field| field.input.clone());
+        let input = field.filter(|field| field.is_listed).map(|field| field.note.read(cx).input().clone());
         let is_here = input.is_some();
         div()
             .key(SharedString::from(format!("viewer-row-{mark}")))
