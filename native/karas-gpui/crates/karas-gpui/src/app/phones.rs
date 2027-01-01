@@ -9,7 +9,7 @@ use std::time::Duration;
 use anyhow::Result;
 use futures::StreamExt;
 use futures::channel::mpsc;
-use gpui::{ClipboardItem, Context, Entity, Focusable, Window, prelude::*};
+use gpui::{Context, Entity, Focusable, Window, prelude::*};
 use karas_core::i18n::Lang;
 use karas_core::remote::desk::{Desk, phones_dir};
 use karas_core::remote::pairing::{Binding, EXPIRED, Offer, SignIn, explain};
@@ -26,7 +26,6 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// What can be done on the page.
 pub enum PhoneAct {
     Pair,
-    CopyCode,
     Confirm,
     Cancel,
     /// Asks first, and does it when it comes again for the same phone.
@@ -49,6 +48,13 @@ pub struct Offered {
     pub scanned: bool,
     pub confirming: bool,
     cancelled: Arc<AtomicBool>,
+}
+
+impl Offered {
+    /// What the picture says, for a phone that can't scan it.
+    pub fn code(&self) -> String {
+        self.offer.invite.code()
+    }
 }
 
 pub struct PhonesState {
@@ -206,11 +212,6 @@ impl KarasApp {
     ) {
         match act {
             PhoneAct::Pair => self.start_pairing(window, cx),
-            PhoneAct::CopyCode => {
-                if let Pairing::Offered(offered) = &self.phones.pairing {
-                    cx.write_to_clipboard(ClipboardItem::new_string(offered.offer.invite.code()));
-                }
-            }
             PhoneAct::Confirm => self.confirm_pairing(cx),
             PhoneAct::Cancel => self.cancel_pairing(cx),
             PhoneAct::Remove(id) => self.remove_phone(id, cx),

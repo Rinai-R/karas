@@ -34,6 +34,7 @@ use crate::mark::Key;
 use crate::chat_selection::{SelectableText, selectable_block, selectable_plain_text};
 use crate::coloring::{colors_of, look_again};
 use crate::components::svg_icon;
+use crate::copy_button::CopyButton;
 use crate::fade::FadingText;
 use crate::image_cache::{load_data_url_image, load_local_file_image};
 use crate::macos_chrome::open_external_path;
@@ -307,7 +308,6 @@ pub struct MarkdownRenderCtx<'a> {
         dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>)
             + 'static,
     >,
-    pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
@@ -348,7 +348,6 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
                     mctx.font_size,
                     &mctx.svg_renderer,
                     id_key,
-                    mctx.on_copy_code.clone(),
                 );
                 let source = format!("$$\n{}\n$$", latex.trim());
                 children.push(selectable_block(key, source, mctx.theme, card));
@@ -2048,7 +2047,6 @@ fn render_code_block(
                 mctx.lang,
                 &mctx.svg_renderer,
                 id_key.clone(),
-                mctx.on_copy_code.clone(),
                 mctx.on_open_lightbox.clone(),
             )
         {
@@ -2064,7 +2062,6 @@ fn render_code_block(
                 mctx.lang,
                 &mctx.svg_renderer,
                 id_key.clone(),
-                mctx.on_copy_code.clone(),
                 mctx.on_open_lightbox.clone(),
             )
         {
@@ -2077,17 +2074,13 @@ fn render_code_block(
                 mctx.lang,
                 mctx.font_size,
                 id_key.clone(),
-                mctx.on_copy_code.clone(),
             );
             return selectable(block);
         }
     }
 
     let normalized = raw_code.replace("\r\n", "\n");
-    let display_code = normalized
-        .strip_suffix('\n')
-        .unwrap_or(&normalized)
-        .to_string();
+    let display_code = SharedString::new(normalized.strip_suffix('\n').unwrap_or(&normalized));
     let lang_label = header_override
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| {
@@ -2097,9 +2090,6 @@ fn render_code_block(
                 lang.trim().to_string()
             }
         });
-
-    let copy_payload = display_code.clone();
-    let on_copy = mctx.on_copy_code.clone();
 
     let header = div()
         .w_full()
@@ -2119,31 +2109,7 @@ fn render_code_block(
                 .text_color(th.muted_fg)
                 .child(lang_label),
         )
-        .child(
-            div()
-                .key(SharedString::from(format!(
-                    "md-copy-{}-{}",
-                    mctx.message_id, idx
-                )))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(5.0))
-                .px(px(7.0))
-                .py(px(2.5))
-                .rounded(px(5.0))
-                .text_size(px(11.0))
-                .text_color(th.muted_fg)
-                .cursor_pointer()
-                .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                .on_click(move |_ev, _win, _cx| {
-                    on_copy(copy_payload.clone());
-                })
-                .child(svg_icon("icons/copy.svg", 11.5, th.muted_fg))
-                .child(tr(mctx.lang, "Copy", "复制")),
-        );
-
-    let display_code = SharedString::from(display_code);
+        .child(CopyButton::new(format!("md-copy-{id_key}"), display_code.clone(), th, mctx.lang));
     let (highlights, unfinished) = colors_of(&id_key, &display_code, &lang_low, th.dark);
     let mut styled_code = StyledText::new(display_code.clone());
     if !highlights.is_empty() {

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyWindowHandle, ClipboardItem, Context, Entity, Focusable, ScrollHandle, Task, Window,
+    AnyWindowHandle, Context, Entity, Focusable, ScrollHandle, Task, Window,
     prelude::*,
 };
 use karas_core::config::save_state;
@@ -340,17 +340,11 @@ impl KarasApp {
     /// How reviews of the open session show what was written.
     pub(super) fn review_text(&self, cx: &Context<Self>) -> ReviewText {
         let (e, acx) = (cx.entity(), cx.to_async());
-        let (copy_e, copy_cx) = (e.clone(), acx.clone());
         ReviewText {
             cwd: self.active_pane().map(|pane| pane.cwd.clone()).unwrap_or_default(),
             theme: self.theme,
             lang: self.lang,
             svg_renderer: cx.svg_renderer(),
-            on_copy_code: Arc::new(move |code| {
-                defer_app(&copy_cx, &copy_e, move |_, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(code));
-                });
-            }),
             on_open_lightbox: Arc::new(move |item| {
                 defer_app(&acx, &e, move |app, cx| {
                     app.open_picture(item, Desk::Composer(app.composer_key()), cx);

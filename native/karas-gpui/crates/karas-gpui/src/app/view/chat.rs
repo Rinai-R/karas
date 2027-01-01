@@ -3,10 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui::{
-    AnyElement, AnyWindowHandle, ClipboardItem, Context, Div, Focusable, MouseButton, Window, div,
+    AnyElement, AnyWindowHandle, Context, Div, Focusable, MouseButton, Window, div,
     prelude::*,
 };
 use karas_core::i18n::tr;
@@ -20,6 +19,7 @@ use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps,
     render_chat_body, render_chat_header,
 };
+use crate::copy_button::copied_message;
 use crate::mark::Key;
 use crate::motion::FOLD;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
@@ -263,17 +263,6 @@ impl KarasApp {
                     },
                     on_openui_change,
                     on_openui_submit,
-                    on_copy_code: {
-                        let acx = acx.clone();
-                        Arc::new(move |code| {
-                            acx.spawn(async move |cx| {
-                                let _ = cx.update(|cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(code));
-                                });
-                            })
-                            .detach();
-                        })
-                    },
                     on_open_lightbox: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |item| {
@@ -340,29 +329,6 @@ impl KarasApp {
                         a.chat_find_open = false;
                         cx.notify();
                     }),
-                    on_copy_message: {
-                        let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |msg_id, raw| {
-                            defer_app(&acx, &e, move |a, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(raw));
-                                let id_check = msg_id.clone();
-                                a.copied_msg_id = Some(msg_id);
-                                cx.spawn(async move |this, cx| {
-                                    cx.background_executor()
-                                        .timer(Duration::from_millis(1600))
-                                        .await;
-                                    let _ = this.update(cx, |app, cx| {
-                                        if app.copied_msg_id.as_deref() == Some(id_check.as_str()) {
-                                            app.copied_msg_id = None;
-                                            cx.notify();
-                                        }
-                                    });
-                                })
-                                .detach();
-                                cx.notify();
-                            });
-                        })
-                    },
                     on_quote_message: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |raw| {
@@ -543,7 +509,7 @@ impl KarasApp {
                     find_input: self.chat_find_input.clone(),
                     find_query: &find_q,
                     find_active_idx: self.chat_find_idx,
-                    copied_msg_id: self.copied_msg_id.as_deref(),
+                    copied: copied_message(cx),
                     queue: &queue,
                     edited: self.edited(),
                     edited_review: self.edited_review(),

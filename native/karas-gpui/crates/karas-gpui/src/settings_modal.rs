@@ -381,9 +381,16 @@ pub fn pill_btn(
     active: bool,
     on_click: Arc<dyn Fn() + 'static>,
 ) -> gpui::Stateful<Div> {
-    let id: SharedString = id.into();
+    pill(id, th, active)
+        .hover(move |s| s.bg(th.hover).text_color(th.fg))
+        .on_click(move |_, _, _| on_click())
+        .child(label.into())
+}
+
+/// Its look at rest, without what it says and does.
+pub fn pill(id: impl Into<SharedString>, th: KarasTheme, active: bool) -> gpui::Stateful<Div> {
     div()
-        .key(id)
+        .key(id.into())
         .px(px(9.0))
         .py(px(4.0))
         .rounded(px(6.0))
@@ -398,9 +405,6 @@ pub fn pill_btn(
         .text_size(px(12.0))
         .font_weight(FontWeight::MEDIUM)
         .text_color(if active { th.fg } else { th.muted_fg })
-        .hover(move |s| s.bg(th.hover).text_color(th.fg))
-        .on_click(move |_, _, _| on_click())
-        .child(label.into())
 }
 
 fn stepper_row(
