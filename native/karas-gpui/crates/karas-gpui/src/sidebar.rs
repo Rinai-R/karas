@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{Local, TimeZone};
 use gpui::{
-    AnimationExt, AnyElement, Bounds, Context, CursorStyle, Div, ElementId, Entity, FontWeight,
+    AnimationExt, AnyElement, Bounds, Context, CursorStyle, Div, Entity, FontWeight,
     Hsla, ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
     canvas, div, hsla, img, prelude::*, px,
 };
@@ -28,7 +28,8 @@ use crate::app::updates::Update;
 use crate::mark::Key;
 use crate::command::Command;
 use crate::components::{
-    KarasTextInput, agent_mark, danger_menu_row, floating, menu_row, menu_sep, status_dot, svg_icon,
+    KarasTextInput, agent_mark, context_menu, danger_menu_row, menu_sep, popover_menu_row,
+    status_dot, svg_icon,
 };
 use crate::glide::{GlideList, ListOrigin};
 use crate::image_cache::load_data_url_image;
@@ -520,19 +521,6 @@ pub fn render_agent_mark(agent: &str, active: bool, size_px: f32, th: KarasTheme
         with_alpha(th.muted_fg, 0.78)
     };
     agent_mark(agent, size_px, active, color).into_any_element()
-}
-
-fn popover_menu_row(
-    id: impl Into<ElementId>,
-    icon: &'static str,
-    label: impl Into<SharedString>,
-    checked: bool,
-    th: KarasTheme,
-) -> gpui::Stateful<Div> {
-    menu_row(id, false, th)
-        .child(svg_icon(icon, 14.0, th.muted_fg))
-        .child(div().flex_1().min_w_0().truncate().child(label.into()))
-        .when(checked, |d| d.child(svg_icon("icons/check.svg", 12.5, th.primary)))
 }
 
 pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
@@ -1653,15 +1641,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         // The sidebar cuts off what is below it, and has a gap above and below.
         let room = data.viewport_h - 2.0 * (data.cfg.pane_gap as f32).min(16.0);
         let top = (cy_pos - 8.0).min(room - menu_h - 8.0).max(48.0);
-        let card = floating(div().key("sb-ctx-popover"), 12.0, th)
-            .occlude()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .w(px(214.0))
-            .p(px(5.0))
-            .flex()
-            .flex_col()
-            .gap(px(1.0))
-            .on_click(|_, _, cx| cx.stop_propagation())
+        let card = context_menu("sb-ctx-popover", 214.0, th)
             .child(
                 popover_menu_row(
                     "sb-ctx-pin",

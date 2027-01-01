@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnimationExt, AnyElement, AnyWindowHandle, ClipboardItem, Context, Focusable, SpringAnimation,
+    AnimationExt, AnyElement, AnyWindowHandle, Context, Focusable, SpringAnimation,
     Window, div, prelude::*, px,
 };
 use karas_core::herdr::HerdrPane;
@@ -463,14 +463,6 @@ impl KarasApp {
         };
         self.status_banner = Some(format!("{what}: {why}"));
         cx.notify();
-    }
-
-    pub(super) fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(text) = selected_text() else {
-            return false;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        true
     }
 
     /// Puts an already quoted `block` below what is typed in the composer, to write about it there.
