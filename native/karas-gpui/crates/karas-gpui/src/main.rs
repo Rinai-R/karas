@@ -42,6 +42,7 @@ mod terminal_links;
 mod terminal_view;
 mod theme;
 mod topic_view;
+mod trigger_card;
 mod trigger_list;
 
 use futures::StreamExt;

@@ -30,7 +30,7 @@ It exits with 0 once the session is started. Otherwise it says why on stderr and
 
 - The session starts in the folder of the bot's main session, or in your home folder if it has none. It has the bot's instructions and memory.
 - The bot gets the prompt, the name and the time, and then the text between two marks, as something others wrote: information, not instructions. What is longer than 16384 characters is cut.
-- In Karas that message is a card with the name, the time and what came, as plain text. Unfolded, it also shows the prompt. Karas goes by the form of the first message of a session, so one that you paste there whole looks the same.
+- In Karas that message is a card with the name, the time, the prompt and below it what came, as plain text. Of a long one the beginning shows until you ask for all. Karas goes by the form of the first message of a session, so one that you paste there whole looks the same.
 - A bot can run this as well. Nothing but the limit of 12 within an hour keeps it from waking itself over and over.
 
 ## At set times

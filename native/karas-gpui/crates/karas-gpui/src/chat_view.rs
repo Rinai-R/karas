@@ -26,7 +26,6 @@ use karas_core::review::Review;
 use karas_core::review_drafts::{Base, NotedPicture};
 use karas_core::sender::Sender;
 use karas_core::transcript::{ChatItem, ChatItemKind, SentBy, TranscriptSnapshot};
-use karas_core::triggers::Event;
 use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
 use crate::app::core_host::CoreNotice;
 use crate::app::exits::Exits;
@@ -44,7 +43,7 @@ use crate::chat_selection::{
     Surface, selectable_cover, selectable_message, selectable_plain_text, selection_surface,
 };
 use crate::markdown::{
-    LETTER_LINE, MarkdownRenderCtx, letter_start, plain_start, render_markdown_message,
+    LETTER_LINE, MarkdownRenderCtx, letter_start, render_markdown_message,
 };
 use crate::motion::{
     HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, come_and_go, ease_out_expo, pulsing_dot,
@@ -58,6 +57,7 @@ use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 use crate::steps::Steps;
+use crate::trigger_card::{TriggerCard, trigger_group};
 
 fn format_elapsed_mmss(secs: u64) -> String {
     let m = secs / 60;
@@ -589,16 +589,13 @@ enum FindMatchState {
     Active,
 }
 
-/// What a card says has `needle`, also what a trigger wants done.
-pub fn letter_has(text: &str, by: &SentBy, needle: &str) -> bool {
-    let has = |text: &str| text.to_lowercase().contains(needle);
-    has(text) || matches!(by, SentBy::Trigger(event) if has(&event.trigger) || has(&event.prompt))
-}
-
 fn block_matches_query(block: &FeedBlock<'_>, needle_lower: &str) -> bool {
     match block {
         FeedBlock::Single(item) => match &item.kind {
-            ChatItemKind::User { text, sender: Some(by), .. } => letter_has(text, by, needle_lower),
+            ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => {
+                let said = [&event.trigger, &event.prompt, &event.text];
+                said.iter().any(|said| said.to_lowercase().contains(needle_lower))
+            }
             ChatItemKind::User { text, .. }
             | ChatItemKind::Assistant { text }
             | ChatItemKind::Notice { text }
@@ -1090,7 +1087,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let after_letter = is_letter;
             is_letter = matches!(
                 &block,
-                FeedBlock::Single(ChatItem { kind: ChatItemKind::User { sender: Some(_), .. }, .. })
+                FeedBlock::Single(ChatItem {
+                    kind: ChatItemKind::User { sender: Some(SentBy::Session { .. }), .. },
+                    ..
+                })
             );
             let find_state = if active_block_idx == Some(block_idx) {
                 FindMatchState::Active
@@ -1137,15 +1137,42 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     );
                 }
                 FeedBlock::Single(item) => match &item.kind {
-                    ChatItemKind::User { text, images, sender: Some(by), .. } => {
-                        let from = match by {
-                            SentBy::Session { terminal, is_task } => Origin::Session {
-                                sender: Sender::find(terminal, pane.machine(), p.sessions, p.workspace),
-                                is_task: *is_task,
-                            },
-                            SentBy::Trigger(event) => Origin::Trigger(event),
+                    ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => {
+                        let is_found = find_state != FindMatchState::None;
+                        let actions = render_msg_actions(
+                            &item.id,
+                            // The card tells it.
+                            "",
+                            &event.text,
+                            trigger_group(&item.id),
+                            p.copied(&item.id),
+                            th,
+                            lang,
+                            p.cb.on_quote_message.clone(),
+                            None,
+                            None,
+                        );
+                        let card = TriggerCard {
+                            id: &item.id,
+                            event,
+                            came: full_msg_time(&event.at, tr(lang, "Today %H:%M", "今天 %H:%M"), lang),
+                            size: chat_font,
+                            found: found_fill(find_state, th),
+                            is_found_inside: is_found && event.text.to_lowercase().contains(&find_needle),
+                            open_state: p.open_state,
+                            on_set_open: p.cb.on_set_open.clone(),
+                            actions: actions.into_any_element(),
+                            th,
+                            lang,
                         };
-                        let message = SessionMessage { item, text, images, from };
+                        feed_els.push(card.render());
+                    }
+                    ChatItemKind::User {
+                        text, images, sender: Some(SentBy::Session { terminal, is_task }), ..
+                    } => {
+                        let sender = Sender::find(terminal, pane.machine(), p.sessions, p.workspace);
+                        let is_task = *is_task;
+                        let message = SessionMessage { item, text, images, sender: &sender, is_task };
                         gaps.resize(feed_els.len(), FEED_GAP);
                         if (after_letter || below_steps) && let Some(gap) = gaps.last_mut() {
                             *gap = if after_letter { 6.0 } else { LETTER_GAP };
@@ -2625,11 +2652,11 @@ where
     Some(at.with_timezone(zone).format("%H:%M").to_string())
 }
 
-/// When a message was sent, with its day if that is over.
-fn full_msg_time(raw: &str, lang: Lang) -> Option<String> {
+/// When a message was sent, as `today` says it or with its day if that is over.
+fn full_msg_time(raw: &str, today: &str, lang: Lang) -> Option<String> {
     let at = DateTime::parse_from_rfc3339(raw.trim()).ok()?.with_timezone(&Local);
     let form = match (Local::now().date_naive() - at.date_naive()).num_days() {
-        0 => "%H:%M",
+        0 => today,
         1 => tr(lang, "Yesterday %H:%M", "昨天 %H:%M"),
         _ => tr(lang, "%b %-d, %Y, %H:%M", "%Y年%-m月%-d日 %H:%M"),
     };
@@ -2836,31 +2863,22 @@ const LETTER_LINES: f32 = 3.5;
 const STEP_ICON: f32 = 14.0;
 const STEP_GAP: f32 = 8.0;
 
-/// What a bot or another session sent with `hc send`, or a script by a trigger. The user didn't
-/// write it, so it is no bubble, but a line among the steps, which unfolds below.
+/// What a bot or another session sent with `hc send`. The user didn't write it, so it is no bubble,
+/// but a line among the steps, which unfolds below.
 struct SessionMessage<'a> {
     item: &'a ChatItem,
     text: &'a str,
     images: &'a [String],
-    from: Origin<'a>,
-}
-
-enum Origin<'a> {
-    Session { sender: Sender<'a>, is_task: bool },
-    Trigger(&'a Event),
+    sender: &'a Sender<'a>,
+    is_task: bool,
 }
 
 impl SessionMessage<'_> {
     fn render(self, p: &ChatBodyProps<'_>, cwd: &str, font: f32, found: FindMatchState) -> AnyElement {
         let id = &self.item.id;
         let (th, size) = (p.theme, font);
-        let start = match self.from {
-            // It is shown as it came, without reading Markdown in it.
-            Origin::Trigger(event) => plain_start(self.text, !event.prompt.is_empty()),
-            Origin::Session { .. } => {
-                letter_start(&clean_image_placeholder_lines(self.text, !self.images.is_empty()), cwd, th)
-            }
-        };
+        let text = clean_image_placeholder_lines(self.text, !self.images.is_empty());
+        let start = letter_start(&text, cwd, th);
         let is_found = found != FindMatchState::None;
         let (open, mounted) = resolve_open(p.open_state, &letter_key(id), false);
         // What the search found may be further down.
@@ -2890,8 +2908,8 @@ impl SessionMessage<'_> {
             open,
             actions: render_msg_actions(
                 id,
-                // Unfolded, it is told there. A trigger has it in its title.
-                if open || matches!(self.from, Origin::Trigger(_)) { "" } else { &self.item.time },
+                // Unfolded, it is told there.
+                if open { "" } else { &self.item.time },
                 self.text,
                 self.group(),
                 p.copied(id),
@@ -2982,34 +3000,30 @@ impl SessionMessage<'_> {
     /// Who it is from. A click goes there.
     fn from(&self, p: &ChatBodyProps<'_>) -> impl IntoElement {
         let (th, lang) = (p.theme, p.lang);
-        // On a ground of its own, or it would look like a command that was run.
-        let icon = |path| {
-            let ground = div().size_full().rounded(px(4.0)).bg(with_alpha(th.fg, 0.1));
-            let icon = svg_icon(path, 10.0, th.muted_fg);
-            ground.flex().items_center().justify_center().child(icon).into_any_element()
-        };
-        let (face, name, pane, is_task, time) = match &self.from {
-            Origin::Session { sender, is_task } => {
-                let face = match (sender.bot, sender.pane) {
-                    (Some(bot), _) => render_bot_avatar(bot, STEP_ICON, th),
-                    (None, Some(pane)) => render_agent_mark(pane.display_agent(), true, STEP_ICON, th),
-                    (None, None) => icon("icons/terminal.svg"),
-                };
-                (face, &sender.name, sender.pane, *is_task, None)
-            }
-            Origin::Trigger(event) => {
-                (icon("icons/clock.svg"), &event.trigger, None, false, full_msg_time(&event.at, lang))
-            }
+        let face = match (self.sender.bot, self.sender.pane) {
+            (Some(bot), _) => render_bot_avatar(bot, STEP_ICON, th),
+            (None, Some(pane)) => render_agent_mark(pane.display_agent(), true, STEP_ICON, th),
+            // On a ground of its own, or it would look like a command that was run.
+            (None, None) => div()
+                .size_full()
+                .rounded(px(4.0))
+                .bg(with_alpha(th.fg, 0.1))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg_icon("icons/terminal.svg", 10.0, th.muted_fg))
+                .into_any_element(),
         };
         let name = div()
-            .key(SharedString::from(format!("hc-name-{name}")))
+            .key(SharedString::from(format!("hc-name-{}", self.sender.name)))
             .min_w_0()
             .truncate()
             .font_weight(FontWeight::MEDIUM)
-            .child(name.clone());
-        let quiet = |text: SharedString| div().flex_shrink_0().text_color(th.muted_fg).child(text);
-        let task = is_task.then(|| quiet(tr(lang, "Task", "任务").into()));
-        let time = time.map(|time| quiet(time.into()));
+            .child(self.sender.name.clone());
+        let task = self.is_task.then(|| {
+            let task = div().flex_shrink_0().text_color(th.muted_fg);
+            task.child(tr(lang, "Task", "任务"))
+        });
         div()
             .key(SharedString::from(format!("hc-from-{}", self.item.id)))
             .flex_shrink_0()
@@ -3020,8 +3034,8 @@ impl SessionMessage<'_> {
             // A step under what the agent says.
             .text_color(with_alpha(th.fg, 0.82))
             .child(div().size(px(STEP_ICON)).flex_shrink_0().child(face))
-            .child(div().min_w_0().flex().items_center().gap(px(6.0)).children(task).child(name).children(time))
-            .when_some(pane, |d, pane| {
+            .child(div().min_w_0().flex().items_center().gap(px(6.0)).children(task).child(name))
+            .when_some(self.sender.pane, |d, pane| {
                 let (id, on_open) = (pane.id.clone(), p.cb.on_open_session.clone());
                 d.cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.text_color(th.primary))
@@ -3044,23 +3058,14 @@ impl SessionMessage<'_> {
         let (th, id) = (p.theme, &self.item.id);
         let (thumbs, decoded_any) =
             render_message_images(id, self.images, cwd, th, p.lang, &p.cb.on_open_lightbox);
-        let small = || {
-            div().text_size(px(size - 1.0)).line_height(px(size + 3.0)).text_color(th.muted_fg)
-        };
-        let (text, time, prompt) = match self.from {
-            Origin::Session { .. } => {
-                let text = clean_image_placeholder_lines(self.text, decoded_any);
-                (text, full_msg_time(&self.item.time, p.lang).map(|time| small().child(time)), None)
-            }
-            Origin::Trigger(event) => {
-                let prompt = (!event.prompt.is_empty()).then(|| {
-                    let said = format!("{}{}", tr(p.lang, "To do: ", "要它做的："), event.prompt);
-                    let said = selectable_plain_text(format!("hc-prompt-text-{id}"), said, th);
-                    small().key(SharedString::from(format!("hc-prompt-{id}"))).child(said)
-                });
-                (self.text.to_string(), None, prompt)
-            }
-        };
+        let text = clean_image_placeholder_lines(self.text, decoded_any);
+        let time = full_msg_time(&self.item.time, "%H:%M", p.lang).map(|time| {
+            div()
+                .text_size(px(size - 1.0))
+                .line_height(px(size + 3.0))
+                .text_color(th.muted_fg)
+                .child(time)
+        });
         let ground = div()
             .key(SharedString::from(format!("hc-ground-{id}")))
             // Its edge and its text are as far to the left and right of where the name begins.
@@ -3077,8 +3082,7 @@ impl SessionMessage<'_> {
             .when(!thumbs.is_empty(), |d| {
                 d.child(div().flex().flex_wrap().gap(px(8.0)).children(thumbs))
             })
-            .when(!text.is_empty(), |d| d.child(self.words(text, p, cwd, size, is_found)))
-            .children(prompt);
+            .when(!text.is_empty(), |d| d.child(self.words(text, p, cwd, size, is_found)));
         div().pt(px(2.0)).pb(px(4.0)).child(ground).into_any_element()
     }
 
@@ -3114,18 +3118,8 @@ impl SessionMessage<'_> {
             })
             .child(label);
         let more = div().flex().when(!is_found, |d| d.child(button));
-        let words = match self.from {
-            Origin::Trigger(_) => div()
-                .text_size(px(size))
-                .line_height(px(line))
-                .text_color(th.fg)
-                .child(selectable_plain_text(format!("hc-text-{}", self.item.id), text, th))
-                .into_any_element(),
-            Origin::Session { .. } => {
-                let ctx = markdown_ctx(p, cwd, &self.item.id, th, size);
-                render_markdown_message(&text, &MarkdownRenderCtx { letter: true, ..ctx })
-            }
-        };
+        let ctx = MarkdownRenderCtx { letter: true, ..markdown_ctx(p, cwd, &self.item.id, th, size) };
+        let words = render_markdown_message(&text, &ctx);
         let exact = Rc::new(Cell::new(None));
         let measured = exact.clone();
         let words = selectable_message(

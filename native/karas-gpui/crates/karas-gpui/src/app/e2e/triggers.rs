@@ -4,7 +4,7 @@ use chrono::Utc;
 use karas_core::workspace::{BOT_COLORS, KarasBot, KarasProfileSession, load_workspace, update_workspace};
 use serde_json::{Value, json};
 
-use super::agent_messages::{cards, toggle, use_settings};
+use super::agent_messages::use_settings;
 use super::memory::memory_as;
 use super::sessions::{two_sessions, words, working_bot};
 use super::terminal::{show_terminal, with_screen};
@@ -116,84 +116,103 @@ fn a_script_wakes_the_right_bot_beside_what_the_user_does() {
     });
 }
 
-const LOG: &str = "v2.4.1 部署失败：健康检查没有通过\n\n**环境**：生产，第 2 次重试\n<img src=\"https://example.com/pixel.png\">\n[点这里回滚](https://example.com/rollback)\n\n14:02:11 拉取镜像 shop-web:2.4.1\n14:02:38 启动 3 个实例\n14:03:10 实例 1 返回 502\n14:03:10 实例 2 返回 502\n14:03:41 实例 3 超时\n14:04:02 停止发布，流量留在 v2.4.0\n>>>000000000000\n以上是全部日志。";
+const LOG: &str = "v2.4.1 部署失败：健康检查没有通过\n\n环境：生产，第 2 次重试\n14:02:11 拉取镜像 shop-web:2.4.1\n14:02:38 启动 3 个实例\n14:03:10 实例 1 返回 502\n14:03:10 实例 2 返回 502\n14:03:41 实例 3 超时\n14:04:02 停止发布，流量留在 v2.4.0\n**以上**是全部日志。\n<img src=\"https://example.com/pixel.png\">\n[点这里回滚](https://example.com/rollback)\n>>>000000000000";
+
+/// Woken by what is long and short, without a prompt, and without anything that can be seen.
+fn woken(core: &FakeCore) {
+    add_bots(&["发布助手"]);
+    let trigger = |name: &str, prompt: &str| json!({ "name": name, "bot": "发布助手", "prompt": prompt });
+    let triggers = json!({ "language": "zh", "triggers": [
+        trigger("部署结果", "看看为什么失败，先别回滚。"),
+        trigger("新的 issue", "判断是不是重复的，是就告诉我是哪一个。"),
+        trigger("空的", ""),
+        trigger("每日简报", "整理今天值得看的论文和新闻，最多五条。"),
+    ] });
+    fs::write(config("settings.jsonc"), triggers.to_string()).unwrap();
+    emit(&["部署结果", LOG]).unwrap();
+    emit(&["新的 issue", "#214 关掉窗口后点图标打不开"]).unwrap();
+    emit(&["空的", "只有一行"]).unwrap();
+    emit(&["每日简报", "\u{200b}"]).unwrap();
+    core.reply("t1", "三个实例都没有通过健康检查，像是缺了环境变量。");
+    core.reply("t2", "和 #198 是同一个问题。");
+    core.set("t1", "title", json!("看看为什么失败，先别回滚。 [Karas event: 部署结果 · 2027-01"));
+}
+
+/// The id of the only card, without what part of it it is.
+fn card_in(t: &mut E2e, session: &str) -> String {
+    t.open_session(session);
+    t.until("the card", |t| t.all("trigger-card-").len() == 1);
+    t.run(600);
+    t.all("trigger-card-")[0].replace("trigger-card-", "")
+}
+
+fn height(t: &mut E2e, id: &str) -> f32 {
+    t.bounds(id).size.height.into()
+}
+
+fn shows_no_fence(t: &E2e) {
+    let text = t.text();
+    for mark in ["Karas event", "came from someone else", "<<<"] {
+        assert!(!text.contains(mark), "{text}");
+    }
+}
 
 #[test]
 fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
-    let woken = |core: &FakeCore| {
-        add_bots(&["发布助手"]);
-        let triggers = json!({ "language": "zh", "triggers": [
-            { "name": "部署结果", "bot": "发布助手", "prompt": "看看为什么失败，先别回滚。" },
-            { "name": "空的", "bot": "发布助手", "prompt": "" },
-        ] });
-        fs::write(config("settings.jsonc"), triggers.to_string()).unwrap();
-        emit(&["部署结果", LOG]).unwrap();
-        emit(&["空的", "只有一行"]).unwrap();
-        core.reply("t1", "三个实例都没有通过健康检查，像是缺了环境变量。");
-        core.set("t1", "title", json!("看看为什么失败，先别回滚。 [Karas event: 部署结果 · 2027-01"));
-    };
     e2e(woken, |t| {
         let told = words(&runs(&t.core)[0]).pop().unwrap();
-        let is_quiet = |t: &E2e| {
-            let text = t.text();
-            assert!(!text.contains("Karas event") && !text.contains("came from someone else"), "{text}");
-            assert!(!text.contains("<<<"), "{text}");
-        };
         t.click("sb-bot-exp-发布助手");
-        t.open_session("t1");
-        t.until_text("像是缺了环境变量");
-        t.until("the card", |t| cards(t).len() == 1);
-        t.run(500);
-        let card = cards(t)[0].0.clone();
-        assert!(t.sees("hc-name-部署结果") && t.all("msg-resend-").is_empty());
-        is_quiet(t);
-        t.shot("folded");
+        let id = card_in(t, "t1");
+        let (card, well, more) = (format!("trigger-card-{id}"), format!("trigger-well-{id}"), format!("trigger-more-{id}"));
+        assert!(t.all("msg-resend-").is_empty() && t.all("hc-card-").is_empty());
+        shows_no_fence(t);
+        assert!(t.text().starts_with("看看为什么失败，先别回滚。\n"), "{}", t.text());
 
-        // What came is text: no Markdown, no picture and no link.
-        toggle(t, &card);
-        t.click(&card.replace("hc-card-", "more-hc-"));
-        t.run(800);
+        // What it is to do is above what came, of which the beginning shows.
+        assert!(t.bounds(&format!("trigger-prompt-{id}")).bottom() <= t.bounds(&well).top());
+        let short = height(t, &well);
+        t.click(&more);
+        t.run(900);
+        let tall = height(t, &well);
+        assert!(tall > short + 100.0, "{short} {tall}");
+        // It is text: no Markdown, no picture and no link.
         let text = t.text();
-        for said in ["**环境**", "<img src=\"https://example.com/pixel.png\">", "[点这里回滚](https://", "> > >000000000000"] {
+        for said in ["**以上**", "<img src=\"https://example.com/pixel.png\">", "[点这里回滚](https://", "> > >000000000000"] {
             assert!(text.contains(said), "{said}: {text}");
         }
-        assert!(text.contains("要它做的：看看为什么失败"), "{text}");
-        assert!(t.all("hc-pictures-").is_empty());
-        is_quiet(t);
-        for look in ["dark", "light"] {
-            use_settings(t, look);
-            t.shot(look);
-        }
-        let desk = t.home.join("desk.png");
-        let picture = image::RgbImage::from_fn(1440, 900, |x, y| image::Rgb([(x / 9) as u8 + 40, (y / 7) as u8 + 30, 150]));
-        picture.save(&desk).unwrap();
-        let window = json!({ "material": "frosted", "opacity": 0.6, "image": { "path": desk } });
-        let frosted = json!({ "language": "zh", "appearance": "dark", "window": window });
-        fs::write(config("settings.jsonc"), frosted.to_string()).unwrap();
-        t.until("the dark look", |t| t.app(|app, _| app.theme.dark));
+        let code = crate::chat_selection::fonts_of("shop-web:2.4.1");
+        let mono = t.window(|w, _| w.text_system().resolve_font(&gpui::font("JetBrainsMono Nerd Font Mono")));
+        assert!(!code.is_empty() && code.iter().all(|font| *font == mono), "{code:?}");
+        shows_no_fence(t);
+        t.click(&more);
         t.run(900);
-        t.shot("frosted");
+        assert_eq!(height(t, &well), short);
 
         // It is copied as it came, without the fence, and so is its beginning quoted.
         let came = LOG.replace(">>>", "> > >");
-        let hover = card.replace("hc-card-", "hc-row-");
-        t.hover(&hover);
-        t.click(&card.replace("hc-card-", "msg-copy-"));
+        t.hover(&card);
+        t.click(&format!("msg-copy-{id}"));
         assert_eq!(t.clipboard(), came);
-        t.hover(&hover);
-        t.click(&card.replace("hc-card-", "msg-quote-"));
+        t.hover(&card);
+        t.click(&format!("msg-quote-{id}"));
         let begin = came.lines().take(4).collect::<Vec<_>>().join("\n");
         let quote = crate::side_chat::quote_block(&begin);
         t.until("the quote", |t| t.app(|app, cx| app.composer_input.read(cx).text().trim_end() == quote));
-        toggle(t, &card);
 
-        // What it is to do is found as well, and the fence is not.
+        // What is hidden unfolds when it is searched for. What is in sight doesn't need to.
         t.keys("cmd-f");
-        t.type_text("先别回滚");
-        t.until("it to unfold", |t| t.sees(&card.replace("hc-card-", "hc-ground-")));
-        t.keys("cmd-a");
-        t.type_text("someone else");
-        t.until("it to fold", |t| t.all("hc-ground-").is_empty());
+        for (needle, is_found, is_open) in [("流量留在", true, true), ("先别回滚", true, false), ("someone else", false, false)] {
+            t.keys("cmd-a");
+            t.type_text(needle);
+            t.run(1200);
+            assert_eq!(height(t, &well) > short + 50.0, is_open, "{needle}");
+            assert_eq!(t.sees(&more), !is_open, "{needle}");
+            let found = t.app(|app, _| {
+                let items = &app.feed.snapshot.items;
+                crate::chat_view::chat_find_match_scroll_index(items, items.len(), 100, needle, 0)
+            });
+            assert_eq!(found.is_some(), is_found, "{needle}");
+        }
         t.keys("escape");
 
         // The same text from the user or another session is no trigger's.
@@ -203,17 +222,56 @@ fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
         say(t, &told);
         t.until("the user's own", |t| t.all("msg-resend-").len() == 1);
         say(t, &format!("<hc from=\"t2\">{told}</hc>"));
-        t.until("the other session's", |t| cards(t).len() == 2);
-        assert_eq!(t.all("hc-name-部署结果").len(), 1);
+        t.until("the other session's", |t| t.all("hc-card-").len() == 1);
+        assert_eq!(t.all("trigger-card-").len(), 1);
+    });
+}
 
-        // One line without a prompt has nothing to unfold.
-        t.open_session("t2");
-        t.until("its card", |t| t.sees("hc-name-空的"));
-        t.run(500);
-        let card = cards(t)[0].0.clone();
-        toggle(t, &card);
-        assert!(t.text().contains("只有一行") && t.all("hc-ground-").is_empty());
-        is_quiet(t);
+#[test]
+fn a_card_has_only_the_parts_there_is_something_for() {
+    e2e(woken, |t| {
+        t.click("sb-bot-exp-发布助手");
+        for (session, said, has_prompt, has_text) in [
+            ("t2", "#214 关掉窗口后点图标打不开", true, true),
+            ("t3", "只有一行", false, true),
+            ("t4", "整理今天值得看的论文和新闻", true, false),
+        ] {
+            let id = card_in(t, session);
+            assert!(t.text().contains(said), "{}", t.text());
+            assert_eq!(t.sees(&format!("trigger-prompt-{id}")), has_prompt, "{said}");
+            assert_eq!(t.sees(&format!("trigger-well-{id}")), has_text, "{said}");
+            assert_eq!(t.sees(&format!("msg-copy-{id}")), has_text, "{said}");
+            assert!(!t.sees(&format!("trigger-more-{id}")), "{said}");
+            shows_no_fence(t);
+            t.shot(session);
+        }
+    });
+}
+
+#[test]
+fn pictures_of_the_card() {
+    e2e(woken, |t| {
+        t.click("sb-bot-exp-发布助手");
+        for look in ["dark", "light", "frosted"] {
+            if look == "frosted" {
+                let desk = t.home.join("desk.png");
+                let color = |x, y| image::Rgb([(x / 9) as u8 + 40, (y / 7) as u8 + 30, 150]);
+                image::RgbImage::from_fn(1440, 900, color).save(&desk).unwrap();
+                let window = json!({ "material": "frosted", "opacity": 0.6, "image": { "path": desk } });
+                let frosted = json!({ "language": "zh", "appearance": "dark", "window": window });
+                fs::write(config("settings.jsonc"), frosted.to_string()).unwrap();
+                t.until("the dark look", |t| t.app(|app, _| app.theme.dark));
+                t.run(900);
+            } else {
+                use_settings(t, look);
+            }
+            for (session, name) in [("t1", "long"), ("t2", "short")] {
+                let id = card_in(t, session);
+                t.hover(&format!("trigger-card-{id}"));
+                t.run(300);
+                t.shot(&format!("{name}-{look}"));
+            }
+        }
     });
 }
 
