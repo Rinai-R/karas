@@ -29,6 +29,7 @@ ratex-parser.workspace = true
 ratex-svg.workspace = true
 ratex-types.workspace = true
 regex.workspace = true
+roxmltree = "0.21"
 serde.workspace = true
 serde_json.workspace = true
 smallvec.workspace = true

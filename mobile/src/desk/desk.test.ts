@@ -122,7 +122,7 @@ function shown(nodes: Node[]): string {
       const own = type === 'softbreak' ? '\n' : type === 'fence' ? content.split('\n').slice(0, node.most).join('\n') : content
       const name = type.replace(/_open$/, '')
       const inside = own + shown(node.children.slice(0, type === 'tbody_open' ? node.most : undefined))
-      return ['text', 'softbreak'].includes(type) ? inside : `<${name}${meta ?? info ?? ''}>${inside}</${name}>`
+      return ['text', 'softbreak'].includes(type) ? inside : `<${name}${typeof meta === 'string' ? meta : (info ?? '')}>${inside}</${name}>`
     })
     .join('')
 }

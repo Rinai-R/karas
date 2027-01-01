@@ -51,7 +51,7 @@ use crate::motion::{
     tooltip_view, with_fold,
 };
 use crate::notice_bar::notice_bar;
-use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images};
+use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images, removed_notes};
 use crate::rich_media::LightboxItem;
 use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
@@ -527,8 +527,6 @@ pub struct ChatBodyProps<'a> {
     pub notes: &'a [NotedPicture],
     /// What they change, if they were sent before.
     pub follows: Option<&'a Base>,
-    /// How many notes were just removed, which can be undone.
-    pub removed_notes: Option<usize>,
     /// The pictures of notes that were sent, by the message.
     pub noted: &'a HashMap<String, Vec<NotedPicture>>,
     pub find_open: bool,
@@ -1788,7 +1786,14 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         th,
         p.cb.on_remove_attachment.clone(),
     );
-    let notes_row = composer_notes(p.notes, p.follows, p.removed_notes, th, lang, p.cb.on_notes.clone());
+    let notes_row = composer_notes(p.notes, p.follows, th, lang, p.cb.on_notes.clone());
+    // There at once, where the notes were, and only its going is seen.
+    let removed = p.exits.here.removed_notes.shown().map(|_| {
+        p.exits.here.removed_notes.reveal("composer-notes-gone", |count| {
+            let line = removed_notes(*count, th, lang, p.cb.on_notes.clone());
+            div().px(px(14.0)).pb(px(8.0)).child(line).into_any_element()
+        })
+    });
     // In a flex box the room below them counts.
     let below_composer = |list: AnyElement| div().flex().flex_col().child(list).into_any_element();
     let slash_popover = p.exits.here.commands.reveal("chat-slash-pop", |(commands, picked)| {
@@ -1935,6 +1940,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .flex_col()
                         .gap(px(8.0))
                         .when_some(notes_row, |d, row| d.child(div().px(px(14.0)).child(row)))
+                        // The gap to what follows folds with it.
+                        .when_some(removed, |d, line| d.child(div().mb(px(-8.0)).child(line)))
                         .when_some(att_strip, |d, strip| {
                             d.child(div().px(px(14.0)).child(strip))
                         })

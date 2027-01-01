@@ -767,11 +767,10 @@ fn load_config_checked_in(
     dir: &Path,
     lang: Lang,
 ) -> (Result<KarasConfig, String>, String, Option<SystemTime>) {
-    let path = dir.join("settings.jsonc");
-    if let Ok(raw) = fs::read_to_string(&path)
+    if let Ok((raw, mtime)) = read_dated(&dir.join("settings.jsonc"))
+        && let Ok(raw) = String::from_utf8(raw)
         && !raw.trim().is_empty()
     {
-        let mtime = fs::metadata(&path).ok().and_then(|m| m.modified().ok());
         let res = inspect_config(&raw, lang);
         return (res, raw, mtime);
     }
@@ -897,6 +896,13 @@ pub fn save_state(file_name: &str, state: &impl Serialize) -> anyhow::Result<()>
     Ok(())
 }
 
+/// A file and when it was last changed. The time is taken first, so that a change while it is read
+/// still looks new, and is read again.
+pub(crate) fn read_dated(path: &Path) -> std::io::Result<(Vec<u8>, Option<SystemTime>)> {
+    let changed = fs::metadata(path)?.modified().ok();
+    Ok((fs::read(path)?, changed))
+}
+
 pub(crate) fn write_file_atomic(
     dir: &Path,
     file_name: &str,
@@ -913,13 +919,15 @@ fn replace_file(dir: &Path, file_name: &str, bytes: &[u8]) -> anyhow::Result<Opt
 
     fs::write(&tmp, bytes).with_context(|| format!("failed to write {}", tmp.display()))?;
     set_private_file_mode(&tmp);
+    // Once it is in place, another program may have replaced it already.
+    let changed = fs::metadata(&tmp).ok().and_then(|m| m.modified().ok());
 
     if let Err(err) = fs::rename(&tmp, &target) {
         let _ = fs::remove_file(&tmp);
         return Err(err).with_context(|| format!("failed to rename to {}", target.display()));
     }
 
-    Ok(fs::metadata(&target).ok().and_then(|m| m.modified().ok()))
+    Ok(changed)
 }
 
 fn ensure_private_dir(dir: &Path) -> anyhow::Result<()> {
@@ -1151,6 +1159,27 @@ mod tests {
         );
         assert!(THEME_PRESETS[6].light);
         assert_eq!(THEME_PRESETS[6].background, "#ffffff");
+    }
+
+    #[test]
+    fn what_is_written_while_a_file_is_read_still_looks_new() {
+        let dir = temp_dir("dated");
+        let write = |n: u32| (write_file_atomic(&dir, "n", n.to_string().as_bytes()).unwrap(), n);
+        let first = write(0);
+        let (read, written) = std::thread::scope(|scope| {
+            let writer = scope.spawn(|| (1..=2000).map(write).collect::<Vec<_>>());
+            let mut read = Vec::new();
+            while !writer.is_finished() {
+                read.push(read_dated(&dir.join("n")).unwrap());
+            }
+            (read, writer.join().unwrap())
+        });
+        let written: std::collections::HashMap<_, _> = written.into_iter().chain([first]).collect();
+        for (raw, changed) in read {
+            let n: u32 = String::from_utf8(raw).unwrap().parse().unwrap();
+            assert!(n >= written[&changed], "{n} passes for {}", written[&changed]);
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

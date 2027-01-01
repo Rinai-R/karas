@@ -2,6 +2,7 @@
 
 use super::viewer::{a_photo, assert_part, drawing, open, part, pinch, scroll};
 use super::*;
+use crate::picture_viewer::noting::shortened;
 
 const PICKED: [u8; 3] = [0x3e, 0x7b, 0xfa];
 const DRAWN: [u8; 3] = [0xe5, 0x48, 0x4d];
@@ -20,9 +21,20 @@ fn marked<P: image::Pixel<Subpixel = u8>>(
     })
 }
 
-/// As [`marked`], of what is on the screen, without the bar and the numbers at the right.
+/// As [`marked`], of what is on the screen, without the words, the bar and the numbers at the right.
 fn on_picture(t: &mut E2e, colour: [u8; 3]) -> Option<[u32; 4]> {
     let mut seen = t.picture();
+    let cards = t.all("viewer-words-").into_iter().chain(["viewer-note".into()]);
+    for card in cards.filter_map(|id| t.find(&id)).collect::<Vec<_>>() {
+        let pixels = card.map(|along| (2.0 * f32::from(along)) as u32);
+        // Their edge has the colour of the mark too.
+        let (right, bottom) = (pixels.right() + 4, pixels.bottom() + 4);
+        for y in pixels.top().saturating_sub(4)..bottom.min(seen.height()) {
+            for x in pixels.left().saturating_sub(4)..right.min(seen.width()) {
+                seen.get_pixel_mut(x, y).0 = [0; 4];
+            }
+        }
+    }
     let numbers = t.find("viewer-strip").or(t.find("viewer-list"));
     let right = numbers.map_or(u32::MAX, |at| 2 * f32::from(at.left()) as u32);
     seen.enumerate_pixels_mut().filter(|(x, ..)| *x >= right).for_each(|(.., p)| p.0 = [0; 4]);
@@ -203,7 +215,9 @@ fn the_field_never_lies_on_what_is_marked_and_stays_while_one_types() {
             assert!(away(long) >= least, "{long:?} is only {} away", away(long));
             assert!(window.contains(&long.origin) && window.contains(&long.bottom_right()), "{long:?}");
             assert!(long.size.height > short.size.height * 2.0);
-            assert!((long.left(), long.top()) == (short.left(), short.top()) || long.bottom() == short.bottom());
+            assert!(long.top() == short.top() || long.bottom() == short.bottom());
+            // It makes room for more words only at the edge.
+            assert!(long.left() == short.left() || long.right() > px(1376.0), "{long:?} {short:?}");
             t.click("viewer-remove-note");
             assert!(!t.sees("viewer-note"));
         };
@@ -236,58 +250,222 @@ fn the_field_never_lies_on_what_is_marked_and_stays_while_one_types() {
     });
 }
 
+/// Where the words of a mark are, which has to be next to it and not on it.
+#[track_caller]
+fn words_near(t: &mut E2e, mark: usize, at: Point<Pixels>) -> Bounds<Pixels> {
+    let words = t.bounds(&format!("viewer-words-{mark}"));
+    let far = away(words, at);
+    assert!((27.0..80.0).contains(&far), "{words:?} is {far} away from {at:?}");
+    words
+}
+
+fn close_to(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
+    (a.left() - b.left()).abs() < px(1.0) && (a.top() - b.top()).abs() < px(1.0)
+}
+
 #[test]
-fn the_words_of_a_note_show_at_its_number_and_a_click_changes_them() {
+fn the_words_of_a_note_stay_beside_its_mark() {
     e2e(a_photo, |t| {
         open(t);
         t.click("viewer-notes");
         let (one, two) = (point(px(500.0), px(330.0)), point(px(1300.0), px(120.0)));
-        for (at, words) in [(one, "The first"), (two, "The second")] {
-            t.click_at(at);
-            note(t, words);
-        }
         let nowhere = point(px(800.0), px(700.0));
+        t.click_at(one);
+        t.type_text("The first");
         t.move_to(nowhere, None);
-        assert!(t.all("viewer-words-").is_empty());
-        t.move_to(one - point(px(0.0), px(23.0)), None);
-        let words = t.bounds("viewer-words-0");
-        assert!(away(words, one) >= 27.0, "{words:?}");
-        // At the right, too, and not on the mark that is right there.
-        t.hover("viewer-number-1");
-        let words = t.bounds("viewer-words-1");
-        assert!(away(words, two) >= 27.0, "{words:?}");
-        // Nor on another one.
-        t.hover("viewer-number-0");
-        let words = t.bounds("viewer-words-0");
-        assert!(away(words, two) >= 27.0 && away(words, one) >= 27.0, "{words:?}");
+        // The field becomes the words, and not a letter moves. The caret is behind these.
+        let field = t.bounds("viewer-note");
+        let letters = Bounds::new(field.origin + point(px(26.0), px(4.0)), size(px(46.0), px(22.0)));
+        let written = t.picture_of(letters);
+        t.keys("enter");
+        t.run(100);
+        let first = words_near(t, 0, one);
+        assert!(close_to(first, field) && !t.sees("viewer-note"), "{first:?} {field:?}");
+        let moved = difference(&t.picture_of(letters), &written);
+        assert!(moved < 12, "{moved} pixels of the words changed");
+        t.click_at(two);
+        t.type_text("The second");
+        assert_eq!(t.bounds("viewer-words-0"), first);
+        let field = t.bounds("viewer-note");
+        t.keys("escape");
+        t.move_to(nowhere, None);
+        assert_eq!(t.bounds("viewer-words-0"), first);
+        assert!(close_to(words_near(t, 1, two), field));
         t.shot("words");
-        t.move_to(nowhere, None);
-        assert!(t.all("viewer-words-").is_empty());
 
-        // A click goes on from one to the other.
-        t.click("viewer-number-0");
+        // They light up at the right and the other way round.
+        t.hover("viewer-words-0");
+        assert!(t.app(|app, cx| app.viewer.as_ref().unwrap().read(cx).lit()) == [true, false]);
+        t.hover("viewer-number-1");
+        assert!(t.app(|app, cx| app.viewer.as_ref().unwrap().read(cx).lit()) == [false, true]);
+        assert!(!t.sees("viewer-remove-words") && t.all("viewer-hidden-words-").is_empty());
+
+        // A click on them goes on right there, from one to the other.
+        t.click("viewer-words-0");
+        assert!(close_to(t.bounds("viewer-note"), first) && !t.sees("viewer-words-0"));
         t.type_text("!");
-        t.click_at(two - point(px(0.0), px(23.0)));
-        t.bounds("viewer-note");
+        t.click("viewer-words-1");
         t.type_text("?");
         t.keys("enter");
         assert_eq!(kept(t), ["The first!", "The second?"]);
-        t.click("viewer-number-0");
-        t.click("viewer-remove-note");
-        assert_eq!(kept(t), ["The second?"]);
+        // Nothing can be drawn from there, but from elsewhere across them.
+        let words = t.bounds("viewer-words-0");
+        t.drag(words.center(), nowhere);
+        t.run(60);
+        assert!(!t.sees("viewer-note") && kept(t).len() == 2);
+        t.drag(point(words.left() - px(60.0), words.center().y), point(words.right() + px(60.0), words.center().y));
+        assert!(t.sees("viewer-note") && kept(t).len() == 3);
+        // They make way for it, and are where they were or elsewhere once it is undone.
+        t.keys("escape");
+        t.move_to(nowhere, None);
+        let away = t.bounds("viewer-words-0");
+        assert!(away.bottom() < words.center().y - px(3.0) || away.top() > words.center().y + px(3.0), "{away:?}");
+        t.keys("cmd-z");
+        t.run(60);
+        assert!(!t.sees("viewer-words-2") && t.sees("viewer-words-0") && kept(t).len() == 2);
 
-        // One that is out of sight comes back into it.
+        // They go when they are removed there.
+        t.hover("viewer-words-0");
+        t.click("viewer-remove-words");
+        assert_eq!(kept(t), ["The second?"]);
+        t.move_to(nowhere, None);
+        assert!(!t.sees("viewer-words-1") && !t.sees("viewer-note"));
+        words_near(t, 0, two);
+
+        // Without words they ask for some.
+        t.click_at(one);
+        t.keys("escape");
+        t.click("viewer-words-1");
+        t.type_text("Later");
+        t.keys("enter");
+        assert_eq!(kept(t), ["The second?", "Later"]);
+
+        // They are there at once when it is opened again.
+        t.keys("escape escape");
+        t.until("the viewer to go", |t| !t.sees("viewer"));
+        open(t);
+        t.click("viewer-notes");
+        t.run(300);
+        words_near(t, 0, two);
+        words_near(t, 1, one);
+    });
+}
+
+#[test]
+fn words_go_along_with_the_picture() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        let one = point(px(500.0), px(330.0));
+        t.click_at(one);
+        note(t, "The first");
+        let size_before = t.bounds("viewer-words-0").size;
+        for _ in 0..4 {
+            pinch(t, point(px(640.0), px(420.0)), 0.12);
+        }
+        t.run(400);
+        let (at, words) = (tip(t), t.bounds("viewer-words-0"));
+        assert_eq!(words.size, size_before);
+        words_near(t, 0, at);
+        // Also with the pointer on them.
+        t.move_to(words.center(), None);
+        scroll(t, ScrollDelta::Pixels(point(px(60.0), px(40.0))), Modifiers::default());
+        t.run(300);
+        let now = t.bounds("viewer-words-0");
+        assert!(close_to(now, words + point(px(60.0), px(40.0))), "{now:?} {words:?}");
+        // Out of sight they don't stay at the edge.
+        t.move_to(point(px(200.0), px(800.0)), None);
         for _ in 0..8 {
             pinch(t, point(px(200.0), px(860.0)), 0.3);
         }
         t.run(400);
-        assert!(on_picture(t, PICKED).is_none());
-        t.move_to(nowhere, None);
+        assert!(!t.sees("viewer-words-0") && on_picture(t, PICKED).is_none());
+        // Its number shows them, and brings it back.
+        t.hover("viewer-number-0");
+        t.bounds("viewer-hidden-words-0");
         t.click("viewer-number-0");
         t.run(500);
         let field = t.bounds("viewer-note");
-        let [l, _, r, b] = on_picture(t, PICKED).expect("the mark");
-        assert!(away(field, point(px((l + r) as f32 / 4.0), px(b as f32 / 2.0))) >= 20.0);
+        let at = tip(t);
+        assert!(away(field, at) >= 20.0, "{field:?} {at:?}");
+    });
+}
+
+#[test]
+fn many_words_hide_no_mark_and_not_each_other() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        let mut tips = Vec::new();
+        for at in 0..24 {
+            let tip = point(px(420.0 + (at % 6) as f32 * 62.0), px(250.0 + (at / 6) as f32 * 66.0));
+            // Below words nothing can be begun.
+            if t.all("viewer-words-").iter().any(|id| t.find(id).is_some_and(|words| words.dilate(px(2.0)).contains(&tip))) {
+                continue;
+            }
+            t.drag(tip, tip + point(px(14.0), px(6.0)));
+            tips.push(tip);
+            assert_eq!(kept(t).len(), tips.len(), "nothing was drawn at {tip:?}: {:?}", t.all("viewer-"));
+            t.type_text(&format!("Note {at}"));
+            t.keys("enter");
+        }
+        t.move_to(point(px(1000.0), px(840.0)), None);
+        t.run(100);
+        let words: Vec<_> = t.all("viewer-words-").iter().filter_map(|id| t.find(id)).collect();
+        assert!(words.len() >= 6 && words.len() < tips.len(), "{} of {}", words.len(), tips.len());
+        for (at, card) in words.iter().enumerate() {
+            assert!(words[..at].iter().all(|other| !other.intersects(card)), "{words:?}");
+            assert!(tips.iter().all(|tip| !card.contains(tip)), "{card:?}");
+        }
+        t.shot("many");
+        // One without room says it when asked.
+        let all = t.all("viewer-words-");
+        let hidden = (0..tips.len()).find(|mark| !all.contains(&format!("viewer-words-{mark}"))).unwrap();
+        t.move_to(tips[hidden], None);
+        t.run(60);
+        t.bounds(&format!("viewer-hidden-words-{hidden}"));
+        t.move_to(point(px(1000.0), px(840.0)), None);
+        // All have room once one is near enough.
+        for _ in 0..8 {
+            pinch(t, tips[0], 0.3);
+        }
+        t.run(400);
+        let near: Vec<_> = t.all("viewer-words-").iter().filter_map(|id| t.find(id)).collect();
+        assert!(!near.is_empty());
+        for (at, card) in near.iter().enumerate() {
+            assert!(near[..at].iter().all(|other| !other.intersects(card)), "{near:?}");
+        }
+    });
+}
+
+#[test]
+fn a_long_note_shows_two_lines_until_it_is_read() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        let at = point(px(500.0), px(330.0));
+        t.click_at(at);
+        note(t, LONG);
+        t.move_to(point(px(900.0), px(700.0)), None);
+        let short = t.bounds("viewer-words-0");
+        assert!(short.size.width <= px(300.0) && short.size.height < px(54.0), "{short:?}");
+        t.shot("short");
+        for text in [LONG, "这条线看不出是哪一天晚到的，能不能把超过两小时的那几天标出来，并在旁边写上原因？如果是下雨，就用另一种颜色。"] {
+            let short = t.window(|window, _| shortened(text, 2, window)).expect("more than two lines");
+            assert!(short.ends_with('…') && text.starts_with(short.trim_end_matches('…')), "{short}");
+            assert!(t.window(|window, _| shortened(&short, 2, window)).is_none(), "{short} takes more than two lines");
+        }
+        t.hover("viewer-words-0");
+        let long = t.bounds("viewer-words-0");
+        assert!(close_to(long, short) && long.size.height > px(100.0), "{long:?}");
+        t.shot("long");
+        // Near the edge it is above, and no larger than there is room for.
+        t.click_at(point(px(700.0), px(860.0)));
+        note(t, LONG);
+        t.hover("viewer-words-1");
+        let long = t.bounds("viewer-words-1");
+        assert!(long.bottom() <= px(860.0 - 27.0) && long.size.height > px(100.0), "{long:?}");
+        t.shot("edge");
     });
 }
 

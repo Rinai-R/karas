@@ -70,6 +70,8 @@ export class Computer {
   home: Home | undefined
   /** Whether it keeps the messages that wait. An older one only has them while the phone waits. */
   queues = false
+  /** Whether it draws formulas and diagrams, which an older one doesn't. */
+  draws = false
   /** How it is connected, or was last. */
   way: 'direct' | 'relay' = 'relay'
 
@@ -277,10 +279,11 @@ export class Computer {
       const streams = createRemoteStreams(link, () => this.streams === streams && lost('LINK_CLOSED'))
       this.streams = streams
       this.greeting = setTimeout(() => lost('NO_ANSWER'), GREET_WITHIN)
-      this.ask<{ direct?: string[]; queue?: boolean }>('hello', { name: this.phone }).then(
-        ({ direct = [], queue = false }) => {
+      this.ask<{ direct?: string[]; queue?: boolean; draws?: boolean }>('hello', { name: this.phone }).then(
+        ({ direct = [], queue = false, draws = false }) => {
           clearTimeout(this.greeting)
           this.queues = queue
+          this.draws = draws
           if (over) {
             return
           }
