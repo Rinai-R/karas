@@ -4,6 +4,7 @@ use gpui::{Context, Focusable, KeyDownEvent, Window};
 use karas_core::agents::models::compact_command;
 use karas_core::herdr::HerdrPane;
 use karas_core::system::config::ChatConfig;
+use karas_core::review::starts::Scope;
 use karas_core::system::i18n::tr;
 use karas_core::system::logging::log_path;
 
@@ -61,6 +62,9 @@ impl KarasApp {
                 self.inspector_tab = InspectorTab::Files;
                 self.refresh_inspector(cx);
             }
+            Command::TurnChanges => self.open_scope(Scope::Turn, cx),
+            Command::UncommittedChanges => self.open_scope(Scope::Uncommitted, cx),
+            Command::SessionChanges => self.open_scope(Scope::Session, cx),
             Command::Sidebar => self.sidebar_open = !self.sidebar_open,
             Command::Search => {
                 self.sidebar_open = true;
@@ -199,6 +203,18 @@ impl KarasApp {
             self.spaces.open = None;
             cx.notify();
         }
+        if self.scopes.menu.is_some()
+            && !ks.modifiers.modified()
+            && ks.key != "escape"
+            && !self.any_text_surface_focused(window, cx)
+        {
+            if self.on_scope_menu_key(&ks.key, cx) {
+                cx.stop_propagation();
+                return;
+            }
+            self.scopes.menu = None;
+            cx.notify();
+        }
         if ks.key == "escape" && self.close_topmost(window, cx) {
             cx.notify();
             cx.stop_propagation();
@@ -254,6 +270,8 @@ impl KarasApp {
             self.close_modal();
         } else if self.spaces.open.is_some() {
             self.step_back_in_space_menu(cx);
+        } else if self.scopes.menu.take().is_some() {
+            // Nothing was picked.
         } else if self.terminal_view.read(cx).is_find_open() {
             self.terminal_view.update(cx, |tv, cx| tv.close_find(window, cx));
         } else if self.chat_find_open {

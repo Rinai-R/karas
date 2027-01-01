@@ -1,5 +1,6 @@
 //! Selecting in the diff of a change, and writing about what was selected.
 
+use karas_core::review::starts::Scope;
 use karas_core::review::{Comment, Line, LineKind, Review, Verdict};
 use karas_core::sessions::outbox::Editor;
 use karas_core::transcript::ChatItemKind;
@@ -81,6 +82,8 @@ fn changed() -> String {
 }
 
 pub(super) fn open_panel(t: &mut E2e) {
+    // They go on with the same changes over several turns.
+    t.app(|app, cx| app.show_scope(Scope::Uncommitted, |_, _| {}, cx));
     t.click("hdr-insp-toggle");
     t.until("the changes", |t| t.all("chg-").len() >= 2);
     t.run(700);
@@ -899,6 +902,7 @@ fn a_comment_comes_into_view_even_if_the_window_was_stuck_as_it_opened() {
 fn about(id: &str, code: &str) -> Review {
     let line = Line { kind: LineKind::Added, number: Some(7), text: code.into() };
     let comment = Comment {
+        hole: None,
         file: "src/trip.ts".into(),
         lines: vec![line],
         is_outdated: false,
@@ -1032,6 +1036,7 @@ fn what_only_looks_like_a_review_is_shown_as_it_is() {
         t.until_text("排好了");
         let line = |text: &str| Line { kind: LineKind::Added, number: Some(3), text: text.into() };
         let comment = Comment {
+            hole: None,
             file: "README.md".into(),
             lines: vec![line("some code")],
             is_outdated: false,

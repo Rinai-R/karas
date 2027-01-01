@@ -10,7 +10,7 @@ use karas_core::system::i18n::tr;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat::composer_extras::ComposerDraft;
 use crate::content::chat_selection::clear_change_selection;
-use crate::inspector::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, render_files_panel};
+use crate::inspector::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, ScopeProps, render_files_panel};
 use crate::platform::opening::{self, Kind};
 use crate::settings::settings_modal::SettingsPage;
 use crate::sidebar::{SidebarCallbacks, SidebarViewData, render_sidebar};
@@ -295,6 +295,17 @@ impl KarasApp {
             can_review: self.can_review(),
             selection_bar: self.exits.here.change_selection.shown(),
             review: self.review_props(self.review_acts(wh, cx), cx),
+            scope: ScopeProps {
+                scope: self.shown_scope(),
+                is_loading: self.scopes.picked.is_some(),
+                menu: self.exits.scope_menu.shown().map(|(row, is_gone)| (*row, is_gone)),
+                on: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |act| {
+                        defer_win(&acx, wh, &e, move |a, window, cx| a.act_on_scope(act, window, cx));
+                    })
+                },
+            },
             scroll: self.reviews.scroll.clone(),
             browser: self.browser.clone().filter(|_| self.inspector_open),
             width: insp_w,

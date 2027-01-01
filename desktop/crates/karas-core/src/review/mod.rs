@@ -78,6 +78,8 @@ use serde::{Deserialize, Serialize};
 use crate::system::i18n::{Lang, tr};
 
 pub mod review_drafts;
+pub mod snapshot;
+pub mod starts;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -134,10 +136,85 @@ pub struct Comment {
     /// Relative to the folder of the session if it is in there.
     pub file: String,
     pub lines: Vec<Line>,
+    /// Where they were in the file as it is now, if all of them were removed. Their own numbers say
+    /// nothing to an agent, which doesn't know what the change was compared with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole: Option<Hole>,
     /// The code was no longer there when it was sent.
     #[serde(default)]
     pub is_outdated: bool,
     pub text: String,
+}
+
+/// Where lines were removed from a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hole {
+    /// Right above this line.
+    Above(usize),
+    /// Right below this line, which is the last.
+    Below(usize),
+    /// Nothing is left in the file.
+    Empty,
+    /// The file is gone.
+    Gone,
+}
+
+const HOLE_ABOVE: &str = " (removed just above this line)";
+const HOLE_BELOW: &str = " (removed just below this line)";
+const HOLE_EMPTY: &str = " (removed, the file is empty now)";
+const HOLE_GONE: &str = " (removed with the whole file)";
+
+impl Hole {
+    /// Where the lines `picked` of `all` were, if each of them was removed. `is_gone`: so was the file.
+    pub fn of(all: &[Option<LineRef>], picked: &RangeInclusive<usize>, is_gone: bool) -> Option<Self> {
+        let is_removed = |line: &LineRef| line.kind == LineKind::Removed;
+        if !all.get(picked.clone())?.iter().flatten().all(is_removed) {
+            return None;
+        }
+        if is_gone {
+            return Some(Self::Gone);
+        }
+        let there = |line: &&LineRef| !is_removed(line);
+        let below = all[picked.end() + 1..].iter().map_while(Option::as_ref).find(there);
+        let above = || all[..*picked.start()].iter().rev().map_while(Option::as_ref).find(there);
+        Some(match below.and_then(|line| line.number) {
+            Some(number) => Self::Above(number),
+            None => above().and_then(|line| line.number).map_or(Self::Empty, Self::Below),
+        })
+    }
+
+    fn place(self, file: &str) -> String {
+        match self {
+            Self::Above(line) | Self::Below(line) => format!("{file}:{line}"),
+            Self::Empty | Self::Gone => file.to_string(),
+        }
+    }
+
+    fn told(self) -> &'static str {
+        match self {
+            Self::Above(_) => HOLE_ABOVE,
+            Self::Below(_) => HOLE_BELOW,
+            Self::Empty => HOLE_EMPTY,
+            Self::Gone => HOLE_GONE,
+        }
+    }
+
+    /// Finds it at the end of `head`, which has the file before it.
+    fn parse(head: &str) -> Option<(&str, Self)> {
+        let numbered = |told: &str| {
+            let (file, line) = head.strip_suffix(told)?.rsplit_once(':')?;
+            Some((file, line.parse().ok()?))
+        };
+        if let Some((file, line)) = numbered(HOLE_ABOVE) {
+            return Some((file, Self::Above(line)));
+        }
+        if let Some((file, line)) = numbered(HOLE_BELOW) {
+            return Some((file, Self::Below(line)));
+        }
+        let whole = |hole: Self| Some((head.strip_suffix(hole.told())?, hole));
+        whole(Self::Empty).or_else(|| whole(Self::Gone))
+    }
 }
 
 /// Notes on a picture, which is sent with their numbers drawn on it.
@@ -640,6 +717,9 @@ impl Comment {
 
     /// `src/trip.ts:16-19`
     pub fn place(&self) -> String {
+        if let Some(hole) = self.hole {
+            return hole.place(&self.file);
+        }
         match self.numbers() {
             Some((first, last, _)) if first == last => format!("{}:{first}", self.file),
             Some((first, last, _)) => format!("{}:{first}-{last}", self.file),
@@ -648,9 +728,12 @@ impl Comment {
     }
 
     fn heading(&self) -> String {
-        let removed = self.numbers().is_some_and(|(_, _, removed)| removed);
-        let (removed, outdated) =
-            (if removed { REMOVED } else { "" }, if self.is_outdated { OUTDATED } else { "" });
+        let removed = match self.hole {
+            Some(hole) => hole.told(),
+            None if self.numbers().is_some_and(|(_, _, removed)| removed) => REMOVED,
+            None => "",
+        };
+        let outdated = if self.is_outdated { OUTDATED } else { "" };
         format!("{}{removed}{outdated}", self.place())
     }
 
@@ -672,7 +755,12 @@ impl Comment {
 
     /// The file is what is before the numbers that `lines` have.
     fn parse(head: &str, lines: Vec<Line>, text: String) -> Option<Self> {
-        let mut comment = Self { file: String::new(), lines, is_outdated: true, text };
+        let mut comment = Self { file: String::new(), lines, hole: None, is_outdated: true, text };
+        if comment.lines.iter().all(|line| line.kind == LineKind::Removed)
+            && let Some((file, hole)) = Hole::parse(head)
+        {
+            return Some(Self { file: file.to_string(), hole: Some(hole), is_outdated: false, ..comment });
+        }
         let file = head.strip_suffix(&comment.heading()).or_else(|| {
             comment.is_outdated = false;
             head.strip_suffix(&comment.heading())
@@ -835,7 +923,7 @@ mod tests {
     }
 
     fn comment(file: &str, lines: Vec<Line>, text: &str) -> Comment {
-        Comment { file: file.into(), lines, is_outdated: false, text: text.into() }
+        Comment { file: file.into(), lines, hole: None, is_outdated: false, text: text.into() }
     }
 
     fn review() -> Review {
@@ -876,6 +964,36 @@ mod tests {
         assert_eq!(gone.quoted(), "f:11-12 (removed) (as it was, changed since)\n> -a\n> -b");
         let review = Review { comments: vec![gone], ..review() };
         assert_eq!(Review::read(&review.message()), Some(review));
+    }
+
+    #[test]
+    fn removed_lines_are_told_by_where_they_were_in_the_file_as_it_is() {
+        use LineKind::*;
+        let all = [(Context, 40), (Removed, 90), (Removed, 91), (Added, 41), (Removed, 92)];
+        let mut all: Vec<_> =
+            all.iter().map(|(kind, number)| Some(LineRef { kind: *kind, number: Some(*number), text: "a" })).collect();
+        all.extend([None, Some(LineRef { kind: Removed, number: Some(120), text: "b" })]);
+        let of = |picked| Hole::of(&all, &picked, false);
+        assert_eq!(of(1..=2), Some(Hole::Above(41)));
+        assert_eq!(of(4..=4), Some(Hole::Below(41)));
+        assert_eq!(of(2..=3), None);
+        // What is in another part says nothing about it.
+        assert_eq!(of(6..=6), Some(Hole::Empty));
+        assert_eq!(Hole::of(&all, &(1..=1), true), Some(Hole::Gone));
+
+        let heads = [
+            (Hole::Above(41), "a: b.ts:41 (removed just above this line)"),
+            (Hole::Below(41), "a: b.ts:41 (removed just below this line)"),
+            (Hole::Empty, "a: b.ts (removed, the file is empty now)"),
+            (Hole::Gone, "a: b.ts (removed with the whole file)"),
+        ];
+        for (hole, head) in heads {
+            let lines = vec![line(Removed, 90, "a"), line(Removed, 91, "b")];
+            let gone = Comment { hole: Some(hole), ..comment("a: b.ts", lines, "x") };
+            assert_eq!(gone.quoted(), format!("{head}\n> -a\n> -b"));
+            let review = Review { comments: vec![gone], ..review() };
+            assert_eq!(Review::read(&review.message()), Some(review));
+        }
     }
 
     #[test]

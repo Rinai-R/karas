@@ -1,12 +1,10 @@
-//! The panel beside the conversation: uncommitted changes, the workspace's files, and a browser.
+//! The panel beside the conversation: changes, the workspace's files, and a browser.
 //!
-//! Changes come from every repository the session edited files in, not only the one it was started
-//! in, and unfold to their diff in place. A file opened from the tree takes the whole panel.
+//! Changes unfold to their diff in place. A file opened from the tree takes the whole panel.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -16,8 +14,9 @@ use gpui::{
     Pixels, Position, ScrollHandle, SharedString, Style, StyledText, TextLayout, Window, div, fill,
     img, point, prelude::*, px, relative, uniform_list,
 };
+use karas_core::review::snapshot::Why;
+use karas_core::review::starts::Scope;
 use karas_core::system::i18n::{Lang, tr};
-use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
 
 use crate::chat::chat_view::{OpenState, resolve_open};
 use crate::content::chat_selection::{
@@ -27,12 +26,16 @@ use crate::content::chat_selection::{
 use crate::content::markdown::highlight_code_syntect_cached;
 use crate::content::selection_bar::{SelectionAction, render_selection_bar};
 use crate::inspector::browser::BrowserPane;
-use crate::inspector::review_view::{Placed, ReviewAct, ReviewProps, framed, head_ground};
+use crate::inspector::changes::{By, GitChange, InspectorSnapshot, Note, RepoChanges};
+use crate::inspector::review_view::{
+    Placed, ReviewAct, ReviewProps, Toolbar, framed, head_ground, note as noted,
+};
 use crate::platform::opening::{self, Kind};
-use crate::ui::components::svg_icon;
+use crate::sidebar::topic_view::clock;
+use crate::ui::components::{context_menu, menu_row, svg_icon};
 use crate::ui::mark::Key;
 use crate::ui::motion::{
-    Reveal, SegmentedItem, rotating_chevron, segmented_pill_control, slide_page_entrance,
+    Reveal, SegmentedItem, come_and_go, rotating_chevron, segmented_pill_control, slide_page_entrance,
     tooltip_view,
 };
 use crate::ui::theme::{KarasTheme, with_alpha};
@@ -52,26 +55,6 @@ const TABS: [InspectorTab; 3] = [
 ];
 
 pub type Marks = Vec<(Range<usize>, HighlightStyle)>;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GitChange {
-    /// `M`, `A`, `D`, …; `A` for files git doesn't track yet.
-    pub status: char,
-    pub path: PathBuf,
-    /// Relative to the repository.
-    pub rel: String,
-    pub added: usize,
-    pub removed: usize,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct RepoChanges {
-    pub name: String,
-    pub branch: String,
-    pub changes: Vec<GitChange>,
-    /// How many more there are than `changes` lists.
-    pub more: usize,
-}
 
 #[derive(Debug, Clone)]
 pub struct FileEntry {
@@ -176,164 +159,14 @@ pub struct OpenFile {
     pub body: FileBody,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct InspectorSnapshot {
-    /// The session is on another machine, whose files can't be looked at from here.
-    pub elsewhere: bool,
-    /// None of the session's folders is in a git repository.
-    pub no_git: bool,
-    pub repos: Vec<RepoChanges>,
-    pub files: Vec<FileEntry>,
-    pub diffs: HashMap<PathBuf, Arc<Vec<CodeRow>>>,
-    pub file: Option<OpenFile>,
-    /// The [`file_print`] of the files that were looked at.
-    pub prints: HashMap<PathBuf, u64>,
-}
-
-impl InspectorSnapshot {
-    pub fn change_count(&self) -> usize {
-        self.repos.iter().map(|r| r.changes.len() + r.more).sum()
-    }
-}
-
-/// What to load, gathered on the main thread.
-#[derive(Default)]
-pub struct InspectorRequest {
-    pub elsewhere: bool,
-    pub cwd: PathBuf,
-    /// Files the session edited, latest first.
-    pub touched: Vec<PathBuf>,
-    pub open_diffs: Vec<PathBuf>,
-    pub open_file: Option<PathBuf>,
-    pub viewed: Vec<PathBuf>,
-    pub expanded_dirs: HashSet<PathBuf>,
-    pub dark: bool,
-}
-
 const MAX_TREE_DEPTH: usize = 6;
 const MAX_TREE_ENTRIES: usize = 400;
-const MAX_CHANGES: usize = 120;
-const MAX_DIFF_ROWS: usize = 400;
+pub(super) const MAX_DIFF_ROWS: usize = 400;
 const MAX_FILE_BYTES: usize = 1024 * 1024;
-const MAX_FILE_ROWS: usize = 8000;
-
-/// The files an edit names, in its input's order.
-pub fn edited_files(tool: &ToolCall) -> Vec<&str> {
-    let named = ["file_path", "path"]
-        .iter()
-        .filter_map(|k| tool.input.get(k)?.as_str());
-    // Patches name their files on lines of their own.
-    let patched = ["input", "patch"]
-        .iter()
-        .filter_map(|k| tool.input.get(k)?.as_str())
-        .flat_map(str::lines)
-        .filter_map(|line| {
-            line.strip_prefix('[')
-                .and_then(|l| l.strip_suffix(']')?.rsplit_once('#'))
-                .map(|(path, _)| path)
-                .or_else(|| line.strip_prefix("*** Update File: "))
-                .or_else(|| line.strip_prefix("*** Add File: "))
-        });
-    let mut out = Vec::new();
-    for path in named.chain(patched).map(str::trim) {
-        if !path.is_empty() && !out.contains(&path) {
-            out.push(path);
-        }
-    }
-    out
-}
-
-/// Files the session's edits name, latest first.
-pub fn touched_files(items: &[ChatItem], cwd: &Path) -> Vec<PathBuf> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for item in items.iter().rev() {
-        let ChatItemKind::Tool(tool) = &item.kind else {
-            continue;
-        };
-        if tool.kind() != ToolKind::Edit {
-            continue;
-        }
-        for raw in edited_files(tool) {
-            if raw.contains("://") {
-                continue;
-            }
-            let path = cwd.join(raw);
-            if seen.insert(path.clone()) {
-                out.push(path);
-            }
-        }
-    }
-    out
-}
-
-fn repo_root(path: &Path) -> Option<PathBuf> {
-    path.ancestors()
-        .find(|dir| dir.join(".git").exists())
-        .map(Path::to_path_buf)
-}
-
-fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
-    out.status.success().then_some(out.stdout)
-}
-
-fn load_changes(root: &Path) -> RepoChanges {
-    let mut repo = RepoChanges {
-        name: root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        branch: karas_core::transcript::git_branch_of(root),
-        ..Default::default()
-    };
-    let Some(status) = git(root, &["status", "--porcelain=v1", "-z", "-uall", "--no-renames"])
-    else {
-        return repo;
-    };
-    let counts: HashMap<String, (usize, usize)> =
-        git(root, &["diff", "HEAD", "--numstat", "-z", "--no-renames"])
-            .map(|out| {
-                String::from_utf8_lossy(&out)
-                    .split('\0')
-                    .filter_map(|line| {
-                        let mut parts = line.splitn(3, '\t');
-                        let added = parts.next()?.parse().unwrap_or(0);
-                        let removed = parts.next()?.parse().unwrap_or(0);
-                        Some((parts.next()?.to_string(), (added, removed)))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-    let status = String::from_utf8_lossy(&status);
-    let entries: Vec<&str> = status.split('\0').filter(|e| e.len() > 3).collect();
-    repo.more = entries.len().saturating_sub(MAX_CHANGES);
-    for entry in entries.into_iter().take(MAX_CHANGES) {
-        let (code, rel) = (&entry[..2], &entry[3..]);
-        let path = root.join(rel);
-        let untracked = code == "??";
-        let (added, removed) = if untracked {
-            (read_text(&path).map_or(0, |t| t.lines().count()), 0)
-        } else {
-            counts.get(rel).copied().unwrap_or_default()
-        };
-        repo.changes.push(GitChange {
-            status: if untracked {
-                'A'
-            } else {
-                code.trim().chars().next().unwrap_or('M')
-            },
-            rel: rel.to_string(),
-            path,
-            added,
-            removed,
-        });
-    }
-    repo
-}
+pub(super) const MAX_FILE_ROWS: usize = 8000;
 
 /// The file as text, unless it is too big or not text.
-fn read_text(path: &Path) -> Option<String> {
+pub(super) fn read_text(path: &Path) -> Option<String> {
     let len = std::fs::metadata(path).ok().filter(|m| m.is_file())?.len();
     if len > MAX_FILE_BYTES as u64 {
         return None;
@@ -425,7 +258,7 @@ fn highlight_hunk(rows: &mut [CodeRow], syntax: &str, dark: bool) {
     }
 }
 
-fn parse_diff(diff: &str) -> Vec<CodeRow> {
+pub(super) fn parse_diff(diff: &str) -> Vec<CodeRow> {
     let mut rows = Vec::new();
     let (mut old, mut new) = (0usize, 0usize);
     let mut in_hunk = false;
@@ -471,26 +304,7 @@ pub fn code_rows(text: &str, kind: RowKind, max: usize) -> Vec<CodeRow> {
         .collect()
 }
 
-/// What was changed in this file since the last commit. Empty for what isn't text.
-pub fn load_diff(path: &Path, dark: bool) -> Vec<CodeRow> {
-    let Some(root) = repo_root(path) else {
-        return Vec::new();
-    };
-    let diff = path.to_str().and_then(|p| {
-        git(&root, &["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-renames", "--", p])
-    });
-    let mut rows = match diff.filter(|d| !d.is_empty()) {
-        Some(diff) => parse_diff(&String::from_utf8_lossy(&diff)),
-        None => read_text(path)
-            .map(|text| code_rows(&text, RowKind::Added, MAX_DIFF_ROWS + 1))
-            .unwrap_or_default(),
-    };
-    rows.truncate(MAX_DIFF_ROWS + 1);
-    highlight_rows(&mut rows, path, dark);
-    rows
-}
-
-fn load_file(path: &Path, dark: bool) -> OpenFile {
+pub(super) fn load_file(path: &Path, dark: bool) -> OpenFile {
     let ext = syntax_of(path);
     let body = if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg") {
         FileBody::Image
@@ -507,7 +321,7 @@ fn load_file(path: &Path, dark: bool) -> OpenFile {
     }
 }
 
-fn collect_tree(dir: &Path, depth: usize, expanded: &HashSet<PathBuf>, out: &mut Vec<FileEntry>) {
+pub(super) fn collect_tree(dir: &Path, depth: usize, expanded: &HashSet<PathBuf>, out: &mut Vec<FileEntry>) {
     if depth > MAX_TREE_DEPTH || out.len() >= MAX_TREE_ENTRIES {
         return;
     }
@@ -546,44 +360,43 @@ fn collect_tree(dir: &Path, depth: usize, expanded: &HashSet<PathBuf>, out: &mut
     }
 }
 
-pub fn load_inspector_snapshot(req: &InspectorRequest) -> InspectorSnapshot {
-    if req.elsewhere {
-        return InspectorSnapshot { elsewhere: true, ..Default::default() };
-    }
-    let mut roots: Vec<PathBuf> = Vec::new();
-    for path in req.touched.iter().chain([&req.cwd]) {
-        if let Some(root) = repo_root(path)
-            && !roots.contains(&root)
-        {
-            roots.push(root);
-        }
-    }
-    let mut files = Vec::new();
-    if req.cwd.is_dir() {
-        collect_tree(&req.cwd, 0, &req.expanded_dirs, &mut files);
-    }
-    InspectorSnapshot {
-        elsewhere: false,
-        no_git: roots.is_empty(),
-        repos: roots
-            .iter()
-            .map(|root| load_changes(root))
-            .filter(|repo| !repo.changes.is_empty())
-            .collect(),
-        files,
-        diffs: req
-            .open_diffs
-            .iter()
-            .map(|path| (path.clone(), Arc::new(load_diff(path, req.dark))))
-            .collect(),
-        file: req.open_file.as_deref().map(|path| load_file(path, req.dark)),
-        prints: req.viewed.iter().map(|path| (path.clone(), file_print(path))).collect(),
-    }
-}
-
 /// Key of a change in the panel's `OpenState`.
 pub fn change_key(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+/// What can be done with the scope of the changes.
+#[derive(Debug, Clone, Copy)]
+pub enum ScopeAct {
+    /// Opens the menu, or closes it.
+    Menu,
+    /// The pointer is over this row of it.
+    Point(usize),
+    Pick(Scope),
+}
+
+/// Since when changes are shown, and the menu to choose that.
+pub struct ScopeProps {
+    pub scope: Scope,
+    /// The changes of it are still being read.
+    pub is_loading: bool,
+    /// The row that is marked in the menu, and whether that is on its way out.
+    pub menu: Option<(Option<usize>, bool)>,
+    pub on: Arc<dyn Fn(ScopeAct) + 'static>,
+}
+
+pub fn scope_name(scope: Scope, lang: Lang) -> &'static str {
+    match scope {
+        Scope::Turn => tr(lang, "This turn", "这一轮"),
+        Scope::Uncommitted => tr(lang, "Uncommitted", "未提交"),
+        Scope::Session => tr(lang, "Whole session", "整个会话"),
+    }
+}
+
+/// Those of which it is known where they begin, as the menu lists them.
+pub fn scopes_of(snap: &InspectorSnapshot) -> Vec<Scope> {
+    let is_known = |scope: &Scope| *scope == Scope::Uncommitted || snap.when.contains_key(scope);
+    Scope::ALL.into_iter().filter(is_known).collect()
 }
 
 pub struct FilesPanelCallbacks {
@@ -611,6 +424,7 @@ pub struct FilesPanelProps<'a> {
     /// What is selected and can be commented on, and whether its bar is on its way out.
     pub selection_bar: Option<(&'a Rc<SelectionEnd>, bool)>,
     pub review: ReviewProps<'a>,
+    pub scope: ScopeProps,
     /// Of the changes, or what is in their place.
     pub scroll: ScrollHandle,
     pub browser: Option<Entity<BrowserPane>>,
@@ -652,7 +466,7 @@ pub fn icon_btn(
 pub fn empty_state(
     icon: &'static str,
     title: &'static str,
-    hint: &'static str,
+    hint: impl Into<SharedString>,
     th: KarasTheme,
 ) -> Div {
     div()
@@ -676,7 +490,7 @@ pub fn empty_state(
             div()
                 .text_size(px(11.5))
                 .text_color(th.muted_fg)
-                .child(hint),
+                .child(hint.into()),
         )
 }
 
@@ -1079,10 +893,10 @@ fn path_label(rel: &str, th: KarasTheme) -> Div {
 }
 
 /// Marks a file as looked at, which folds it.
-fn viewed_box(path: &Path, key: &str, p: &FilesPanelProps<'_>) -> AnyElement {
+fn viewed_box(change: &GitChange, key: &str, p: &FilesPanelProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
-    let is_viewed = p.review.is_viewed(path);
-    let (on, path) = (p.review.on.clone(), path.to_path_buf());
+    let is_viewed = p.review.is_viewed(change);
+    let (on, path) = (p.review.on.clone(), change.path.clone());
     let mark = div()
         .size(px(14.0))
         .flex_shrink_0()
@@ -1119,7 +933,7 @@ fn viewed_box(path: &Path, key: &str, p: &FilesPanelProps<'_>) -> AnyElement {
             on(ReviewAct::View(path.clone(), !is_viewed));
         })
         .child(mark)
-        .when(p.width >= 380.0, |d| d.child(tr(lang, "Viewed", "已看过")))
+        .when(is_roomy(change, p), |d| d.child(tr(lang, "Viewed", "已看过")))
         .into_any_element()
 }
 
@@ -1205,6 +1019,17 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
             th,
             move || on_copy(rel.clone()),
         ))
+        .children(by_whom(change.by, lang).map(|(by, why)| {
+            div()
+                .key(SharedString::from(format!("chg-by-{key}")))
+                .min_w(px(24.0))
+                .truncate()
+                .when(p.width >= 380.0, |d| d.flex_shrink_0())
+                .text_size(px(11.0))
+                .text_color(th.muted_fg)
+                .tooltip(tooltip_view(why, None, th))
+                .child(by)
+        }))
         .child(div().flex_1())
         .when(comments > 0 && !open, |d| {
             d.child(
@@ -1232,7 +1057,7 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
                 .text_color(status_color)
                 .child(change.status.to_string()),
         )
-        .when(change.status != 'D' && p.width >= 380.0, |d| {
+        .when(change.status != 'D' && is_roomy(change, p), |d| {
             d.child(icon_btn(
                 format!("chg-open-{key}"),
                 "icons/external-link.svg",
@@ -1242,13 +1067,270 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
                 move || opening::open(Kind::File, &full),
             ))
         })
-        .child(viewed_box(&change.path, &key, p));
+        .child(viewed_box(change, &key, p));
     let content = framed(th)
         .relative()
         .child(div().h(px(FILE_HEAD_H)).flex_shrink_0())
         .child(Reveal::new(SharedString::from(format!("chg-body-{key}")), open, body))
         .child(StickyHead { head: head.into_any_element(), scroll: p.scroll.clone(), ground: th.canvas_bg });
     div().w_full().px(px(BOX_MARGIN)).pb(px(BOX_MARGIN)).child(content).into_any_element()
+}
+
+/// Who changed a file if that isn't only this session, in short and in a sentence.
+fn by_whom(by: By, lang: Lang) -> Option<(&'static str, &'static str)> {
+    match by {
+        By::Own => None,
+        By::Both => Some((
+            tr(lang, "others too", "两边都改过"),
+            tr(lang, "This session and another one changed it", "这个会话和别的会话都改过它"),
+        )),
+        By::Unsure => Some((
+            tr(lang, "not sure who", "不确定是谁改的"),
+            tr(
+                lang,
+                "No session says it edited this. A command may have, or you",
+                "没有会话说改过它，可能是某个命令改的，也可能是你改的",
+            ),
+        )),
+    }
+}
+
+/// Whether the head of a file has room for more than what it needs.
+fn is_roomy(change: &GitChange, p: &FilesPanelProps<'_>) -> bool {
+    p.width >= if change.by == By::Own { 380.0 } else { 480.0 }
+}
+
+/// `“Fix login”`, `“Fix login” and “Docs”`, or how many there are.
+fn named(names: &[String], lang: Lang) -> String {
+    match (names, lang) {
+        ([one], Lang::Zh) => format!("「{one}」"),
+        ([one, two], Lang::Zh) => format!("「{one}」和「{two}」"),
+        (_, Lang::Zh) => format!("另外 {} 个会话", names.len()),
+        ([one], _) => format!("“{one}”"),
+        ([one, two], _) => format!("“{one}” and “{two}”"),
+        _ => format!("{} other sessions", names.len()),
+    }
+}
+
+/// What a note says, for the scope that is shown.
+fn note_text(said: &Note, scope: Scope, lang: Lang) -> String {
+    let (this_zh, this) = match scope {
+        Scope::Session => ("这个会话", "this session"),
+        _ => ("这一轮", "this turn"),
+    };
+    let because = |why: Why| match (why, lang) {
+        (Why::Slow, Lang::Zh) => "记下开头用了超过 5 秒，所以放弃了。".to_string(),
+        (Why::Slow, _) => "Noting how it began took over 5 seconds, so that was given up. ".to_string(),
+        (Why::Many, Lang::Zh) => "git 还不认识的文件超过 2 万个，所以没有记下开头。".to_string(),
+        (Why::Many, _) => {
+            "How it began wasn't noted, as there are over 20,000 files that git doesn't know. ".to_string()
+        }
+        (Why::Unseen, Lang::Zh) => format!("{this_zh}开始时 Karas 没有记下文件的样子。"),
+        (Why::Unseen, _) => format!("Karas didn't note the files when {this} began. "),
+        (Why::New, Lang::Zh) => "这个仓库是后来才改到的，没有记下它开头的样子。".to_string(),
+        (Why::New, _) => "This repository was only worked in later, so how it began wasn't noted. ".to_string(),
+        (Why::Gone, Lang::Zh) => "开头的记录已经清掉了。".to_string(),
+        (Why::Gone, _) => "What was noted of how it began has been cleaned up. ".to_string(),
+        (Why::Failed, Lang::Zh) => "没能记下开头的样子。".to_string(),
+        (Why::Failed, _) => "How it began couldn't be noted. ".to_string(),
+    };
+    match (said, lang) {
+        (Note::Since { why, commit }, Lang::Zh) => {
+            format!("{}从当时的提交 {commit} 算起，那时还没提交的改动也在里面。", because(*why))
+        }
+        (Note::Since { why, commit }, _) => format!(
+            "{}These are the changes since {commit}, the commit at that time, with what wasn't committed by then.",
+            because(*why)
+        ),
+        (Note::SinceNothing(why), Lang::Zh) => format!("{}那时还没有提交，所以列出了全部文件。", because(*why)),
+        (Note::SinceNothing(why), _) => {
+            format!("{}There was no commit at that time, so all files are listed.", because(*why))
+        }
+        (Note::NoStart(_), Lang::Zh) => "不知道这里开头是什么样子，所以显示的是未提交的改动。".to_string(),
+        (Note::NoStart(_), _) => "It isn't known how this began, so these are the uncommitted changes.".to_string(),
+        (Note::Unread(Why::Many), Lang::Zh) => {
+            "git 还不认识的文件超过 2 万个，所以这里看不了。可以改看「未提交」。".to_string()
+        }
+        (Note::Unread(Why::Many), _) => {
+            "There are over 20,000 files that git doesn't know, so this can't be shown. “Uncommitted” can.".to_string()
+        }
+        (Note::Unread(Why::Slow), Lang::Zh) => "5 秒内没有读完这些文件，所以这里看不了。可以改看「未提交」。".to_string(),
+        (Note::Unread(Why::Slow), _) => {
+            "The files couldn't be read within 5 seconds, so this can't be shown. “Uncommitted” can.".to_string()
+        }
+        (Note::Unread(_), Lang::Zh) => "这些文件读不出来。可以改看「未提交」。".to_string(),
+        (Note::Unread(_), _) => "The files can't be read. Try “Uncommitted” instead.".to_string(),
+        (Note::Others(names), Lang::Zh) => {
+            let their = if names.len() == 1 { "它" } else { "它们" };
+            format!("{}这段时间也在这里工作，下面可能有{their}的改动。", named(names, lang))
+        }
+        (Note::Others(names), _) => {
+            let their = if names.len() == 1 { "its" } else { "theirs" };
+            format!("{} worked here as well. Some of these changes may be {their}.", named(names, lang))
+        }
+        (Note::Early, Lang::Zh) => "智能体动手时，开头还没记完。它最早的几处改动可能没有列出来。".to_string(),
+        (Note::Early, _) => {
+            "The agent was at work before it was noted how the files were. Its first changes may be missing.".to_string()
+        }
+        (Note::LeavesOut, Lang::Zh) => "用 Git LFS 一类工具存的文件不在这里比较，可以在「未提交」里看。".to_string(),
+        (Note::LeavesOut, _) => {
+            "Files kept by Git LFS or the like aren't compared here. They are in “Uncommitted”.".to_string()
+        }
+    }
+}
+
+/// The changes that only other sessions tell of, folded into a line.
+fn render_of_others(repo: &RepoChanges, p: &FilesPanelProps<'_>) -> Option<AnyElement> {
+    let (th, lang) = (p.theme, p.lang);
+    let count = repo.of_others.len();
+    if count == 0 {
+        return None;
+    }
+    let names = repo.notes.iter().find_map(|note| match note {
+        Note::Others(names) => Some(names.as_slice()),
+        _ => None,
+    });
+    let who = named(names.unwrap_or_default(), lang);
+    let label = match lang {
+        Lang::Zh => format!("只有{who}改过的 {count} 个文件"),
+        _ if count == 1 => format!("1 file that only {who} changed"),
+        _ => format!("{count} files that only {who} changed"),
+    };
+    let key = others_key(&repo.between.root);
+    let (open, mounted) = resolve_open(p.open_diffs, &key, false);
+    let (on_set, path) = (p.cb.on_set_diff_open.clone(), PathBuf::from(&key));
+    let head = div()
+        .key(SharedString::from(format!("chg-others-{}", repo.between.root.display())))
+        .mx(px(8.0))
+        .px(px(4.0))
+        .h(px(28.0))
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .cursor(CursorStyle::PointingHand)
+        .text_size(px(11.5))
+        .text_color(th.muted_fg)
+        .hover(move |s| s.bg(th.hover).text_color(th.fg))
+        .active(|s| s.opacity(0.76))
+        .on_click(move |_, _, _| on_set(path.clone(), !open))
+        .child(rotating_chevron(SharedString::from(format!("{key}-chev")), open, 10.5, with_alpha(th.muted_fg, 0.8)))
+        .child(div().min_w_0().truncate().child(label));
+    let list = mounted.then(|| {
+        div().w_full().pt(px(4.0)).children(repo.of_others.iter().map(|c| render_change(c, p))).into_any_element()
+    });
+    Some(div().w_full().child(head).child(Reveal::new(SharedString::from(key), open, list)).into_any_element())
+}
+
+/// Key in the panel's `OpenState` of the changes of others in this repository. It is no path.
+pub fn others_key(root: &Path) -> String {
+    format!("others:{}", root.display())
+}
+
+/// Opens the menu of the scopes.
+fn scope_button(p: &FilesPanelProps<'_>) -> AnyElement {
+    let (th, on, is_open) = (p.theme, p.scope.on.clone(), p.scope.menu.is_some_and(|(_, gone)| !gone));
+    div()
+        .key("scope-btn")
+        .h(px(26.0))
+        .px(px(7.0))
+        .flex_shrink_0()
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .gap(px(4.0))
+        .cursor(CursorStyle::PointingHand)
+        .text_size(px(12.5))
+        .text_color(th.fg)
+        .when(is_open, |d| d.bg(th.hover))
+        .hover(move |s| s.bg(th.hover))
+        .active(|s| s.opacity(0.76))
+        .when(!is_open, |d| {
+            d.tooltip(tooltip_view(tr(p.lang, "Since when changes are shown", "从什么时候开始看改动"), None, th))
+        })
+        // The window would close the menu, which the click then opens again.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, _, _| on(ScopeAct::Menu))
+        .child(scope_name(p.scope.scope, p.lang))
+        .child(svg_icon("icons/chevron-down.svg", 11.0, th.muted_fg))
+        .into_any_element()
+}
+
+fn render_scope_menu(p: &FilesPanelProps<'_>) -> Option<AnyElement> {
+    let (marked, is_gone) = p.scope.menu?;
+    let (th, lang) = (p.theme, p.lang);
+    let since = |at: i64| match lang {
+        Lang::Zh => format!("{} 起", clock(at)),
+        _ => format!("since {}", clock(at)),
+    };
+    let rows = scopes_of(p.snap).into_iter().enumerate().map(|(n, scope)| {
+        let hint = match p.snap.when.get(&scope) {
+            Some(at) => since(*at),
+            None => tr(lang, "since the last commit", "和上次提交比").to_string(),
+        };
+        let (on_point, on_pick) = (p.scope.on.clone(), p.scope.on.clone());
+        let is_shown = scope == p.scope.scope;
+        menu_row(SharedString::from(format!("scope-row-{scope:?}")), marked == Some(n), th)
+            .on_mouse_move(move |_, _, _| {
+                if marked != Some(n) {
+                    on_point(ScopeAct::Point(n));
+                }
+            })
+            .on_click(move |_, _, _| on_pick(ScopeAct::Pick(scope)))
+            .child(div().size(px(12.5)).flex_shrink_0().when(is_shown, |d| {
+                d.child(svg_icon("icons/check.svg", 12.5, th.primary))
+            }))
+            .child(div().flex_1().min_w_0().truncate().child(scope_name(scope, lang)))
+            .child(div().flex_shrink_0().text_size(px(11.5)).text_color(th.muted_fg).child(hint))
+    });
+    let card = context_menu("scope-menu", 248.0, th).children(rows);
+    let card = come_and_go("scope-menu-anim", is_gone, -4.0, card);
+    Some(div().absolute().left(px(8.0)).top(px(44.0 + 37.0)).child(card).into_any_element())
+}
+
+/// That nothing changed in this scope, and where there is something.
+fn no_changes(p: &FilesPanelProps<'_>) -> Div {
+    let (th, lang, snap) = (p.theme, p.lang, p.snap);
+    let since = snap.when.get(&snap.scope).map(|at| match lang {
+        Lang::Zh => format!("从 {} 开始到现在。", clock(*at)),
+        _ => format!("Since {}.", clock(*at)),
+    });
+    let title = match snap.scope {
+        Scope::Turn => tr(lang, "No changes in this turn", "这一轮没有改动"),
+        Scope::Uncommitted => tr(lang, "No uncommitted changes", "没有未提交的改动"),
+        Scope::Session => tr(lang, "No changes in this session", "这个会话没有改动"),
+    };
+    let hint = tr(lang, "Files this session edits show up here.", "这个会话改动的文件会显示在这里。");
+    let hint = since.unwrap_or_else(|| hint.to_string());
+    let nearby = snap.nearby.iter().map(|(scope, count)| {
+        let files = if *count == 1 { "file" } else { "files" };
+        let label = match (scope, lang) {
+            (Scope::Turn, Lang::Zh) => format!("看这一轮改动的 {count} 个文件"),
+            (Scope::Uncommitted, Lang::Zh) => format!("看未提交的 {count} 个文件"),
+            (Scope::Session, Lang::Zh) => format!("看整个会话改动的 {count} 个文件"),
+            (Scope::Turn, _) => format!("Show {count} {files} changed in this turn"),
+            (Scope::Uncommitted, _) => format!("Show {count} uncommitted {files}"),
+            (Scope::Session, _) => format!("Show {count} {files} changed in the whole session"),
+        };
+        let (on, scope) = (p.scope.on.clone(), *scope);
+        div()
+            .key(SharedString::from(format!("scope-nearby-{scope:?}")))
+            .h(px(26.0))
+            .px(px(9.0))
+            .rounded(px(6.0))
+            .flex()
+            .items_center()
+            .cursor(CursorStyle::PointingHand)
+            .text_size(px(12.0))
+            .text_color(th.primary)
+            .hover(move |s| s.bg(th.hover))
+            .active(|s| s.opacity(0.76))
+            .on_click(move |_, _, _| on(ScopeAct::Pick(scope)))
+            .child(label)
+    });
+    let nearby = (!snap.nearby.is_empty())
+        .then(|| div().mt(px(4.0)).flex().flex_col().items_center().gap(px(2.0)).children(nearby));
+    empty_state("icons/file-diff.svg", title, hint, th).children(nearby)
 }
 
 fn elsewhere_state(p: &FilesPanelProps<'_>) -> AnyElement {
@@ -1273,14 +1355,23 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
     if let Some(page) = p.review.page {
         return p.review.page(page, &p.scroll, th, lang);
     }
-    let is_there = |path: &Path| {
-        p.snap.repos.iter().any(|repo| repo.changes.iter().any(|change| change.path == path))
-    };
+    let is_there = |path: &Path| p.snap.changes().any(|change| change.path == path);
     let lost = p.review.elsewhere(is_there, p.can_review).files();
     let changes = || p.snap.repos.iter().flat_map(|repo| &repo.changes);
-    let viewed = changes().filter(|change| p.review.is_viewed(&change.path)).count();
+    let viewed = changes().filter(|change| p.review.is_viewed(change)).count();
+    let has_scopes = !p.snap.when.is_empty();
     let can_finish = p.can_review && (p.snap.change_count() > 0 || !p.review.draft.is_empty());
-    let toolbar = p.review.toolbar(viewed, p.snap.change_count(), can_finish, th, lang);
+    let toolbar = p.review.toolbar(
+        Toolbar {
+            scope: has_scopes.then(|| scope_button(p)),
+            viewed,
+            files: p.snap.change_count(),
+            can_finish,
+            is_narrow: p.width < 380.0,
+        },
+        th,
+        lang,
+    );
     let finish = p.review.finish_form(p.width, th, lang).filter(|_| can_finish);
     if p.snap.repos.is_empty() && lost.is_empty() {
         let empty = centered(if p.snap.no_git {
@@ -1295,18 +1386,9 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
                 th,
             )
         } else {
-            empty_state(
-                "icons/file-diff.svg",
-                tr(lang, "No uncommitted changes", "没有未提交的改动"),
-                tr(
-                    lang,
-                    "Files this session edits show up here.",
-                    "这个会话改动的文件会显示在这里。",
-                ),
-                th,
-            )
+            no_changes(p)
         });
-        let has_toolbar = can_finish || !p.review.history.is_empty();
+        let has_toolbar = can_finish || has_scopes || !p.review.history.is_empty();
         return div()
             .relative()
             .flex_1()
@@ -1357,6 +1439,11 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
                     )
                     .child(counts(added, removed, th)),
             )
+            .children(repo.notes.iter().enumerate().map(|(n, said)| {
+                let text = note_text(said, p.snap.scope, lang);
+                let said = div().key(SharedString::from(format!("chg-note-{n}"))).child(noted(text, th));
+                div().px(px(12.0)).pb(px(8.0)).child(said)
+            }))
             .children(repo.changes.iter().map(|c| render_change(c, p)))
             .when(repo.more > 0, |d| {
                 d.child(
@@ -1372,6 +1459,7 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
                         }),
                 )
             })
+            .children(render_of_others(repo, p))
     });
     let lost = lost.into_iter().map(|(file, placed)| {
         let head = div()
@@ -1418,6 +1506,7 @@ fn render_changes(p: &FilesPanelProps<'_>) -> AnyElement {
                 .min_h_0()
                 .py(px(4.0))
                 .overflow_y_scroll()
+                .when(p.scope.is_loading, |d| d.opacity(0.5))
                 .children(groups)
                 .children(lost)
                 .children(selection_bar),
@@ -1694,6 +1783,7 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
         .overflow_hidden()
         .child(header)
         .child(body)
+        .children(Some(&p).filter(|p| p.tab == InspectorTab::Changes).and_then(render_scope_menu))
         .child(
             div()
                 .key("insp-resize-handle")
@@ -1785,54 +1875,5 @@ mod tests {
         assert_eq!(picked(0..4), 0..=1);
         assert_eq!(picked(1..5), 0..=2);
         assert_eq!(picked(4..9), 2..=4);
-    }
-
-    #[test]
-    fn changes_come_from_repositories_the_session_edited_outside_its_folder() {
-        let root = temp_dir("repos");
-        let repo = root.join("worktrees/app");
-        write(repo.join("src/中文 name.rs"), "one\n");
-        let run = |args: &[&str]| {
-            assert!(git(&repo, args).is_some(), "git {args:?}");
-        };
-        run(&["init", "-q"]);
-        run(&["add", "."]);
-        run(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]);
-        write(repo.join("src/中文 name.rs"), "one\ntwo\n");
-        write(repo.join("new.rs"), "a\nb\n");
-
-        let item = |input| ChatItem {
-            id: "1".into(),
-            time: String::new(),
-            kind: ChatItemKind::Tool(ToolCall {
-                id: "1".into(),
-                name: "Edit".into(),
-                summary: String::new(),
-                input,
-                result: None,
-                is_error: false,
-                done: true,
-                ..Default::default()
-            }),
-        };
-        let items = [item(serde_json::json!({
-            "input": "[worktrees/app/new.rs#1A2B]\nPUT 1.=1:\n+a"
-        }))];
-        let touched = touched_files(&items, &root);
-        assert_eq!(touched, [repo.join("new.rs")]);
-
-        let snap = load_inspector_snapshot(&InspectorRequest {
-            cwd: root.clone(),
-            touched,
-            ..Default::default()
-        });
-        let got: Vec<_> = snap.repos[0]
-            .changes
-            .iter()
-            .map(|c| (c.status, c.rel.as_str(), c.added, c.removed))
-            .collect();
-        assert_eq!(got, [('M', "src/中文 name.rs", 1, 0), ('A', "new.rs", 2, 0)]);
-        assert_eq!(load_diff(&repo.join("new.rs"), true).len(), 2);
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

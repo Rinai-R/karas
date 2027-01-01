@@ -223,6 +223,7 @@ fn code_in_a_review_says_that_it_was_copied() {
         t.until_text("Done.");
         let line = Line { kind: LineKind::Added, number: Some(3), text: "const rise = 45;".into() };
         let comment = Comment {
+            hole: None,
             file: "oven.ts".into(),
             lines: vec![line],
             is_outdated: false,

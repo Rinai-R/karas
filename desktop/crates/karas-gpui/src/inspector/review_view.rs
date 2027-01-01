@@ -24,6 +24,7 @@ use crate::content::chat_selection::{Surface, selection_surface};
 use crate::content::coloring::{SHORT_BYTES, aside, look_again};
 use crate::content::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::content::rich_media::LightboxItem;
+use crate::inspector::changes::{GitChange, Viewed};
 use crate::inspector::files_panel::{
     CodeRow, FILE_HEAD_H, Gutter, RowKind, highlight_rows, icon_btn, selectable_rows,
 };
@@ -176,7 +177,9 @@ pub struct ReviewProps<'a> {
     pub is_sending: bool,
     pub asks_to_delete: bool,
     /// Files that were looked at.
-    pub viewed: Option<&'a HashMap<PathBuf, u64>>,
+    pub viewed: Option<&'a Viewed>,
+    /// Where code may still be that isn't in the change as it is shown, by file.
+    pub beyond: &'a HashMap<PathBuf, Vec<Arc<Vec<CodeRow>>>>,
     /// Those of the open session, the latest first.
     pub history: Vec<&'a SentReview>,
     pub page: Option<&'a ReviewPage>,
@@ -184,6 +187,16 @@ pub struct ReviewProps<'a> {
     /// While it lasts, what is written or was gone to is kept in view.
     pub look: Rc<Cell<Look>>,
     pub on: OnReview,
+}
+
+/// What the line over the changes has.
+pub struct Toolbar {
+    /// Since when changes are shown, if that can be chosen.
+    pub scope: Option<AnyElement>,
+    pub viewed: usize,
+    pub files: usize,
+    pub can_finish: bool,
+    pub is_narrow: bool,
 }
 
 /// The rows of a change as what comments are anchored to.
@@ -490,9 +503,19 @@ struct Slot<'a> {
     is_gone: bool,
 }
 
+/// Where the code of a comment is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum At {
+    /// These rows of the change.
+    Rows(RangeInclusive<usize>),
+    /// Still in the file, or removed from it, but not by what is shown.
+    Beyond,
+    Gone,
+}
+
 /// The comments on one change, by the last row of what they are about.
 pub struct Placed<'a> {
-    slots: Vec<(Slot<'a>, Option<RangeInclusive<usize>>)>,
+    slots: Vec<(Slot<'a>, At)>,
     /// How many rows the change has.
     rows: usize,
     is_editable: bool,
@@ -533,30 +556,41 @@ impl<'a> ReviewProps<'a> {
         self.draft.comments.iter().filter(|c| c.path == path).count()
     }
 
-    pub fn is_viewed(&self, path: &Path) -> bool {
-        self.viewed.is_some_and(|viewed| viewed.contains_key(path))
+    pub fn is_viewed(&self, change: &GitChange) -> bool {
+        let seen = self.viewed.and_then(|viewed| viewed.get(&change.path));
+        seen.is_some_and(|seen| seen.0.iter().any(|seen| seen.from == change.from))
+    }
+
+    /// Where the code of a comment is: in this change, elsewhere in the file, or nowhere.
+    fn find(&self, comment: &DraftComment, lines: &[Option<LineRef<'_>>]) -> At {
+        if let Some(rows) = comment.anchor.find(lines) {
+            return At::Rows(rows);
+        }
+        let beyond = self.beyond.get(&comment.path).into_iter().flatten();
+        let is_there = beyond.into_iter().any(|rows| comment.anchor.find(&lines_of(rows)).is_some());
+        if is_there { At::Beyond } else { At::Gone }
     }
 
     pub fn place(&self, path: &Path, rows: &[CodeRow], is_editable: bool) -> Placed<'a> {
         let slots: Vec<Slot> = self.slots().filter(|slot| slot.comment.path == path).collect();
         let lines = if slots.is_empty() { Vec::new() } else { lines_of(rows) };
-        let find = |slot: Slot<'a>| (slot, slot.comment.anchor.find(&lines));
+        let find = |slot: Slot<'a>| (slot, self.find(slot.comment, &lines));
         Placed { slots: slots.into_iter().map(find).collect(), rows: rows.len(), is_editable }
     }
 
     /// Comments on files that aren't among the changes any more.
     pub fn elsewhere(&self, is_there: impl Fn(&Path) -> bool, is_editable: bool) -> Placed<'a> {
         let slots = self.slots().filter(|slot| !is_there(&slot.comment.path));
-        Placed { slots: slots.map(|slot| (slot, None)).collect(), rows: 0, is_editable }
+        Placed { slots: slots.map(|slot| (slot, self.find(slot.comment, &[]))).collect(), rows: 0, is_editable }
     }
 
     /// `goes_on`: there is code below it.
-    fn slot(&self, slot: Slot<'a>, is_outdated: bool, goes_on: bool, scroll: &ScrollHandle, is_editable: bool, th: KarasTheme, lang: Lang) -> AnyElement {
+    fn slot(&self, slot: Slot<'a>, at: &At, goes_on: bool, scroll: &ScrollHandle, is_editable: bool, th: KarasTheme, lang: Lang) -> AnyElement {
         let id = &slot.comment.id;
         let (box_open, box_there) = resolve_open(self.motion, &box_key(id), slot.open.is_some());
         let is_said = !slot.is_gone && slot.open.is_none();
         let (said_open, said_there) = resolve_open(self.motion, &said_key(id), is_said);
-        let is_outdated = is_outdated && !slot.is_gone;
+        let at = if slot.is_gone { &At::Rows(0..=0) } else { at };
         let thread = |content: Div| {
             let card = framed(th).bg(th.card).max_w(px(720.0)).child(content);
             div()
@@ -570,7 +604,7 @@ impl<'a> ReviewProps<'a> {
                 .into_any_element()
         };
         let writing = || match slot.open {
-            Some(open) => self.writing(open, is_outdated, th, lang),
+            Some(open) => self.writing(open, at, th, lang),
             // It folds away with what it had.
             None => div().p(px(12.0)).child(self.text.render(&format!("review-left-{id}"), &slot.comment.text, 12.5)),
         };
@@ -589,7 +623,7 @@ impl<'a> ReviewProps<'a> {
             .child(Reveal::new(
                 SharedString::from(said_key(id)),
                 said_open,
-                said_there.then(|| thread(self.said(slot.comment, is_editable && is_said, is_outdated, th, lang))),
+                said_there.then(|| thread(self.said(slot.comment, is_editable && is_said, at, th, lang))),
             ))
             .when(slot.open.is_some() && self.jump.is_none(), |d| {
                 d.child(keep_in_view(scroll, self.look.clone(), false))
@@ -597,16 +631,28 @@ impl<'a> ReviewProps<'a> {
             .into_any_element()
     }
 
-    /// The lines of a comment that are gone, as they were.
-    fn outdated(&self, comment: &DraftComment, th: KarasTheme, lang: Lang) -> Div {
+    /// The lines of a comment that aren't among the changes, as they were.
+    fn apart(&self, comment: &DraftComment, at: &At, th: KarasTheme, lang: Lang) -> Option<Div> {
         let (id, was) = (&comment.id, &comment.anchor.lines);
+        let why = match at {
+            At::Rows(_) => return None,
+            At::Gone => note(outdated_note(lang), th),
+            At::Beyond => {
+                let text = tr(
+                    lang,
+                    "This code isn't among the changes shown here. The comment still fits it.",
+                    "这段代码不在现在显示的改动里，评论仍然对得上。",
+                );
+                div().text_size(px(11.5)).line_height(px(16.0)).text_color(th.muted_fg).child(text)
+            }
+        };
         let was = div()
             .key(SharedString::from(format!("review-outdated-{id}")))
             .border_b_1()
             .border_color(th.divider)
-            .child(div().px(px(12.0)).py(px(7.0)).child(note(outdated_note(lang), th)))
+            .child(div().px(px(12.0)).py(px(7.0)).child(why))
             .child(code_box(id, was, &comment.path, th));
-        div().child(was)
+        Some(div().child(was))
     }
 
     fn editor(&self, editor: Editor<'_>, th: KarasTheme, lang: Lang) -> Div {
@@ -689,7 +735,7 @@ impl<'a> ReviewProps<'a> {
     }
 
     /// Where a comment is written.
-    fn writing(&self, open: &OpenComment, is_outdated: bool, th: KarasTheme, lang: Lang) -> Div {
+    fn writing(&self, open: &OpenComment, at: &At, th: KarasTheme, lang: Lang) -> Div {
         let foot = div().w_full().px(px(8.0)).pb(px(8.0)).flex().items_center().justify_end().gap(px(6.0));
         let foot = if self.asks_to_discard {
             let lost = tr(lang, "It isn't added yet", "还没有添加，要放弃吗？");
@@ -727,14 +773,14 @@ impl<'a> ReviewProps<'a> {
             height: 78.0,
         };
         div()
-            .children(is_outdated.then(|| self.outdated(&open.comment, th, lang)))
+            .children(self.apart(&open.comment, at, th, lang))
             .children(lines_said(&open.comment.anchor.lines, lang).map(|lines| about_lines(lines, th)))
             .child(self.editor(editor, th, lang))
             .child(foot)
     }
 
     /// A comment that was added.
-    fn said(&self, comment: &DraftComment, is_editable: bool, is_outdated: bool, th: KarasTheme, lang: Lang) -> Div {
+    fn said(&self, comment: &DraftComment, is_editable: bool, at: &At, th: KarasTheme, lang: Lang) -> Div {
         let id = &comment.id;
         let act = |name: &str, icon, label, act: ReviewAct| {
             let on = self.on.clone();
@@ -768,12 +814,12 @@ impl<'a> ReviewProps<'a> {
                 d.child(div().min_w_0().truncate().text_size(px(11.5)).text_color(th.muted_fg).child(clock(comment.at)))
             })
             .child(tag(tr(lang, "Pending", "待提交"), th.warning))
-            .when(is_outdated, |d| d.child(tag(tr(lang, "Outdated", "已过时"), th.muted_fg)))
+            .when(*at == At::Gone, |d| d.child(tag(tr(lang, "Outdated", "已过时"), th.muted_fg)))
             .child(div().flex_1())
             .children(actions);
         let content = div()
             .key(SharedString::from(said_key(id)))
-            .children(is_outdated.then(|| self.outdated(comment, th, lang)))
+            .children(self.apart(comment, at, th, lang))
             .children(lines_said(&comment.anchor.lines, lang).map(|lines| about_lines(lines, th)))
             .child(head)
             .child(div().px(px(12.0)).pt(px(1.0)).pb(px(11.0)).child(self.text.render(
@@ -785,11 +831,14 @@ impl<'a> ReviewProps<'a> {
     }
 
     /// What is over the changes: how far one is, those sent before, and what finishes the review.
-    pub fn toolbar(&self, viewed: usize, files: usize, can_finish: bool, th: KarasTheme, lang: Lang) -> Div {
+    pub fn toolbar(&self, bar: Toolbar, th: KarasTheme, lang: Lang) -> Div {
+        let Toolbar { scope, viewed, files, can_finish, is_narrow } = bar;
         let all = files > 0 && viewed == files;
         let progress = (files > 0).then(|| {
             let color = if all { th.success } else { th.muted_fg };
-            let text = if lang == Lang::Zh {
+            let text = if is_narrow {
+                format!("{viewed}/{files}")
+            } else if lang == Lang::Zh {
                 format!("已看过 {viewed}/{files}")
             } else {
                 format!("{viewed}/{files} viewed")
@@ -850,11 +899,12 @@ impl<'a> ReviewProps<'a> {
             .w_full()
             .h(px(42.0))
             .flex_shrink_0()
-            .pl(px(12.0))
+            .pl(px(if scope.is_some() { 5.0 } else { 12.0 }))
             .pr(px(8.0))
             .flex()
             .items_center()
             .gap(px(8.0))
+            .children(scope)
             .children(progress)
             .children(history)
             .child(div().flex_1())
@@ -1200,21 +1250,21 @@ impl<'a> ReviewProps<'a> {
 impl<'a> Placed<'a> {
     /// The comments below the row `i`.
     pub fn below(&self, i: usize, p: &ReviewProps<'a>, scroll: &ScrollHandle, th: KarasTheme, lang: Lang) -> Vec<AnyElement> {
-        let here = |at: &Option<RangeInclusive<usize>>| at.as_ref().is_some_and(|at| *at.end() == i);
+        let here = |at: &At| matches!(at, At::Rows(rows) if *rows.end() == i);
         let here = self.slots.iter().filter(|(_, at)| here(at));
         let goes_on = i + 1 < self.rows;
-        here.map(|(slot, _)| p.slot(*slot, false, goes_on, scroll, self.is_editable, th, lang)).collect()
+        here.map(|(slot, at)| p.slot(*slot, at, goes_on, scroll, self.is_editable, th, lang)).collect()
     }
 
-    /// Those whose lines are gone.
+    /// Those whose lines aren't among the rows.
     pub fn lost(&self, p: &ReviewProps<'a>, scroll: &ScrollHandle, th: KarasTheme, lang: Lang) -> Vec<AnyElement> {
-        let lost = self.slots.iter().filter(|(_, at)| at.is_none());
-        lost.map(|(slot, _)| p.slot(*slot, true, false, scroll, self.is_editable, th, lang)).collect()
+        let lost = self.slots.iter().filter(|(_, at)| !matches!(at, At::Rows(_)));
+        lost.map(|(slot, at)| p.slot(*slot, at, false, scroll, self.is_editable, th, lang)).collect()
     }
 
     /// The row `i` is what is being written about.
     pub fn is_written_about(&self, i: usize) -> bool {
-        self.slots.iter().any(|(slot, at)| slot.open.is_some() && at.as_ref().is_some_and(|at| at.contains(&i)))
+        self.slots.iter().any(|(slot, at)| slot.open.is_some() && matches!(at, At::Rows(rows) if rows.contains(&i)))
     }
 
     /// The file of the first one, for comments without a change.
@@ -1281,7 +1331,7 @@ fn about_lines(lines: String, th: KarasTheme) -> Div {
         .child(lines)
 }
 
-fn note(text: impl Into<SharedString>, th: KarasTheme) -> Div {
+pub fn note(text: impl Into<SharedString>, th: KarasTheme) -> Div {
     div()
         .flex()
         .items_start()

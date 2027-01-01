@@ -189,6 +189,7 @@ impl Render for KarasApp {
                     let menus = [&mut this.model_menu_open, &mut this.effort_menu_open];
                     let open = menus.into_iter().fold(false, |any, menu| std::mem::take(menu) || any);
                     let open = this.spaces.open.take().is_some() || open;
+                    let open = this.scopes.menu.take().is_some() || open;
                     if this.sidebar_context_menu.take().is_some() || open {
                         cx.notify();
                     }

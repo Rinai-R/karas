@@ -31,6 +31,8 @@ pub struct Exits {
     /// The picked workspace in the header, and the menu of all.
     pub space_name: Exit,
     pub space_menu: Exit<Opener>,
+    /// With the row that is marked.
+    pub scope_menu: Exit<Option<usize>>,
     /// The rows of all bots, and those below each.
     pub bots: Exit,
     pub bot_rows: HashMap<String, Exit>,
@@ -109,6 +111,8 @@ impl KarasApp {
         let is_past = self.spaces.places.is_past.get();
         exits.space_name.follow(is_past.then_some(()), LEAVE, cx);
         exits.space_menu.follow(self.spaces.open, LEAVE, cx);
+        self.settle_scope_menu();
+        exits.scope_menu.follow(self.scopes.menu, LEAVE, cx);
         exits.bots.follow((!self.bots_collapsed).then_some(()), LEAVE, cx);
         follow_each(&mut exits.bot_rows, &self.expanded_bots, LEAVE, cx);
         exits.config_error.follow(self.external_cfg_error.clone(), LEAVE, cx);

@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::review::{Anchor, Change, Comment, Line, Picture, Review, Verdict};
+use crate::review::{Anchor, Change, Comment, Hole, Line, Picture, Review, Verdict};
 use crate::sessions::outbox::{Attachment, Extra, Queued};
 use crate::system::config::{karas_config_dir, write_file_atomic};
 use crate::system::i18n::Lang;
@@ -26,6 +26,15 @@ pub const VIEWED_FILE: &str = "review-viewed.json";
 /// Of all sessions together. The oldest go first.
 const MAX_HISTORY: usize = 200;
 
+/// What a change starts from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Compared {
+    Commit(String),
+    /// As [`super::snapshot`] has it, with files that git doesn't know.
+    Tree(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DraftComment {
     pub id: String,
@@ -33,6 +42,9 @@ pub struct DraftComment {
     /// How the file is called in the message.
     pub file: String,
     pub anchor: Anchor,
+    /// What its file was compared with. `None` is the last commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Compared>,
     pub text: String,
     /// When it was begun, in milliseconds.
     #[serde(default)]
@@ -79,14 +91,18 @@ impl ReviewDraft {
             || !self.comments.is_empty()
     }
 
-    /// The review it makes. `now` gives the lines of a comment as they are, if they are there.
-    pub fn review(&self, id: &str, now: impl Fn(&DraftComment) -> Option<Vec<Line>>) -> Review {
+    /// The review it makes. `now` gives the lines of a comment as they are, if they are there, and
+    /// where they were if all of them were removed.
+    pub fn review(&self, id: &str, now: impl Fn(&DraftComment) -> Option<(Vec<Line>, Option<Hole>)>) -> Review {
         let comment = |draft: &DraftComment| {
-            let lines = now(draft);
+            let now = now(draft);
+            let is_outdated = now.is_none();
+            let (lines, hole) = now.unwrap_or_else(|| (draft.anchor.lines.clone(), None));
             Comment {
                 file: draft.file.clone(),
-                is_outdated: lines.is_none(),
-                lines: lines.unwrap_or_else(|| draft.anchor.lines.clone()),
+                is_outdated,
+                lines,
+                hole,
                 text: draft.text.trim().to_string(),
             }
         };
@@ -410,7 +426,7 @@ pub fn load_reviews<T: DeserializeOwned + Default>(file_name: &str) -> T {
     load_from(&karas_config_dir(), file_name)
 }
 
-fn load_from<T: DeserializeOwned + Default>(dir: &Path, file_name: &str) -> T {
+pub(super) fn load_from<T: DeserializeOwned + Default>(dir: &Path, file_name: &str) -> T {
     let file = dir.join(file_name);
     let read = match fs::read(&file) {
         Err(err) if err.kind() == ErrorKind::NotFound => return T::default(),
@@ -446,6 +462,7 @@ mod tests {
             path: "/work/f".into(),
             file: "f".into(),
             anchor: Anchor::alone(vec![line]),
+            from: None,
             text: id.into(),
             at: 0,
             went_with: None,

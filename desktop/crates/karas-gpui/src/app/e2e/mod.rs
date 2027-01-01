@@ -38,6 +38,7 @@ mod phones;
 mod picture_notes;
 mod pictures;
 mod queue;
+mod scopes;
 mod selection;
 mod sends;
 mod sent_notes;
