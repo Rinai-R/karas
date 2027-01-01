@@ -682,7 +682,7 @@ impl Shared {
         let mut told = item(of);
         let pictures = self.pictures.of(place, of);
         if let ChatItemKind::User { review: Some(review), .. } = &of.kind
-            && !review.pictures.is_empty()
+            && review.is_on_pictures()
         {
             told["notes"] = notes::told(review, &pictures);
         }
@@ -1139,7 +1139,7 @@ fn queue_json(arrivals: &Arrivals, view: &View, pane: &HerdrPane) -> (Value, boo
     let mut items = Vec::new();
     let mut cards = Vec::new();
     let mut note = |at: usize, review: Review| {
-        if !review.pictures.is_empty() {
+        if review.is_on_pictures() {
             cards.push((at, Arc::new(review)));
         }
     };

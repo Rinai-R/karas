@@ -140,6 +140,7 @@ impl ReviewText {
             on_openui_change: Arc::new(|_, _, _| {}),
             on_openui_submit: Arc::new(|_, _, _, _, _| {}),
             on_open_lightbox: self.on_open_lightbox.clone(),
+            notes: None,
         };
         let content = render_markdown_message(&keep_lines(text), &ctx);
         div().w_full().min_w_0().text_size(px(font)).text_color(self.theme.fg).child(content)

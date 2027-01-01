@@ -408,6 +408,7 @@ fn markdown_ctx<'a>(p: &'a TopicPageProps<'a>, key: &'a str, post: &Post) -> Mar
             })
         }),
         on_open_lightbox: Arc::new(move |item| light(TopicAction::Lightbox(item))),
+        notes: None,
     }
 }
 

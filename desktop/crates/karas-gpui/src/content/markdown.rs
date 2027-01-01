@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use parking_lot::Mutex;
 
@@ -17,6 +17,7 @@ use gpui::{
 use karas_core::agents::openui::{
     FileCardRef, OpenUiNode, extract_file_cards, parse_openui, resolve_image_path,
 };
+use karas_core::review::passage::{Answer, Piece as TextPiece, PieceKind};
 use karas_core::system::i18n::{Lang, tr};
 use karas_core::transcript::embed::{
     Embed, Extent, HtmlPart, HtmlTag, TagRead, after_list_marks, embeds_alone, is_line_break_tag,
@@ -32,7 +33,9 @@ use syntect::highlighting::{
 use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 
-use crate::content::chat_selection::{SelectableText, selectable_block, selectable_plain_text};
+use crate::content::chat_selection::{
+    NoteLines, Noted, SelectableText, note_numbers, noted_block, selectable_block, selectable_plain_text,
+};
 use crate::content::coloring::{colors_of, look_again};
 use crate::content::image_cache::{load_data_url_image, load_local_file_image};
 use crate::content::mermaid::{Diagram, diagram};
@@ -42,6 +45,7 @@ use crate::content::rich_media::{
     Drawing, LightboxItem, latex_to_unicode, looks_like_currency,
     render_display_math_card, render_unified_diff_block, render_vector_diagram_card, script,
 };
+use crate::picture::notes::PICKED;
 use crate::platform::opening::{self, Kind};
 use crate::ui::components::svg_icon;
 use crate::ui::copy_button::CopyButton;
@@ -98,10 +102,11 @@ static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(|| {
     set
 });
 
-#[derive(Clone)]
 struct CachedMarkdownDoc {
     blocks: Vec<Block>,
     file_cards: Vec<FileCardRef>,
+    /// Only made for an answer that has notes.
+    answer: OnceLock<Arc<Answer>>,
 }
 
 type DocKey = (u64, u64, &'static str, bool, bool);
@@ -133,7 +138,11 @@ fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme, letter: bool) -> Arc<
 }
 
 fn parse_reply(text: &str, cwd: &str, th: KarasTheme) -> CachedMarkdownDoc {
-    CachedMarkdownDoc { blocks: parse_answer(&Reply::read(text), th, 0), file_cards: extract_file_cards(text, cwd) }
+    CachedMarkdownDoc {
+        blocks: parse_answer(&Reply::read(text), th, 0),
+        file_cards: extract_file_cards(text, cwd),
+        answer: OnceLock::new(),
+    }
 }
 
 /// `depth` is how many blocks it stands in.
@@ -155,7 +164,7 @@ fn parse_letter(text: &str, th: KarasTheme) -> CachedMarkdownDoc {
         // Without Markdown in it, it is best shown as it is.
         blocks = vec![Block::Paragraph(InlineBuf { text: text.to_string(), ..Default::default() })];
     }
-    CachedMarkdownDoc { blocks, file_cards: Vec::new() }
+    CachedMarkdownDoc { blocks, file_cards: Vec::new(), answer: OnceLock::new() }
 }
 
 /// What stands for a letter that is folded.
@@ -276,6 +285,117 @@ impl<'a> Start<'a> {
 /// How high the lines of a letter are, by its font size.
 pub const LETTER_LINE: f32 = 1.54;
 
+/// A note on an answer, where it is in there.
+pub struct AnswerNote {
+    pub number: usize,
+    pub is_lit: bool,
+    /// The texts it is on, numbered as they are drawn, with what of each. Empty if that is gone.
+    pub parts: Vec<(usize, Range<usize>)>,
+}
+
+/// The notes on an answer, and what each has below the block its passage ends in, by its place among
+/// them.
+pub struct AnswerNotes<'a> {
+    pub notes: &'a [AnswerNote],
+    pub below: &'a dyn Fn(usize) -> AnyElement,
+    lines: NoteLines,
+}
+
+impl<'a> AnswerNotes<'a> {
+    pub fn new(notes: &'a [AnswerNote], below: &'a dyn Fn(usize) -> AnyElement) -> Self {
+        Self { notes, below, lines: NoteLines::default() }
+    }
+
+    /// Those on the text that is drawn as the `idx`th.
+    fn on(&self, idx: usize) -> Vec<Noted> {
+        let of_note = |note: &AnswerNote| {
+            let at = note.parts.binary_search_by_key(&idx, |(at, _)| *at).ok()?;
+            let begins = (at == 0).then(|| (note.number, self.lines.clone()));
+            Some(Noted { range: note.parts[at].1.clone(), is_lit: note.is_lit, begins })
+        };
+        self.notes.iter().filter_map(of_note).collect()
+    }
+
+    /// What goes below a block that has these texts.
+    fn below(&self, texts: Range<usize>) -> Vec<AnyElement> {
+        let ends_here = |note: &AnswerNote| note.parts.last().is_some_and(|(last, _)| texts.contains(last));
+        let here = self.notes.iter().enumerate().filter(|(_, note)| ends_here(note));
+        here.map(|(at, _)| (self.below)(at)).collect()
+    }
+}
+
+/// The texts of an answer as they are drawn, which its notes go by. It is the same one for as long as
+/// the answer says the same.
+pub fn answer_of(text: &str, cwd: &str, th: KarasTheme) -> Arc<Answer> {
+    let doc = get_or_parse_doc(text, cwd, th, false);
+    doc.answer.get_or_init(|| Arc::new(Answer::new(texts_of(&doc.blocks)))).clone()
+}
+
+/// All that gets a number of its own in [`render_block`], in the same order.
+fn texts_of(blocks: &[Block]) -> Vec<TextPiece> {
+    fn inline(buf: &InlineBuf, kind: PieceKind, out: &mut Vec<TextPiece>) {
+        if !buf.text.is_empty() {
+            out.push(TextPiece { text: buf.text.clone(), kind });
+        }
+        out.extend(buf.images.iter().map(|_| TextPiece { text: String::new(), kind: PieceKind::Block }));
+    }
+    fn add(blocks: &[Block], tables: &mut usize, out: &mut Vec<TextPiece>) {
+        for block in blocks {
+            match block {
+                Block::Heading { content, .. } => inline(content, PieceKind::Heading, out),
+                Block::Paragraph(content) => inline(content, PieceKind::Text, out),
+                Block::BlockQuote(blocks) => add(blocks, tables, out),
+                Block::Callout { title, blocks, .. } => {
+                    // One without a title shows its kind, which is no word of the answer.
+                    if title.is_empty() {
+                        out.push(TextPiece { text: String::new(), kind: PieceKind::Text });
+                    }
+                    inline(title, PieceKind::Text, out);
+                    add(blocks, tables, out);
+                }
+                Block::CodeBlock { code, .. } => {
+                    out.push(TextPiece { text: shown_code(code).to_string(), kind: PieceKind::Code });
+                }
+                Block::Math(latex) => out.push(TextPiece { text: math_source(latex), kind: PieceKind::Block }),
+                // Only one that can't be read shows its source.
+                Block::OpenUi { code, .. } if parse_openui(code).is_ok() => {}
+                Block::OpenUi { code, .. } => {
+                    out.push(TextPiece { text: shown_code(code).to_string(), kind: PieceKind::Code });
+                }
+                Block::List { items, .. } => items.iter().for_each(|item| add(&item.blocks, tables, out)),
+                Block::Table { headers, rows, .. } => {
+                    for (row, cells) in std::iter::once(headers).chain(rows).enumerate() {
+                        cells.iter().for_each(|cell| inline(cell, PieceKind::Cell { table: *tables, row }, out));
+                    }
+                    *tables += 1;
+                }
+                Block::Rule => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    add(blocks, &mut 0, &mut out);
+    out
+}
+
+fn shown_code(code: &str) -> Cow<'_, str> {
+    let code = if code.contains("\r\n") { Cow::Owned(code.replace("\r\n", "\n")) } else { Cow::Borrowed(code) };
+    match code {
+        Cow::Borrowed(code) => Cow::Borrowed(code.strip_suffix('\n').unwrap_or(code)),
+        Cow::Owned(code) => Cow::Owned(code.strip_suffix('\n').map(str::to_string).unwrap_or(code)),
+    }
+}
+
+fn math_source(latex: &str) -> String {
+    format!("$$\n{}\n$$", latex.trim())
+}
+
+/// What the key of a text ends with that is selected in the answer `message_id`: its number.
+pub fn text_number(key: &str, message_id: &str) -> Option<usize> {
+    let rest = key.strip_prefix("md-sel-")?.strip_prefix(message_id)?.strip_prefix('-')?;
+    rest.strip_prefix("m-").unwrap_or(rest).parse().ok()
+}
+
 pub struct MarkdownRenderCtx<'a> {
     pub message_id: &'a str,
     pub cwd: &'a str,
@@ -294,9 +414,21 @@ pub struct MarkdownRenderCtx<'a> {
             + 'static,
     >,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
+    pub notes: Option<AnswerNotes<'a>>,
 }
 
 impl MarkdownRenderCtx<'_> {
+    fn noted(&self, idx: usize) -> Vec<Noted> {
+        self.notes.as_ref().map(|notes| notes.on(idx)).unwrap_or_default()
+    }
+
+    fn noted_block(&self, idx: usize, block: AnyElement) -> AnyElement {
+        match self.noted(idx) {
+            none if none.is_empty() => block,
+            noted => noted_block(noted, self.theme, block),
+        }
+    }
+
     fn line_height(&self) -> DefiniteLength {
         relative(if self.letter { LETTER_LINE } else { 1.62 })
     }
@@ -305,8 +437,13 @@ impl MarkdownRenderCtx<'_> {
 pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
     let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme, mctx.letter);
     let mut id_counter: usize = 0;
-    let mut children: Vec<AnyElement> =
-        doc.blocks.iter().map(|block| render_block(block, mctx, &mut id_counter, false)).collect();
+    let mut children = render_blocks(&doc.blocks, mctx, &mut id_counter, false);
+    let noted = mctx.notes.as_ref().filter(|noted| !noted.notes.is_empty());
+    if let Some(noted) = noted {
+        // Those whose passage is gone.
+        let lost = noted.notes.iter().enumerate().filter(|(_, note)| note.parts.is_empty());
+        children.extend(lost.map(|(at, _)| (noted.below)(at)));
+    }
 
     if !doc.file_cards.is_empty() {
         children.push(render_file_cards(&doc.file_cards, mctx));
@@ -321,7 +458,28 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
         .text_size(px(mctx.font_size))
         .text_color(mctx.theme.fg)
         .children(children)
+        .when_some(noted, |d, noted| d.relative().child(note_numbers(noted.lines.clone(), PICKED)))
         .into_any_element()
+}
+
+/// These blocks, each with the notes that end in it below.
+fn render_blocks(
+    blocks: &[Block],
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+    in_blockquote: bool,
+) -> Vec<AnyElement> {
+    let mut all = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let first = *id_counter;
+        all.push(render_block(block, mctx, id_counter, in_blockquote));
+        // What has blocks of its own has put them below these.
+        let is_inner = matches!(block, Block::BlockQuote(_) | Block::List { .. } | Block::Callout { .. });
+        if let Some(notes) = mctx.notes.as_ref().filter(|_| !is_inner) {
+            all.extend(notes.below(first..*id_counter));
+        }
+    }
+    all
 }
 
 /// The cards in a message that can be drawn, each with the line its block starts at.
@@ -1605,6 +1763,7 @@ fn render_inline(
         let key = format!("md-sel-{}-{}", mctx.message_id, idx);
         parts.push(
             SelectableText::new(key, text, st, mctx.theme)
+                .noted(mctx.noted(idx))
                 .links(&buf.links, mctx.cwd)
                 .into_any_element(),
         );
@@ -1855,18 +2014,15 @@ fn render_block(
             .border_l(px(2.0))
             .border_color(with_alpha(th.muted_fg, 0.32))
             .text_color(th.muted_fg)
-            .children(
-                inner
-                    .iter()
-                    .map(|b| render_block(b, mctx, id_counter, true)),
-            )
+            .children(render_blocks(inner, mctx, id_counter, true))
             .into_any_element(),
         Block::Callout { kind, title, blocks } => render_callout(*kind, title, blocks, mctx, id_counter),
         Block::CodeBlock { lang, code, closed } => {
             render_code_block(lang, code, *closed, None, mctx, id_counter)
         }
         Block::Math(latex) => {
-            let id_key = format!("{}-m-{}", mctx.message_id, id_counter);
+            let idx = *id_counter;
+            let id_key = format!("{}-m-{idx}", mctx.message_id);
             *id_counter += 1;
             let key = format!("md-sel-{id_key}");
             let card = render_display_math_card(
@@ -1877,7 +2033,7 @@ fn render_block(
                 &mctx.svg_renderer,
                 id_key,
             );
-            selectable_block(key, format!("$$\n{}\n$$", latex.trim()), th, card)
+            mctx.noted_block(idx, selectable_block(key, math_source(latex), th, card))
         }
         Block::OpenUi { block_line, code } => render_openui_segment(*block_line, code, mctx, id_counter),
         Block::List { start, items } => {
@@ -1913,11 +2069,7 @@ fn render_block(
                     .flex()
                     .flex_col()
                     .gap(px(4.0))
-                    .children(
-                        item.blocks
-                            .iter()
-                            .map(|b| render_block(b, mctx, id_counter, in_blockquote)),
-                    );
+                    .children(render_blocks(&item.blocks, mctx, id_counter, in_blockquote));
 
                 list_el = list_el.child(
                     div()
@@ -1970,6 +2122,7 @@ fn render_callout(
     } else {
         title
     };
+    let first = *id_counter;
     let head = div()
         .w_full()
         .min_w_0()
@@ -1981,6 +2134,7 @@ fn render_callout(
         .text_color(color)
         .child(div().flex_none().h(line).flex().items_center().child(svg_icon(kind.icon(), 14.0, color)))
         .child(div().flex_1().min_w_0().child(render_inline(title, mctx, id_counter)));
+    let on_title = mctx.notes.as_ref().map(|notes| notes.below(first..*id_counter)).unwrap_or_default();
     div()
         .key(id)
         .w_full()
@@ -1995,7 +2149,8 @@ fn render_callout(
         .border_1()
         .border_color(with_alpha(color, 0.28))
         .child(head)
-        .children(blocks.iter().map(|block| render_block(block, mctx, id_counter, false)))
+        .children(on_title)
+        .children(render_blocks(blocks, mctx, id_counter, false))
         .into_any_element()
 }
 
@@ -2219,7 +2374,7 @@ fn render_code_block(
     let id_key = format!("{}-{}", mctx.message_id, idx);
     let selectable = |block: AnyElement| {
         let source = raw_code.trim_end().to_string();
-        selectable_block(format!("md-sel-{id_key}"), source, th, block)
+        mctx.noted_block(idx, selectable_block(format!("md-sel-{id_key}"), source, th, block))
     };
 
     // While it is written its source shows, rather than another drawing with each word.
@@ -2267,8 +2422,7 @@ fn render_code_block(
         }
     }
 
-    let normalized = raw_code.replace("\r\n", "\n");
-    let display_code = SharedString::new(normalized.strip_suffix('\n').unwrap_or(&normalized));
+    let display_code = SharedString::new(shown_code(raw_code));
     let lang_label = header_override
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| {
@@ -2329,7 +2483,8 @@ fn render_code_block(
                     display_code,
                     styled_code,
                     th,
-                )),
+                )
+                .noted(mctx.noted(idx))),
         )
         .when(unfinished || matches!(diagram, Some(Diagram::Coming)), |d| d.child(look_again()))
         .into_any_element()

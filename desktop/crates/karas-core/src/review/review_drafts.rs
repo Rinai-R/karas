@@ -96,6 +96,7 @@ impl ReviewDraft {
             opinion: self.opinion.trim().to_string(),
             comments: self.comments.iter().map(comment).collect(),
             pictures: Vec::new(),
+            passages: Vec::new(),
             follows: None,
         }
     }

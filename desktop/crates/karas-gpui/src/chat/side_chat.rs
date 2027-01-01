@@ -200,6 +200,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                     on_openui_change: p.cb.on_openui_change.clone(),
                     on_openui_submit: p.cb.on_openui_submit.clone(),
                     on_open_lightbox: p.cb.on_open_lightbox.clone(),
+                    notes: None,
                 };
                 rows.push(render_markdown_message(text, &ctx));
             }
