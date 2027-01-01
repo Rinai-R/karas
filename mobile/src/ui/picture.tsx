@@ -34,7 +34,7 @@ const THUMB = 88
 const UNKNOWN = { width: 240, height: 150 }
 
 /** Gets a picture once it is drawn, and again when a lost connection is back. */
-function usePicture({ computer, session }: Album, picture: Picture, full = false): [Got | undefined, () => void] {
+export function usePicture({ computer, session }: Album, picture: Picture, full = false): [Got | undefined, () => void] {
   const got = useSyncExternalStore(onPictures, () => gotPicture(computer, picture, full))
   const online = useComputer(computer.id)?.reach === 'online'
   const lost = wasLost(got)
@@ -287,7 +287,7 @@ function Open({ album, picture, title }: Opened) {
           <Text style={s.title} numberOfLines={2}>
             {title || tr('Image', '图片')}
           </Text>
-          {!!picture.width && (
+          {!!picture.width && !picture.sketch && (
             <Text style={s.size}>
               {picture.width} × {picture.height}
             </Text>

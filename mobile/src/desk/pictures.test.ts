@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Computer } from './computer'
 import { brokenEmbed, keyOf, readEmbed } from './embed'
-import type { Picture } from './types'
+import { sketchOf } from './sketches'
+import type { Picture, Sketch } from './types'
 
 const disk = vi.hoisted(() => new Map<string, Uint8Array>())
 vi.mock('../disk', () => ({
@@ -9,25 +10,26 @@ vi.mock('../disk', () => ({
   keepPicture: (computer: string, name: string, bytes: Uint8Array) => {
     disk.set(`${computer}/${name}`, bytes)
     return `kept:${computer}/${name}`
-  }
+  },
+  headOf: (uri: string, length: number) => disk.get(uri.slice('kept:'.length))!.slice(0, length)
 }))
 vi.mock('./computer', () => ({ Lost: class Lost extends Error {} }))
 
 const id = (n: number): string => n.toString(16).padStart(32, '0')
 const picture = (n: number): Picture => ({ id: id(n), src: null, width: 8, height: 8 })
-type Asked = { params: { id: string; full: boolean }; answer: (pieces: number[][], bytes?: number) => void; fail: (why: Error) => void }
+type Asked = { method: string; params: { id: string; full: boolean }; answer: (pieces: number[][], bytes?: number) => void; fail: (why: Error) => void }
 
 function computer(): { computer: Computer; asked: Asked[] } {
   const asked: Asked[] = []
-  const ask = (_: string, params: Asked['params'], __: unknown, ___: unknown, onBytes: (piece: Uint8Array) => void) =>
+  const ask = (method: string, params: Asked['params'], __: unknown, ___: unknown, onBytes: (piece: Uint8Array) => void) =>
     new Promise((resolve, fail) => {
       const answer: Asked['answer'] = (pieces, bytes = pieces.flat().length) => {
         pieces.forEach((piece) => onBytes(new Uint8Array(piece)))
         resolve({ type: 'image/png', bytes })
       }
-      asked.push({ params, answer, fail })
+      asked.push({ method, params, answer, fail })
     })
-  return { computer: { id: 'mac', ask } as unknown as Computer, asked }
+  return { computer: { id: 'mac', draws: true, ask } as unknown as Computer, asked }
 }
 
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
@@ -114,4 +116,45 @@ it('finds a picture by what stands in the text', () => {
   expect(keyOf('/tmp/图 1.png', encodeURI)).toBe(encodeURI('/tmp/图 1.png'))
   expect(store.withoutMarks('[Image #1, 1568x1109] [Image #2]\nLook')).toBe('Look')
   expect(store.withoutMarks('[Image #1] Look [Image #2]')).toBe('Look [Image #2]')
+})
+
+/** How a PNG of 300 × 40 pixels begins. */
+const PNG = [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 44, 0, 0, 0, 40, 8, 6]
+const sketch = (source: string, more: Partial<Sketch> = {}): Picture =>
+  sketchOf({ kind: 'math', source, dark: false, ink: '#000000', ground: '#ffffff', size: 18, scale: 3, ...more })!
+
+it('has a formula drawn once for each look, and knows its size from then on', async () => {
+  const { computer: mac, asked } = computer()
+  store.wantPicture(mac, 't1', sketch('a^2'))
+  // The same in another message.
+  store.wantPicture(mac, 't2', sketch('a^2'))
+  store.wantPicture(mac, 't1', sketch('a^2', { dark: true }))
+  store.wantPicture(mac, 't1', sketch('a^2'), true)
+  expect(asked.map(({ method, params }) => [method, params])).toMatchObject([
+    ['draw', { kind: 'math', source: 'a^2', dark: false, scale: 3 }],
+    ['draw', { dark: true, scale: 3 }],
+    ['draw', { dark: false, scale: 6 }]
+  ])
+  asked[0]!.answer([PNG])
+  await settled()
+  const size = { width: 300, height: 40 }
+  expect(store.gotPicture(mac, sketch('a^2'))).toMatchObject({ size })
+  vi.resetModules()
+  const later = await import('./pictures')
+  later.wantPicture(mac, 't1', sketch('a^2'))
+  expect(later.gotPicture(mac, sketch('a^2'))).toMatchObject({ size })
+  expect(asked.length).toBe(3)
+})
+
+it('asks an older computer for no drawing, and none again for what it refused', async () => {
+  const { computer: mac, asked } = computer()
+  store.wantPicture({ ...mac, draws: false } as Computer, 't1', sketch('a'))
+  expect(asked.length).toBe(0)
+  store.wantPicture(mac, 't1', sketch('a'))
+  asked[0]!.fail(new Error('this can\'t be drawn'))
+  await settled()
+  store.wantPicture(mac, 't1', sketch('a'))
+  expect(asked.length).toBe(1)
+  expect(store.gotPicture(mac, sketch('a'))?.uri).toBeUndefined()
+  expect([' ', 'x'.repeat(20_001)].map((source) => sketch(source))).toEqual([undefined, undefined])
 })

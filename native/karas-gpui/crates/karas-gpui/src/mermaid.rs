@@ -62,9 +62,7 @@ pub fn diagram(source: &str, th: KarasTheme, renderer: &SvgRenderer) -> Diagram 
         Some(None) => return Diagram::Coming,
         None => {}
     }
-    if drawn.len() >= MAX_KEPT {
-        drawn.retain(|_, svg| svg.is_none());
-    }
+    make_room(&mut drawn);
     drawn.insert(key, None);
     drop(drawn);
     let (source, renderer) = (source.to_string(), renderer.clone());
@@ -86,8 +84,16 @@ pub fn diagram_now(source: &str, th: KarasTheme, renderer: &SvgRenderer) -> Opti
         return svg.clone();
     }
     let svg = draw(source, th, renderer);
-    DRAWN.lock().insert(key, Some(svg.clone()));
+    let mut drawn = DRAWN.lock();
+    make_room(&mut drawn);
+    drawn.insert(key, Some(svg.clone()));
     svg
+}
+
+fn make_room(drawn: &mut HashMap<Key, Option<Option<Arc<str>>>>) {
+    if drawn.len() >= MAX_KEPT {
+        drawn.retain(|_, svg| svg.is_none());
+    }
 }
 
 fn draw(source: &str, th: KarasTheme, renderer: &SvgRenderer) -> Option<Arc<str>> {

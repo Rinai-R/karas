@@ -13,7 +13,7 @@ import { Composer, useDraft } from '../ui/composer'
 import { Conversation } from '../ui/conversation'
 import { Icon } from '../ui/icon'
 import { Card, Item } from '../ui/list'
-import { Markdown } from '../ui/markdown'
+import { AlbumContext, Markdown } from '../ui/markdown'
 import { Appear, Spinner } from '../ui/motion'
 import { Back, Bar } from '../ui/page'
 import { closeSheet, openSheet, said, toast } from '../ui/sheet'
@@ -162,6 +162,9 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
   const names = useMemo(() => ['all', '所有人', ...(members?.split('\n') ?? [])].filter(Boolean), [members])
   const rows = useMemo(() => posts.map((post, at) => ({ post, more: follows(post, posts[at - 1]) })), [posts])
 
+  // Its computer draws formulas and diagrams. Pictures of a topic it doesn't tell of.
+  const album = useMemo(() => computer && { computer, session: id, pictures: [] }, [computer, id])
+
   if (!computer || !home || !topic) {
     return (
       <Conversation bar={<Bar start={<Back />} />} items={[]} keyOf={String} draw={() => <View />} empty={<Spinner size={24} />}>
@@ -202,7 +205,7 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
             <Text style={s.by}>{tr('Topic archived', '话题已归档')}</Text>
             <Text style={s.time}>{clock(post.at)}</Text>
           </View>
-          {!!post.text && <Markdown text={post.text} />}
+          <AlbumContext value={album}>{!!post.text && <Markdown text={post.text} />}</AlbumContext>
         </View>
       )
     }
@@ -234,7 +237,9 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
               {answers}
             </Text>
           )}
-          <Markdown text={post.text} names={names} />
+          <AlbumContext value={album}>
+            <Markdown text={post.text} names={names} />
+          </AlbumContext>
           {!!post.files?.length && (
             <View style={s.files}>
               {post.files.map((path) => (

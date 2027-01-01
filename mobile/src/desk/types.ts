@@ -98,6 +98,21 @@ export type Picture = {
   /** Unknown if it can't be read. */
   width: number | null
   height: number | null
+  /** What the computer draws it from, if it isn't a picture of its own. */
+  sketch?: Sketch
+}
+
+/** A formula or a diagram. `ink` and `ground` are `#rrggbb`, and `size` is that of a formula's
+ * letters. */
+export type Sketch = {
+  kind: 'math' | 'mermaid' | 'svg'
+  source: string
+  dark: boolean
+  ink: string
+  ground: string
+  size: number
+  /** How many pixels a point has. */
+  scale: number
 }
 
 /** Notes on pictures, which are one message. */

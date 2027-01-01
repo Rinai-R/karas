@@ -11,5 +11,6 @@ pub mod pairing;
 pub mod phones;
 mod pictures;
 mod ports;
+pub mod sketches;
 pub mod streams;
 pub mod wire;
