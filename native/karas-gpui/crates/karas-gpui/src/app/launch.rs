@@ -85,14 +85,18 @@ impl KarasApp {
         } else {
             Default::default()
         };
+        // The bot itself is in no workspace.
+        let (folder, workspace) =
+            if home { Default::default() } else { (self.workspace_folder(), self.workspace_label()) };
         let start = AgentStart {
-            cwd: self.start_folder(),
+            cwd: folder.unwrap_or_else(|| self.start_folder()),
             agent: "omp".to_string(),
             model,
             effort,
             instructions,
             task,
             bot: main_of,
+            workspace,
             ..Default::default()
         };
         self.launch_session(start, record, then, cx);
@@ -134,7 +138,7 @@ impl KarasApp {
         .detach();
     }
 
-    /// Opens the new session picker for `cwd`, or for the folder in view; closes it if it is open.
+    /// Opens the new session picker for `cwd`, or for the workspace or the folder in view; closes it if it is open.
     pub(super) fn open_new_chat(&mut self, cwd: Option<String>, cx: &mut Context<Self>) {
         cx.notify();
         if self.active_modal == ActiveModal::NewChat {
@@ -142,7 +146,7 @@ impl KarasApp {
             return;
         }
         self.new_chat_cwd = cwd
-            .filter(|c| !c.trim().is_empty())
+            .or_else(|| self.workspace_folder())
             .or_else(|| self.active_pane()?.local_folder().map(str::to_string))
             .unwrap_or_else(|| self.start_folder());
         self.new_chat_sel = launchable_agents(&self.sessions.snapshot().installed_agents)
@@ -179,16 +183,10 @@ impl KarasApp {
         };
         self.active_modal = ActiveModal::None;
         self.activity.set_last_agent(&agent);
-        // One without a folder of its own only holds what is put in it.
-        let workspace = self
-            .selected_workspace
-            .clone()
-            .filter(|name| self.workspace.workspaces.iter().any(|w| w.name == *name))
-            .unwrap_or_default();
         let start = AgentStart {
             cwd: self.new_chat_cwd.clone(),
             agent,
-            workspace,
+            workspace: self.workspace_label(),
             ..Default::default()
         };
         self.launch_session(start, |_, _, _| {}, |_, _, _| {}, cx);

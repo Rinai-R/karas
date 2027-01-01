@@ -15,7 +15,7 @@ use gpui::{
 use karas_core::config::save_state;
 use karas_core::herdr::HerdrPane;
 use karas_core::i18n::tr;
-use karas_core::outbox::{Editor, Queued};
+use karas_core::outbox::Queued;
 use karas_core::review::{Anchor, Review, Verdict};
 use karas_core::review_drafts::{
     DraftComment, OpenComment, Outgoing, REVIEW_DRAFTS_FILE, REVIEW_HISTORY_FILE, ReviewDraft,
@@ -41,16 +41,6 @@ use crate::review_view::{
 };
 use crate::theme::KarasTheme;
 
-/// Changing a review that waits for its turn. It keeps its place in the queue meanwhile, and the
-/// panel has its comments in place of the draft.
-struct ReviewEdit {
-    /// The queued message, which stays as it was until the change is saved.
-    queued: String,
-    was: ReviewDraft,
-    /// What was being written before, which comes back afterwards.
-    draft: ReviewDraft,
-}
-
 /// The form that sends the review, which fades out with what it had.
 enum Form {
     Open,
@@ -66,8 +56,6 @@ pub(super) struct Reviews {
     /// These are being sent to a session that was free, the latest last. They are neither drafts nor
     /// sent until it has them. Those that wait are in the queue.
     out: Vec<Outgoing>,
-    /// By pane id.
-    edits: HashMap<String, ReviewEdit>,
     /// As written to the file.
     saved: HashMap<String, ReviewDraft>,
     pub(super) history: Vec<SentReview>,
@@ -137,7 +125,6 @@ impl Reviews {
             scroll: ScrollHandle::new(),
             drafts: HashMap::new(),
             out: Vec::new(),
-            edits: HashMap::new(),
             saved: HashMap::new(),
             history: Vec::new(),
             viewed: HashMap::new(),
@@ -191,35 +178,23 @@ impl Reviews {
 
     /// Something was written for this session and isn't sent.
     pub(super) fn has_unsent(&self, pane: &str) -> bool {
-        !self.written(pane).is_empty() || self.edits.contains_key(pane)
+        !self.written(pane).is_empty()
     }
 
     /// Everything written for a session that it doesn't have, with what is `waiting` for it.
     fn unsent(&self, pane: &str, waiting: &[Queued]) -> ReviewDraft {
         let mut unsent = self.drafts.get(pane).cloned().unwrap_or_default();
-        let edit = self.edits.get(pane);
-        if let Some(edit) = edit {
-            let changed = std::mem::replace(&mut unsent, edit.draft.clone());
-            unsent.put_before(changed);
-        }
-        let others = waiting.iter().rev().filter(|q| edit.is_none_or(|edit| edit.queued != q.id));
         // Notes on pictures go back to the composer.
-        let on_code = others.filter_map(|q| Outgoing::of(q).ok()).filter(|out| out.sent.pictures.is_empty());
+        let on_code = waiting.iter().rev().filter_map(|q| Outgoing::of(q).ok()).filter(|out| out.sent.pictures.is_empty());
         for out in on_code {
             unsent.take_back(out.draft, &out.sent.review.id);
         }
         self.take_back_out(pane, unsent)
     }
 
-    /// What of that isn't in the queue: the draft, and before it what isn't saved yet of a queued
-    /// review that is being changed.
+    /// What of that isn't in the queue.
     fn written(&self, pane: &str) -> ReviewDraft {
-        let mut written = self.drafts.get(pane).cloned().unwrap_or_default();
-        if let Some(edit) = self.edits.get(pane) {
-            let changed = std::mem::replace(&mut written, edit.draft.clone());
-            written.put_before(changed.beyond(&edit.was));
-        }
-        self.take_back_out(pane, written)
+        self.take_back_out(pane, self.drafts.get(pane).cloned().unwrap_or_default())
     }
 
     /// What is on its way counts as not sent, as it may never arrive.
@@ -230,12 +205,16 @@ impl Reviews {
         draft
     }
 
+    fn to_keep(&self) -> HashMap<String, ReviewDraft> {
+        let panes: HashSet<&String> =
+            self.drafts.keys().chain(self.out.iter().map(|out| &out.sent.pane)).collect();
+        let drafts = panes.into_iter().map(|pane| (pane.clone(), self.written(pane)));
+        drafts.filter(|(_, draft)| !draft.is_empty()).collect()
+    }
+
     /// Writes the drafts down if they changed.
     pub(super) fn persist(&mut self) {
-        let panes = self.drafts.keys().chain(self.edits.keys());
-        let panes: HashSet<&String> = panes.chain(self.out.iter().map(|out| &out.sent.pane)).collect();
-        let drafts = panes.into_iter().map(|pane| (pane.clone(), self.written(pane)));
-        let drafts: HashMap<_, _> = drafts.filter(|(_, draft)| !draft.is_empty()).collect();
+        let drafts = self.to_keep();
         // Tried again soon if it fails, which is logged where it is written.
         if drafts != self.saved && save_state(REVIEW_DRAFTS_FILE, &drafts).is_ok() {
             self.saved = drafts;
@@ -245,7 +224,6 @@ impl Reviews {
     /// The session ended by itself. What is `waiting` for it becomes part of the draft.
     pub(super) fn put_away(&mut self, pane: &str, waiting: &[Queued]) {
         let unsent = self.unsent(pane, waiting);
-        self.edits.remove(pane);
         self.out.retain(|out| out.sent.pane != pane);
         self.drafts.insert(pane.to_string(), unsent);
         if self.viewed.remove(pane).is_some() {
@@ -253,22 +231,9 @@ impl Reviews {
         }
     }
 
-    /// The queued message of this session whose review is being changed.
-    pub(super) fn edited(&self, pane: &str) -> Option<&str> {
-        self.edits.get(pane).map(|edit| edit.queued.as_str())
-    }
-
     fn take_out(&mut self, review: &str) -> Option<Outgoing> {
         let at = self.out.iter().position(|out| out.sent.review.id == review)?;
         Some(self.out.remove(at))
-    }
-
-    /// The draft that what comes back belongs to: not to a queued review that is being changed.
-    fn own_draft(&mut self, pane: &str) -> &mut ReviewDraft {
-        match self.edits.get_mut(pane) {
-            Some(edit) => &mut edit.draft,
-            None => self.drafts.entry(pane.to_string()).or_default(),
-        }
     }
 
     /// The draft that is shown.
@@ -382,7 +347,6 @@ impl KarasApp {
             }),
             trouble: reviews.trouble.as_deref(),
             is_sending: reviews.preparing.is_some(),
-            is_queued: self.edited_review().is_some(),
             asks_to_delete: reviews.asks_to_delete,
             viewed: self.active_pane_id.as_ref().and_then(|pane| reviews.viewed.get(pane)),
             history,
@@ -458,9 +422,6 @@ impl KarasApp {
                 self.focus_review_field(Field::Opinion, window, cx);
             }
             ReviewAct::Submit => self.submit_review(cx),
-            ReviewAct::CancelEdit => {
-                self.leave_review_edit(cx);
-            }
             ReviewAct::DeleteSent(_) if !self.reviews.asks_to_delete => {
                 self.reviews.asks_to_delete = true;
             }
@@ -579,7 +540,6 @@ impl KarasApp {
         let closed = ClosedForm {
             opinion: (opinion.clone(), opinion.read(cx).focus_handle(cx)),
             draft: had,
-            is_queued: self.edited_review().is_some(),
             trouble: self.reviews.trouble.clone(),
         };
         self.reviews.form = Some(Form::Leaving(closed, end));
@@ -751,25 +711,13 @@ impl KarasApp {
 
     // ---- Sending ----
 
-    /// The queued review of the open session that is being changed.
-    pub(super) fn edited_review(&self) -> Option<&str> {
-        self.reviews.edited(self.active_pane_id.as_ref()?)
-    }
-
-    /// Sends all comments of the open session as one message, or saves the queued review that is
-    /// being changed.
+    /// Sends all comments of the open session as one message.
     pub(super) fn submit_review(&mut self, cx: &mut Context<Self>) {
-        self.submit_review_then(false, cx);
-    }
-
-    /// `sends`: a queued review goes at once, before its turn.
-    pub(super) fn submit_review_then(&mut self, sends: bool, cx: &mut Context<Self>) {
         let Some(pane) = self.active_pane().cloned().filter(|_| self.can_review()) else { return };
         if self.reviews.preparing.is_some() {
             return;
         }
         self.settle_comment(cx);
-        let edited = self.edited_review().map(str::to_string);
         if !self.reviews.draft().is_some_and(ReviewDraft::can_go) {
             let empty = tr(
                 self.lang,
@@ -782,7 +730,7 @@ impl KarasApp {
         let comments = self.reviews.draft().into_iter().flat_map(|draft| &draft.comments);
         // The agent may have gone on with the code since it was last looked at.
         let paths: HashSet<_> = comments.map(|c| c.path.clone()).collect();
-        if edited.is_none() && self.review_must_wait(&pane, cx) {
+        if self.review_must_wait(&pane, cx) {
             return;
         }
         self.reviews.trouble = None;
@@ -796,11 +744,8 @@ impl KarasApp {
             let now = cx.background_executor().spawn(async move { read() }).await;
             let _ = this.update(cx, |app, cx| {
                 app.reviews.preparing = None;
-                // Editing may have been cancelled meanwhile, and then this is another draft.
-                let is_same = app.active_pane_id.as_ref() == Some(&pane.id)
-                    && app.edited_review() == edited.as_deref();
-                if is_same && app.send_review(&now, cx) && sends && let Some(queued) = edited {
-                    app.send_queued_now(&queued, cx);
+                if app.active_pane_id.as_ref() == Some(&pane.id) {
+                    app.send_review(&now, cx);
                 }
                 cx.notify();
             });
@@ -835,16 +780,14 @@ impl KarasApp {
         });
     }
 
-    /// Whether it went on its way, or to its place in the queue.
-    fn send_review(&mut self, now: &HashMap<PathBuf, Vec<CodeRow>>, cx: &mut Context<Self>) -> bool {
+    fn send_review(&mut self, now: &HashMap<PathBuf, Vec<CodeRow>>, cx: &mut Context<Self>) {
         // It ended or asks something by now.
-        let Some(pane) = self.active_pane().filter(|_| self.can_review()).cloned() else { return false };
-        let is_queued = self.edited_review().is_some();
-        if !is_queued && self.review_must_wait(&pane, cx) {
-            return false;
+        let Some(pane) = self.active_pane().filter(|_| self.can_review()).cloned() else { return };
+        if self.review_must_wait(&pane, cx) {
+            return;
         }
         let Some(mut draft) = self.reviews.draft().filter(|draft| draft.can_go()).cloned() else {
-            return false;
+            return;
         };
         // What was begun meanwhile isn't part of it.
         let open = draft.open.take().map(|open| OpenComment { is_new: true, ..open });
@@ -870,39 +813,26 @@ impl KarasApp {
             follows: None,
         };
         let out = Outgoing { draft, sent };
-        let waits = is_queued || self.has_to_wait(&pane);
-        if waits {
-            let edited = self.edited_review().map(str::to_string);
-            let put = out.queued(edited, self.lang).and_then(|message| match is_queued {
-                true => self.outbox.save(&pane.address, Editor::Window, message),
-                false => self.outbox.post(&pane.address, message),
-            });
-            if let Err(err) = put {
-                // It is in the panel still.
-                let failed = tr(self.lang, "The review isn't submitted", "评审没有提交");
-                self.show_error(self.about_open(), failed, &err, cx);
-                return false;
-            }
+        let waits = self.has_to_wait(&pane);
+        if waits
+            && let Err(err) = out.queued(self.lang).and_then(|message| self.outbox.post(&pane.address, message))
+        {
+            // It is in the panel still.
+            let failed = tr(self.lang, "The review isn't submitted", "评审没有提交");
+            return self.show_error(self.about_open(), failed, &err, cx);
         }
         self.close_review_form_with(out.draft.clone(), cx);
-        let mut next = self.reviews.edits.remove(&pane.id).map(|edit| edit.draft).unwrap_or_default();
-        if open.is_some() {
-            next.put_before(ReviewDraft { open, ..ReviewDraft::default() });
-        }
-        self.show_other_draft(&pane.id, next, cx);
-        if !is_queued {
-            self.scroll_chat_to_bottom();
-        }
+        self.show_other_draft(&pane.id, ReviewDraft { open, ..ReviewDraft::default() }, cx);
+        self.scroll_chat_to_bottom();
         if !waits {
             let message = out.sent.review.message();
             self.reviews.out.push(out);
             self.send_message(&pane.address, message, Vec::new(), Origin::Review, cx);
         }
-        true
     }
 
-    /// Has the panel show `next` in place of the draft of this session, which it gives back.
-    fn show_other_draft(&mut self, pane_id: &str, next: ReviewDraft, cx: &mut Context<Self>) -> ReviewDraft {
+    /// Has the panel show `next` in place of the draft of this session.
+    fn show_other_draft(&mut self, pane_id: &str, next: ReviewDraft, cx: &mut Context<Self>) {
         let was = std::mem::take(self.reviews.drafts.entry(pane_id.to_string()).or_default());
         let is_shown = self.reviews.shown_for.as_deref() == Some(pane_id);
         if is_shown {
@@ -926,7 +856,6 @@ impl KarasApp {
             self.reviews.trouble = None;
             self.fill_review_fields(cx);
         }
-        was
     }
 
     /// The session has the review that this message is.
@@ -958,91 +887,72 @@ impl KarasApp {
     pub(super) fn review_came_back(&mut self, message: &str, cx: &mut Context<Self>) {
         let Some(review) = Review::read(message) else { return };
         let Some(out) = self.reviews.take_out(&review.id) else { return };
-        let pane_id = out.sent.pane;
-        let is_shown = self.reviews.shown_for.as_ref() == Some(&pane_id)
-            && !self.reviews.edits.contains_key(&pane_id);
-        if is_shown {
-            for comment in &out.draft.comments {
-                self.reviews.gone.retain(|(gone, _)| gone.id != comment.id);
-                self.reviews.turn(said_key(&comment.id), true);
-            }
-        }
-        self.reviews.own_draft(&pane_id).take_back(out.draft, &review.id);
-        if is_shown {
+        if self.take_review_back(out, cx) {
             let failed = tr(
                 self.lang,
                 "Not sent. Your comments are still here, submit them again.",
                 "没有发出去。评论都还在，可以再次提交。",
             );
             self.reviews.trouble = Some(failed.to_string());
-            self.fill_review_fields(cx);
         }
         cx.notify();
     }
 
-    /// Takes a queued review of the open session into the panel to change it. `false` if it is
-    /// another message.
+    /// Puts the comments of a review before those written since. Whether the panel has them.
+    fn take_review_back(&mut self, out: Outgoing, cx: &mut Context<Self>) -> bool {
+        let pane_id = out.sent.pane;
+        let is_shown = self.reviews.shown_for.as_ref() == Some(&pane_id);
+        if is_shown {
+            for comment in &out.draft.comments {
+                self.reviews.gone.retain(|(gone, _)| gone.id != comment.id);
+                self.reviews.turn(said_key(&comment.id), true);
+            }
+        }
+        self.reviews.drafts.entry(pane_id).or_default().take_back(out.draft, &out.sent.review.id);
+        if is_shown {
+            self.reviews.asks_to_discard = false;
+            self.fill_review_fields(cx);
+        }
+        is_shown
+    }
+
+    /// Takes a queued review of the open session back into the panel. `false` if it is another
+    /// message.
     pub(super) fn edit_queued_review(&mut self, queued: &str, cx: &mut Context<Self>) -> bool {
         let is_it = |q: &Queued| q.id == queued && ComposerDraft::of(q).is_none();
         if !self.queue_view().waiting.iter().any(is_it) {
             return false;
         }
         let Some(pane_id) = self.active_pane_id.clone() else { return true };
-        if self.edited_review().is_some_and(|edited| edited != queued) {
-            let first = tr(
-                self.lang,
-                "Save or cancel the queued review you are editing first",
-                "请先保存或取消正在编辑的评审",
-            );
-            self.flash_banner(first.to_string(), cx);
-        } else if self.edited_review().is_none() {
-            let address = address_in(&pane_id);
-            // It may just have been sent.
-            let taken = self.outbox.edit(address, queued, Editor::Window).and_then(|q| Outgoing::of(&q));
-            let out = match taken {
-                Ok(out) => out,
-                Err(err) => {
-                    self.outbox.leave(address, queued, Editor::Window);
-                    let failed = tr(self.lang, "It can't be edited now", "现在不能编辑这条消息");
-                    self.show_error(self.about_open(), failed, &err, cx);
-                    return true;
-                }
-            };
-            let mut changed = ReviewDraft::default();
-            changed.take_back(out.draft.clone(), &out.sent.review.id);
-            let draft = self.show_other_draft(&pane_id, changed, cx);
-            let edit = ReviewEdit { queued: queued.to_string(), was: out.draft, draft };
-            self.reviews.edits.insert(pane_id, edit);
+        let mut drafts = self.reviews.to_keep();
+        let keep = |queued: &Queued| {
+            let out = Outgoing::of(queued)?;
+            drafts.entry(pane_id.clone()).or_default().take_back(out.draft, &out.sent.review.id);
+            save_state(REVIEW_DRAFTS_FILE, &drafts)
+        };
+        // It may just have been sent.
+        let taken = self.outbox.take_out(address_in(&pane_id), queued, keep);
+        match taken.and_then(|queued| Outgoing::of(&queued)) {
+            Ok(out) => {
+                self.reviews.saved = drafts;
+                self.reviews.trouble = None;
+                self.take_review_back(out, cx);
+                self.show_changes(cx);
+            }
+            Err(err) => {
+                let failed = tr(self.lang, "It can't be edited now", "现在不能编辑这条消息");
+                self.show_error(self.about_open(), failed, &err, cx);
+            }
         }
-        self.show_changes(cx);
         cx.notify();
         true
-    }
-
-    /// Leaves the queued review as it was, and shows what was being written before.
-    pub(super) fn leave_review_edit(&mut self, cx: &mut Context<Self>) {
-        let Some(pane_id) = self.active_pane_id.clone() else { return };
-        if let Some(queued) = self.reviews.edited(&pane_id) {
-            self.outbox.leave(address_in(&pane_id), queued, Editor::Window);
-            self.drop_review_edit(&pane_id, cx);
-        }
-    }
-
-    /// Drops what became of a queued review of `pane_id`, and shows what was being written before.
-    pub(super) fn drop_review_edit(&mut self, pane_id: &str, cx: &mut Context<Self>) {
-        if let Some(edit) = self.reviews.edits.remove(pane_id) {
-            self.show_other_draft(pane_id, edit.draft, cx);
-            cx.notify();
-        }
     }
 
     /// Sending may seem to fail although the session got it. What its transcript has isn't sent again.
     pub(super) fn note_reviews_read(&mut self, cx: &mut Context<Self>) {
         let Some(pane_id) = self.feed.pane_id.clone() else { return };
-        let edit = self.reviews.edits.get(&pane_id).map(|edit| &edit.draft);
-        let mut drafts = self.reviews.drafts.get(&pane_id).into_iter().chain(edit);
-        let came_back = drafts
-            .any(|d| d.went_with.is_some() || d.comments.iter().any(|c| c.went_with.is_some()));
+        let came_back = self.reviews.drafts.get(&pane_id)
+            .is_some_and(|d| d.went_with.is_some() || d.comments.iter().any(|c| c.went_with.is_some()));
         let mut waiting = self.outbox.view(address_in(&pane_id)).waiting;
         waiting.retain(|q| q.extra.is_some());
         if !came_back && waiting.is_empty() {
@@ -1061,15 +971,8 @@ impl KarasApp {
             for waits in waits {
                 let Some(message) = self.outbox.take_back(address_in(&pane_id), &waits.id) else { continue };
                 self.keep_queued_review(&message);
-                if self.reviews.edited(&pane_id) == Some(&message.id) {
-                    // What was changed about it is still to be said.
-                    let edit = self.reviews.edits.remove(&pane_id);
-                    let mut draft = edit.map(|edit| edit.draft).unwrap_or_default();
-                    draft.put_before(self.reviews.drafts.remove(&pane_id).unwrap_or_default());
-                    self.reviews.drafts.insert(pane_id.clone(), draft);
-                }
             }
-            let draft = self.reviews.own_draft(&pane_id);
+            let draft = self.reviews.drafts.entry(pane_id.clone()).or_default();
             let there = |c: &&DraftComment| c.went_with.as_deref() == Some(&review.id);
             let places = draft.comments.iter().filter(there);
             let places: Vec<_> = places.map(|c| (c.path.clone(), c.anchor.clone())).collect();

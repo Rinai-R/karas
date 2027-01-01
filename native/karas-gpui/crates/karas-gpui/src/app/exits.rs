@@ -22,11 +22,15 @@ use crate::notice_bar::Notice;
 use crate::picture_viewer::PictureViewer;
 use crate::sidebar::PaneMenu;
 use crate::trigger_list::Row;
+use crate::workspace_bar::Opener;
 
 #[derive(Default)]
 pub struct Exits {
     pub search: Exit,
     pub pane_menu: Exit<PaneMenu>,
+    /// The picked workspace in the header, and the menu of all.
+    pub space_name: Exit,
+    pub space_menu: Exit<Opener>,
     /// The rows of all bots, and those below each.
     pub bots: Exit,
     pub bot_rows: HashMap<String, Exit>,
@@ -101,6 +105,10 @@ impl KarasApp {
         let mut exits = std::mem::take(&mut self.exits);
         exits.search.follow(self.search_open.then_some(()), FOLD, cx);
         exits.pane_menu.follow(self.pane_menu(), LEAVE, cx);
+        self.settle_space_menu();
+        let is_past = self.spaces.places.is_past.get();
+        exits.space_name.follow(is_past.then_some(()), LEAVE, cx);
+        exits.space_menu.follow(self.spaces.open, LEAVE, cx);
         exits.bots.follow((!self.bots_collapsed).then_some(()), LEAVE, cx);
         follow_each(&mut exits.bot_rows, &self.expanded_bots, LEAVE, cx);
         exits.config_error.follow(self.external_cfg_error.clone(), LEAVE, cx);

@@ -142,17 +142,20 @@ impl KarasWorkspace {
     }
 }
 
+/// The workspace defined for `folder`.
+pub(crate) fn workspace_at<'a>(defined: &'a [KarasWorkspace], folder: &str) -> Option<&'a KarasWorkspace> {
+    let bare = |folder: &'a str| folder.trim_end_matches('/');
+    let folder = folder.trim_end_matches('/');
+    defined.iter().find(|w| !w.name.is_empty() && !w.path.is_empty() && bare(&w.path) == folder)
+}
+
 /// Puts every session in its workspace: the one its terminal is labelled with, else the one
 /// defined for its folder, else where herdr has it. Defined ones come first, in their order.
 pub fn arrange_workspaces(snapshot: &mut HerdrSnapshot, defined: &[KarasWorkspace]) {
-    let bare = |folder: &str| folder.trim_end_matches('/').to_string();
     for pane in &mut snapshot.panes {
         if !pane.workspace_tag.is_empty() {
             pane.workspace_label = pane.workspace_tag.clone();
-        } else if let Some(own) = defined
-            .iter()
-            .find(|w| !w.name.is_empty() && !w.path.is_empty() && bare(&w.path) == bare(&pane.cwd))
-        {
+        } else if let Some(own) = workspace_at(defined, &pane.cwd) {
             pane.workspace_label = own.name.clone();
         }
     }

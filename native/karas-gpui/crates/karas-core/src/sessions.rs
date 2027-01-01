@@ -7,8 +7,8 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use crate::herdr::{HerdrPane, HerdrSnapshot};
-use crate::workspace::{KarasWorkspace, arrange_workspaces};
+use crate::herdr::{HerdrPane, HerdrSnapshot, derive_workspace_label};
+use crate::workspace::{KarasWorkspace, arrange_workspaces, workspace_at};
 
 /// What can be changed about a session from here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +69,22 @@ impl Sessions {
     /// What there is to show. Side chats are not in it.
     pub fn snapshot(&self) -> &HerdrSnapshot {
         &self.shown
+    }
+
+    /// The workspace of what has no terminal: the one it was put in by `tag`, or else the one a
+    /// session in `folder` is in. Empty if there is neither.
+    pub fn workspace_of(&self, tag: &str, folder: &str) -> String {
+        if !tag.is_empty() || folder.is_empty() {
+            return tag.to_string();
+        }
+        if let Some(own) = workspace_at(&self.workspaces, folder) {
+            return own.name.clone();
+        }
+        let is_there = |pane: &&HerdrPane| pane.workspace_tag.is_empty() && pane.local_folder() == Some(folder);
+        match self.shown.panes.iter().find(is_there) {
+            Some(pane) => pane.workspace_label.clone(),
+            None => derive_workspace_label("", folder, dirs::home_dir().as_deref()),
+        }
     }
 
     /// The side chat last opened beside the session at `main`.

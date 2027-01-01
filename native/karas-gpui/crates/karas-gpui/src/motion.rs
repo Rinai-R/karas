@@ -1,6 +1,7 @@
 //! Reusable 120fps GPUI 0.3 motion primitives matching Alma's HDS & HDC spring/easing physics.
 
 use std::cell::Cell;
+use std::f32::consts::TAU;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,7 +10,7 @@ use gpui::{
     Animation, AnimationExt, AnyElement, AnyView, App, Bounds, ContentMask, Context, CursorStyle,
     Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
     LayoutId, Pixels, Render, RenderOnce, ScrollHandle, SharedString, SpringAnimation, SpringConfig,
-    Styled, Task, Transformation, Window, canvas, div, percentage, prelude::*, px, relative, svg,
+    Styled, Task, Transformation, Window, canvas, div, prelude::*, px, radians, relative, svg,
 };
 
 use crate::fade::set_fade;
@@ -21,6 +22,9 @@ pub const HDS_SPRING: SpringConfig = SpringConfig::new(280.0, 33.4, 1.0);
 
 /// Snappy ~240ms critically damped spring matching Alma's `artTabSpring` / `hdcSegments` thumb glide.
 pub const TAB_SPRING: SpringConfig = SpringConfig::new(420.0, 41.0, 1.0);
+
+/// For what answers the mouse, such as a color: about 150ms.
+pub const QUICK_SPRING: SpringConfig = SpringConfig::new(1500.0, 77.5, 1.0);
 
 /// What comes up over other things, and what goes: out is a bit faster than in.
 const COME_SPRING: SpringConfig = SpringConfig::new(700.0, 52.9, 1.0);
@@ -49,7 +53,8 @@ pub fn rotating_chevron(
             SpringAnimation::new(TAB_SPRING)
                 .to(target)
                 .with_epsilon(0.002),
-            |el, turns| el.with_transformation(Transformation::rotate(percentage(turns))),
+            // The spring goes a little past its ends, which `percentage` refuses.
+            |el, turns| el.with_transformation(Transformation::rotate(radians(turns * TAU))),
         )
         .into_any_element()
 }

@@ -91,7 +91,6 @@ impl KarasApp {
             && !self.in_composer(cx).is_empty();
         let written = in_composer
             || self.composer_mem.draft_pane_ids().contains(id)
-            || self.queue_edits.contains_key(id)
             || self.notes.is_leaving(id)
             || self.reviews.has_unsent(id)
             || self.side_quotes.contains_key(id)
@@ -290,10 +289,9 @@ impl KarasApp {
 
     // ---- What is archived ----
 
-    /// How many there are of each bot.
-    pub(super) fn archived_counts(&self) -> HashMap<String, usize> {
-        let live = &self.sessions.snapshot().panes;
-        let of = |bot: &String| self.workspace.archived_of(bot, live).len();
+    /// How many there are of each bot, in the workspace `picked` or in all.
+    pub(super) fn archived_counts(&self, picked: Option<&str>) -> HashMap<String, usize> {
+        let of = |bot: &str| self.archived_in(picked, bot).len();
         let bots = self.workspace.bots.iter().map(|bot| (bot.id.clone(), of(&bot.id)));
         bots.filter(|(_, count)| *count > 0).collect()
     }
@@ -306,7 +304,6 @@ impl KarasApp {
 
     pub(super) fn archived_items(&self, bot: &str) -> Vec<PaletteItem> {
         let now = chrono::Utc::now().timestamp_millis();
-        let live = &self.sessions.snapshot().panes;
         let item = |session: &KarasProfileSession| {
             let kept = session.kept()?;
             let about = match kept.domain.as_str() {
@@ -324,7 +321,7 @@ impl KarasApp {
                 action: PaletteAction::OpenArchived(session.id.clone()),
             })
         };
-        self.workspace.archived_of(bot, live).into_iter().filter_map(item).collect()
+        self.archived_in(self.selected_workspace(), bot).into_iter().filter_map(item).collect()
     }
 
     /// Shows the conversation of an archived session. Nothing is started.
@@ -450,7 +447,7 @@ impl KarasApp {
                 }
                 app.sessions_changed(cx);
                 if !told.notes.is_empty() {
-                    app.send_notes(&id, told, None, cx);
+                    app.send_notes(&id, told, cx);
                 } else if !told.is_empty() {
                     app.send_message(&address, told.text, told.attachments, Origin::Composer, cx);
                 }

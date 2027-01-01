@@ -144,12 +144,8 @@ impl KarasApp {
         .detach();
     }
 
-    /// Sends what is in the composer, or saves it if it is a queued message that is being changed.
+    /// Sends what is in the composer.
     pub(super) fn send_composer(&mut self, cx: &mut Context<Self>) {
-        if self.edited().is_some() {
-            self.save_edit(cx);
-            return;
-        }
         let text = self.composer_input.read(cx).text().trim().to_string();
         // A command is for the agent's program, which takes no notes with it.
         let is_command = text.starts_with(['/', '!']);
@@ -190,7 +186,7 @@ impl KarasApp {
             return self.wake(pane.away, draft, cx);
         }
         if !draft.notes.is_empty() {
-            return self.send_notes(&pane.id, draft, None, cx);
+            return self.send_notes(&pane.id, draft, cx);
         }
         let ComposerDraft { text, attachments, .. } = draft;
         if self.has_to_wait(&pane) {
@@ -293,11 +289,6 @@ impl KarasApp {
                 self.keep_queued_review(&message);
                 self.outbox.note_arrival(&address, &message.id);
             }
-            Event::Closed { address } => {
-                let pane_id = format!("hc:{address}");
-                self.drop_edit(&pane_id, cx);
-                self.drop_review_edit(&pane_id, cx);
-            }
             Event::Back { address, err, unsure } => {
                 self.sent.remove(&format!("hc:{address}"));
                 let failed = if unsure {
@@ -360,11 +351,7 @@ impl KarasApp {
 
     /// Puts it before what was written since for the same session or bot.
     pub(super) fn put_back_draft(&mut self, key: &str, mut draft: ComposerDraft, cx: &mut Context<Self>) {
-        if let Some(edit) = self.queue_edits.get_mut(key) {
-            // The composer has a queued message now, which this is no part of.
-            draft.append_draft(std::mem::take(&mut edit.draft));
-            edit.draft = draft;
-        } else if self.composer_key().as_deref() == Some(key) {
+        if self.composer_key().as_deref() == Some(key) {
             draft.append_draft(self.take_composer(cx));
             self.fill_composer(draft, cx);
         } else {
@@ -390,29 +377,12 @@ impl KarasApp {
             let failed = tr(self.lang, "It can't be removed", "没有删除");
             self.show_error(self.about_open(), failed, &err, cx);
         }
-        // Not sooner, or it could still go.
-        if self.edited() == Some(id) {
-            self.leave_edit(cx);
-        }
-        if self.edited_review() == Some(id) {
-            self.leave_review_edit(cx);
-        }
         cx.notify();
     }
 
-    /// Sends a queued message before its turn, as it is in the composer if it is being changed.
+    /// Sends a queued message before its turn.
     pub(super) fn send_queued_now(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(pane) = self.active_pane().cloned() else { return };
-        if self.notes.is_leaving(id) {
-            return;
-        }
-        let is_edited = self.edited() == Some(id);
-        if is_edited && !self.save_edit_then(true, cx) || self.notes.is_leaving(id) {
-            return;
-        }
-        if self.edited_review() == Some(id) {
-            return self.submit_review_then(true, cx);
-        }
         if let Err(err) = self.outbox.send_now(&pane.address, id, Editor::Window) {
             let failed = tr(self.lang, "It still waits", "这条仍在排队");
             self.show_error(About::Sending(pane.id), failed, &err, cx);

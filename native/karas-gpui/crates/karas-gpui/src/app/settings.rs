@@ -20,6 +20,7 @@ use crate::motion::{REVEAL_CLOSE, come_and_go};
 use crate::settings_modal::SettingsPage;
 use crate::side_chat::side_font;
 use crate::theme::KarasTheme;
+use crate::trigger_icon;
 
 impl KarasApp {
     pub(super) fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
@@ -90,6 +91,7 @@ impl KarasApp {
             (&self.reviews.opinion_input, tr(lang, "Leave a comment on the whole", "写下总体意见（可不写）")),
             (&self.search_input, tr(lang, "Filter chats…", "筛选会话…")),
             (&self.model_search_input, tr(lang, "Search models…", "搜索模型…")),
+            (&self.spaces.input, tr(lang, "Filter workspaces…", "筛选工作区…")),
             (&self.font_search_input, tr(lang, "Search fonts…", "搜索字体…")),
             (&self.bot_name_input, tr(lang, "Bot name", "机器人名称")),
             (&self.session_name_input, tr(lang, "Named by its agent", "由智能体起名")),
@@ -131,6 +133,7 @@ impl KarasApp {
         self.chat_find_input.update(cx, |i, _| i.apply_theme(&th));
         self.palette_input.update(cx, |i, _| i.apply_theme(&th));
         self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
+        self.spaces.input.update(cx, |i, _| i.apply_theme(&th));
         self.jsonc_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
         self.session_name_input.update(cx, |i, _| i.apply_theme(&th));
@@ -162,6 +165,7 @@ impl KarasApp {
                     if !self.last_valid_cfg_raw.is_empty() && self.last_valid_cfg_raw != raw {
                         record_version(&self.last_valid_cfg_raw);
                     }
+                    trigger_icon::forget(cfg.triggers.iter().filter_map(|trigger| trigger.icon.as_deref()));
                     self.cfg = cfg;
                     self.cfg_raw = raw.clone();
                     self.last_valid_cfg_raw = raw.clone();

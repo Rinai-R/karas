@@ -40,7 +40,7 @@ pub(super) struct TopicsState {
     /// Something changed since the last read began, or that read failed.
     stale: bool,
     /// The list was read once. What was there before isn't news.
-    loaded: bool,
+    pub(super) loaded: bool,
 }
 
 impl TopicsState {
@@ -214,6 +214,7 @@ impl KarasApp {
             self.recompute_partition();
             cx.notify();
         }
+        self.forget_gone_workspace();
     }
 
     /// Puts what is written for the open topic away and shows sessions again.
@@ -250,8 +251,9 @@ impl KarasApp {
             if let Some(leader) = topic.and_then(Topic::leader) {
                 self.expanded_bots.insert(leader.bot.clone());
             }
-            self.topics.open = Some(id);
+            self.topics.open = Some(id.clone());
         }
+        self.follow_topic_to_workspace(&id, cx);
         self.model_menu_open = false;
         self.effort_menu_open = false;
         clear_selection();

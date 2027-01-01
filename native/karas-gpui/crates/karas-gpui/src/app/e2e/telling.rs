@@ -368,3 +368,73 @@ fn a_stop_without_an_answer_isnt_called_failed_and_one_that_works_takes_it_back(
         assert_eq!(t.core.calls("terminal.interrupt").len(), 2);
     });
 }
+
+#[test]
+fn a_link_of_an_agent_shows_what_could_run_and_opens_the_rest() {
+    let said = |core: &FakeCore| {
+        let address = core.add_session("omp", "work");
+        let links = [
+            ("the script", "run"),
+            ("with a line", "run:3"),
+            ("with an anchor", "run#L3"),
+            ("by its address", "file://HOME/work/run"),
+            ("by another name", "notes.txt"),
+            ("without permission", "a.command"),
+            ("an app", "b.app"),
+            ("python", "bake.py:2"),
+            ("a shell script", "bake.sh"),
+            ("words", "words.txt"),
+            ("words by address", "file://HOME/work/words.txt#L2"),
+            ("sources", "src"),
+            ("a page", "https://a.dev/run.command"),
+            ("a letter", "mailto:bea@a.dev"),
+        ];
+        let home = core.terminal(&address)["cwd"].as_str().unwrap().trim_end_matches("/work").to_string();
+        let lines = links.map(|(words, to)| format!("[{words}]({})", to.replace("HOME", &home)));
+        core.reply(&address, &format!("[an image](setup.dmg)\n\n{}", lines.join("\n\n")));
+    };
+    e2e(said, |t| {
+        let work = t.home.join("work");
+        for (name, mode) in [("run", 0o755), ("a.command", 0o644), ("words.txt", 0o644), ("setup.dmg", 0o644), ("bake.py", 0o644), ("bake.sh", 0o755)] {
+            std::fs::write(work.join(name), "1\n2\n3\n").unwrap();
+            std::fs::set_permissions(work.join(name), std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        std::os::unix::fs::symlink(work.join("run"), work.join("notes.txt")).unwrap();
+        for folder in ["b.app", "src"] {
+            std::fs::create_dir(work.join(folder)).unwrap();
+        }
+        let at = |name: &str| work.join(name).to_string_lossy().into_owned();
+        let shown = |name: &str| format!("-R {}", at(name));
+        let edited = |name: &str| format!("-t {}", at(name));
+        t.until_text("a letter");
+        t.run(300);
+        for (words, opened) in [
+            ("the script", shown("run")),
+            ("with a line", shown("run")),
+            ("with an anchor", shown("run")),
+            ("by its address", shown("run")),
+            ("by another name", shown("notes.txt")),
+            ("without permission", shown("a.command")),
+            ("an app", shown("b.app")),
+            ("python", edited("bake.py")),
+            ("a shell script", edited("bake.sh")),
+            // A card, as it is the kind of file that has one.
+            ("an image", shown("setup.dmg")),
+            ("words", at("words.txt")),
+            ("words by address", at("words.txt")),
+            ("sources", at("src")),
+            ("a page", "https://a.dev/run.command".to_string()),
+            ("a letter", "mailto:bea@a.dev".to_string()),
+        ] {
+            let count = t.opened().len();
+            press(t, words);
+            t.until(words, |t| t.opened().len() > count);
+            assert_eq!(t.opened().pop().unwrap(), opened, "{words}");
+        }
+        assert_eq!(t.opened().len(), 15);
+        assert!(!t.sees("notice-error"));
+        open_does(t, "#!/bin/sh\nexit 1\n");
+        press(t, "python");
+        until_said(t, "This file can't be opened: bake.py");
+    });
+}

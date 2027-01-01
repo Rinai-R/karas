@@ -13,7 +13,8 @@ use crate::herdr::{HerdrPane, HerdrSnapshot};
 pub struct UiPrefsState {
     pub pinned_panes: Vec<String>,
     pub muted_panes: HashSet<String>,
-    pub group_by_workspace: bool,
+    /// The workspace the sidebar shows, or nothing if it shows all.
+    pub workspace: String,
     /// The agent last started from the new session picker.
     pub last_agent: String,
     /// The notes on a picture are listed beside it.
@@ -49,7 +50,7 @@ pub fn ui_state_path() -> PathBuf {
     karas_config_dir().join("ui-state.json")
 }
 
-/// Tracks pane pin/mute/grouping preferences, unread badges, and status transitions.
+/// Tracks pane pin/mute/workspace preferences, unread badges, and status transitions.
 #[derive(Debug, Clone)]
 pub struct ActivityTracker {
     path: PathBuf,
@@ -127,12 +128,12 @@ impl ActivityTracker {
         self.save();
     }
 
-    pub fn group_by_workspace(&self) -> bool {
-        self.prefs.group_by_workspace
+    pub fn workspace(&self) -> Option<&str> {
+        Some(self.prefs.workspace.as_str()).filter(|name| !name.is_empty())
     }
 
-    pub fn set_group_by_workspace(&mut self, v: bool) {
-        self.prefs.group_by_workspace = v;
+    pub fn set_workspace(&mut self, name: Option<String>) {
+        self.prefs.workspace = name.unwrap_or_default();
         self.save();
     }
 
@@ -565,18 +566,18 @@ mod tests {
     }
 
     #[test]
-    fn pin_mute_and_grouping_persist_roundtrip() {
+    fn pin_mute_and_workspace_persist_roundtrip() {
         let path = temp_state_path("roundtrip");
         {
             let mut tracker = ActivityTracker::load_from(path.clone());
             assert!(!tracker.is_pinned("p1"));
             assert!(!tracker.is_muted("p2"));
-            assert!(!tracker.group_by_workspace());
+            assert_eq!(tracker.workspace(), None);
 
             tracker.toggle_pin("p1");
             tracker.toggle_pin("p3");
             tracker.toggle_mute("p2");
-            tracker.set_group_by_workspace(true);
+            tracker.set_workspace(Some("shop".into()));
         }
 
         let mut reloaded = ActivityTracker::load_from(path.clone());
@@ -585,18 +586,22 @@ mod tests {
         assert!(!reloaded.is_pinned("p2"));
         assert!(reloaded.is_muted("p2"));
         assert!(!reloaded.is_muted("p1"));
-        assert!(reloaded.group_by_workspace());
+        assert_eq!(reloaded.workspace(), Some("shop"));
 
         // Toggle off and verify persistence again.
         reloaded.toggle_pin("p1");
         reloaded.toggle_mute("p2");
-        reloaded.set_group_by_workspace(false);
+        reloaded.set_workspace(None);
 
         let reloaded_again = ActivityTracker::load_from(path.clone());
         assert!(!reloaded_again.is_pinned("p1"));
         assert!(reloaded_again.is_pinned("p3"));
         assert!(!reloaded_again.is_muted("p2"));
-        assert!(!reloaded_again.group_by_workspace());
+        assert_eq!(reloaded_again.workspace(), None);
+
+        // From when chats could be grouped by their workspace.
+        fs::write(&path, r#"{ "pinnedPanes": ["p1"], "groupByWorkspace": true }"#).unwrap();
+        assert!(ActivityTracker::load_from(path.clone()).is_pinned("p1"));
 
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }

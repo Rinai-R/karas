@@ -45,8 +45,13 @@ fn two_bots(core: &FakeCore) {
 
 /// What a script does. Karas doesn't notice but by the files and the core.
 fn emit(words: &[&str]) -> Result<String, String> {
+    emit_or_code(words).map_err(|(said, _)| said)
+}
+
+/// As [`emit`]. What fails also has the code it exits with.
+fn emit_or_code(words: &[&str]) -> Result<String, (String, i32)> {
     let args: Vec<String> = ["emit"].iter().chain(words).map(|word| word.to_string()).collect();
-    karas_core::triggers::run(&args).map_err(|err| format!("{err:#}"))
+    karas_core::triggers::run(&args).map_err(|err| (format!("{err:#}"), karas_core::triggers::exit_code(&err)))
 }
 
 fn runs(core: &FakeCore) -> Vec<Value> {
@@ -250,6 +255,191 @@ fn a_card_has_only_the_parts_there_is_something_for() {
     });
 }
 
+const OWN_ICONS: [&str; 16] = [
+    "bell", "clock", "calendar", "rocket", "code", "merge", "bug", "mail", "chat", "news", "chart", "server", "package",
+    "shield", "star", "weather",
+];
+
+/// Gives the trigger that `t2` is from an icon.
+fn set_icon(t: &mut E2e, icon: Option<&str>) {
+    set_icon_in(t, "dark", icon);
+}
+
+fn set_icon_in(t: &mut E2e, look: &str, icon: Option<&str>) {
+    let mut trigger = json!({ "name": "新的 issue", "bot": "发布助手", "prompt": "先分类。" });
+    if let Some(icon) = icon {
+        trigger["icon"] = json!(icon);
+    }
+    let settings = json!({ "language": "zh", "appearance": look, "triggers": [trigger] });
+    fs::write(config("settings.jsonc"), settings.to_string()).unwrap();
+    let icon = icon.map(str::to_string);
+    t.until("the settings", |t| t.app(|app, _| app.cfg.triggers.len() == 1 && app.cfg.triggers[0].icon == icon));
+    t.run(300);
+}
+
+fn square(path: PathBuf, size: (u32, u32), color: [u8; 3]) {
+    image::RgbImage::from_pixel(size.0, size.1, image::Rgb(color)).save(path).unwrap();
+}
+
+#[test]
+fn a_card_has_the_icon_its_trigger_has_now() {
+    e2e(woken, |t| {
+        t.click("sb-bot-exp-发布助手");
+        let id = card_in(t, "t2");
+        let icon = format!("trigger-icon-{id}");
+        let parts = ["card", "head", "name", "prompt", "well"].map(|part| format!("trigger-{part}-{id}"));
+        let places = |t: &mut E2e| parts.each_ref().map(|part| t.bounds(part));
+        set_icon(t, None);
+        assert!(!t.sees(&icon));
+        let plain = places(t);
+        assert_eq!(plain[2].left(), plain[3].left() + px(24.0));
+
+        let stands_first = |t: &mut E2e, what: &str| {
+            let (at, now) = (t.bounds(&icon), places(t));
+            assert_eq!((at.left(), at.size.width), (plain[2].left(), px(28.0)), "{what}");
+            assert_eq!(now[2].left(), at.right() + px(12.0), "{what}");
+            // Nothing else moves for it.
+            for part in [0, 1, 3, 4] {
+                assert_eq!(now[part], plain[part], "{what}: {}", parts[part]);
+            }
+            t.picture_of(at)
+        };
+        set_icon(t, Some("rockets"));
+        let ground = t.picture_of(Bounds::new(plain[0].origin + point(px(300.0), px(4.0)), gpui::size(px(4.0), px(4.0))));
+        let ground = *ground.get_pixel(0, 0);
+        for own in OWN_ICONS {
+            set_icon(t, Some(own));
+            let drawn = stands_first(t, own);
+            let count = drawn.pixels().filter(|pixel| pixel.0.iter().zip(ground.0).any(|(a, b)| a.abs_diff(b) > 40)).count();
+            let all = drawn.pixels().count();
+            assert!(count > all / 8 && count < all * 9 / 10, "{own}: {count} of {all}");
+        }
+        set_icon(t, Some("🦀"));
+        let crab = stands_first(t, "an emoji");
+        assert!(crab.pixels().filter(|p| p.0[0] > 180 && p.0[1] < 110).count() > 100);
+
+        // A picture of one's own fills the square: one beside the settings, and a narrow one.
+        square(config("trip.png"), (900, 400), [20, 160, 240]);
+        square(t.home.join("tall.jpg"), (200, 900), [240, 160, 20]);
+        for (picture, channel) in [("trip.png", 2), ("~/tall.jpg", 0)] {
+            set_icon(t, Some(picture));
+            t.until("the picture", |t| {
+                let drawn = stands_first(t, picture);
+                // It is in the middle of two lines, which are higher.
+                let (x, y) = (drawn.width() / 2, drawn.height() / 2);
+                let edges = [(x, y - x + 3), (x, y + x - 3), (3, y), (x * 2 - 3, y)];
+                edges.iter().all(|at| drawn.get_pixel(at.0, at.1).0[channel] > 200)
+            });
+        }
+
+        // What can't be shown leaves no room, and the list in the bot's editor says why.
+        fs::write(config("broken.png"), "no picture").unwrap();
+        for icon in ["rockets", "gone.png", "broken.png"] {
+            set_icon(t, Some(icon));
+            t.run(600);
+            assert_eq!(places(t), plain, "{icon}");
+            assert!(t.app(|app, _| app.external_cfg_error.is_none()));
+            edit_bot(t, "发布助手");
+            t.until("the reason", |t| t.sees("trigger-wrong-新的 issue"));
+            if icon == "gone.png" {
+                t.shot("wrong");
+            }
+            close_editor(t);
+        }
+        // It is read again with the settings.
+        square(config("broken.png"), (60, 60), [20, 160, 240]);
+        set_icon(t, None);
+        set_icon(t, Some("broken.png"));
+        t.until("the mended picture", |t| t.sees(&icon));
+        edit_bot(t, "发布助手");
+        assert!(!t.sees("trigger-wrong-新的 issue"));
+        close_editor(t);
+
+        // A trigger that is gone has none.
+        fs::write(config("settings.jsonc"), r#"{ "language": "zh", "appearance": "dark" }"#).unwrap();
+        t.until("no icon", |t| !t.sees(&icon));
+        assert_eq!(places(t), plain);
+    });
+}
+
+#[test]
+fn a_trigger_can_say_where_its_sessions_start() {
+    e2e(two_bots, |t| {
+        let set = |cwd: &str| {
+            let trigger = json!({ "name": "Deploys", "bot": "Ann", "prompt": "Look.", "cwd": cwd });
+            fs::write(config("settings.jsonc"), json!({ "triggers": [trigger] }).to_string()).unwrap();
+        };
+        let (shop, blog) = (t.home.join("shop"), t.home.join("blog"));
+        fs::create_dir_all(&shop).unwrap();
+        fs::create_dir_all(&blog).unwrap();
+        for (cwd, folder) in [("~/shop", &shop), (blog.to_str().unwrap(), &blog)] {
+            set(cwd);
+            emit(&["Deploys"]).unwrap();
+            assert_eq!(runs(&t.core).last().unwrap()["cwd"], json!(folder));
+        }
+        // So each is in the workspace of its folder.
+        t.until("both workspaces", |t| t.sees("sb-ws-chip-shop") && t.sees("sb-ws-chip-blog"));
+
+        set("~/gone");
+        let gone = format!("not taken: the folder of Deploys is gone: {}", t.home.join("gone").display());
+        assert_eq!(emit_or_code(&["Deploys"]).unwrap_err(), (gone, 1));
+        set("shop");
+        let (why, code) = emit_or_code(&["Deploys"]).unwrap_err();
+        assert!(why.ends_with("triggers[0] \"Deploys\": `cwd` has to begin with / or ~/") && code == 1, "{why}");
+    });
+}
+
+#[test]
+fn pictures_of_the_icons() {
+    e2e(woken, |t| {
+        t.click("sb-bot-exp-发布助手");
+        let desk = t.home.join("desk.png");
+        let color = |x, y| image::Rgb([(x / 9) as u8 + 40, (y / 7) as u8 + 30, 150]);
+        image::RgbImage::from_fn(1440, 900, color).save(&desk).unwrap();
+        let hills = |x: u32, y: u32| {
+            let at = 90.0 + 26.0 * (x as f32 / 22.0).sin();
+            let sun = (x as f32 - 118.0).powi(2) + (y as f32 - 42.0).powi(2) < 420.0;
+            image::Rgb(if sun { [238, 127, 91] } else if y as f32 > at { [46, 104, 88] } else { [246, 217, 184] })
+        };
+        image::RgbImage::from_fn(160, 160, hills).save(config("trip.png")).unwrap();
+        let names = ["部署结果", "新的 issue", "空的", "每日简报"];
+        for look in ["dark", "light", "frosted"] {
+            let triggers = names.iter().zip(["rocket", "bug", "trip.png", "🦀"]);
+            let triggers: Vec<Value> =
+                triggers.map(|(name, icon)| json!({ "name": name, "bot": "发布助手", "prompt": "", "icon": icon })).collect();
+            let mut settings = json!({ "language": "zh", "triggers": triggers });
+            settings["appearance"] = json!(if look == "light" { "light" } else { "dark" });
+            if look == "frosted" {
+                settings["window"] = json!({ "material": "frosted", "opacity": 0.6, "image": { "path": desk } });
+            }
+            fs::write(config("settings.jsonc"), settings.to_string()).unwrap();
+            t.until(look, |t| {
+                t.app(|app, _| app.theme.dark == (look != "light") && app.cfg.window.image.is_some() == (look == "frosted"))
+            });
+            for (session, name) in [("t1", "rocket"), ("t2", "bug"), ("t3", "picture"), ("t4", "emoji")] {
+                card_in(t, session);
+                t.shot(&format!("{look}-{name}"));
+            }
+        }
+        // All that come with Karas, beside each other.
+        let id = card_in(t, "t2");
+        for look in ["dark", "light"] {
+            let mut sheet: Option<image::RgbaImage> = None;
+            for (n, own) in OWN_ICONS.iter().enumerate() {
+                set_icon_in(t, look, Some(own));
+                t.until(look, |t| t.app(|app, _| app.theme.dark == (look == "dark")));
+                let at = t.bounds(&format!("trigger-icon-{id}"));
+                let one = t.picture_of(Bounds::new(at.origin - point(px(8.0), px(4.0)), gpui::size(px(44.0), px(42.0))));
+                let (w, h) = one.dimensions();
+                let sheet = sheet.get_or_insert_with(|| image::RgbaImage::new(w * 8, h * 2));
+                image::imageops::replace(sheet, &one, i64::from(n as u32 % 8 * w), i64::from(n as u32 / 8 * h));
+            }
+            let path = t.shot(&format!("own-{look}"));
+            sheet.unwrap().save(path).unwrap();
+        }
+    });
+}
+
 #[test]
 fn pictures_of_the_card() {
     e2e(woken, |t| {
@@ -356,12 +546,15 @@ fn a_trigger_wakes_its_bot_twelve_times_within_an_hour() {
 
         // One that isn't started doesn't count, one that may be does.
         t.core.fail_next("terminal.run", "no room for another terminal");
-        let refused = emit(&["Deploys", "x"]).unwrap_err();
+        let (refused, code) = emit_or_code(&["Deploys", "x"]).unwrap_err();
         assert!(refused.starts_with("not taken: ") && refused.ends_with("no room for another terminal"), "{refused}");
+        assert_eq!(code, 1);
         assert_eq!(times()["Deploys"].as_array().unwrap().len(), 2);
         t.core.break_at_next("terminal.run");
-        let unsure = emit(&["Deploys", "x"]).unwrap_err();
+        // To try again could wake the bot twice.
+        let (unsure, code) = emit_or_code(&["Deploys", "x"]).unwrap_err();
         assert!(unsure.starts_with("it isn't known whether a session started"), "{unsure}");
+        assert_eq!(code, 1);
         assert_eq!(times()["Deploys"].as_array().unwrap().len(), 3);
 
         // Of two that come for the last place one gets it.
@@ -378,14 +571,20 @@ fn a_trigger_wakes_its_bot_twelve_times_within_an_hour() {
         emit(&["Reviews", "#12"]).unwrap();
         fill(3_600_000);
         assert!(at_once(12).iter().all(Result::is_ok));
-        assert!(emit(&["Deploys", "x"]).is_err());
+        assert_eq!(emit_or_code(&["Deploys", "x"]).unwrap_err().1, 75);
     });
 }
 
 #[test]
 fn a_script_is_told_why_nothing_was_started() {
     e2e(two_bots, |t| {
-        let why = |name: &str| emit(&[name, "x"]).unwrap_err();
+        // None of it gets better by trying again, but for a core that isn't there.
+        let why_and_code = |name: &str| emit_or_code(&[name, "x"]).unwrap_err();
+        let why = |name: &str| {
+            let (why, code) = why_and_code(name);
+            assert_eq!(code, 1, "{why}");
+            why
+        };
         assert_eq!(why("deploys"), "not taken: settings.jsonc has no trigger \"deploys\"");
         let rename = |id: &str, name: &str| {
             update_workspace(|file| {
@@ -419,7 +618,8 @@ fn a_script_is_told_why_nothing_was_started() {
         for gone in [socket, t.home.join("none.sock")] {
             // This process is the test's own.
             unsafe { std::env::set_var("HC_TERMINAL_SOCKET", gone) };
-            assert!(why("Deploys").starts_with("not taken: herdr-core can't be reached: "), "{}", why("Deploys"));
+            let (why, code) = why_and_code("Deploys");
+            assert!(why.starts_with("not taken: herdr-core can't be reached: ") && code == 75, "{code} {why}");
         }
         assert!(runs(&t.core).is_empty() && !config("trigger-times.json").exists());
     });

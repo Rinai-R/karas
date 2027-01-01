@@ -1,6 +1,6 @@
 //! Notes on pictures as a part of the message that is being written, and once it was sent.
 
-use karas_core::outbox::Editor;
+use karas_core::outbox::Queued;
 use karas_core::review::Review;
 use karas_core::transcript::ChatItemKind;
 use serde_json::json;
@@ -370,19 +370,17 @@ fn notes_that_wait_are_changed_in_the_composer() {
         t.until("it to wait", |t| waiting(t).len() == 1);
         t.shot("queued");
         assert!(sent(t).is_empty() && noted(t).is_empty());
-        let files = |t: &mut E2e| waiting(t)[0].attachments.iter().map(|a| a.path.clone()).collect::<Vec<_>>();
-        let before = files(t);
 
-        // Left as it is, nothing about it changes.
+        // With all that goes with it, and before what is written.
         t.type_text("Other");
         t.click("queued-edit-0");
-        t.until("its notes", |t| t.sees("composer-notes-1"));
-        assert_eq!(text(t), "Both, please.");
-        assert!(t.all("att-chip-").is_empty());
-        t.click("queued-cancel-0");
-        assert_eq!((text(t).as_str(), noted(t).len(), files(t)), ("Other", 0, before.clone()));
-
-        t.click("queued-edit-0");
+        assert!(waiting(t).is_empty() && !t.sees("composer-prompt-queue-strip"));
+        assert_eq!(text(t), "Both, please.\n\nOther");
+        assert_eq!(noted(t), [vec!["Too pale", "Why here?"], vec!["Another arrow"]]);
+        assert!(t.all("att-chip-").is_empty(), "its drawn pictures are no files of the user");
+        t.until("its pictures", |t| t.sees("composer-notes-1"));
+        t.run(300);
+        t.shot("taken");
         t.click("composer-notes-1");
         t.bounds("viewer-picture");
         t.run(500);
@@ -390,41 +388,21 @@ fn notes_that_wait_are_changed_in_the_composer() {
         done(t);
         t.click("composer-input");
         t.keys("enter");
-        t.until("it to be drawn again", |t| files(t) != before);
-        assert_eq!(text(t), "Other");
+        t.until("it to wait again", |t| waiting(t).len() == 1);
+        assert!(text(t).is_empty() && noted(t).is_empty());
         let review = Review::read(&waiting(t)[0].text).unwrap();
         assert_eq!(review.pictures[1].notes, ["Another arrow", "Fourth"]);
-        assert_eq!((waiting(t).len(), files(t).len()), (1, 2));
+        assert_eq!(waiting(t)[0].attachments.len(), 2);
 
         // Without its notes it is a message like others.
         t.click("queued-edit-0");
         t.click("composer-notes-remove");
         t.click("composer-input");
         t.keys("enter");
-        t.until("it to be plain", |t| waiting(t)[0].extra.is_none());
-        assert_eq!((waiting(t)[0].text.as_str(), files(t).len()), ("Both, please.", 0));
+        t.until("it to be plain", |t| waiting(t).first().is_some_and(|q| q.extra.is_none()));
+        assert_eq!((waiting(t)[0].text.as_str(), waiting(t)[0].attachments.len()), ("Both, please.\n\nOther", 0));
         is(t, "idle");
-        t.until("it to go", |t| sent(t) == ["Both, please."]);
-    });
-}
-
-#[test]
-fn a_changed_message_with_notes_can_go_at_once() {
-    e2e(two_pictures, |t| {
-        t.open_session("t1");
-        is(t, "working");
-        t.bounds("cmp-stop-btn");
-        t.send("Later.");
-        note(t, 0, &[(0.3, 0.4, "Too pale")]);
-        t.click("composer-input");
-        t.keys("enter");
-        t.until("both to wait", |t| t.app(|app, _| app.queue_view().waiting.len()) == 2);
-        t.click("queued-edit-1");
-        t.type_text("Now.");
-        t.click("queued-send-1");
-        t.until("it to go", |t| sent(t).len() == 1);
-        assert_eq!(Review::read(&sent(t)[0]).unwrap().opinion, "Now.");
-        assert_eq!(t.app(|app, _| app.queue_view().waiting[0].text.clone()), "Later.");
+        t.until("it to go", |t| sent(t) == ["Both, please.\n\nOther"]);
     });
 }
 
@@ -438,16 +416,14 @@ fn notes_that_could_not_be_sent_are_all_still_there() {
         t.keys("enter");
         // It waits in the queue then, and says why.
         t.until("it to be held", |t| t.app(|app, _| app.queue_view().waiting.first().is_some_and(|q| q.why.is_some())));
-        let outbox = t.app(|app, _| app.outbox.clone());
-        let held = outbox.edit("t1", &outbox.view("t1").waiting[0].id, Editor::Window).unwrap();
-        outbox.leave("t1", &held.id, Editor::Window);
+        let held = t.app(|app, _| app.queue_view().waiting.remove(0));
         assert_eq!(Review::read(&held.text).unwrap().pictures.len(), 2);
         t.click("queued-edit-0");
         assert_eq!(noted(t), [vec!["Too pale", "Why here?"], vec!["Another arrow"]]);
         assert_eq!(text(t), "Before Friday.");
 
         // The picture can't be put beside a session on another computer.
-        t.click("queued-cancel-0");
+        t.app(|app, cx| app.fill_composer(Default::default(), cx));
         t.app(|app, _| app.herdr = None);
         note(t, 0, &[(0.5, 0.2, "Offline")]);
         t.click("composer-input");
@@ -595,7 +571,9 @@ fn notes_that_were_sent_are_changed_with_another_message() {
         t.click("composer-input");
         t.type_text("Sorry.");
         t.keys("enter");
-        t.until("it to be saved", |t| Review::read(&waiting(t)[0].text).unwrap().opinion == "Sorry.");
+        // It is a change of the same notes still.
+        let says_sorry = |q: &Queued| Review::read(&q.text).unwrap().opinion == "Sorry.";
+        t.until("it to wait again", |t| waiting(t).first().is_some_and(says_sorry));
         is(t, "idle");
         t.until("the change", |t| cards(t).len() == 2 && t.all("notes-card-").len() == 2);
         let (review, images) = cards(t).remove(1);

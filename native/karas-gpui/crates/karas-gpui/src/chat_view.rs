@@ -53,7 +53,7 @@ use crate::motion::{
 use crate::notice_bar::notice_bar;
 use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images, removed_notes};
 use crate::rich_media::LightboxItem;
-use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
+use crate::review_view::{OnReview, ReviewCard, ReviewText, card_group};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
 use crate::status::{Status, status_mark};
@@ -484,7 +484,6 @@ pub struct ChatBodyCallbacks {
     pub on_send_queued_now: Arc<dyn Fn(String) + 'static>,
     pub on_remove_queued: Arc<dyn Fn(String) + 'static>,
     pub on_edit_queued: Arc<dyn Fn(String) + 'static>,
-    pub on_cancel_edit: Arc<dyn Fn() + 'static>,
     pub on_review: OnReview,
     pub on_resume_queue: Arc<dyn Fn() + 'static>,
     pub on_pick_file_mention: Arc<dyn Fn(String) + 'static>,
@@ -551,10 +550,6 @@ pub struct ChatBodyProps<'a> {
     /// The message whose button says what became of copying it.
     pub copied: Option<(&'a str, Copied)>,
     pub queue: &'a View,
-    /// The queued message that is being changed in the composer.
-    pub edited: Option<&'a str>,
-    /// The queued review that is being changed in the panel.
-    pub edited_review: Option<&'a str>,
     /// What was written for a session that has ended by now.
     pub unsent: Option<ComposerDraft>,
     pub cb: ChatBodyCallbacks,
@@ -727,6 +722,8 @@ const FEED_GAP: f32 = 22.0;
 /// Below the last of them. What the agent is at stands in it, so nothing moves when that comes
 /// and goes.
 const FEED_END: f32 = 36.0;
+/// Above it, for the actions of an answer.
+const LIVE_GAP: f32 = 10.0;
 
 /// The last line of the feed, in the style of a step. Without a `label` the step above says what
 /// goes on, and only the time of the whole turn is left to tell.
@@ -773,7 +770,7 @@ fn render_live_line(
                     .child(clock),
             )
         });
-    // Its end belongs to the actions of the message above.
+    // Its end belongs to the actions of a message of the user's above.
     rise_in(id, 0.0, 180, div().w_full().pr(px(96.0)).flex().child(line))
 }
 
@@ -1165,10 +1162,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             p.cb.on_quote_message.clone(),
                             None,
                             None,
+                            false,
                         );
                         let card = TriggerCard {
                             id: &item.id,
                             event,
+                            icon: p.cfg.triggers.iter().find(|t| event.is_from(t)).and_then(|t| t.icon.as_deref()),
                             came: full_msg_time(&event.at, tr(lang, "Today %H:%M", "今天 %H:%M"), lang),
                             size: chat_font,
                             found: found_fill(find_state, th),
@@ -1215,6 +1214,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             p.cb.on_quote_message.clone(),
                             None,
                             on_change,
+                            false,
                         ))
                         .into_any_element();
                         let found = found_fill(find_state, th);
@@ -1249,23 +1249,28 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         gaps.resize(feed_els.len() + 1, FEED_GAP);
                         feed_els.push(
                             found_frame(
-                                div().relative().group(grp.clone()).w_full().py(px(4.0)),
+                                div().group(grp.clone()).w_full().py(px(4.0)),
                                 find_state,
                                 th,
                             )
-                            .child(render_markdown_message(text, &mctx))
-                            .child(below_message(render_msg_actions(
-                                &item.id,
-                                &item.time,
-                                text,
-                                grp,
-                                p.copied(&item.id),
-                                th,
-                                lang,
-                                p.cb.on_quote_message.clone(),
-                                None,
-                                None,
-                            )))
+                            .child(
+                                div()
+                                    .relative()
+                                    .child(render_markdown_message(text, &mctx))
+                                    .child(below_answer_actions(render_msg_actions(
+                                        &item.id,
+                                        &item.time,
+                                        text,
+                                        grp,
+                                        p.copied(&item.id),
+                                        th,
+                                        lang,
+                                        p.cb.on_quote_message.clone(),
+                                        None,
+                                        None,
+                                        true,
+                                    ))),
+                            )
                             .into_any_element(),
                         );
                     }
@@ -1820,17 +1825,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
     let queue_strip = render_prompt_queue_strip(
         p.queue,
-        p.edited,
-        p.edited_review,
         th,
         lang,
         p.cb.on_send_queued_now.clone(),
         p.cb.on_edit_queued.clone(),
-        p.cb.on_cancel_edit.clone(),
-        {
-            let on = p.cb.on_review.clone();
-            Arc::new(move || on(ReviewAct::CancelEdit))
-        },
         p.cb.on_remove_queued.clone(),
         p.cb.on_resume_queue.clone(),
     );
@@ -1907,10 +1905,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         );
         (dot_col, label)
     });
-    let edits = p.edited.is_some();
-    let card_border = if edits {
-        with_alpha(th.primary, 0.55)
-    } else if p.composer_focused {
+    let card_border = if p.composer_focused {
         with_alpha(th.fg, if th.dark { 0.24 } else { 0.28 })
     } else {
         with_alpha(th.border, 0.88)
@@ -2160,9 +2155,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                         .active(|s| s.opacity(0.68))
                                                 })
                                                 .tooltip(tooltip_view(
-                                                    if edits {
-                                                        tr(lang, "Save to queue", "保存到队列")
-                                                    } else if is_working {
+                                                    if is_working {
                                                         tr(lang, "Queue message", "排队发送")
                                                     } else {
                                                         tr(lang, "Send message", "发送消息")
@@ -2172,11 +2165,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 ))
                                                 .on_click(move |_, _, _| on_send())
                                                 .child(svg_icon(
-                                                    if edits {
-                                                        "icons/check.svg"
-                                                    } else {
-                                                        "icons/arrow-up.svg"
-                                                    },
+                                                    "icons/arrow-up.svg",
                                                     13.5,
                                                     if can_send {
                                                         th.bg
@@ -2229,18 +2218,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .child(
                             div()
                                 .text_size(px(10.5))
-                                .text_color(if edits {
-                                    th.muted_fg
-                                } else {
-                                    with_alpha(th.muted_fg, 0.52)
-                                })
-                                .child(if edits {
-                                    tr(
-                                        lang,
-                                        "↵ save · Esc cancel · ⇧↵ newline",
-                                        "↵ 保存 · Esc 取消 · ⇧↵ 换行",
-                                    )
-                                } else if is_working {
+                                .text_color(with_alpha(th.muted_fg, 0.52))
+                                .child(if is_working {
                                     tr(lang, "↵ queue · ⇧↵ newline", "↵ 排队发送 · ⇧↵ 换行")
                                 } else {
                                     tr(lang, "↵ send · ⇧↵ newline", "↵ 发送 · ⇧↵ 换行")
@@ -2317,10 +2296,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .w_full()
         .flex_shrink_0()
         // A large font needs more room, also while the line isn't there.
-        .h(px(FEED_END.max(step_size + 12.0 + 8.0)))
+        .h(px(FEED_END.max(step_size + 12.0 + LIVE_GAP)))
         .px(px(COLUMN_PAD))
         .when(feed_els.is_empty(), |d| d.mt(px(16.0)))
-        .child(div().w_full().max_w(column_w).mx_auto().pt(px(4.0)).children(live_line));
+        .child(div().w_full().max_w(column_w).mx_auto().pt(px(LIVE_GAP)).children(live_line));
     let feed_end = (has_blocks || !feed_els.is_empty() && !fresh || is_busy).then_some(feed_end);
     let is_blank = !has_blocks && !feed_els.is_empty();
     let place = Place::of(&p.chat_scroll_handle);
@@ -2697,7 +2676,9 @@ fn full_msg_time(raw: &str, today: &str, lang: Lang) -> Option<String> {
     Some(at.format(form).to_string())
 }
 
-/// Its time, and what can be done with a message, while the pointer is over `grp_name`.
+/// Its time, and what can be done with a message, while the pointer is over `grp_name`. They go
+/// outwards from the side the message is on: the buttons, when it was, and whether it was copied,
+/// which is last so that it moves nothing.
 #[allow(clippy::too_many_arguments)]
 fn render_msg_actions(
     msg_id: &str,
@@ -2710,8 +2691,29 @@ fn render_msg_actions(
     on_quote: Arc<dyn Fn(String) + 'static>,
     on_resend: Option<Arc<dyn Fn(String) + 'static>>,
     on_change: Option<Arc<dyn Fn() + 'static>>,
+    at_left: bool,
 ) -> gpui::Stateful<Div> {
-    let time_label = format_msg_time(time, &Local);
+    let mut told: Vec<AnyElement> = Vec::new();
+    told.extend(copied.map(|copied| {
+        let word = copied.word(th, lang).key(SharedString::from(format!("msg-copied-{msg_id}")));
+        word.flex_shrink_0().into_any_element()
+    }));
+    if let Some(time) = format_msg_time(time, &Local) {
+        let time = div()
+            .key(SharedString::from(format!("msg-time-{msg_id}")))
+            .text_size(px(10.5))
+            .font_family(th.fonts.mono)
+            .text_color(th.muted_fg)
+            .child(time);
+        let line = div().w(px(1.0)).h(px(10.0)).bg(with_alpha(th.divider, 0.85));
+        told.extend([time.into_any_element(), line.into_any_element()]);
+    }
+    let (before, after) = if at_left {
+        told.reverse();
+        (Vec::new(), told)
+    } else {
+        (told, Vec::new())
+    };
     let quote_text = raw_text.to_string();
     let resend_text = raw_text.to_string();
     div()
@@ -2727,23 +2729,7 @@ fn render_msg_actions(
         .when(copied.is_none(), |d| {
             d.group_hover(grp_name, |s| s.opacity(1.0)).hover(|s| s.opacity(1.0))
         })
-        // The actions end at the right, so before them the word moves none.
-        .children(copied.map(|copied| copied.word(th, lang)))
-        .when_some(time_label, |d, t| {
-            d.child(
-                div()
-                    .text_size(px(10.5))
-                    .font_family(th.fonts.mono)
-                    .text_color(th.muted_fg)
-                    .child(t),
-            )
-            .child(
-                div()
-                    .w(px(1.0))
-                    .h(px(10.0))
-                    .bg(with_alpha(th.divider, 0.85)),
-            )
-        })
+        .children(before)
         .child(
             div()
                 .key(SharedString::from(format!("msg-quote-{msg_id}")))
@@ -2811,9 +2797,26 @@ fn render_msg_actions(
             )
         })
         .child(CopyButton::of_message(msg_id, raw_text, th, lang))
+        .children(after)
 }
 
-/// The actions of a message that has no room for them itself.
+/// As high as the gap between an answer and the steps or the live line below it.
+const ANSWER_ACTIONS: f32 = 14.0;
+
+/// The actions of an answer, whose first icon is right below where its text begins. They are as wide
+/// as the answer, so that the pointer can come from anywhere in it and they stay.
+fn below_answer_actions(actions: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
+    actions
+        .absolute()
+        .top(relative(1.0))
+        .left(px(-4.0))
+        .right(px(0.0))
+        .h(px(ANSWER_ACTIONS))
+        .line_height(px(ANSWER_ACTIONS))
+        .p(px(0.0))
+}
+
+/// The actions of a message of the user's, which is at the right.
 fn below_message(actions: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     actions.absolute().top(relative(1.0)).right(px(0.0))
 }
@@ -2952,6 +2955,7 @@ impl SessionMessage<'_> {
                 p.cb.on_quote_message.clone(),
                 None,
                 None,
+                false,
             ),
             copied: p.copied(id).is_some(),
             chevron: rotating_chevron(
@@ -3365,6 +3369,7 @@ fn render_user_message(
                         on_quote_message,
                         Some(on_resend_message),
                         None,
+                        false,
                     ))),
             )
             .into_any_element();
@@ -3425,6 +3430,7 @@ fn render_user_message(
                     on_quote_message,
                     Some(on_resend_message),
                     None,
+                    false,
                 ))),
         )
         .into_any_element()

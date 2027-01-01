@@ -56,6 +56,7 @@ mod triggers;
 mod typed_size;
 mod viewer;
 mod window;
+mod workspaces;
 
 /// What a test's process is told by the environment.
 const HOME_VAR: &str = "KARAS_E2E_HOME";
@@ -235,6 +236,15 @@ impl E2e {
             window.refresh();
             window.draw(cx).clear(cx);
         });
+    }
+
+    fn resize(&mut self, width: f32, height: f32) {
+        self.window(|window, cx| {
+            window.resize(size(px(width), px(height)));
+            // The window of the tests doesn't tell of it.
+            window.bounds_changed(cx);
+        });
+        self.run(600);
     }
 
     /// Lets the app run for this long, at some 60 frames per second.
@@ -441,7 +451,8 @@ impl E2e {
     /// The pixels of a part of the window.
     fn picture_of(&mut self, area: Bounds<Pixels>) -> image::RgbaImage {
         let full = self.picture();
-        let scale = full.width() as f32 / 1440.0;
+        let wide = self.window(|window, _| window.viewport_size().width);
+        let scale = full.width() as f32 / f32::from(wide);
         let at = |v: Pixels| (f32::from(v).max(0.0) * scale) as u32;
         let (x, y) = (at(area.origin.x), at(area.origin.y));
         image::imageops::crop_imm(&full, x, y, at(area.size.width), at(area.size.height)).to_image()

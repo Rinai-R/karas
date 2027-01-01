@@ -47,7 +47,7 @@ impl KarasApp {
                 }),
                 Err(wrong) => Err(wrong),
             };
-            Some(Row { name: trigger.name.clone(), state })
+            Some(Row { name: trigger.name.clone(), state, icon: trigger.icon.clone() })
         };
         self.cfg.triggers.iter().filter_map(row).collect()
     }

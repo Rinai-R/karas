@@ -95,6 +95,23 @@ impl AssetSource for KarasAssets {
             "lightbulb",
             "message-square-warning",
             "triangle-alert",
+            "trigger/bell",
+            "trigger/clock",
+            "trigger/calendar",
+            "trigger/rocket",
+            "trigger/code",
+            "trigger/merge",
+            "trigger/bug",
+            "trigger/mail",
+            "trigger/chat",
+            "trigger/news",
+            "trigger/chart",
+            "trigger/server",
+            "trigger/package",
+            "trigger/shield",
+            "trigger/star",
+            "trigger/weather",
+            "trigger/weather-sun",
         )
     }
 

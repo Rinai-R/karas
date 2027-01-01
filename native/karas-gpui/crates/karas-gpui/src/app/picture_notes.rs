@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Entity, Pixels, Point, Task};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::i18n::{Trouble, tr};
-use karas_core::outbox::{Attachment, Editor, Queued};
+use karas_core::outbox::{Attachment, Queued};
 use karas_core::review_drafts::{
     Base, NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
 };
@@ -18,7 +18,7 @@ use super::launch::OFFLINE;
 use super::reviews::short_id;
 use super::telling::About;
 use super::topics::bot_key;
-use super::{KarasApp, address_in};
+use super::KarasApp;
 use crate::composer_extras::ComposerDraft;
 use crate::image_cache::forget_thumb;
 use crate::notes_view::{NotesAct, RemovedPart};
@@ -41,8 +41,6 @@ struct Leaving {
     /// The session, or the bot that is started with them.
     key: String,
     draft: ComposerDraft,
-    /// The queued message they take the place of, and whether that goes at once then.
-    queued: Option<(String, bool)>,
 }
 
 /// Notes that were just removed from the composer.
@@ -89,10 +87,9 @@ impl Notes {
         Some(if follows.is_some() { 0 } else { count_marks(notes) })
     }
 
-    /// The pictures of notes for a session, or of a queued message, are being drawn.
-    pub fn is_leaving(&self, id: &str) -> bool {
-        let is_it = |l: &Leaving| l.key == id || l.queued.as_ref().is_some_and(|(queued, _)| queued == id);
-        self.leaving.iter().any(is_it)
+    /// The pictures of notes for this session are being drawn.
+    pub fn is_leaving(&self, key: &str) -> bool {
+        self.leaving.iter().any(|leaving| leaving.key == key)
     }
 
     pub fn leaving_from(&self) -> impl Iterator<Item = String> {
@@ -332,7 +329,7 @@ impl KarasApp {
         // The history has them only once they arrived and the window was told.
         let is_leaving = self.composer_key().is_some_and(|key| self.notes.is_leaving(&key))
             || queue.sending.iter().chain(&queue.arrived).any(is_of_it);
-        let refused = if self.edited().is_some() || !self.notes.here.is_empty() {
+        let refused = if !self.notes.here.is_empty() {
             Some(("Send or remove the notes in the composer first", "先发送或移除输入框里的批注"))
         } else if is_leaving {
             Some(("The notes before this are still on their way", "前面的批注还在发送"))
@@ -386,30 +383,21 @@ impl KarasApp {
         (id, files.chain([out.sent.review.message()]).collect())
     }
 
-    /// Sends a message with notes, or puts it in the place of a queued one. It goes through the
-    /// queue, also to a session that is free, where it goes at once.
-    pub(super) fn send_notes(
-        &mut self,
-        pane_id: &str,
-        draft: ComposerDraft,
-        queued: Option<(String, bool)>,
-        cx: &mut Context<Self>,
-    ) {
+    /// Sends a message with notes. It goes through the queue, also to a session that is free, where it
+    /// goes at once.
+    pub(super) fn send_notes(&mut self, pane_id: &str, draft: ComposerDraft, cx: &mut Context<Self>) {
         let pane = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id).cloned();
         let (Some(pane), Some(client)) = (pane, self.herdr.clone()) else {
-            let failed = match &queued {
-                Some(_) => tr(self.lang, "The change isn't saved", "修改没有保存"),
-                None => tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回"),
-            };
-            self.notes_came_back(pane_id, draft, queued.map(|(id, _)| id), cx);
+            let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+            self.put_back_draft(pane_id, draft, cx);
             return self.show_error(About::Sending(pane_id.to_string()), failed, &OFFLINE.into(), cx);
         };
         let (id, shown) = self.shown_with_notes(&draft);
-        if queued.is_none() && !self.has_to_wait(&pane) {
+        if !self.has_to_wait(&pane) {
             self.note_sent(&pane.address, &shown);
         }
         let drawings = self.drawings_of(&draft, cx);
-        self.notes.leaving.push(Leaving { id: id.clone(), key: pane.id.clone(), draft, queued });
+        self.notes.leaving.push(Leaving { id: id.clone(), key: pane.id.clone(), draft });
         cx.notify();
         cx.spawn(async move |this, cx| {
             let to = pane.clone();
@@ -427,56 +415,22 @@ impl KarasApp {
         cx: &mut Context<Self>,
     ) {
         let Some(at) = self.notes.leaving.iter().position(|leaving| leaving.id == id) else { return };
-        let Leaving { draft, queued, .. } = self.notes.leaving.remove(at);
+        let Leaving { draft, .. } = self.notes.leaving.remove(at);
         cx.notify();
-        let place = queued.as_ref().map(|(queued, _)| queued.clone());
         let put = drawn.and_then(|drawn| {
             let out = outgoing(id, &draft, &drawn, &pane.id, &pane.session_id);
-            let mut message = out.queued(place.clone(), self.lang)?;
+            let mut message = out.queued(self.lang)?;
             message.attachments = draft.attachments.iter().cloned().chain(drawn).collect();
-            match &place {
-                Some(_) => self.outbox.save(&pane.address, Editor::Window, message),
-                None => self.outbox.post(&pane.address, message),
-            }
+            self.outbox.post(&pane.address, message)
         });
         if let Err(err) = put {
             self.sent.remove(&pane.id);
-            let failed = match &place {
-                Some(_) => tr(self.lang, "The change isn't saved", "修改没有保存"),
-                None => tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回"),
-            };
-            self.notes_came_back(&pane.id, draft, place, cx);
+            let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+            self.put_back_draft(&pane.id, draft, cx);
             return self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
         }
         for picture in &draft.notes {
             self.notes.items.remove(&picture.id);
-        }
-        if let Some((queued, true)) = queued
-            && let Err(err) = self.outbox.send_now(&pane.address, &queued, Editor::Window)
-        {
-            let failed = tr(self.lang, "It still waits", "这条仍在排队");
-            self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
-        }
-    }
-
-    /// Puts a message back that didn't get to the queue. One that waits there is being changed again.
-    fn notes_came_back(
-        &mut self,
-        pane_id: &str,
-        draft: ComposerDraft,
-        queued: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        let address = address_in(pane_id);
-        let is_free = !self.queue_edits.contains_key(pane_id);
-        match queued {
-            Some(id) if is_free && self.outbox.edit(address, &id, Editor::Window).is_ok() => {
-                self.take_up_edit(pane_id, id, draft, cx);
-            }
-            queued => {
-                queued.iter().for_each(|id| self.outbox.leave(address, id, Editor::Window));
-                self.put_back_draft(pane_id, draft, cx);
-            }
         }
     }
 
@@ -490,7 +444,7 @@ impl KarasApp {
         let (key, (id, shown)) = (bot_key(&bot_id), self.shown_with_notes(&draft));
         self.starting_bots.insert(bot_id.clone(), shown);
         let drawings = self.drawings_of(&draft, cx);
-        self.notes.leaving.push(Leaving { id: id.clone(), key: key.clone(), draft, queued: None });
+        self.notes.leaving.push(Leaving { id: id.clone(), key: key.clone(), draft });
         cx.spawn(async move |this, cx| {
             let drawn = cx.background_spawn(async move { draw_all(drawings, None) }).await;
             let _ = this.update(cx, |app, cx| {

@@ -1,19 +1,20 @@
 //! Native GPUI Karas Sidebar — Alma-inspired serenity with Karas `Bots` + `Chats` modules:
 //! - Frameless top bar (macOS traffic-light clearance + 3 uniform 28x28 ghost icon buttons)
+//! - The workspaces, if there are several: what is in the others isn't shown
 //! - Module 1: `Bots` (34px rows, crisp circular avatars, nested workers, hover-only edit, drop target for sessions)
-//! - Module 2: `Chats` (wrapping workspace filter chips + `Pinned` / `Needs you` / `Working` / `Settled` flat rows, unread bold+dot, muted bell, draft pencil, hover Pin/Mute/Close actions)
+//! - Module 2: `Chats` (`Pinned` / `Needs you` / `Working` / `Settled` flat rows, unread bold+dot, muted bell, draft pencil, hover Pin/Mute/Close actions)
 //! - Smooth drag-to-resize right edge handle + minimal borderless footer
 
 use std::cell::Cell;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{Local, TimeZone};
 use gpui::{
-    AnimationExt, AnyElement, Bounds, Context, CursorStyle, Div, Entity, FontWeight,
+    AnimationExt, AnyElement, Context, CursorStyle, Div, Entity, FontWeight,
     ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
     canvas, div, hsla, img, prelude::*, px,
 };
@@ -23,6 +24,7 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::topic::Topic;
 use karas_core::workspace::{BOT_COLORS, BotPartition, KarasBot};
 use crate::app::core_host::CoreNotice;
+use crate::app::workspaces::WorkspaceTab;
 use crate::app::exits::Exits;
 use crate::app::updates::Update;
 use crate::mark::Key;
@@ -41,17 +43,18 @@ use crate::motion::{
 use crate::status::{Status, status_mark, terracotta};
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 use crate::topic_view::{OnTopic, TopicAction};
+use crate::workspace_bar::{BarPlaces, Opener, WorkspaceBar, header_name};
 
 const BOT_ROW_H: f32 = 34.0;
 const PANE_ROW_H: f32 = 32.0;
 
 /// A session dragged by its row, and what follows the pointer meanwhile.
 #[derive(Clone)]
-struct DraggedSession {
-    pane_id: String,
+pub struct DraggedSession {
+    pub pane_id: String,
     agent: String,
     title: SharedString,
-    owned: bool,
+    pub owned: bool,
     theme: KarasTheme,
 }
 
@@ -88,6 +91,7 @@ impl Render for DraggedSession {
 pub struct SidebarCallbacks {
     pub on_toggle_search: Arc<dyn Fn() + 'static>,
     pub on_select_workspace: Arc<dyn Fn(Option<String>) + 'static>,
+    pub on_space_menu: Arc<dyn Fn(Opener) + 'static>,
     pub on_toggle_bots_section: Arc<dyn Fn() + 'static>,
     pub on_toggle_bot_expand: Arc<dyn Fn(String) + 'static>,
     pub on_select_bot: Arc<dyn Fn(String) + 'static>,
@@ -110,7 +114,7 @@ pub struct SidebarCallbacks {
     pub on_move_pane: Arc<dyn Fn(String, Option<String>) + 'static>,
     /// Puts a session in a workspace, or with `None` back where its folder puts it.
     pub on_put_in_workspace: Arc<dyn Fn(String, Option<String>) + 'static>,
-    pub on_new_chat: Arc<dyn Fn(String) + 'static>,
+    pub on_new_chat: Arc<dyn Fn() + 'static>,
     pub on_open_settings: Arc<dyn Fn() + 'static>,
     pub on_core_action: Arc<dyn Fn() + 'static>,
     pub on_update: Arc<dyn Fn() + 'static>,
@@ -146,15 +150,18 @@ pub struct SidebarViewData<'a> {
     pub open_archived: Option<&'a str>,
     pub active_pane_id: Option<&'a str>,
     pub active_bot_id: Option<&'a str>,
-    pub topics: &'a [Topic],
+    /// Those of the selected workspace.
+    pub topics: &'a [&'a Topic],
     pub active_topic: Option<&'a str>,
     pub viewport_h: f32,
+    pub workspaces: &'a [WorkspaceTab],
+    /// What is in no other is shown. `None` shows all.
     pub selected_workspace: Option<&'a str>,
     pub search_open: bool,
     pub search_query: &'a str,
     pub search_input: Entity<KarasTextInput>,
-    pub group_by_workspace: bool,
-    pub cmd_held: bool,
+    /// The sessions that ⌘1 to ⌘9 open, while ⌘ is held.
+    pub numbered: &'a [&'a HerdrPane],
     pub exits: &'a Exits,
     pub pinned_panes: &'a HashSet<String>,
     /// A dialog covers the window.
@@ -167,8 +174,9 @@ pub struct SidebarViewData<'a> {
     pub scroll_handle: gpui::ScrollHandle,
     /// Where the active row was last laid out within the list, `None` when it isn't shown.
     pub active_row: Rc<Cell<Option<(Pixels, Pixels)>>>,
-    /// The same for the selected workspace, within the strip of workspaces.
-    pub active_chip: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub places: &'a BarPlaces,
+    /// What opened the menu of workspaces, while it is open.
+    pub space_menu: Option<Opener>,
     pub cb: SidebarCallbacks,
 }
 
@@ -181,25 +189,39 @@ pub fn pane_is_working(pane: &HerdrPane) -> bool {
     !pane_needs_attention(pane) && (pane.is_working() || pane.background > 0)
 }
 
+/// The bot itself is at work in it, so it is in no workspace.
+pub fn is_main_session(pane: &HerdrPane, partition: &BotPartition) -> bool {
+    partition.home_pane_by_bot.values().any(|id| *id == pane.id)
+}
+
+/// Whether the sidebar shows a session while the workspace `selected` is, or all are.
+pub fn is_in_view(pane: &HerdrPane, selected: Option<&str>, partition: &BotPartition) -> bool {
+    selected.is_none_or(|name| {
+        !is_main_session(pane, partition) && workspace_label_for_pane(pane) == name
+    })
+}
+
 /// Deterministic priority ordering matching sidebar visual order (`Cmd+1..9`):
 /// 1. `Needs you` (blocked / waiting), newest first.
 /// 2. `Working`, newest first.
 /// 3. `Settled` (remaining unassigned live panes), newest first.
+///
+/// Only those in the workspace `selected`, if one is.
 pub fn ordered_quick_jump_panes<'a>(
     snapshot: &'a HerdrSnapshot,
     partition: &BotPartition,
+    selected: Option<&str>,
 ) -> Vec<&'a HerdrPane> {
-    let mut needs: Vec<&HerdrPane> = snapshot
-        .panes
-        .iter()
-        .filter(|p| pane_needs_attention(p))
-        .collect();
+    let panes: Vec<&HerdrPane> =
+        snapshot.panes.iter().filter(|p| is_in_view(p, selected, partition)).collect();
+    let mut needs: Vec<&HerdrPane> =
+        panes.iter().copied().filter(|p| pane_needs_attention(p)).collect();
     needs.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
 
     let mut seen: HashSet<&str> = needs.iter().map(|p| p.id.as_str()).collect();
-    let mut working: Vec<&HerdrPane> = snapshot
-        .panes
+    let mut working: Vec<&HerdrPane> = panes
         .iter()
+        .copied()
         .filter(|p| {
             !partition.owned_panes.contains(&p.id)
                 && pane_is_working(p)
@@ -208,9 +230,8 @@ pub fn ordered_quick_jump_panes<'a>(
         .collect();
     working.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
 
-    let mut settled: Vec<&HerdrPane> = snapshot
-        .panes
-        .iter()
+    let mut settled: Vec<&HerdrPane> = panes
+        .into_iter()
         .filter(|p| !partition.owned_panes.contains(&p.id) && seen.insert(p.id.as_str()))
         .collect();
     settled.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
@@ -220,7 +241,7 @@ pub fn ordered_quick_jump_panes<'a>(
     needs
 }
 
-fn workspace_label_for_pane(pane: &HerdrPane) -> String {
+pub fn workspace_label_for_pane(pane: &HerdrPane) -> String {
     if !pane.workspace_label.trim().is_empty() {
         pane.workspace_label.clone()
     } else if !pane.cwd.is_empty() {
@@ -291,6 +312,18 @@ fn section_title(title: &'static str, th: KarasTheme) -> Div {
         .child(title)
 }
 
+fn section_row(title: impl IntoElement, top_pad: f32) -> Div {
+    div()
+        .pl(px(16.0))
+        .pr(px(10.25))
+        .pt(px(top_pad))
+        .pb(px(4.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(title)
+}
+
 /// Heads a section of the sidebar. The button at its end, given by its id, tooltip and shortcut,
 /// makes a new one of what the section lists.
 fn section_head(
@@ -301,15 +334,7 @@ fn section_head(
     th: KarasTheme,
     on_new: impl Fn() + 'static,
 ) -> Div {
-    div()
-        .pl(px(16.0))
-        .pr(px(10.25))
-        .pt(px(top_pad))
-        .pb(px(4.0))
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(title)
+    section_row(title, top_pad)
         .child(
             div()
                 .key(id)
@@ -538,19 +563,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let on_settings = data.cb.on_open_settings.clone();
     let on_start_resize = data.cb.on_start_resize.clone();
 
-    let default_cwd = data
-        .selected_workspace
-        .and_then(|ws_sel| {
-            data.snapshot
-                .workspaces
-                .iter()
-                .find(|w| w.label == ws_sel)
-                .map(|w| w.folder.clone())
-        })
-        .filter(|folder| !folder.is_empty())
-        .or_else(|| data.snapshot.panes.iter().find_map(|p| p.local_folder()).map(str::to_string))
-        .unwrap_or_default();
-
     // The first active row in the list reports where it was laid out, for the pill
     // behind it. A pane can be listed twice; the others paint their own background.
     let content_origin = ListOrigin::default();
@@ -574,6 +586,15 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let pane_anchor =
         |pane: &HerdrPane| row_anchor(data.active_pane_id == Some(pane.id.as_str()));
 
+    // Its room is between the button that folds the sidebar and those at the end.
+    let space_name = data.exits.space_name.shown().map(|(_, gone)| {
+        let all = || tr(lang, "All", "全部").to_string();
+        let name = data.selected_workspace.map_or_else(all, str::to_string);
+        let is_open = data.space_menu == Some(Opener::Header);
+        let on_menu = data.cb.on_space_menu.clone();
+        header_name(name.into(), width - 179.0, gone, is_open, data.places, on_menu, th)
+    });
+
     // ---- 1. FRAMELESS TOP CHROME (traffic lights on left, 3 uniform ghost icons on right) ----
     let header = div()
         .h(px(44.0))
@@ -588,6 +609,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 window.titlebar_double_click();
             }
         })
+        .child(div().flex_1().min_w_0().ml(px(31.0)).mr(px(1.0)).flex().children(space_name))
         .child(
             div()
                 .flex()
@@ -611,10 +633,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                 th,
                             ))
                         })
-                        .on_click({
-                            let cwd = default_cwd.clone();
-                            move |_, _, _| on_new_top(cwd.clone())
-                        }),
+                        .on_click(move |_, _, _| on_new_top()),
                 ),
         );
 
@@ -642,33 +661,28 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         *title_counts.entry(p.conversation_title()).or_default() += 1;
     }
 
-    // Collect distinct workspace labels & attention flags.
-    let mut ws_order: Vec<String> = Vec::new();
-    let mut ws_seen: HashSet<String> = HashSet::new();
-    for ws in &data.snapshot.workspaces {
-        let label = if ws.label.trim().is_empty() {
-            ws.folder.clone()
-        } else {
-            ws.label.clone()
-        };
-        if !label.is_empty() && ws_seen.insert(label.clone()) {
-            ws_order.push(label);
-        }
-    }
-    for p in &data.snapshot.panes {
-        let label = workspace_label_for_pane(p);
-        if !label.is_empty() && ws_seen.insert(label.clone()) {
-            ws_order.push(label);
-        }
-    }
-    let mut ws_has_attention: HashSet<String> = HashSet::new();
-    for p in &data.snapshot.panes {
-        if pane_needs_attention(p) {
-            ws_has_attention.insert(workspace_label_for_pane(p));
-        }
-    }
-
     let mut scroll_children = GlideList::default();
+
+    // With one there is nothing to choose from.
+    if data.workspaces.len() > 1 {
+        let title = section_title(tr(lang, "Workspaces", "工作区"), th).key("sb-ws-head");
+        scroll_children.push("workspaces-head", section_row(title, 6.0).into_any_element());
+        let bar = WorkspaceBar {
+            workspaces: data.workspaces.to_vec(),
+            picked: data.selected_workspace.map(str::to_string),
+            is_menu_open: data.space_menu == Some(Opener::More),
+            places: data.places.clone(),
+            scroll: data.scroll_handle.clone(),
+            on_pick: data.cb.on_select_workspace.clone(),
+            on_put: data.cb.on_put_in_workspace.clone(),
+            on_menu: data.cb.on_space_menu.clone(),
+            lang,
+            th,
+        };
+        scroll_children.push("workspaces", bar.into_any_element());
+    } else {
+        data.places.forget();
+    }
 
     // =========================================================================
     // MODULE 1: BOTS (Alma-grade flat rows, circular avatars, hover-only edit)
@@ -678,6 +692,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let mut topics: Vec<&Topic> = data
         .topics
         .iter()
+        .copied()
         .filter(|t| !t.archived || data.active_topic == Some(t.id.as_str()))
         .collect();
     topics.sort_by_key(|t| Reverse(t.updated));
@@ -762,7 +777,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 let below = data.exits.bot_rows.get(&bot.id).and_then(Exit::shown);
                 let ids = data.partition.worker_panes_by_bot.get(&bot.id).into_iter().flatten();
                 let mut workers: Vec<&HerdrPane> =
-                    ids.filter_map(|id| pane_map.get(id.as_str()).copied()).collect();
+                    ids.filter_map(|id| pane_map.get(id.as_str()).copied())
+                    .filter(|p| is_in_view(p, data.selected_workspace, data.partition))
+                    .collect();
                 // The core's time only changes with the state, so one at work stays where it is.
                 workers.sort_by_key(|p| (PaneRowKind::of(p), Reverse(p.last_active_ms)));
                 let own_topics = topics_of(&bot.id);
@@ -1075,7 +1092,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             ),
             data.dialog_open,
             th,
-            move || on_new_chats(default_cwd.clone()),
+            move || on_new_chats(),
         )
         .key("sb-chats-head")
         .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| d.owned))
@@ -1084,127 +1101,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .into_any_element(),
     );
 
-    // Alma's strip of workspaces under Chats (only when there is more than one).
-    if ws_order.len() > 1 {
-        let strip_origin = ListOrigin::default();
-        let chip = |label: &str, target: Option<&String>, attention: bool| {
-            let selected = data.selected_workspace == target.map(String::as_str);
-            let (on_select, on_put) =
-                (data.cb.on_select_workspace.clone(), data.cb.on_put_in_workspace.clone());
-            let (select, put) = (target.cloned(), target.cloned());
-            let key = target.map_or("", String::as_str);
-            let place = selected.then(|| {
-                let (origin, cell) = (strip_origin.clone(), data.active_chip.clone());
-                canvas(
-                    move |bounds, window, _| {
-                        let at = Bounds::new(bounds.origin - origin.get(), bounds.size);
-                        if cell.replace(Some(at)) != Some(at) {
-                            window.request_animation_frame();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-            });
-            div()
-                .key(SharedString::from(format!("sb-ws-chip-{key}")))
-                .relative()
-                .px(px(8.5))
-                .py(px(3.5))
-                .rounded(px(7.0))
-                .flex()
-                .items_center()
-                .gap(px(5.0))
-                .cursor(CursorStyle::PointingHand)
-                .when(!selected, |d| {
-                    d.child(HoverFade::new(
-                        SharedString::from(format!("sb-ws-hover-{key}")),
-                        th.hover,
-                        7.0,
-                    ))
-                })
-                .children(place)
-                .active(|s| s.opacity(0.74))
-                .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| !d.owned))
-                .drag_over::<DraggedSession>(move |s, _, _, _| {
-                    s.bg(with_alpha(th.primary, 0.20))
-                })
-                .on_drop(move |d: &DraggedSession, _, _| on_put(d.pane_id.clone(), put.clone()))
-                .on_click(move |_, _, _| on_select(select.clone()))
-                .when(attention, |d| {
-                    d.child(status_mark(format!("sb-ws-at-{key}"), Status::Ask, 12.0, th))
-                })
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(if selected { th.fg } else { th.muted_fg })
-                        .child(label.to_string()),
-                )
-        };
-        let chips: Vec<_> = std::iter::once(chip(tr(lang, "All", "全部"), None, false))
-            .chain(ws_order.iter().map(|ws| chip(ws, Some(ws), ws_has_attention.contains(ws))))
-            .collect();
-        // One pill behind them all glides to the selected one.
-        let pill = data.active_chip.get().map(|at| {
-            let spring =
-                |to: Pixels| SpringAnimation::new(TAB_SPRING).to(f32::from(to)).with_epsilon(0.25);
-            div()
-                .absolute()
-                .left_0()
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .child(
-                            div()
-                                .h(at.size.height)
-                                .rounded(px(7.0))
-                                .bg(th.selected)
-                                .with_spring("width", spring(at.size.width), |el, w| {
-                                    el.w(px(w.max(0.0)))
-                                }),
-                        )
-                        .with_spring("left", spring(at.origin.x), |el, x| el.left(px(x))),
-                )
-                .with_spring("sb-ws-pill", spring(at.origin.y), |el, y| el.top(px(y)))
-        });
-        let strip_probe = canvas(
-            move |bounds, _, _| strip_origin.set(bounds.origin),
-            |_, _, _, _| {},
-        );
-        scroll_children.push(
-            "workspaces",
-            div()
-                .relative()
-                .px(px(10.0))
-                .pt(px(2.0))
-                .pb(px(4.0))
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(3.0))
-                .child(strip_probe.absolute().top_0().left_0().size_full())
-                .children(pill)
-                .children(chips)
-                .into_any_element(),
-        );
-    } else {
-        data.active_chip.set(None);
-    }
-    let ws_rank = |pane: &HerdrPane| {
-        let label = workspace_label_for_pane(pane);
-        ws_order.iter().position(|ws| *ws == label).unwrap_or(ws_order.len())
-    };
-
     // Shared filter predicate for panes (workspace filter + live search query).
     let pane_matches = |pane: &HerdrPane| -> bool {
-        if let Some(ws_sel) = data.selected_workspace
-            && workspace_label_for_pane(pane) != ws_sel
-        {
+        if !is_in_view(pane, data.selected_workspace, data.partition) {
             return false;
         }
         if q.is_empty() {
@@ -1217,16 +1116,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
             || pane.address.to_lowercase().contains(&q)
     };
 
-    let jump_map: HashMap<&str, usize> = if data.cmd_held {
-        ordered_quick_jump_panes(data.snapshot, data.partition)
-            .into_iter()
-            .take(9)
-            .enumerate()
-            .map(|(i, p)| (p.id.as_str(), i + 1))
-            .collect()
-    } else {
-        HashMap::new()
-    };
+    let jump_map: HashMap<&str, usize> =
+        data.numbered.iter().take(9).enumerate().map(|(i, p)| (p.id.as_str(), i + 1)).collect();
 
     let make_flags = |pane: &HerdrPane| -> PaneRowFlags {
         let is_active = data.active_pane_id == Some(pane.id.as_str());
@@ -1313,140 +1204,45 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         }
     }
 
-    let mut rendered_rest = 0usize;
-    if data.group_by_workspace {
-        let mut by_ws: BTreeMap<usize, Vec<&HerdrPane>> = BTreeMap::new();
-        for pane in &data.snapshot.panes {
-            if data.partition.owned_panes.contains(&pane.id)
-                || pinned_ids.contains(pane.id.as_str())
-                || needs_ids.contains(pane.id.as_str())
-                || !pane_matches(pane)
-            {
-                continue;
-            }
-            rendered_rest += 1;
-            by_ws.entry(ws_rank(pane)).or_default().push(pane);
+    let mut rest: Vec<&HerdrPane> = data
+        .snapshot
+        .panes
+        .iter()
+        .filter(|p| {
+            !data.partition.owned_panes.contains(&p.id)
+                && !pinned_ids.contains(p.id.as_str())
+                && !needs_ids.contains(p.id.as_str())
+                && pane_matches(p)
+        })
+        .collect();
+    rest.sort_by_key(|p| Reverse(p.last_active_ms));
+    let (working, settled): (Vec<&HerdrPane>, Vec<_>) = rest.iter().partition(|p| pane_is_working(p));
+    for (key, label, kind, panes) in [
+        ("label-working", tr(lang, "Working", "运行中"), PaneRowKind::Working, working),
+        ("label-settled", tr(lang, "Settled", "已完成"), PaneRowKind::Settled, settled),
+    ] {
+        if !panes.is_empty() {
+            scroll_children.push(key, status_sublabel(label, 10.0, th));
         }
-        for (rank, mut panes) in by_ws {
-            panes.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
-            let ws_label = workspace_label_for_pane(panes[0]);
-            scroll_children
-                .push(format!("label-ws-{rank}"), status_sublabel(ws_label, 10.0, th));
-            for pane in panes {
-                let kind = if pane_is_working(pane) {
-                    PaneRowKind::Working
-                } else {
-                    PaneRowKind::Settled
-                };
-                scroll_children.push(pane.id.clone(), render_pane_row(
-                    pane,
-                    kind,
-                    make_flags(pane),
-                    pane_anchor(pane),
-                    now_ms,
-                    lang,
-                    th,
-                    data.cb.on_select_pane.clone(),
-                    data.cb.on_toggle_pin_pane.clone(),
-                    data.cb.on_toggle_mute_pane.clone(),
-                    data.cb.on_open_pane_context.clone(),
-                    data.cb.on_close_pane.clone(),
-                ));
-            }
-        }
-    } else {
-        let mut working: Vec<&HerdrPane> = data
-            .snapshot
-            .panes
-            .iter()
-            .filter(|p| {
-                !data.partition.owned_panes.contains(&p.id)
-                    && !pinned_ids.contains(p.id.as_str())
-                    && !needs_ids.contains(p.id.as_str())
-                    && pane_is_working(p)
-                    && pane_matches(p)
-            })
-            .collect();
-        working.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
-
-        let mut settled_by_ws: BTreeMap<usize, Vec<&HerdrPane>> = BTreeMap::new();
-        let mut settled_count = 0usize;
-        for pane in &data.snapshot.panes {
-            if data.partition.owned_panes.contains(&pane.id)
-                || pinned_ids.contains(pane.id.as_str())
-                || needs_ids.contains(pane.id.as_str())
-                || pane_is_working(pane)
-                || !pane_matches(pane)
-            {
-                continue;
-            }
-            settled_count += 1;
-            settled_by_ws.entry(ws_rank(pane)).or_default().push(pane);
-        }
-        rendered_rest = working.len() + settled_count;
-
-        if !working.is_empty() {
-            scroll_children
-                .push("label-working", status_sublabel(tr(lang, "Working", "运行中"), 10.0, th));
-            for pane in &working {
-                scroll_children.push(pane.id.clone(), render_pane_row(
-                    pane,
-                    PaneRowKind::Working,
-                    make_flags(pane),
-                    pane_anchor(pane),
-                    now_ms,
-                    lang,
-                    th,
-                    data.cb.on_select_pane.clone(),
-                    data.cb.on_toggle_pin_pane.clone(),
-                    data.cb.on_toggle_mute_pane.clone(),
-                    data.cb.on_open_pane_context.clone(),
-                    data.cb.on_close_pane.clone(),
-                ));
-            }
-        }
-
-        if settled_count > 0 {
-            scroll_children
-                .push("label-settled", status_sublabel(tr(lang, "Settled", "已完成"), 10.0, th));
-            let show_ws_sublabels = data.selected_workspace.is_none() && ws_order.len() > 1;
-            for mut panes in settled_by_ws.into_values() {
-                panes.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
-                if show_ws_sublabels {
-                    let ws_label = workspace_label_for_pane(panes[0]);
-                    scroll_children.push(
-                        format!("label-ws-{ws_label}"),
-                        div()
-                            .px(px(14.0))
-                            .pt(px(5.0))
-                            .pb(px(2.0))
-                            .text_size(px(11.0))
-                            .text_color(with_alpha(th.muted_fg, 0.52))
-                            .child(ws_label)
-                            .into_any_element(),
-                    );
-                }
-                for pane in panes {
-                    scroll_children.push(pane.id.clone(), render_pane_row(
-                        pane,
-                        PaneRowKind::Settled,
-                        make_flags(pane),
-                        pane_anchor(pane),
-                        now_ms,
-                        lang,
-                        th,
-                        data.cb.on_select_pane.clone(),
-                        data.cb.on_toggle_pin_pane.clone(),
-                        data.cb.on_toggle_mute_pane.clone(),
-                        data.cb.on_open_pane_context.clone(),
-                        data.cb.on_close_pane.clone(),
-                    ));
-                }
-            }
+        for pane in panes {
+            scroll_children.push(pane.id.clone(), render_pane_row(
+                pane,
+                kind,
+                make_flags(pane),
+                pane_anchor(pane),
+                now_ms,
+                lang,
+                th,
+                data.cb.on_select_pane.clone(),
+                data.cb.on_toggle_pin_pane.clone(),
+                data.cb.on_toggle_mute_pane.clone(),
+                data.cb.on_open_pane_context.clone(),
+                data.cb.on_close_pane.clone(),
+            ));
         }
     }
 
-    if pinned_list.is_empty() && needs_you.is_empty() && rendered_rest == 0 {
+    if pinned_list.is_empty() && needs_you.is_empty() && rest.is_empty() {
         scroll_children.push(
             "empty",
             empty_hint(
@@ -2192,7 +1988,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let ordered = ordered_quick_jump_panes(&snap, &BotPartition::default());
+        let ordered = ordered_quick_jump_panes(&snap, &BotPartition::default(), None);
         let ids: Vec<&str> = ordered.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, vec!["t3", "t2", "t4", "t1"]);
     }
