@@ -153,7 +153,7 @@ impl KarasApp {
         here.text_menu.follow(self.text_menu.clone(), LEAVE, cx);
         here.banner.follow(said(false), FOLD, cx);
         here.removed_notes.follow(self.notes.removed_here(), FOLD, cx);
-        if !self.notes.here.is_empty() {
+        if !self.notes.is_empty() && self.notes.removed_here().is_none() {
             // They are back, at the same place.
             here.removed_notes.forget();
         }

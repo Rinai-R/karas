@@ -236,6 +236,14 @@ pub struct Quoted {
     pub text: String,
 }
 
+impl Quoted {
+    /// What was selected, or the lines it is in if that is all of them.
+    pub fn words(&self) -> String {
+        let meant = self.place.strip_suffix("”)").and_then(|place| place.rsplit_once(passage::MEANS));
+        meant.map(|(_, words)| words.to_string()).unwrap_or_else(|| self.lines.join("\n"))
+    }
+}
+
 /// What a review comes to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

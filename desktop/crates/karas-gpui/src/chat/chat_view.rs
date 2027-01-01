@@ -44,6 +44,7 @@ use crate::chat::model_picker::{
     active_effort, active_model, format_model_picker_title, is_model_selected,
     model_group_sort_rank, model_picker_group_key,
 };
+use crate::chat::reply_notes_view::ReplyNotes;
 use crate::chat::notes_view::{Changed, NotesAct, OnNotes, composer_notes, removed_notes};
 use crate::chat::open_state::{OpenState, resolve_open};
 use crate::chat::prompt_card::render_pending_prompt_card;
@@ -215,6 +216,8 @@ pub struct ChatBodyProps<'a> {
     pub notes: &'a [NotedPicture],
     /// What they change, if they were sent before.
     pub follows: Option<&'a Base>,
+    /// The notes on replies, which go with the message too.
+    pub reply_notes: &'a ReplyNotes,
     /// The pictures of notes that were sent, by the message.
     pub noted: &'a HashMap<String, Vec<NotedPicture>>,
     pub find_open: bool,
@@ -264,7 +267,7 @@ pub(super) fn markdown_ctx<'a>(
         on_openui_change: p.cb.on_openui_change.clone(),
         on_openui_submit: p.cb.on_openui_submit.clone(),
         on_open_lightbox: p.cb.on_open_lightbox.clone(),
-        notes: None,
+        notes: p.reply_notes.of(message_id),
     }
 }
 

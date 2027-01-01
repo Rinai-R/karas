@@ -1,5 +1,6 @@
 //! Notes on what an agent said.
 use karas_core::review::passage::PieceKind;
+use serde_json::json;
 
 use super::*;
 use crate::content::chat_selection::{painted_keys, selected_ends};
@@ -112,5 +113,194 @@ fn the_texts_of_an_answer_are_numbered_as_they_are_drawn() {
         let place = |key: &str, at| (text_number(key, &id).unwrap(), at);
         let passage = answer.pick(place(&first, from), place(&last, to)).unwrap();
         assert!("The end of it.".contains(&passage.text) && passage.text.len() > 8, "{passage:?}");
+    });
+}
+
+const PLAN: &str = "## Deploy\n\nStop the old server, then move the data.\n\nTo go back, start the old image.\n\n- Check the page\n- Check the page";
+
+fn planned(core: &FakeCore) {
+    for folder in ["bakery", "cafe"] {
+        let address = core.add_session("omp", folder);
+        core.reply(&address, if folder == "bakery" { PLAN } else { "Hello." });
+    }
+}
+
+/// Selects all of the text that has these words and begins a note on it.
+fn note(t: &mut E2e, words: &str, says: &str) {
+    super::selection::select(t, words, words);
+    t.keys("cmd-alt-m");
+    t.until("the field", |t| t.app(|app, _| app.notes.writing.is_some()));
+    t.type_text(says);
+}
+
+fn notes(t: &mut E2e) -> Vec<(String, String)> {
+    t.app(|app, _| app.notes.passages.iter().map(|n| (n.passage.text.clone(), n.text.clone())).collect())
+}
+
+fn says(t: &mut E2e) -> Vec<String> {
+    notes(t).into_iter().map(|(_, says)| says).collect()
+}
+
+fn draft(t: &mut E2e) -> String {
+    t.app(|app, cx| app.composer_input.read(cx).text().to_string())
+}
+
+fn sent(t: &E2e) -> Vec<String> {
+    t.core.calls("terminal.send").iter().map(|call| call["text"].as_str().unwrap().to_string()).collect()
+}
+
+/// The id of the note that says this, for what is drawn of it.
+fn id_of(t: &mut E2e, says: &str) -> String {
+    t.app(|app, _| app.notes.passages.iter().find(|note| note.text == says).unwrap().id.clone())
+}
+
+#[test]
+fn notes_on_a_reply_are_written_below_it_changed_and_sent_together() {
+    e2e(planned, |t| {
+        t.open_session("t1");
+        let below = t.text_bounds("To go back").top();
+        note(t, "Stop the old server", "Roll it");
+        // Below its part, and above what comes next. The rest makes room.
+        let first = id_of(t, "Roll it");
+        let (at, part) = (t.bounds(&format!("reply-note-{first}")), t.text_bounds("Stop the old server"));
+        assert!(at.top() >= part.bottom() && at.bottom() <= t.text_bounds("To go back").top());
+        assert!(t.text_bounds("To go back").top() > below);
+        t.shot("writing");
+        t.keys("shift-enter");
+        t.type_text("out.");
+        t.keys("enter");
+        assert!(t.app(|app, _| app.notes.writing.is_none()));
+        assert_eq!(says(t), ["Roll it\nout."]);
+        // What is typed next is the message, and another part can be picked.
+        t.type_text("The first matters.");
+        note(t, "To go back", "And the data?");
+        t.keys("escape");
+        assert_eq!(says(t), ["Roll it\nout.", "And the data?"]);
+        assert_eq!(draft(t), "The first matters.");
+        t.run(300);
+        t.shot("two");
+
+        // One that says nothing is none.
+        super::selection::select(t, "Deploy", "Deploy");
+        t.keys("cmd-alt-m");
+        t.keys("escape");
+        assert_eq!(says(t).len(), 2);
+        // The same part again is the same note.
+        super::selection::select(t, "To go back", "To go back");
+        t.keys("cmd-alt-m cmd-a");
+        t.type_text("Which?");
+        t.keys("enter");
+        assert_eq!(says(t), ["Roll it\nout.", "Which?"]);
+        // So is a click on it.
+        t.click(&format!("reply-note-words-{first}"));
+        t.keys("cmd-a");
+        t.type_text("Roll.");
+        t.keys("enter");
+        assert_eq!(says(t), ["Roll.", "Which?"]);
+
+        t.click(&format!("reply-note-remove-{first}"));
+        assert_eq!(says(t), ["Which?"]);
+        t.click("composer-notes-undo");
+        assert_eq!(says(t), ["Roll.", "Which?"]);
+
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the message", |t| sent(t).len() == 1);
+        let message = sent(t).remove(0);
+        for part in [
+            "Notes on what you wrote: 2 notes.",
+            "\n\nThe first matters.\n\n1. In your message that begins “Deploy”, under “Deploy”:\n> Stop the old server, then move the data.\n\nRoll.\n\n2. ",
+            ":\n> To go back, start the old image.\n\nWhich?\n</karas-review>",
+        ] {
+            assert!(message.contains(part), "{part:?} isn't in {message}");
+        }
+        assert!(notes(t).is_empty() && draft(t).is_empty());
+        t.until("the card", |t| t.all("notes-card-").len() == 1);
+        t.run(600);
+        t.shot("card");
+        assert!(!t.text().contains("karas-review"));
+    });
+}
+
+#[test]
+fn notes_on_a_reply_wait_with_the_draft_and_in_the_queue() {
+    e2e_and_again(
+        planned,
+        |t| {
+            t.open_session("t1");
+            note(t, "Stop the old server", "Roll it out");
+            // Also without ending it.
+            t.open_session("t2");
+            assert!(notes(t).is_empty());
+            t.open_session("t1");
+            assert_eq!(says(t), ["Roll it out"]);
+            assert!(t.app(|app, _| app.notes.writing.is_none()));
+
+            t.core.set("t1", "status", json!({ "state": "blocked", "kind": "question" }));
+            t.run(1200);
+            t.click("composer-input");
+            t.keys("enter");
+            t.until("it to wait", |t| t.all("queued-prompt-").len() == 1);
+            assert!(notes(t).is_empty() && sent(t).is_empty());
+            t.shot("waits");
+            t.keys("cmd-shift-e");
+            t.until("it back", |t| t.app(|app, _| app.notes.passages.len()) == 1);
+            assert!(t.all("queued-prompt-").is_empty());
+            // It is written down within moments.
+            t.until("the file", |t| {
+                let drafts = std::fs::read_to_string(t.home.join("config/drafts.json")).unwrap_or_default();
+                drafts.contains("Roll it out")
+            });
+        },
+        |t| {
+            t.open_session("t1");
+            t.until("the note", |t| t.app(|app, _| app.notes.passages.len()) == 1);
+            let id = id_of(t, "Roll it out");
+            let at = t.bounds(&format!("reply-note-{id}"));
+            assert!(at.top() >= t.text_bounds("Stop the old server").bottom());
+        },
+    );
+}
+
+#[test]
+fn a_note_stays_with_its_part_when_the_reply_goes_on_or_changes() {
+    e2e(planned, |t| {
+        t.open_session("t1");
+        let second = t.text_bounds("Check the page");
+        // The second of two that say the same.
+        let at = second.center() + point(px(0.0), second.size.height + px(4.0));
+        t.drag(point(second.left() + px(1.0), at.y), point(second.left() + px(200.0), at.y));
+        t.keys("cmd-alt-m");
+        t.type_text("And the login.");
+        t.keys("enter");
+        let id = id_of(t, "And the login.");
+        let parts = |t: &mut E2e| {
+            t.app(|app, cx| {
+                let notes = app.reply_notes(std::sync::Arc::new(|_| {}), cx);
+                notes.by_message.values().flatten().map(|one| one.parts.clone()).collect::<Vec<_>>()
+            })
+        };
+        let of = parts(t);
+        assert_eq!(of.len(), 1);
+        assert_eq!(of[0][0].0, 4, "{of:?}");
+        assert!(t.sees(&format!("reply-note-{id}")));
+
+        let says = |t: &mut E2e, text: &str| {
+            let text = text.to_string();
+            t.app(move |app, cx| {
+                let items = &mut app.feed.snapshot.items;
+                let item = items.iter_mut().find(|item| matches!(item.kind, karas_core::transcript::ChatItemKind::Assistant { .. }));
+                item.unwrap().kind = karas_core::transcript::ChatItemKind::Assistant { text };
+                cx.notify();
+            });
+            t.run(60);
+        };
+        says(t, &format!("First:\n\n{PLAN}\n- Check the page"));
+        assert_eq!(parts(t)[0][0].0, 5);
+        // Gone, it is at the end of the reply and says so, and still goes with what it was on.
+        says(t, "Nothing of that.");
+        assert!(parts(t)[0].is_empty());
+        assert!(t.bounds(&format!("reply-note-{id}")).top() >= t.text_bounds("Nothing of that").bottom());
+        t.shot("gone");
     });
 }

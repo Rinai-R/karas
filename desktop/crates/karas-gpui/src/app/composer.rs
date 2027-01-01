@@ -34,12 +34,14 @@ impl KarasApp {
     /// Puts what is being written away with the open session.
     pub(super) fn stash_draft(&mut self, cx: &mut Context<Self>) {
         self.dictation = None;
+        self.close_note(cx);
         if let Some(key) = self.composer_key() {
             let draft = ComposerDraft {
                 text: self.composer_input.read(cx).text().to_string(),
                 attachments: std::mem::take(&mut self.attachments),
                 notes: std::mem::take(&mut self.notes.here),
                 follows: self.notes.follows.take(),
+                passages: std::mem::take(&mut self.notes.passages),
             };
             self.composer_mem.save_draft(&key, draft);
         }
@@ -52,6 +54,7 @@ impl KarasApp {
             attachments: self.attachments.clone(),
             notes: self.notes.here.clone(),
             follows: self.notes.follows.clone(),
+            passages: self.notes.passages.clone(),
         }
     }
 
@@ -63,7 +66,7 @@ impl KarasApp {
 
     pub(super) fn fill_composer(&mut self, draft: ComposerDraft, cx: &mut Context<Self>) {
         self.attachments = draft.attachments;
-        self.notes.fill(draft.notes, draft.follows);
+        self.notes.fill(draft.notes, draft.follows, draft.passages);
         self.composer_input.update(cx, |input, cx| input.set_text(draft.text, cx));
     }
 

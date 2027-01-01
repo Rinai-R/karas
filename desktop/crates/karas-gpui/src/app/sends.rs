@@ -149,7 +149,7 @@ impl KarasApp {
         let text = self.composer_input.read(cx).text().trim().to_string();
         // A command is for the agent's program, which takes no notes with it.
         let is_command = text.starts_with(['/', '!']);
-        if text.is_empty() && self.attachments.is_empty() && self.notes.here.is_empty() {
+        if text.is_empty() && self.attachments.is_empty() && self.notes.is_empty() {
             return;
         }
         let Some(pane) = self.active_pane().cloned() else {
@@ -171,9 +171,20 @@ impl KarasApp {
         }
         let mut draft = ComposerDraft { text, ..self.take_composer(cx) };
         if is_command {
-            self.notes.fill(std::mem::take(&mut draft.notes), draft.follows.take());
+            let (notes, passages) = (std::mem::take(&mut draft.notes), std::mem::take(&mut draft.passages));
+            self.notes.fill(notes, draft.follows.take(), passages);
         }
         draft.settle();
+        // What changes earlier notes is a message of its own, and the new ones wait for the next.
+        if draft.follows.is_some() && !draft.passages.is_empty() {
+            self.notes.passages = std::mem::take(&mut draft.passages);
+            let stay = tr(
+                self.lang,
+                "Only the changes are sent. Your notes on the reply are still here, send them next",
+                "这次只发修改，对回复的批注还在输入框里，可以接着发",
+            );
+            self.flash_banner(stay.to_string(), cx);
+        }
         if draft.is_empty() {
             return cx.notify();
         }
@@ -185,7 +196,7 @@ impl KarasApp {
         if !pane.away.is_empty() {
             return self.wake(pane.away, draft, cx);
         }
-        if !draft.notes.is_empty() {
+        if draft.has_notes() {
             return self.send_notes(&pane.id, draft, cx);
         }
         let ComposerDraft { text, attachments, .. } = draft;

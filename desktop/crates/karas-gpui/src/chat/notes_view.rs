@@ -10,7 +10,7 @@ use gpui::{
     SharedString, Stateful, Window, canvas, div, img, prelude::*, px, relative,
 };
 use karas_core::review::review_drafts::{Base, NotedPicture, count_marks};
-use karas_core::review::{Change, Picture, Review, count_changes, count_notes};
+use karas_core::review::{Change, Picture, Quoted, Review, count_changes, count_notes};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::chat::open_state::{OpenState, resolve_open};
@@ -39,6 +39,13 @@ pub enum NotesAct {
     Forget,
     /// Changes the notes that were first sent with the review with this id.
     Change(String),
+    /// Something with a note on a reply, by its id.
+    Passage(PassageAct),
+}
+
+pub enum PassageAct {
+    Edit(String),
+    Remove(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -310,6 +317,8 @@ impl NotesCard<'_> {
             pictures.push(self.picture(at, picture, noted, image, first));
             first += picture.notes.len();
         }
+        let passages = review.passages.iter().zip(first + 1..).map(|(note, number)| self.passage(note, number));
+        let passages: Vec<_> = passages.collect();
         let others = std::mem::take(&mut self.others);
         let card = div()
             .key(SharedString::from(format!("notes-card-{}", review.id)))
@@ -356,6 +365,9 @@ impl NotesCard<'_> {
                 )
             })
             .children(pictures)
+            .when(!passages.is_empty(), |d| {
+                d.child(div().w_full().flex().flex_col().gap(px(11.0)).children(passages))
+            })
             .children(self.actions.take());
         div()
             .w_full()
@@ -365,6 +377,33 @@ impl NotesCard<'_> {
             .justify_end()
             .child(card)
             .into_any_element()
+    }
+
+    /// What the agent had said, and below it what the user says about that.
+    fn passage(&self, note: &Quoted, number: usize) -> Div {
+        let (th, small) = (self.th, (self.font - 1.0).max(10.0));
+        let said = div()
+            .pl(px(8.0))
+            .border_l_2()
+            .border_color(with_alpha(th.muted_fg, 0.35))
+            .text_size(px(small - 0.5))
+            .line_height(px(small * 1.45))
+            .text_color(th.muted_fg)
+            .line_clamp(3)
+            .child(note.words().split_whitespace().collect::<Vec<_>>().join(" "));
+        let id = SharedString::from(format!("notes-passage-{}-{number}", self.review.id));
+        let words = div()
+            .text_size(px(small))
+            .line_height(px(small * 1.45))
+            .text_color(th.fg)
+            .child(selectable_plain_text(id, note.text.clone(), th));
+        div()
+            .w_full()
+            .flex()
+            .items_start()
+            .gap(px(8.0))
+            .child(div().pt(px((small * 1.45 - 16.0) / 2.0)).child(disc(number, PICKED, 16.0)))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(3.0)).child(said).child(words))
     }
 
     fn picture(

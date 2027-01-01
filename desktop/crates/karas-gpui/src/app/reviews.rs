@@ -185,7 +185,7 @@ impl Reviews {
     fn unsent(&self, pane: &str, waiting: &[Queued]) -> ReviewDraft {
         let mut unsent = self.drafts.get(pane).cloned().unwrap_or_default();
         // Notes on pictures go back to the composer.
-        let on_code = waiting.iter().rev().filter_map(|q| Outgoing::of(q).ok()).filter(|out| out.sent.pictures.is_empty());
+        let on_code = waiting.iter().rev().filter_map(|q| Outgoing::of(q).ok()).filter(|out| out.sent.is_on_code());
         for out in on_code {
             unsent.take_back(out.draft, &out.sent.review.id);
         }
@@ -329,7 +329,7 @@ impl KarasApp {
         let reviews = &self.reviews;
         let field = |input: &Entity<KarasTextInput>| (input.clone(), input.read(cx).focus_handle(cx));
         let history = self.active_pane().map_or_else(Vec::new, |pane| {
-            let of_it = |sent: &&SentReview| sent.pictures.is_empty() && sent.is_of(&pane.id, &pane.session_id);
+            let of_it = |sent: &&SentReview| sent.is_on_code() && sent.is_of(&pane.id, &pane.session_id);
             reviews.history.iter().rev().filter(of_it).collect()
         });
         ReviewProps {
@@ -461,7 +461,7 @@ impl KarasApp {
         self.leave_review_page();
         let pane = self.active_pane().map(|p| (p.id.clone(), p.session_id.clone()));
         let is_left = |(pane, session): (String, String)| {
-            self.reviews.history.iter().any(|sent| sent.pictures.is_empty() && sent.is_of(&pane, &session))
+            self.reviews.history.iter().any(|sent| sent.is_on_code() && sent.is_of(&pane, &session))
         };
         if !pane.is_some_and(is_left) {
             self.reviews.page = None;
@@ -810,6 +810,7 @@ impl KarasApp {
             session: pane.session_id.clone(),
             places,
             pictures: Vec::new(),
+            passages: Vec::new(),
             follows: None,
         };
         let out = Outgoing { draft, sent };
@@ -989,6 +990,7 @@ impl KarasApp {
                 session: self.active_pane().map(|p| p.session_id.clone()).unwrap_or_default(),
                 places,
                 pictures: Vec::new(),
+                passages: Vec::new(),
                 follows: None,
             };
             keep_sent(&mut self.reviews.history, sent);
@@ -1034,6 +1036,7 @@ impl KarasApp {
             session: pane.session_id.clone(),
             places: Vec::new(),
             pictures: Vec::new(),
+            passages: Vec::new(),
             follows: None,
         });
         let (path, anchor) = sent.places.get(at).cloned().unwrap_or_else(|| {

@@ -296,13 +296,13 @@ pub struct AnswerNote {
 /// The notes on an answer, and what each has below the block its passage ends in, by its place among
 /// them.
 pub struct AnswerNotes<'a> {
-    pub notes: &'a [AnswerNote],
-    pub below: &'a dyn Fn(usize) -> AnyElement,
+    notes: Vec<AnswerNote>,
+    below: Box<dyn Fn(usize) -> AnyElement + 'a>,
     lines: NoteLines,
 }
 
 impl<'a> AnswerNotes<'a> {
-    pub fn new(notes: &'a [AnswerNote], below: &'a dyn Fn(usize) -> AnyElement) -> Self {
+    pub fn new(notes: Vec<AnswerNote>, below: Box<dyn Fn(usize) -> AnyElement + 'a>) -> Self {
         Self { notes, below, lines: NoteLines::default() }
     }
 

@@ -79,6 +79,7 @@ impl KarasApp {
             Command::SideChat if self.has_picked_in_terminal(cx) => self.ask_about_terminal(window, cx),
             Command::SideChat => self.toggle_side_chat(window, cx),
             Command::Quote => self.quote_what_is_selected(window, cx),
+            Command::Note => self.note_selection(window, cx),
             Command::EditQueued => {
                 if !self.edit_last_queued(window, cx)
                     && let Some(last) = self.queue_view().waiting.last()
@@ -267,6 +268,8 @@ impl KarasApp {
             self.model_menu_open = false;
             self.effort_menu_open = false;
             self.sidebar_context_menu = None;
+        } else if self.close_note(cx) {
+            // As in a picture, what it says is kept.
         } else if self.shows_changes() && self.close_review_form(cx) {
             // What was written in it is kept.
         } else if self.is_comment_in_hand(window, cx) {

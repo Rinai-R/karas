@@ -11,7 +11,7 @@ use gpui::{
     prelude::*, px,
 };
 use karas_core::review::Review;
-use karas_core::review::review_drafts::{Base, NotedPicture, Outgoing};
+use karas_core::review::review_drafts::{Base, NotedPicture, Outgoing, PassageNote};
 use karas_core::sessions::outbox::{Attachment, Queued, View};
 use karas_core::system::i18n::{Lang, tr};
 
@@ -110,6 +110,9 @@ pub struct ComposerDraft {
     /// They were sent before and are being changed, and only what is changed goes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follows: Option<Base>,
+    /// The notes on replies, in the order of their numbers, which go on from those on pictures.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub passages: Vec<PassageNote>,
 }
 
 impl ComposerDraft {
@@ -128,14 +131,21 @@ impl ComposerDraft {
             let words = Review::read(&queued.text).map_or(queued.text.clone(), |notes| notes.plain());
             return Some(Self::new(words, attachments));
         }
-        let sent = Outgoing::of(queued).ok().filter(|out| !out.sent.pictures.is_empty())?.sent;
+        let sent = Outgoing::of(queued).ok().filter(|out| !out.sent.is_on_code())?.sent;
         let is_drawn = |file: &Attachment| sent.review.pictures.iter().any(|p| p.sent == file.path);
         let attachments = attachments.into_iter().filter(|file| !is_drawn(file)).collect();
-        Some(Self { text: sent.review.opinion, attachments, notes: sent.pictures, follows: sent.follows })
+        let (notes, passages) = (sent.pictures, sent.passages);
+        Some(Self { text: sent.review.opinion, attachments, notes, follows: sent.follows, passages })
     }
 
-    /// Forgets notes that were to be changed and are as they were sent.
+    /// It goes as notes, with what is written besides.
+    pub fn has_notes(&self) -> bool {
+        !self.notes.is_empty() || !self.passages.is_empty()
+    }
+
+    /// Forgets notes that say nothing, and those that were to be changed and are as they were sent.
     pub fn settle(&mut self) {
+        self.passages.retain(|note| !note.text.trim().is_empty());
         if self.follows.as_ref().is_some_and(|base| base.changed(&self.notes).is_empty()) {
             self.follows = None;
             self.notes.clear();
@@ -143,12 +153,14 @@ impl ComposerDraft {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.text.trim().is_empty() && self.attachments.is_empty() && self.notes.is_empty()
+        let says_nothing = self.passages.iter().all(|note| note.text.trim().is_empty());
+        self.text.trim().is_empty() && self.attachments.is_empty() && self.notes.is_empty() && says_nothing
     }
 
     /// Adds what was written after it.
     pub fn append_draft(&mut self, mut later: Self) {
         self.append(&later.text, &later.attachments);
+        self.passages.append(&mut later.passages);
         if self.notes.is_empty() {
             self.follows = later.follows;
         } else if later.follows.is_some() && later.follows != self.follows {
@@ -176,6 +188,11 @@ impl ComposerDraft {
                 number += 1;
                 lines.push(format!("{number}. {}", mark.text.trim()));
             }
+        }
+        for note in &self.passages {
+            number += 1;
+            lines.extend(note.passage.quoted("").lines.iter().map(|line| format!("> {line}")));
+            lines.push(format!("{number}. {}", note.text.trim()));
         }
         lines.join("\n")
     }
@@ -514,14 +531,18 @@ pub fn render_prompt_queue_strip(
                             .gap(px(5.0))
                             .text_size(px(11.5))
                             .text_color(th.muted_fg)
-                            .map(|d| match review.pictures.is_empty() {
-                                true => d
+                            .map(|d| match review.is_notes() {
+                                false => d
                                     .child(svg_icon("icons/file-diff.svg", 11.5, th.muted_fg))
                                     .child(div().text_color(th.fg).child(tr(lang, "Review", "代码评审")))
                                     .child(review.verdict.label(lang))
                                     .when(!review.comments.is_empty(), |d| d.child(review.summary(lang))),
-                                false => d
-                                    .child(svg_icon("icons/image.svg", 11.5, th.muted_fg))
+                                true => d
+                                    .child(svg_icon(
+                                        if review.pictures.is_empty() { "icons/message-square.svg" } else { "icons/image.svg" },
+                                        11.5,
+                                        th.muted_fg,
+                                    ))
                                     .child(div().text_color(th.fg).child(match review.follows {
                                         Some(_) => tr(lang, "Changed notes", "修改了批注"),
                                         None => tr(lang, "Notes", "批注"),

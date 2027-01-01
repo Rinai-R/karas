@@ -23,7 +23,7 @@ impl KarasApp {
         self.dictation = None;
         let draft = ComposerDraft { text, ..self.take_composer(cx) };
         cx.notify();
-        if !draft.notes.is_empty() {
+        if draft.has_notes() {
             return self.start_bot_with_notes(bot_id, draft, cx);
         }
         let message = draft.plain();

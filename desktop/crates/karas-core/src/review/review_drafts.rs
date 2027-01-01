@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::review::passage::Passage;
 use crate::review::{Anchor, Change, Comment, Line, Picture, Review, Verdict};
 use crate::sessions::outbox::{Attachment, Extra, Queued};
 use crate::system::config::{karas_config_dir, write_file_atomic};
@@ -156,6 +157,16 @@ impl ReviewDraft {
     }
 }
 
+/// A note on a part of an answer, that is being written or was sent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PassageNote {
+    pub id: String,
+    /// The message it is on, as the conversation knows it.
+    pub message: String,
+    pub passage: Passage,
+    pub text: String,
+}
+
 /// A review that was sent, with the code as it was then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SentReview {
@@ -173,12 +184,20 @@ pub struct SentReview {
     /// those that weren't changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<NotedPicture>,
+    /// The notes on what the agent said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passages: Vec<PassageNote>,
     /// The notes that it changes, as they were before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows: Option<Base>,
 }
 
 impl SentReview {
+    /// It is a review of code, and no notes.
+    pub fn is_on_code(&self) -> bool {
+        self.pictures.is_empty() && self.passages.is_empty()
+    }
+
     /// The pictures that its review tells of, in that order.
     pub fn shown(&self) -> Vec<NotedPicture> {
         match &self.follows {
@@ -237,8 +256,15 @@ impl Outgoing {
             ..Review::default()
         };
         let (pane, session) = (pane.to_string(), session.to_string());
-        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures, follows };
+        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures, passages: Vec::new(), follows };
         Self { draft: ReviewDraft::default(), sent }
+    }
+
+    /// Adds notes on what the agent said, which come after those on pictures.
+    pub fn with_passages(mut self, passages: Vec<PassageNote>) -> Self {
+        self.sent.review.passages = passages.iter().map(|note| note.passage.quoted(&note.text)).collect();
+        self.sent.passages = passages;
+        self
     }
 
     /// The review that waits as this message.
@@ -588,6 +614,7 @@ mod tests {
             session: String::new(),
             places: Vec::new(),
             pictures: Vec::new(),
+            passages: Vec::new(),
             follows: None,
         };
         let mut history = Vec::new();

@@ -45,6 +45,7 @@ mod notices;
 pub mod phones;
 mod picture_notes;
 mod queue_edit;
+mod reply_notes;
 mod reviews;
 mod sends;
 mod settings;

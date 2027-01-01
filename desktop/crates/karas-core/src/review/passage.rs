@@ -15,6 +15,8 @@ const KEPT: (usize, usize) = (500, 200);
 /// How many letters of a title, or of how a message begins, are told.
 const NAMED: usize = 40;
 const MEANT: usize = 80;
+/// What is before the words that were selected, where more than these is quoted.
+pub(super) const MEANS: &str = " (I mean “";
 
 /// A text of an answer that is laid out on its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,7 +160,7 @@ impl Answer {
             let left_out = letters - KEPT.0 - KEPT.1;
             place.push(format!("{left_out} characters in the middle left out"));
         }
-        let meant = is_widened.then(|| format!(" (I mean {})", named(&self.whole[range.clone()], MEANT)));
+        let meant = is_widened.then(|| format!("{MEANS}{}”)", short(&self.whole[range.clone()], MEANT)));
         (place.join(", ") + &meant.unwrap_or_default(), quoted)
     }
 
@@ -285,10 +287,14 @@ fn one_line(text: &str) -> String {
 
 /// The words of an answer within ours: in quotes that it can't close, on one line and not long.
 fn named(text: &str, most: usize) -> String {
+    format!("“{}”", short(text, most))
+}
+
+fn short(text: &str, most: usize) -> String {
     let text = one_line(text).replace(['“', '”'], "\"");
     let short: String = text.chars().take(most).collect();
     let more = if short.len() < text.len() { "…" } else { "" };
-    format!("“{}{more}”", short.trim_end())
+    format!("{}{more}", short.trim_end())
 }
 
 /// The first and the last letters of these lines.

@@ -409,9 +409,9 @@ impl KarasApp {
             }
             return;
         };
-        let shown = match draft.notes.is_empty() {
-            true => draft.text.clone(),
-            false => self.shown_with_notes(&draft).1,
+        let shown = match draft.has_notes() {
+            false => draft.text.clone(),
+            true => self.shown_with_notes(&draft).1,
         };
         self.archive.waking.insert(record.clone(), shown);
         // On disk as well until it is on its way.
@@ -446,7 +446,7 @@ impl KarasApp {
                     false => app.move_draft(&away, &id),
                 }
                 app.sessions_changed(cx);
-                if !told.notes.is_empty() {
+                if told.has_notes() {
                     app.send_notes(&id, told, cx);
                 } else if !told.is_empty() {
                     app.send_message(&address, told.text, told.attachments, Origin::Composer, cx);

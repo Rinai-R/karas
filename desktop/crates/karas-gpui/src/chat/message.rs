@@ -241,7 +241,7 @@ pub(super) fn review_message(
     let others = &images[..images.len() - own_images(review, images)];
     let (mut others, _) = render_message_images(id, others, cwd, th, lang, &p.cb.on_open_lightbox);
     others.extend(review.files(text).into_iter().map(|file| file_chip(file, th)));
-    if !review.pictures.is_empty() {
+    if review.is_notes() {
         let card = NotesCard {
             review,
             noted: p.noted.get(&review.id).map(Vec::as_slice),
