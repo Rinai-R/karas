@@ -44,8 +44,8 @@ use ghostty_vt::terminal::{
 };
 use ghostty_vt::{Event as VtEvent, Terminal, TerminalOptions, paste as vt_paste};
 use gpui::{
-    App, Bounds, ClipboardEntry, ClipboardItem, Context, Corners, CursorStyle, ElementId, ElementInputHandler,
-    Entity, EntityInputHandler, FocusHandle, Focusable, Font, FontStyle, FontWeight,
+    App, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, Corners, CursorStyle, ElementId,
+    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, Font, FontStyle, FontWeight,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, KeyDownEvent, Keystroke, LayoutId, Modifiers,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
     RenderImage, ScrollDelta, ScrollEvent, ShapedLine, SharedString, StrikethroughStyle, Style,
@@ -90,6 +90,13 @@ const RESIZE_SETTLE: Duration = Duration::from_millis(160);
 const SYNC_HOLD_MAX: Duration = Duration::from_millis(150);
 /// Longest the previous frame stays after a resize for the program to draw itself anew.
 const REDRAW_HOLD_MAX: Duration = Duration::from_millis(120);
+/// How long the grid has to be another viewer's before that is said.
+const FOREIGN_SETTLE: Duration = Duration::from_secs(1);
+/// How long the core may take to announce a size asked of it. After that the same size is another
+/// viewer's: the core leaves out sizes that change nothing or were overtaken.
+const ANSWER_MAX: Duration = Duration::from_secs(30);
+/// What the line that says so takes at the bottom.
+const SIZE_NOTE_HEIGHT: f32 = 42.0;
 /// Pictures a terminal holds, as raw pixels. omp keeps the last 8, of up to 1568x1568 each.
 const PICTURE_LIMIT: usize = 128 * 1024 * 1024;
 /// How many sessions that aren't on screen keep their terminal, and the pictures in all of them.
@@ -407,6 +414,12 @@ pub struct GhosttyTerminalView {
     asked: (u16, u16),
     /// The announced grid is the one asked for, not another client's.
     grid_is_ours: bool,
+    /// The sizes asked of the core and not announced yet, the oldest first.
+    unanswered: Vec<(Instant, (u16, u16))>,
+    /// Since when the announced grid is another client's, and not an older one of ours either.
+    foreign_since: Option<Instant>,
+    /// The other client's grid, while the line about it is shown.
+    size_note: Option<(u16, u16)>,
     /// The grid this pane has room for, `None` until laid out.
     fit: Option<(u16, u16)>,
     /// `fit` changed and the program hasn't been told yet.
@@ -457,6 +470,13 @@ pub struct GhosttyTerminalView {
     _pump_task: gpui::Task<()>,
 }
 
+/// Whether the announced size is one we asked for, which also settles all we asked before it.
+fn answer(unanswered: &mut Vec<(Instant, (u16, u16))>, announced: (u16, u16)) -> bool {
+    unanswered.retain(|(asked_at, _)| asked_at.elapsed() < ANSWER_MAX);
+    let at = unanswered.iter().position(|(_, size)| *size == announced);
+    at.is_some_and(|at| unanswered.drain(..=at).next().is_some())
+}
+
 impl GhosttyTerminalView {
     pub fn new(
         herdr: Option<HerdrClient>,
@@ -488,7 +508,9 @@ impl GhosttyTerminalView {
                     }
                     let news = view.drain_stream(cx);
                     view.listen_to_kept();
-                    if view.autoscroll() | view.search_on() | news {
+                    let note = view.foreign_size();
+                    let noted = std::mem::replace(&mut view.size_note, note) != note;
+                    if view.autoscroll() | view.search_on() | news | noted {
                         cx.notify();
                     }
                 });
@@ -541,6 +563,9 @@ impl GhosttyTerminalView {
             rows,
             asked: (cols, rows),
             grid_is_ours: true,
+            unanswered: Vec::new(),
+            foreign_since: None,
+            size_note: None,
             fit: None,
             fit_changed_at: None,
             attach_when_fit: false,
@@ -593,6 +618,12 @@ impl GhosttyTerminalView {
             (at.image_id, at.viewport_col as i32, at.viewport_row as i32)
         };
         shown.map(place).collect()
+    }
+
+    /// The size that is said to be another's.
+    #[cfg(test)]
+    pub fn size_noted(&self) -> Option<(u16, u16)> {
+        self.size_note
     }
 
     /// The middle of a cell, in the window.
@@ -791,6 +822,7 @@ impl GhosttyTerminalView {
         self.held_output = false;
         self.drawn = false;
         self.resized = None;
+        self.foreign_since = None;
         self.attach_when_fit = pane_id.is_some();
         if pane_id.is_none() {
             // The pane may have another size when it is shown again.
@@ -850,6 +882,7 @@ impl GhosttyTerminalView {
         match attached {
             Ok(stream) => {
                 self.asked = (cols, rows);
+                self.unanswered = vec![(Instant::now(), self.asked)];
                 self.stream = Some(stream);
                 self.connected = true;
             }
@@ -900,6 +933,9 @@ impl GhosttyTerminalView {
                     }
                     AttachEvent::Resize(cols, rows) => {
                         self.grid_is_ours = (cols, rows) == self.asked;
+                        let ours = answer(&mut self.unanswered, (cols, rows)) || self.grid_is_ours;
+                        self.foreign_since =
+                            (!ours).then(|| self.foreign_since.unwrap_or_else(Instant::now));
                         if (cols, rows) == (self.cols, self.rows) {
                             self.tell_size();
                         }
@@ -997,6 +1033,11 @@ impl GhosttyTerminalView {
         };
         if let Some(stream) = &self.stream {
             self.asked = (cols, rows);
+            self.unanswered.push((Instant::now(), self.asked));
+            if self.asked == (self.cols, self.rows) {
+                // Nothing changes, so the core won't announce it.
+                self.foreign_since = None;
+            }
             stream.resize(cols, rows);
         } else {
             self.resize_grid(cols, rows);
@@ -1013,6 +1054,20 @@ impl GhosttyTerminalView {
         (inner_w / (f32::from(self.cols) * cell_w))
             .min(inner_h / (f32::from(self.rows) * cell_h))
             .clamp(0.4, 1.0)
+    }
+
+    /// The grid of another client, once it has been that for a moment.
+    fn foreign_size(&self) -> Option<(u16, u16)> {
+        let lasts = self.foreign_since.is_some_and(|t| t.elapsed() >= FOREIGN_SETTLE);
+        (lasts && self.stream.is_some()).then_some((self.cols, self.rows))
+    }
+
+    /// Comes to the terminal, also where the user already is: the core gives the size to whoever
+    /// said so last.
+    fn take_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus_handle, cx);
+        self.was_focused = false;
+        cx.notify();
     }
 
     /// Has the last word on the size with programs that take it from the terminal rather than the
@@ -1826,6 +1881,12 @@ impl gpui::Element for GhosttyCanvasElement {
         let inner_h = (f32::from(bounds.size.height) - PAD_TOP - PAD_BOTTOM).max(80.0);
         let fit_cols = ((inner_w / cell_w).floor() as u16).clamp(20, 400);
         let fit_rows = ((inner_h / cell_h).floor() as u16).clamp(6, 200);
+        // The line about the size takes its room from what is drawn, not from what is asked for.
+        let note_h = if self.view.read(cx).size_note.is_some() { SIZE_NOTE_HEIGHT } else { 0.0 };
+        let (inner_h, bounds) = (
+            inner_h - note_h,
+            Bounds::new(bounds.origin, size(bounds.size.width, bounds.size.height - px(note_h))),
+        );
         let scale = self.view.update(cx, |view, cx| {
             view.set_fit(fit_cols, fit_rows);
             let _ = view.drain_stream(cx);
@@ -2397,67 +2458,74 @@ impl gpui::Element for GhosttyCanvasElement {
             }
         });
 
-        let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_TOP));
+        let area = prepaint.hitbox.bounds;
+        window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
+            paint_grid(prepaint, area, window, cx);
+        });
+    }
+}
 
-        if let Some(bg) = &prepaint.bg_quad {
-            window.paint_quad(bg.clone());
-        }
+fn paint_grid(prepaint: &GhosttyPrepaint, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_TOP));
 
-        paint_kitty_images(
-            &prepaint.frame.below_bg,
-            origin,
-            bounds,
-            prepaint.cell_w,
-            prepaint.cell_h,
-            window,
-        );
+    if let Some(bg) = &prepaint.bg_quad {
+        window.paint_quad(bg.clone());
+    }
 
-        for q in &prepaint.cell_bg_quads {
-            window.paint_quad(q.clone());
-        }
+    paint_kitty_images(
+        &prepaint.frame.below_bg,
+        origin,
+        bounds,
+        prepaint.cell_w,
+        prepaint.cell_h,
+        window,
+    );
 
-        paint_kitty_images(
-            &prepaint.frame.below_text,
-            origin,
-            bounds,
-            prepaint.cell_w,
-            prepaint.cell_h,
-            window,
-        );
+    for q in &prepaint.cell_bg_quads {
+        window.paint_quad(q.clone());
+    }
 
-        let lh = px(prepaint.cell_h);
-        for (pos, line) in &prepaint.text_lines {
-            let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
-        }
+    paint_kitty_images(
+        &prepaint.frame.below_text,
+        origin,
+        bounds,
+        prepaint.cell_w,
+        prepaint.cell_h,
+        window,
+    );
 
-        for dq in &prepaint.decoration_quads {
-            window.paint_quad(dq.clone());
-        }
+    let lh = px(prepaint.cell_h);
+    for (pos, line) in &prepaint.text_lines {
+        let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
+    }
 
-        paint_kitty_images(
-            &prepaint.frame.above_text,
-            origin,
-            bounds,
-            prepaint.cell_w,
-            prepaint.cell_h,
-            window,
-        );
+    for dq in &prepaint.decoration_quads {
+        window.paint_quad(dq.clone());
+    }
 
-        if let Some(cur) = &prepaint.cursor_quad {
-            window.paint_quad(cur.clone());
-        }
+    paint_kitty_images(
+        &prepaint.frame.above_text,
+        origin,
+        bounds,
+        prepaint.cell_w,
+        prepaint.cell_h,
+        window,
+    );
 
-        if let Some((bg_q, pos, line)) = &prepaint.ime_overlay {
-            window.paint_quad(bg_q.clone());
-            let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
-        }
-        if let Some(thumb) = &prepaint.scrollbar_thumb {
-            window.paint_quad(thumb.clone());
-        }
-        if let Some((pill, pos, line)) = &prepaint.link_target {
-            window.paint_quad(pill.clone());
-            let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
-        }
+    if let Some(cur) = &prepaint.cursor_quad {
+        window.paint_quad(cur.clone());
+    }
+
+    if let Some((bg_q, pos, line)) = &prepaint.ime_overlay {
+        window.paint_quad(bg_q.clone());
+        let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
+    }
+    if let Some(thumb) = &prepaint.scrollbar_thumb {
+        window.paint_quad(thumb.clone());
+    }
+    if let Some((pill, pos, line)) = &prepaint.link_target {
+        window.paint_quad(pill.clone());
+        let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
     }
 }
 
@@ -2575,6 +2643,59 @@ fn paint_kitty_images(
     }
 }
 
+impl GhosttyTerminalView {
+    /// The core only tells the grid. Whose it is may be a window, a phone or another computer.
+    fn view_size_note(&self, cols: u16, rows: u16, cx: &Context<Self>) -> gpui::Div {
+        let (th, lang) = (self.theme, self.lang);
+        let text = match lang {
+            Lang::Zh => format!("正按别处的尺寸显示（{cols}×{rows}）"),
+            Lang::En => format!("Shown at a size set elsewhere ({cols}×{rows})"),
+        };
+        let button = div()
+            .key("term-size-take")
+            .flex_shrink_0()
+            .px(px(10.0))
+            .py(px(3.0))
+            .rounded(px(7.0))
+            .text_size(px(12.0))
+            .text_color(th.fg_secondary)
+            .bg(with_alpha(th.fg, 0.07))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(with_alpha(th.fg, 0.13)))
+            .on_click(cx.listener(|this, _, window, cx| this.take_size(window, cx)))
+            .child(tr(lang, "Use this window's size", "用这个窗口的尺寸"));
+        let line = div()
+            .key("term-size-note")
+            .max_w_full()
+            .h(px(SIZE_NOTE_HEIGHT - PAD_BOTTOM))
+            .pl(px(12.0))
+            .pr(px(6.0))
+            .rounded(px(10.0))
+            .bg(with_alpha(th.fg, 0.04))
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .child(div().min_w_0().truncate().text_size(px(12.5)).text_color(th.muted_fg).child(text))
+            .child(button);
+        // The program doesn't hear of the mouse here.
+        let quiet = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
+        div()
+            .absolute()
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .h(px(SIZE_NOTE_HEIGHT))
+            .px(px(PAD_X))
+            .flex()
+            .items_start()
+            .cursor(CursorStyle::Arrow)
+            .on_mouse_down(MouseButton::Left, quiet)
+            .on_mouse_down(MouseButton::Right, quiet)
+            .on_mouse_down(MouseButton::Middle, quiet)
+            .child(line)
+    }
+}
+
 impl Render for GhosttyTerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_focus(window.is_window_active() && self.focus_handle.is_focused(window));
@@ -2590,6 +2711,7 @@ impl Render for GhosttyTerminalView {
             matches!(search.needle(), Ok(Some(_))).then_some((current, total))
         });
         self.find_bar.follow(found, LEAVE, cx);
+        self.size_note = self.foreign_size();
         let show_exit_pill = self.session_exited;
         let exit_msg = self
             .status_line
@@ -2734,6 +2856,10 @@ impl Render for GhosttyTerminalView {
                         .child(come_and_go("term-find-anim", gone, 4.0, bar)),
                 )
             })
+            .when_some(self.size_note, |d, (cols, rows)| {
+                // It goes at once, as the grid that fits needs the room.
+                d.child(come_and_go("term-size-note-anim", false, 0.0, self.view_size_note(cols, rows, cx)))
+            })
             .when(show_exit_pill, |d| {
                 d.child(
                     div()
@@ -2867,6 +2993,21 @@ mod tests {
     use super::*;
     use gpui::{Keystroke, Modifiers, WindowAppearance};
     use karas_core::config::{KarasConfig, THEME_PRESETS};
+
+    #[test]
+    fn a_size_asked_for_is_ours_once_and_not_for_ever() {
+        let (a, b) = ((86, 46), (62, 46));
+        let ago = |s| Instant::now().checked_sub(Duration::from_secs(s)).unwrap();
+        // There and back again: each is announced in turn.
+        let mut asked = vec![(ago(3), a), (ago(2), b), (ago(1), a)];
+        assert!(answer(&mut asked, a) && answer(&mut asked, b) && answer(&mut asked, a));
+        assert!(!answer(&mut asked, a));
+        // The core went straight to the later one, so the earlier one won't come.
+        let mut asked = vec![(ago(2), a), (ago(1), b)];
+        assert!(!answer(&mut asked, (60, 20)) && answer(&mut asked, b) && !answer(&mut asked, a));
+        // Never announced, and long ago.
+        assert!(!answer(&mut vec![(ago(31), a)], a));
+    }
 
     #[test]
     fn resolve_terminal_font_maps_jetbrains_and_css_stacks_to_bundled_mono() {
