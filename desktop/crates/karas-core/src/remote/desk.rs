@@ -680,6 +680,11 @@ impl Shared {
 
     fn told(&self, place: &Place<'_>, of: &ChatItem) -> Value {
         let mut told = item(of);
+        if let ChatItemKind::Tool(call) = &of.kind
+            && let Some(path) = path_in(call, place.folder)
+        {
+            told["path"] = json!(path);
+        }
         let pictures = self.pictures.of(place, of);
         if let ChatItemKind::User { review: Some(review), .. } = &of.kind
             && !review.pictures.is_empty()
@@ -1397,6 +1402,19 @@ fn item(item: &ChatItem) -> Value {
     told
 }
 
+/// The file a call is about, as seen from the session's folder.
+fn path_in<'a>(call: &'a ToolCall, folder: &str) -> Option<&'a str> {
+    if !matches!(call.kind(), ToolKind::Read | ToolKind::Edit) {
+        return None;
+    }
+    // What a search looks for says more than where.
+    let searches = call.input["pattern"].is_string() || call.input["url"].is_string();
+    let path = ["file_path", "notebook_path", "path"].iter().find_map(|key| call.input[*key].as_str());
+    let path = path.map(str::trim).filter(|path| !path.is_empty() && !searches)?;
+    let inner = path.strip_prefix(folder.trim_end_matches('/')).and_then(|rest| rest.strip_prefix('/'));
+    Some(inner.filter(|inner| !folder.is_empty() && !inner.is_empty()).unwrap_or(path))
+}
+
 fn step(call: &ToolCall) -> Value {
     json!({
         "input": call.input,
@@ -1956,6 +1974,22 @@ mod tests {
             "t3": { "name": "Title of t3", "agent": "omp", "session": "t3", "bot": null },
             "t9": { "name": "t9", "agent": null, "session": null, "bot": null },
         }));
+    }
+
+    #[test]
+    fn a_phone_is_told_of_files_as_seen_from_the_folder() {
+        let path = |name: &str, input: Value, folder: &str| {
+            let call = ToolCall { name: name.into(), input, ..Default::default() };
+            path_in(&call, folder).map(str::to_string)
+        };
+        let file = |path: &str| json!({ "file_path": path });
+        assert_eq!(path("Read", file("/w/shop/src/a.ts"), "/w/shop").as_deref(), Some("src/a.ts"));
+        assert_eq!(path("Edit", json!({ "path": "/w/shop/src/a.ts" }), "/w/shop/").as_deref(), Some("src/a.ts"));
+        assert_eq!(path("Read", file("/w/shopping/a.ts"), "/w/shop").as_deref(), Some("/w/shopping/a.ts"));
+        assert_eq!(path("Read", file("src/a.ts"), "").as_deref(), Some("src/a.ts"));
+        assert_eq!(path("Read", file("/a.ts"), "").as_deref(), Some("/a.ts"));
+        assert_eq!(path("Grep", json!({ "pattern": "lamp", "path": "/w/shop/src" }), "/w/shop"), None);
+        assert_eq!(path("Bash", json!({ "command": "ls", "path": "/w/shop/src" }), "/w/shop"), None);
     }
 
     #[test]

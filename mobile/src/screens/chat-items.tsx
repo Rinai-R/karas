@@ -160,10 +160,16 @@ function StepRow({ source, item }: { source: Source; item: Item }) {
     <View>
       <Press style={s.step} onPress={() => setOpen(!open)} accessibilityState={{ expanded: open }}>
         {running ? <Spinner size={15} /> : <Icon name={step ? ICONS[step.does] : 'Sparkles'} size={15} color={color} />}
-        <Text style={[s.stepText, { color }]} numberOfLines={1}>
+        <Text style={[s.stepText, step?.path && s.stepDoes, { color }]} numberOfLines={1}>
           {step ? `${doing(step)} ` : tr('Thought', '思考')}
-          {!!step?.summary && <Text style={s.stepWhat}>{step.summary}</Text>}
+          {!!step?.summary && !step.path && <Text style={s.stepWhat}>{step.summary}</Text>}
         </Text>
+        {!!step?.path && (
+          // Its name is at the end, and has to be seen.
+          <Text style={[s.stepText, s.stepWhat, s.stepPath]} numberOfLines={1} ellipsizeMode="head">
+            {step.path}
+          </Text>
+        )}
         {!!step && step.added + step.removed > 0 && (
           <Text style={s.small}>
             <Text style={{ color: theme.chatDiffAdded }}>+{step.added}</Text>{' '}
@@ -215,9 +221,14 @@ function Folded({ items, start = false, children }: { items: Item[]; start?: boo
         ) : (
           <Icon name={icon?.kind === 'step' ? ICONS[icon.does] : 'Sparkles'} size={15} color={theme.textMuted} />
         )}
-        <Text style={s.stepText} numberOfLines={1}>
-          {running ? `${doing(running)} ${running.summary}` : summary(items)}
+        <Text style={[s.stepText, running?.path && s.stepDoes]} numberOfLines={1}>
+          {!running ? summary(items) : running.path ? doing(running) : `${doing(running)} ${running.summary}`}
         </Text>
+        {!!running?.path && (
+          <Text style={[s.stepText, s.stepPath]} numberOfLines={1} ellipsizeMode="head">
+            {running.path}
+          </Text>
+        )}
         <Chevron open={open} size={14} />
       </Press>
       <Fold open={open}>
@@ -718,6 +729,8 @@ const make = (t: Theme) =>
     // Only as wide as it is, so that what follows stands right behind it.
     stepText: { flexShrink: 1, fontSize: 14 * t.text, lineHeight: 19 * t.text, color: t.textSecondary },
     stepWhat: { color: t.textMuted },
+    stepDoes: { flexShrink: 0 },
+    stepPath: { marginLeft: -4 },
     small: { fontSize: 12.5, lineHeight: 17, color: t.textMuted, fontVariant: ['tabular-nums'] },
     agent: { flex: 1, fontSize: 14 * t.text, fontWeight: '500', color: t.textPrimary },
     seen: { marginLeft: 23, marginBottom: 8 },

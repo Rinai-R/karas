@@ -154,6 +154,8 @@ export type Item = { id: string; time: string; pictures?: Picture[] } & (
       does: 'read' | 'edit' | 'run' | 'other'
       name: string
       summary: string
+      /** The file it is about, as seen from the session's folder. An older computer doesn't tell. */
+      path?: string
       done: boolean
       failed: boolean
       added: number

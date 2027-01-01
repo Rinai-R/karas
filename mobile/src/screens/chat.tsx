@@ -32,6 +32,8 @@ import { LeavingMessage, QueueBar, QueuedMessage, type QueueAct } from './queue'
 import { confirm, nameOf, openName } from './sheets'
 
 const STEP = 80
+/** The computer tells of no more than that. */
+const MOST = 2000
 
 /** How often a phone says that it still changes a message, which the computer holds for a minute. */
 const HOLD_EVERY = 20_000
@@ -72,10 +74,10 @@ function useChat(computer: Computer | undefined, session: string) {
     )
     return () => following.current?.close()
   }, [computer, session])
-  const older = useCallback(() => {
-    // All there is was asked for already.
-    if (items && items.start > 0 && items.items.length >= limit.current) {
-      limit.current += STEP
+  const older = useCallback((twice = false) => {
+    // Otherwise it was asked for already.
+    if (items && items.start > 0 && items.items.length >= limit.current && limit.current < MOST) {
+      limit.current = Math.min(MOST, items.items.length + (twice ? items.items.length : STEP))
       following.current?.say({ limit: limit.current })
     }
   }, [items])
@@ -272,6 +274,21 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const writes = useWriting(id)
   const busy = writes || session?.state === 'working' || session?.state === 'asks'
   const shown = useMemo(() => turns(blocks(items?.items ?? []), busy, !steps), [items, busy, steps])
+  // One line may fold all the steps that came. The list only asks again once it got longer.
+  const before = useRef<{ start: number; blocks: number }>(undefined)
+  const askOlder = useCallback((twice?: boolean) => {
+    before.current = items && { start: items.start, blocks: shown.length }
+    older(twice)
+  }, [items, shown, older])
+  useEffect(() => {
+    const was = before.current
+    if (was && items && items.start < was.start) {
+      before.current = undefined
+      if (shown.length <= was.blocks) {
+        askOlder(true)
+      }
+    }
+  }, [items, shown, askOlder])
 
   // What was looked at is new nowhere.
   const turn = session?.turn ?? 0
@@ -306,6 +323,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     [at, id]
   )
 
+  const toEnd = useRef<() => void>(null)
   const send = (): void => {
     if (!computer) {
       return
@@ -315,6 +333,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
     sendMessage(computer, id, text.trim(), files)
+    toEnd.current?.()
     setText('')
     setFiles([])
   }
@@ -508,7 +527,13 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
           <View />
         )
       }
-      onOlder={older}
+      onOlder={() => askOlder()}
+      toEnd={toEnd}
+      head={
+        items && items.start > 0 && items.items.length >= MOST ? (
+          <Text style={s.note}>{tr('See what came before on the computer', '更早的内容请在电脑上看')}</Text>
+        ) : undefined
+      }
       empty={
         over ? (
           <Text style={s.note}>{over}</Text>

@@ -3,13 +3,22 @@ import type { ChatNews, Item, Sender } from './types'
 /** The part of a conversation the phone has: its items from number `start` on. */
 export type Items = { start: number; items: Item[] }
 
-/** Puts what is new into what is there. All from number `from` on is replaced. */
+/** Puts what is new into what is there. All from number `from` on is replaced. The computer only tells
+ * of the last ones, but what came before stays: it may be what one reads. */
 export function merge(had: Items | undefined, news: NonNullable<ChatNews['items']>): Items {
-  if (!had || news.from <= news.start) {
-    return { start: news.start, items: news.items }
+  const { start, from, items } = news
+  if (!had) {
+    return { start, items }
   }
-  const kept = had.items.slice(Math.max(0, news.start - had.start), news.from - had.start)
-  return { start: news.start, items: [...kept, ...news.items] }
+  const at = from - had.start
+  // What didn't change stays the same object, or all of it would be drawn anew and the list lose its place.
+  const now = items.map((item, n) => {
+    const was = had.items[at + n]
+    return was?.id === item.id && JSON.stringify(was) === JSON.stringify(item) ? was : item
+  })
+  // With a new connection it tells of all anew, and then it may be another conversation.
+  const goesOn = from > start || (at > 0 && !!items[0] && had.items[at]?.id === items[0].id)
+  return goesOn ? { start: had.start, items: [...had.items.slice(0, at), ...now] } : { start, items: now }
 }
 
 /** Steps and thoughts between two messages, which are folded into one line, or all that led to an

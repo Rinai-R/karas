@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
 import { useComputer } from '../desk/desks'
@@ -180,10 +180,12 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
       ? []
       : topic.members.filter((m) => m.name.toLowerCase().startsWith(typed.toLowerCase()) && m.name !== typed)
 
+  const toEnd = useRef<() => void>(null)
   const send = async (): Promise<void> => {
     const words = text
     setBusy(true)
     setText('')
+    toEnd.current?.()
     try {
       await computer.ask('topic.post', { topic: id, text: words.trim(), settles: question?.number })
       setAnswering(undefined)
@@ -286,7 +288,7 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
               <Icon name="CircleQuestionMark" size={20} color={theme.agentQuestion} />
               <View style={s.grow}>
                 <Text style={s.pinTitle}>{tr(`To decide · ${open.length}`, `待决定 · ${open.length}`)}</Text>
-                <Text style={s.pinText} numberOfLines={1}>{`${open[0].name} · ${open[0].text}`}</Text>
+                <Text style={s.pinText} numberOfLines={1}>{`${open[0].name} · ${headline(open[0].text)}`}</Text>
               </View>
               <Text style={s.go}>{tr('Answer', '回答')}</Text>
             </Press>
@@ -296,6 +298,7 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
       items={rows}
       keyOf={({ post }) => String(post.number)}
       draw={draw}
+      toEnd={toEnd}
       tail={topic.archived ? undefined : <Activity computer={computer} home={home} topic={topic} />}
       empty={over ? <Text style={s.note}>{over}</Text> : news ? <Text style={s.note}>{tr('No posts yet', '还没有人发言')}</Text> : <Spinner size={24} />}
     >
@@ -316,7 +319,7 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
       {question && (
         <Press style={s.answering} onPress={() => setAnswering(undefined)}>
           <Text style={[s.pinText, s.grow]} numberOfLines={2}>
-            {tr(`Answering ${question.name}: ${question.text}`, `正在回答 ${question.name}：${question.text}`)}
+            {tr(`Answering ${question.name}: ${headline(question.text)}`, `正在回答 ${question.name}：${headline(question.text)}`)}
           </Text>
           <Icon name="X" size={16} color={theme.textMuted} />
         </Press>
