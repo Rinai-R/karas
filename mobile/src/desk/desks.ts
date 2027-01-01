@@ -68,6 +68,7 @@ export function openDesks(): void {
   })
   changed()
   const follow = (state: string): void => {
+    list.forEach((computer) => (computer.inFront = state !== 'background'))
     if (state === 'active') {
       forgetNews()
       stayAgain()

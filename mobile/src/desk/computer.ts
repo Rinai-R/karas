@@ -24,7 +24,8 @@ type Follow = {
 
 export type Following = { say(value: object): void; close(): void }
 
-const LONGEST_WAIT = 30_000
+/** How long it waits at most to connect again: someone looks at it, or it only saves power. */
+const LONGEST_WAIT = { inFront: 5000, behind: 30_000 }
 /** The computer has to answer the first request within this, or the way to it is broken. */
 const GREET_WITHIN = 12_000
 /** How long only the way without the relay is tried, if there may be one, and how long it may take
@@ -74,6 +75,8 @@ export class Computer {
   draws = false
   /** How it is connected, or was last. */
   way: 'direct' | 'relay' = 'relay'
+  /** Whether the app is what one looks at. */
+  inFront = true
 
   private streams: ReturnType<typeof createRemoteStreams> | undefined
   private hangUp: (() => void) | undefined
@@ -262,7 +265,7 @@ export class Computer {
       }
       this.set('offline')
       if (this.awake) {
-        const wait = Math.min(LONGEST_WAIT, 1000 * 2 ** this.tries++)
+        const wait = Math.min(this.inFront ? LONGEST_WAIT.inFront : LONGEST_WAIT.behind, 1000 * 2 ** this.tries++)
         this.retry = setTimeout(() => this.dial(), wait * (0.7 + Math.random() * 0.3))
       }
     }
