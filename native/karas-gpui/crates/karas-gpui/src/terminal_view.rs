@@ -65,6 +65,7 @@ use crate::command::{Command, Run};
 use crate::components::{
     InputCopy, InputEvent, InputPaste, InputSelectAll, KarasTextInput, svg_icon,
 };
+use crate::copy_button::{Copied, write_text};
 use crate::motion::{Exit, LEAVE, come_and_go, tooltip_view};
 use crate::terminal_links::{TerminalLink, link_at};
 use crate::theme::{KarasTheme, with_alpha};
@@ -1222,7 +1223,7 @@ impl GhosttyTerminalView {
                     Edit::Copy => view.copy(cx),
                     _ => {
                         view.paste(cx);
-                        false
+                        None
                     }
                 })
             };
@@ -1425,12 +1426,10 @@ impl GhosttyTerminalView {
         cx.notify();
     }
 
-    /// Copies what is selected, if anything is. It stays selected: tools that offer things to do
-    /// with a selection copy it to see what it is.
-    fn copy(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(text) = self.selected_text() else { return false };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        true
+    /// Copies what is selected, if anything is, and tells whether that worked. It stays selected:
+    /// tools that offer things to do with a selection copy it to see what it is.
+    fn copy(&self, cx: &App) -> Option<Copied> {
+        self.selected_text().map(|text| write_text(&text, cx))
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) -> bool {
@@ -1483,7 +1482,7 @@ impl GhosttyTerminalView {
         };
         if ks.modifiers.platform {
             let done = match ks.key.as_str() {
-                "c" => self.copy(cx),
+                "c" => self.copy(cx).is_some(),
                 "v" => self.paste(cx),
                 "a" => self.select_all(cx),
                 _ => return,

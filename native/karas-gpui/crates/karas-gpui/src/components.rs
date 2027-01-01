@@ -11,6 +11,7 @@ use gpui::{
 
 use crate::app::text_menu::{Edit, TextMenu};
 use crate::assets::agent_icon_asset;
+use crate::copy_button::{Copied, write_text};
 use crate::mark::Key;
 use crate::markdown::highlight_code_syntect_cached;
 use crate::picture_viewer::notes::copied;
@@ -917,21 +918,25 @@ impl KarasTextInput {
         !self.selected_range.is_empty() && !self.secret
     }
 
-    fn on_copy(&mut self, _: &InputCopy, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.can_copy() {
-            cx.write_to_clipboard(ClipboardItem::new_string(
-                self.content[self.selected_range.clone()].to_string(),
-            ));
+    fn copy(&self, cx: &App) -> Option<Copied> {
+        self.can_copy().then(|| write_text(&self.content[self.selected_range.clone()], cx))
+    }
+
+    /// Takes nothing away that the clipboard didn't take.
+    fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Copied> {
+        let copied = self.copy(cx);
+        if copied == Some(Copied::Yes) {
+            self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
         }
+        copied
+    }
+
+    fn on_copy(&mut self, _: &InputCopy, _window: &mut Window, cx: &mut Context<Self>) {
+        self.copy(cx);
     }
 
     fn on_cut(&mut self, _: &InputCut, window: &mut Window, cx: &mut Context<Self>) {
-        if self.can_copy() {
-            cx.write_to_clipboard(ClipboardItem::new_string(
-                self.content[self.selected_range.clone()].to_string(),
-            ));
-            self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
-        }
+        self.cut(window, cx);
     }
 
     fn on_paste(&mut self, _: &InputPaste, window: &mut Window, cx: &mut Context<Self>) {
@@ -1049,16 +1054,15 @@ impl KarasTextInput {
         TextMenu::open(ev.position, edits, run, window, cx);
     }
 
-    /// What the keys for it do. Tells whether something was copied.
-    fn edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let copies = matches!(edit, Edit::Copy | Edit::Cut) && self.can_copy();
+    /// What the keys for it do.
+    fn edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> Option<Copied> {
         match edit {
-            Edit::Copy => self.on_copy(&InputCopy, window, cx),
-            Edit::Cut => self.on_cut(&InputCut, window, cx),
+            Edit::Copy => return self.copy(cx),
+            Edit::Cut => return self.cut(window, cx),
             Edit::Paste => self.on_paste(&InputPaste, window, cx),
             Edit::SelectAll => self.on_select_all(&InputSelectAll, window, cx),
         }
-        copies
+        None
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _cx: &mut Context<Self>) {

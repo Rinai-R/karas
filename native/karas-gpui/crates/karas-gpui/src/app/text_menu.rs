@@ -11,11 +11,10 @@ use karas_core::i18n::tr;
 use super::{ActiveModal, KarasApp};
 use crate::chat_view::ActiveSurface;
 use crate::components::{context_menu, floating, popover_menu_row, svg_icon};
+use crate::copy_button::Copied;
 use crate::macos_chrome::is_toolbar_copy;
 use crate::mark::Key;
 use crate::motion::{Inert, come_and_go};
-
-const COPIED: (&str, &str) = ("Copied", "已复制");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edit {
@@ -25,20 +24,22 @@ pub enum Edit {
     SelectAll,
 }
 
+type Run = Box<dyn Fn(Edit, &mut Window, &mut App) -> Option<Copied>>;
+
 pub struct TextMenu {
     at: Point<Pixels>,
     /// From the top, and whether each can be chosen.
     edits: Vec<(Edit, bool)>,
-    run: Box<dyn Fn(Edit, &mut Window, &mut App) -> bool>,
+    run: Run,
 }
 
 impl TextMenu {
-    /// Opens it where the mouse is. `run` does what was chosen, and tells whether that copied
-    /// something.
+    /// Opens it where the mouse is. `run` does what was chosen, and if that is to copy something
+    /// tells whether it worked.
     pub fn open(
         at: Point<Pixels>,
         edits: Vec<(Edit, bool)>,
-        run: impl Fn(Edit, &mut Window, &mut App) -> bool + 'static,
+        run: impl Fn(Edit, &mut Window, &mut App) -> Option<Copied> + 'static,
         window: &Window,
         cx: &mut App,
     ) {
@@ -83,8 +84,8 @@ impl KarasApp {
     fn choose_edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.text_menu.take() else { return };
         cx.notify();
-        if (menu.run)(edit, window, cx) {
-            self.flash_banner(tr(self.lang, COPIED.0, COPIED.1).to_string(), cx);
+        if let Some(copied) = (menu.run)(edit, window, cx) {
+            self.flash_banner(copied.look(self.theme, self.lang).1.to_string(), cx);
         }
     }
 
@@ -135,7 +136,7 @@ impl KarasApp {
         Some(anchored().position(menu.at).child(card).into_any_element())
     }
 
-    /// Says that something was copied where the banner for it can't be seen: a dialog lies over it,
+    /// Says whether something was copied where the banner for it can't be seen: a dialog lies over it,
     /// or the composer it belongs to isn't there.
     pub(super) fn view_copied(&self) -> Option<AnyElement> {
         let (text, gone) = self.exits.here.banner.shown()?;
@@ -143,10 +144,12 @@ impl KarasApp {
         let ended = self.active_pane().is_some_and(|pane| pane.ended.is_some());
         let no_composer =
             !self.topics.is_shown() && (ended || self.shown_surface() == ActiveSurface::Terminal);
-        if *text != tr(self.lang, COPIED.0, COPIED.1) || !(covered || no_composer) {
+        if !(covered || no_composer) {
             return None;
         }
         let th = self.theme;
+        let looks = [Copied::Yes, Copied::No].map(|copied| copied.look(th, self.lang));
+        let (icon, word, color) = looks.into_iter().find(|(_, word, _)| word == text)?;
         let note = floating(div().key("text-copied"), 9.0, th)
             .px(px(12.0))
             .py(px(6.0))
@@ -155,8 +158,8 @@ impl KarasApp {
             .gap(px(7.0))
             .text_size(px(12.5))
             .text_color(th.fg)
-            .child(svg_icon("icons/check.svg", 12.5, th.primary))
-            .child(text.clone());
+            .child(svg_icon(icon, 12.5, color))
+            .child(word);
         let note = div()
             .absolute()
             .top(px(60.0))

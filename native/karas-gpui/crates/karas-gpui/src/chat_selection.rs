@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClipboardItem, CursorStyle, DispatchPhase, Element, ElementId,
+    AnyElement, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString, StyledText, TextAlign,
     TextLayout, Window, canvas, fill, point, prelude::*, px, size,
@@ -21,6 +21,7 @@ use karas_core::openui::resolve_image_path;
 
 use crate::app::text_menu::{Edit, TextMenu};
 use crate::components::word_range_at;
+use crate::copy_button::{Copied, write_text};
 use crate::fade::faded;
 use crate::macos_chrome::open_external_path;
 use crate::selection_bar::Side;
@@ -529,11 +530,9 @@ pub fn selected_text() -> Option<String> {
     with_selection(|s| Some(s.text()).filter(|t| !t.is_empty()))
 }
 
-/// Copies what is selected, if anything is.
-pub fn copy_selection(cx: &mut App) -> bool {
-    let Some(text) = selected_text() else { return false };
-    cx.write_to_clipboard(ClipboardItem::new_string(text));
-    true
+/// Copies what is selected, if anything is, and tells whether that worked.
+pub fn copy_selection(cx: &App) -> Option<Copied> {
+    selected_text().map(|text| write_text(&text, cx))
 }
 
 fn is_near_selection(surface: Surface, position: Point<Pixels>) -> bool {

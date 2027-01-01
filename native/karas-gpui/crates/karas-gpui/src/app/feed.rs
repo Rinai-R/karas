@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnimationExt, AnyElement, AnyWindowHandle, ClipboardItem, Context, Focusable, SpringAnimation,
+    AnimationExt, AnyElement, AnyWindowHandle, Context, Focusable, SpringAnimation,
     Window, div, prelude::*, px,
 };
 use karas_core::herdr::HerdrPane;

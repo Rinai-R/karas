@@ -230,7 +230,19 @@ fn a_field_is_edited_from_its_menu() {
         assert_eq!(copies(t), "a draft");
         assert_eq!(composer(t), "a draft");
 
-        // All of it is still selected, and what is typed goes in its place.
+        // All of it is still selected. A clipboard that takes nothing costs nothing either.
+        t.run(1800);
+        set_clipboard(t, "before");
+        crate::copy_button::IS_STUCK.set(true);
+        for id in [COPY, "text-menu-cut"] {
+            right_click(t, at);
+            t.click(id);
+            assert_eq!((composer(t).as_str(), t.clipboard().as_str()), ("a draft", "before"), "{id}");
+            assert_eq!(said(t).as_deref(), Some("Failed"), "{id}");
+            t.run(1800);
+            assert_eq!(said(t), None, "{id}");
+        }
+        crate::copy_button::IS_STUCK.set(false);
         right_click(t, at);
         t.click("text-menu-cut");
         assert_eq!((composer(t), t.clipboard().as_str()), (String::new(), "a draft"));

@@ -213,7 +213,7 @@ impl KarasApp {
             let plain = !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt;
             let done = match ks.key.as_str() {
                 "c" if plain => {
-                    !self.any_text_surface_focused(window, cx) && copy_selection(cx)
+                    !self.any_text_surface_focused(window, cx) && copy_selection(cx).is_some()
                 }
                 "v" if plain => self.paste_into_main_input(window, cx),
                 key => self.jump_to_session(key, cx),
