@@ -1068,10 +1068,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .into_any_element(),
         );
     } else {
-        let mut said_before = false;
+        let mut after_answer = false;
         let mut after_steps = false;
         for (block_idx, block) in blocks.into_iter().enumerate() {
             step_tells = false;
+            let below_answer = std::mem::take(&mut after_answer);
             let below_steps = std::mem::take(&mut after_steps);
             let after_letter = is_letter;
             is_letter = matches!(
@@ -1108,8 +1109,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         on_set_open: p.cb.on_set_open.clone(),
                         on_open_lightbox: p.cb.on_open_lightbox.clone(),
                     };
-                    // Steps belong to what was said before them.
-                    if said_before && let Some(gap) = gaps.last_mut() {
+                    // Steps belong to what was said right before them.
+                    if below_answer && let Some(gap) = gaps.last_mut() {
                         *gap = 10.0;
                     }
                     gaps.resize(feed_els.len(), FEED_GAP);
@@ -1121,7 +1122,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .child(steps.render())
                             .into_any_element(),
                     );
-                    said_before = false;
                 }
                 FeedBlock::Single(item) => match &item.kind {
                     ChatItemKind::User { text, images, sender: Some(by), .. } => {
@@ -1186,7 +1186,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     ChatItemKind::Assistant { text } => {
                         let mctx = markdown_ctx(&p, cwd, &item.id, th, chat_font);
                         let grp = SharedString::from(format!("asst-msg-grp-{}", item.id));
-                        said_before = true;
+                        after_answer = true;
                         gaps.resize(feed_els.len() + 1, FEED_GAP);
                         feed_els.push(
                             found_frame(
