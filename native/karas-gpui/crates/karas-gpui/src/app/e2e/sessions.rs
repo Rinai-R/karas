@@ -574,6 +574,65 @@ fn new_sessions_start_from_every_entry() {
 }
 
 #[test]
+fn a_new_session_shows_its_empty_page_and_never_another_conversation() {
+    e2e(two_sessions, |t| {
+        // An old conversation in the same folder that never got a title.
+        let old = t.home.join(".omp/agent/sessions/-alpha/old.jsonl");
+        let message = |role: &str, text: &str| {
+            json!({ "type": "message", "message": { "role": role, "content": [{ "type": "text", "text": text }] } })
+        };
+        let lines = [
+            json!({ "type": "title", "title": "" }),
+            json!({ "type": "session", "id": "old", "timestamp": "2026-12-20T08:00:00.000Z" }),
+            message("user", "Good morning"),
+            message("assistant", "What shall we do today?"),
+        ];
+        std::fs::write(old, lines.map(|line| format!("{line}\n")).concat()).unwrap();
+        t.open_session("t1");
+        t.until_text("First answer.");
+        t.click("sb-new-chat-btn");
+        t.bounds("new-chat-card");
+
+        let enter = Keystroke::parse("enter").unwrap();
+        t.window(|window, cx| window.dispatch_keystroke(enter, cx));
+        let start = Instant::now();
+        while !t.is_open("t3") {
+            assert!(start.elapsed() < PATIENCE, "no new session");
+            step(t, 4);
+        }
+        let mut place = None;
+        let mut watch = |t: &mut E2e, when: &str| {
+            for frame in 0..40 {
+                let text = t.text();
+                let others = ["Good morning", "What shall", "First answer.", "Busy"];
+                assert!(!others.iter().any(|other| text.contains(other)), "{when}, frame {frame}: {text}");
+                assert!(t.sees("empty-title"), "{when}, frame {frame}: a blank page");
+                let card = t.find("composer-card").expect("the composer is never gone");
+                assert_eq!(*place.get_or_insert(card), card, "{when}, frame {frame}: the composer moved");
+                step(t, 10);
+                // What the core tells comes in on the way.
+                std::thread::sleep(Duration::from_millis(3));
+            }
+        };
+        watch(t, "at first");
+        // As omp calls a conversation without a title.
+        t.core.set("t3", "title", json!("π: alpha"));
+        watch(t, "with its folder as title");
+        // The one beside it is at work.
+        t.core.say("t1", "Busy.");
+        watch(t, "beside one at work");
+        t.core.set("t3", "labels", json!({ "karas.session": "omp:id:own" }));
+        watch(t, "with its id");
+        t.shot("new");
+        t.core.set("t3", "labels", json!({}));
+        t.send("Begin.");
+        t.core.reply("t3", "With what?");
+        t.until_text("With what?");
+        assert!(t.text().contains("Begin."));
+    });
+}
+
+#[test]
 fn row_actions_show_under_the_mouse_without_covering_each_other() {
     e2e(two_sessions, |t| {
         t.open_session("t1");

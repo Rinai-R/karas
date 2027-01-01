@@ -190,6 +190,8 @@ pub struct HerdrPane {
     pub ended: Option<Ended>,
     /// It only stands in for the archived session with this record. There is no terminal.
     pub away: String,
+    /// It was started to go on with an earlier conversation, by an agent that may never say which.
+    pub picks_up: bool,
 }
 
 /// How a session's program ended.
@@ -1683,6 +1685,11 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
             first_non_empty(&[&label_str("herdr.label"), &label_str("label")])
         });
 
+    let picks_up = argv_of(fg, obj).any(|arg| match agent.as_str() {
+        "claude" => matches!(arg, "-c" | "--continue" | "-r") || arg.starts_with("--resume"),
+        "codex" => arg == "resume",
+        _ => false,
+    });
     let permission_mode = detect_permission_mode(&agent, fg, obj, labels);
     // What is left of a session whose agent was quit is the shell it was started from. Alma does
     // that to idle ones, for example.
@@ -1769,6 +1776,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         background: 0,
         ended: None,
         away: String::new(),
+        picks_up,
     })
 }
 
@@ -1871,20 +1879,31 @@ fn parse_session_label(raw: &str) -> (String, String) {
     (String::new(), trimmed.to_string())
 }
 
+fn argv_of<'a>(
+    fg: Option<&'a serde_json::Map<String, Value>>,
+    obj: &'a serde_json::Map<String, Value>,
+) -> impl Iterator<Item = &'a str> + Clone {
+    let argv = fg.and_then(|f| f.get("argv")).and_then(Value::as_array);
+    let argv = argv.or_else(|| obj.get("argv").and_then(Value::as_array));
+    argv.into_iter().flatten().filter_map(Value::as_str)
+}
+
 fn extract_session_id_from_argv(
     fg: Option<&serde_json::Map<String, Value>>,
     obj: &serde_json::Map<String, Value>,
 ) -> Option<String> {
-    let argv = fg
-        .and_then(|f| f.get("argv"))
-        .and_then(Value::as_array)
-        .or_else(|| obj.get("argv").and_then(Value::as_array))?;
-    let mut iter = argv.iter().filter_map(Value::as_str);
+    let mut iter = argv_of(fg, obj);
     while let Some(arg) = iter.next() {
         if matches!(arg, "--restore" | "--resume" | "--session") {
             if let Some(val) = iter.next() {
                 return extract_session_id_from_token(val);
             }
+        }
+        // Codex may also be given a name or an option there.
+        if arg == "resume"
+            && let Some(id) = iter.clone().next().filter(|id| uuid::Uuid::parse_str(id).is_ok())
+        {
+            return Some(id.to_string());
         }
     }
     None
@@ -2591,6 +2610,21 @@ mod tests {
         assert_eq!(session("t1"), now);
         assert_eq!(session("far/t1"), before, "the process is another machine's");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn how_an_agent_was_started_tells_which_conversation_it_goes_on_with() {
+        let id = "01a2ab0a-e955-7240-8e2a-ac16f356d501";
+        let started = |argv: Value| {
+            let pane = parse_terminal_pane(&json!({ "address": "t1", "argv": argv }), None).unwrap();
+            (pane.session_id, pane.picks_up)
+        };
+        assert_eq!(started(json!(["codex", "resume", id])), (id.to_string(), true));
+        assert_eq!(started(json!(["codex", "resume", "--last"])), (String::new(), true));
+        assert_eq!(started(json!(["codex", "-c", "model=x"])), (String::new(), false));
+        assert_eq!(started(json!(["claude", "--continue"])), (String::new(), true));
+        // omp says which once it is up.
+        assert_eq!(started(json!(["omp", "--continue"])), (String::new(), false));
     }
 
     #[test]
