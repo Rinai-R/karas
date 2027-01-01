@@ -1245,16 +1245,7 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
         ));
 
     let interface = settings_group(th)
-        .child(font_row(p, FontSlot::Ui, tr(lang, "Font", "字体")))
-        .child(row_sep(th))
-        .child(stepper_row(
-            "set-uif",
-            th,
-            tr(lang, "Size", "字号"),
-            format!("{}px", cfg.ui.font_size),
-            p.edit(|c| c.ui.font_size = step(c.ui.font_size, -1, 10, 22)),
-            p.edit(|c| c.ui.font_size = step(c.ui.font_size, 1, 10, 22)),
-        ));
+        .child(font_row(p, FontSlot::Ui, tr(lang, "Font", "字体")));
 
     let terminal = settings_group(th)
         .child(font_row(p, FontSlot::Terminal, tr(lang, "Font", "字体")))
