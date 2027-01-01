@@ -436,6 +436,11 @@ fn to_superscript_char(c: char) -> Option<char> {
         'x' => 'ˣ',
         'y' => 'ʸ',
         'k' => 'ᵏ',
+        // For `1st`, `2nd`, `3rd` and `4th`.
+        'd' => 'ᵈ',
+        'h' => 'ʰ',
+        'r' => 'ʳ',
+        's' => 'ˢ',
         // Already raised, or nothing to raise.
         'ᵀ' | '′' | '∗' | '*' | '⋆' | '∘' | ' ' => c,
         _ => return None,
@@ -481,6 +486,18 @@ fn to_subscript_char(c: char) -> Option<char> {
     })
 }
 
+/// Raises a text, or lowers it. Converting only some of it would change what it says.
+pub fn script(text: &str, mark: char) -> String {
+    let convert = if mark == '^' { to_superscript_char } else { to_subscript_char };
+    if let Some(mapped) = text.chars().map(convert).collect::<Option<String>>() {
+        mapped
+    } else if needs_parens(text) || (mark == '^' && text.chars().nth(1).is_some()) {
+        format!("{mark}({text})")
+    } else {
+        format!("{mark}{text}")
+    }
+}
+
 fn apply_scripts(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let chars: Vec<(usize, char)> = s.char_indices().collect();
@@ -490,25 +507,7 @@ fn apply_scripts(s: &str) -> String {
         if (ch == '^' || ch == '_') && idx + 1 < chars.len() {
             let next_byte = chars[idx + 1].0;
             if let Some((arg, after_byte)) = read_braced_arg(s, next_byte) {
-                let mapper = if ch == '^' {
-                    to_superscript_char
-                } else {
-                    to_subscript_char
-                };
-                let converted: Option<String> = arg.chars().map(mapper).collect();
-                if let Some(mapped) = converted {
-                    out.push_str(&mapped);
-                } else {
-                    // Converting only some of it would change what the formula says.
-                    out.push(ch);
-                    if needs_parens(&arg) || (ch == '^' && arg.chars().nth(1).is_some()) {
-                        out.push('(');
-                        out.push_str(&arg);
-                        out.push(')');
-                    } else {
-                        out.push_str(&arg);
-                    }
-                }
+                out.push_str(&script(&arg, ch));
                 while idx < chars.len() && chars[idx].0 < after_byte {
                     idx += 1;
                 }

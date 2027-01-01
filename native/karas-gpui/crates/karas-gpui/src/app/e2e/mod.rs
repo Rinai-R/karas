@@ -22,6 +22,7 @@ use core::FakeCore;
 
 mod agent_messages;
 mod archive;
+mod blocks;
 mod chat;
 mod code_font;
 mod column;
