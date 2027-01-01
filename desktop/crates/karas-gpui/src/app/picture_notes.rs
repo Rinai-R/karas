@@ -18,7 +18,7 @@ use karas_core::system::i18n::{Trouble, tr};
 use super::launch::OFFLINE;
 use super::reviews::short_id;
 use super::telling::About;
-use super::reply_notes::{Found, Writing};
+use super::reply_notes::{Found, Looking, Writing};
 use super::topics::bot_key;
 use super::KarasApp;
 use crate::chat::composer_extras::ComposerDraft;
@@ -69,20 +69,33 @@ pub(super) struct Notes {
     /// The notes on replies, which go with what is in the composer too.
     pub passages: Vec<PassageNote>,
     pub writing: Option<Writing>,
+    pub look: Option<Looking>,
     /// By the note.
     pub found: RefCell<HashMap<String, Found>>,
     removed: Option<Removed>,
     leaving: Vec<Leaving>,
     /// The pictures of messages that were sent, by review.
     pub sent: HashMap<String, Vec<NotedPicture>>,
+    /// The notes on replies of messages that were sent, by review.
+    pub sent_passages: HashMap<String, Vec<PassageNote>>,
     /// Pictures that were marked since Karas runs, which needn't be read again.
     items: HashMap<String, LightboxItem>,
 }
 
 impl Notes {
     pub fn load(&mut self, history: &[SentReview]) {
-        let noted = history.iter().filter(|sent| !sent.pictures.is_empty());
-        self.sent = noted.map(|sent| (sent.review.id.clone(), sent.shown())).collect();
+        history.iter().for_each(|sent| self.note_sent(sent));
+    }
+
+    /// Keeps what its card needs of a message that is sent.
+    pub fn note_sent(&mut self, sent: &SentReview) {
+        let id = &sent.review.id;
+        if !sent.pictures.is_empty() {
+            self.sent.insert(id.clone(), sent.shown());
+        }
+        if !sent.passages.is_empty() {
+            self.sent_passages.insert(id.clone(), sent.passages.clone());
+        }
     }
 
     pub fn fill(&mut self, notes: Vec<NotedPicture>, follows: Option<Base>, passages: Vec<PassageNote>) {
@@ -423,7 +436,7 @@ impl KarasApp {
     pub(super) fn shown_with_notes(&mut self, draft: &ComposerDraft) -> (String, String) {
         let id = short_id();
         let out = outgoing(&id, draft, &[], "", "");
-        self.notes.sent.insert(id.clone(), out.sent.shown());
+        self.notes.note_sent(&out.sent);
         let files = draft.attachments.iter().map(|file| format!("@{}\n", file.path));
         (id, files.chain([out.sent.review.message()]).collect())
     }

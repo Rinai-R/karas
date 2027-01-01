@@ -46,6 +46,8 @@ pub enum NotesAct {
 pub enum PassageAct {
     Edit(String),
     Remove(String),
+    /// Shows what the `at`th note of a review that was sent is on.
+    GoTo { review: String, at: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -282,6 +284,7 @@ pub struct NotesCard<'a> {
     pub open_state: &'a OpenState,
     pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
+    pub on_notes: OnNotes,
     pub actions: Option<AnyElement>,
     pub th: KarasTheme,
     pub lang: Lang,
@@ -317,7 +320,7 @@ impl NotesCard<'_> {
             pictures.push(self.picture(at, picture, noted, image, first));
             first += picture.notes.len();
         }
-        let passages = review.passages.iter().zip(first + 1..).map(|(note, number)| self.passage(note, number));
+        let passages = review.passages.iter().enumerate().map(|(at, note)| self.passage(at, note, first + 1 + at));
         let passages: Vec<_> = passages.collect();
         let others = std::mem::take(&mut self.others);
         let card = div()
@@ -380,9 +383,15 @@ impl NotesCard<'_> {
     }
 
     /// What the agent had said, and below it what the user says about that.
-    fn passage(&self, note: &Quoted, number: usize) -> Div {
+    fn passage(&self, at: usize, note: &Quoted, number: usize) -> Div {
         let (th, small) = (self.th, (self.font - 1.0).max(10.0));
+        let (on, review) = (self.on_notes.clone(), self.review.id.clone());
         let said = div()
+            .key(SharedString::from(format!("notes-passage-said-{}-{at}", self.review.id)))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.text_color(th.fg).border_color(th.primary))
+            .tooltip(tooltip_view(tr(self.lang, "Show it in the reply", "在回复里查看"), None, th))
+            .on_click(move |_, _, _| on(NotesAct::Passage(PassageAct::GoTo { review: review.clone(), at })))
             .pl(px(8.0))
             .border_l_2()
             .border_color(with_alpha(th.muted_fg, 0.35))

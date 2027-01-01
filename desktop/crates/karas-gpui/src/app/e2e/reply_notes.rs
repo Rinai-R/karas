@@ -304,3 +304,40 @@ fn a_note_stays_with_its_part_when_the_reply_goes_on_or_changes() {
         t.shot("gone");
     });
 }
+
+#[test]
+fn what_a_sent_note_is_on_is_shown_in_the_reply() {
+    let long = |core: &FakeCore| {
+        let address = core.add_session("omp", "bakery");
+        let parts: Vec<_> = (1..=60).map(|n| format!("Step {n}: knead for {n} minutes.")).collect();
+        core.reply(&address, &parts.join("\n\n"));
+    };
+    e2e(long, |t| {
+        t.open_session("t1");
+        t.until_text("Step 60:");
+        let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+        t.move_to(feed.center(), None);
+        t.wheel(9000.0);
+        t.run(300);
+        note(t, "Step 7:", "Shorter.");
+        t.keys("enter");
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the card", |t| t.all("notes-passage-said-").len() == 1);
+        t.run(300);
+        // That is for notes on pictures.
+        assert!(t.all("msg-change-").is_empty());
+        let is_seen = |t: &mut E2e| feed.contains(&t.text_bounds("Step 7:").center());
+        assert!(!is_seen(t), "there is nothing to go to");
+        let said = t.all("notes-passage-said-").remove(0);
+        t.click(&said);
+        assert_eq!(t.app(|app, _| app.said()), None);
+        t.until("it to be seen", is_seen);
+        t.run(300);
+        t.shot("shown");
+        assert!(t.app(|app, _| app.notes.look.is_some()));
+        t.run(2400);
+        assert!(t.app(|app, _| app.notes.look.is_none() && app.said().is_none()));
+        assert!(is_seen(t));
+    });
+}

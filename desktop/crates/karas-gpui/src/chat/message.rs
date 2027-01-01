@@ -255,6 +255,7 @@ pub(super) fn review_message(
             open_state: p.open_state,
             on_set_open: p.cb.on_set_open.clone(),
             on_open_lightbox: p.cb.on_open_lightbox.clone(),
+            on_notes: p.cb.on_notes.clone(),
             actions,
             th,
             lang,

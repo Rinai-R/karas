@@ -876,9 +876,7 @@ impl KarasApp {
 
     pub(super) fn keep_review(&mut self, out: Outgoing) {
         let sent = SentReview { at: chrono::Utc::now().timestamp_millis(), ..out.sent };
-        if !sent.pictures.is_empty() {
-            self.notes.sent.insert(sent.review.id.clone(), sent.shown());
-        }
+        self.notes.note_sent(&sent);
         keep_sent(&mut self.reviews.history, sent);
         // It is logged if this fails. The conversation has it all the same.
         let _ = save_state(REVIEW_HISTORY_FILE, &self.reviews.history);

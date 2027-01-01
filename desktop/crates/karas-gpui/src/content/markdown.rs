@@ -34,7 +34,7 @@ use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 
 use crate::content::chat_selection::{
-    NoteLines, Noted, SelectableText, note_numbers, noted_block, selectable_block, selectable_plain_text,
+    NoteLines, Noted, OnLook, SelectableText, note_numbers, noted_block, selectable_block, selectable_plain_text,
 };
 use crate::content::coloring::{colors_of, look_again};
 use crate::content::image_cache::{load_data_url_image, load_local_file_image};
@@ -287,7 +287,8 @@ pub const LETTER_LINE: f32 = 1.54;
 
 /// A note on an answer, where it is in there.
 pub struct AnswerNote {
-    pub number: usize,
+    /// A part that is only looked at has none, and nothing below it.
+    pub number: Option<usize>,
     pub is_lit: bool,
     /// The texts it is on, numbered as they are drawn, with what of each. Empty if that is gone.
     pub parts: Vec<(usize, Range<usize>)>,
@@ -298,12 +299,17 @@ pub struct AnswerNote {
 pub struct AnswerNotes<'a> {
     notes: Vec<AnswerNote>,
     below: Box<dyn Fn(usize) -> AnyElement + 'a>,
+    on_look: Option<OnLook>,
     lines: NoteLines,
 }
 
 impl<'a> AnswerNotes<'a> {
-    pub fn new(notes: Vec<AnswerNote>, below: Box<dyn Fn(usize) -> AnyElement + 'a>) -> Self {
-        Self { notes, below, lines: NoteLines::default() }
+    pub fn new(
+        notes: Vec<AnswerNote>,
+        below: Box<dyn Fn(usize) -> AnyElement + 'a>,
+        on_look: Option<OnLook>,
+    ) -> Self {
+        Self { notes, below, on_look, lines: NoteLines::default() }
     }
 
     /// Those on the text that is drawn as the `idx`th.
@@ -318,7 +324,7 @@ impl<'a> AnswerNotes<'a> {
 
     /// What goes below a block that has these texts.
     fn below(&self, texts: Range<usize>) -> Vec<AnyElement> {
-        let ends_here = |note: &AnswerNote| note.parts.last().is_some_and(|(last, _)| texts.contains(last));
+        let ends_here = |note: &AnswerNote| note.number.is_some() && note.parts.last().is_some_and(|(last, _)| texts.contains(last));
         let here = self.notes.iter().enumerate().filter(|(_, note)| ends_here(note));
         here.map(|(at, _)| (self.below)(at)).collect()
     }
@@ -441,7 +447,7 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
     let noted = mctx.notes.as_ref().filter(|noted| !noted.notes.is_empty());
     if let Some(noted) = noted {
         // Those whose passage is gone.
-        let lost = noted.notes.iter().enumerate().filter(|(_, note)| note.parts.is_empty());
+        let lost = noted.notes.iter().enumerate().filter(|(_, note)| note.number.is_some() && note.parts.is_empty());
         children.extend(lost.map(|(at, _)| (noted.below)(at)));
     }
 
@@ -458,7 +464,7 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
         .text_size(px(mctx.font_size))
         .text_color(mctx.theme.fg)
         .children(children)
-        .when_some(noted, |d, noted| d.relative().child(note_numbers(noted.lines.clone(), PICKED)))
+        .when_some(noted, |d, noted| d.relative().child(note_numbers(noted.lines.clone(), PICKED, noted.on_look.clone())))
         .into_any_element()
 }
 

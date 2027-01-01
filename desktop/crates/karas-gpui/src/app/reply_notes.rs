@@ -3,18 +3,20 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
-use gpui::{AppContext as _, Context, Entity, Focusable, Subscription, Window};
+use gpui::{AppContext as _, Context, Entity, Focusable, Pixels, Subscription, Task, Window, point, px};
 use karas_core::review::passage::{Answer, Passage};
 use karas_core::review::review_drafts::{PassageNote, count_marks};
 use karas_core::system::i18n::tr;
 use karas_core::transcript::ChatItemKind;
 
-use super::KarasApp;
+use super::{KarasApp, defer_app};
 use super::reviews::short_id;
 use crate::chat::notes_view::{OnNotes, PassageAct};
-use crate::chat::reply_notes_view::{ReplyNote, ReplyNotes};
+use crate::chat::reply_notes_view::{Look, ReplyNote, ReplyNotes};
 use crate::content::chat_selection::{clear_selection, selected_ends};
 use crate::content::markdown::{answer_of, text_number};
 use crate::ui::note_field::{NoteEvent, NoteField, NoteKind};
@@ -25,6 +27,17 @@ pub(super) struct Writing {
     pub field: Entity<NoteField>,
     _heard: Subscription,
 }
+
+/// The part of a reply that the user goes to, which is marked for a moment.
+pub(super) struct Looking {
+    note: PassageNote,
+    is_there: bool,
+    _ends: Task<()>,
+}
+
+/// How long it is marked, and how long what is earlier in the conversation may take to be read.
+const MARKED: Duration = Duration::from_millis(2200);
+const READ_WITHIN: Duration = Duration::from_secs(5);
 
 /// Where a passage was found, which holds for as long as the answer is this one.
 pub(super) type Found = (Arc<Answer>, Vec<(usize, Range<usize>)>);
@@ -91,7 +104,62 @@ impl KarasApp {
                 }
                 cx.notify();
             }
+            PassageAct::GoTo { review, at } => {
+                match self.notes.sent_passages.get(&review).and_then(|sent| sent.get(at)).cloned() {
+                    Some(note) => self.look_at(note, cx),
+                    None => self.say_passage_is_gone(cx),
+                }
+            }
         }
+    }
+
+    fn say_passage_is_gone(&mut self, cx: &mut Context<Self>) {
+        let gone = tr(self.lang, "This part of the reply can't be found anymore", "找不到回复里的这一段了");
+        self.flash_banner(gone.to_string(), cx);
+    }
+
+    fn end_look(after: Duration, cx: &Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(after).await;
+            let _ = this.update(cx, |app, cx| {
+                if app.notes.look.take().is_some_and(|look| !look.is_there) {
+                    app.say_passage_is_gone(cx);
+                }
+                cx.notify();
+            });
+        })
+    }
+
+    /// Goes to what a note is on, for which earlier messages may have to be read first.
+    fn look_at(&mut self, note: PassageNote, cx: &mut Context<Self>) {
+        let items = &self.feed.snapshot.items;
+        let from_end = items.iter().rev().position(|item| item.id == note.message);
+        let is_gone = from_end.is_some()
+            && self.answer_in(&note.message, &self.answer_folder()).is_none_or(|answer| note.passage.find(&answer).is_none());
+        if is_gone || from_end.is_none() && self.feed.snapshot.total_items <= items.len() {
+            return self.say_passage_is_gone(cx);
+        }
+        // Steps share a row, so there are never more rows than items.
+        let needed = from_end.map_or(self.feed.snapshot.total_items, |at| at + 1) * 2;
+        self.chat_visible_limit = self.chat_visible_limit.max(needed);
+        self.chat_pinned_bottom = false;
+        self.notes.look = Some(Looking { note, is_there: false, _ends: Self::end_look(READ_WITHIN, cx) });
+        if from_end.is_none() {
+            self.reread_main_feed(cx);
+        }
+        cx.notify();
+    }
+
+    /// It was drawn with its first line at `at` in the window.
+    fn scroll_to_look(&mut self, at: Pixels, cx: &mut Context<Self>) {
+        let Some(look) = self.notes.look.as_mut().filter(|look| !look.is_there) else { return };
+        (look.is_there, look._ends) = (true, Self::end_look(MARKED, cx));
+        let scroll = &self.chat_scroll_handle;
+        let (view, offset) = (scroll.bounds(), scroll.offset());
+        let y = offset.y + view.top() + view.size.height * 0.3 - at;
+        scroll.set_offset(point(offset.x, y.clamp(-scroll.max_offset().y, px(0.0))));
+        self.sync_chat_pin_from_scroll();
+        cx.notify();
     }
 
     fn focus_composer(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -154,7 +222,14 @@ impl KarasApp {
                 field: field.map(|writing| writing.field.read(cx).input().clone()),
             });
         }
-        ReplyNotes { by_message, on, th: self.theme, lang: self.lang }
+        let look = self.notes.look.as_ref().and_then(|look| {
+            let note = &look.note;
+            let parts = self.notes.parts_of(note, &self.answer_in(&note.message, &self.answer_folder())?);
+            let (app, acx) = (cx.entity(), cx.to_async());
+            let on_look = Rc::new(move |at| defer_app(&acx, &app, move |app, cx| app.scroll_to_look(at, cx)));
+            Some(Look { message: note.message.clone(), parts, on_look })
+        });
+        ReplyNotes { by_message, look, on, th: self.theme, lang: self.lang }
     }
 }
 

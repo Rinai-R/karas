@@ -130,11 +130,15 @@ pub struct Noted {
     /// It is the one that is talked about.
     pub is_lit: bool,
     /// Where the line it begins on is told, if it begins in this text.
-    pub begins: Option<(usize, NoteLines)>,
+    pub begins: Option<(Option<usize>, NoteLines)>,
 }
 
-/// By the number of each note, the middle of the line it begins on, in the window.
-pub type NoteLines = Rc<RefCell<Vec<(usize, Pixels)>>>;
+/// By the number of each note, the middle of the line it begins on, in the window. What is only looked
+/// at has no number.
+pub type NoteLines = Rc<RefCell<Vec<(Option<usize>, Pixels)>>>;
+
+/// Is told where the line is that is looked at.
+pub type OnLook = Rc<dyn Fn(Pixels)>;
 
 /// How far from what is laid out its numbers are, and how large.
 const NOTE_LEFT: f32 = 15.0;
@@ -1091,7 +1095,7 @@ pub fn noted_block(noted: Vec<Noted>, th: KarasTheme, block: AnyElement) -> AnyE
 
 /// The numbers of notes left of a message, each beside the line its passage begins on. Has to paint
 /// after the texts that tell of these, and its parent be as wide as the message.
-pub fn note_numbers(lines: NoteLines, colour: u32) -> impl IntoElement {
+pub fn note_numbers(lines: NoteLines, colour: u32, on_look: Option<OnLook>) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
@@ -1101,6 +1105,10 @@ pub fn note_numbers(lines: NoteLines, colour: u32) -> impl IntoElement {
             let mut style = window.text_style();
             style.font_weight = gpui::FontWeight::BOLD;
             for (number, middle) in lines {
+                let Some(number) = number else {
+                    on_look.iter().for_each(|on_look| on_look(middle));
+                    continue;
+                };
                 // Two on one line stand below each other.
                 let top = (middle - disc / 2.0).max(free).round();
                 free = top + disc + px(1.0);

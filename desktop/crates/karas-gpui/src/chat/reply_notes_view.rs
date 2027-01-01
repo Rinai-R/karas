@@ -8,6 +8,7 @@ use karas_core::review::review_drafts::PassageNote;
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::chat::notes_view::{NotesAct, OnNotes, PassageAct};
+use crate::content::chat_selection::OnLook;
 use crate::content::markdown::{AnswerNote, AnswerNotes};
 use crate::picture::notes::PICKED;
 use crate::ui::components::{KarasTextInput, svg_icon};
@@ -25,9 +26,17 @@ pub struct ReplyNote {
     pub field: Option<Entity<KarasTextInput>>,
 }
 
+/// A part of a message that the user goes to.
+pub struct Look {
+    pub message: String,
+    pub parts: Vec<(usize, Range<usize>)>,
+    pub on_look: OnLook,
+}
+
 /// Those that go with the next message, by the message they are on.
 pub struct ReplyNotes {
     pub by_message: HashMap<String, Vec<ReplyNote>>,
+    pub look: Option<Look>,
     pub on: OnNotes,
     pub th: KarasTheme,
     pub lang: Lang,
@@ -35,13 +44,19 @@ pub struct ReplyNotes {
 
 impl ReplyNotes {
     pub fn of(&self, message: &str) -> Option<AnswerNotes<'_>> {
-        let notes = self.by_message.get(message)?;
+        let notes = self.by_message.get(message).map_or(&[][..], Vec::as_slice);
+        let look = self.look.as_ref().filter(|look| look.message == message);
+        if notes.is_empty() && look.is_none() {
+            return None;
+        }
         let places = notes.iter().map(|one| AnswerNote {
-            number: one.number,
+            number: Some(one.number),
             is_lit: one.field.is_some(),
             parts: one.parts.clone(),
         });
-        Some(AnswerNotes::new(places.collect(), Box::new(|at| self.view(&notes[at]))))
+        let looked_at = look.map(|look| AnswerNote { number: None, is_lit: true, parts: look.parts.clone() });
+        let places = places.chain(looked_at).collect();
+        Some(AnswerNotes::new(places, Box::new(|at| self.view(&notes[at])), look.map(|look| look.on_look.clone())))
     }
 
     fn view(&self, ReplyNote { note, number, parts, field }: &ReplyNote) -> AnyElement {
