@@ -10,6 +10,7 @@ mod column;
 mod command;
 mod components;
 mod composer_extras;
+mod copy_button;
 mod dialog;
 mod dictation;
 mod fade;

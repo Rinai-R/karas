@@ -53,7 +53,6 @@ pub enum TopicAction {
     /// Asks once more before it does.
     Delete,
     OpenFile(String),
-    CopyCode(String),
     Lightbox(LightboxItem),
     FormChange(String, String, serde_json::Value),
     FormSubmit { by: String, key: String, values: BTreeMap<String, serde_json::Value> },
@@ -382,7 +381,7 @@ fn post_row(p: &TopicPageProps<'_>, post: &Post, open: &HashSet<u64>, more: bool
 }
 
 fn markdown_ctx<'a>(p: &'a TopicPageProps<'a>, key: &'a str, post: &Post) -> MarkdownRenderCtx<'a> {
-    let (copy, light, change, submit) = (p.on.clone(), p.on.clone(), p.on.clone(), p.on.clone());
+    let (light, change, submit) = (p.on.clone(), p.on.clone(), p.on.clone());
     let by = post.name.clone();
     MarkdownRenderCtx {
         message_id: key,
@@ -404,7 +403,6 @@ fn markdown_ctx<'a>(p: &'a TopicPageProps<'a>, key: &'a str, post: &Post) -> Mar
                 values,
             })
         }),
-        on_copy_code: Arc::new(move |code| copy(TopicAction::CopyCode(code))),
         on_open_lightbox: Arc::new(move |item| light(TopicAction::Lightbox(item))),
     }
 }

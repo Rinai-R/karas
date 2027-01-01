@@ -14,6 +14,7 @@ use qrcode::{Color, EcLevel, QrCode};
 
 use crate::app::phones::{Offered, Pairing, PhoneAct, PhonesState, digits_in};
 use crate::components::svg_icon;
+use crate::copy_button::CopyButton;
 use crate::dialog::{action_button, form_footer, input_field, labelled};
 use crate::mark::Key;
 use crate::settings_modal::{
@@ -221,13 +222,10 @@ fn code_to_scan(p: &SettingsModalProps<'_>, offered: &Offered) -> Div {
             div()
                 .flex()
                 .gap(px(8.0))
-                .child(pill_btn(
-                    "phone-copy-code",
-                    th,
-                    tr(lang, "Copy code", "复制配对码"),
-                    false,
-                    on(|| PhoneAct::CopyCode),
-                ))
+                .child(
+                    CopyButton::new("phone-copy-code", offered.code(), th, lang)
+                        .pill(tr(lang, "Copy code", "复制配对码")),
+                )
                 .child(pill_btn(
                     "phone-cancel",
                     th,

@@ -22,6 +22,7 @@ use regex::Regex;
 use crate::chat_selection::tell_lines;
 use crate::mark::Key;
 use crate::components::svg_icon;
+use crate::copy_button::CopyButton;
 use crate::image_cache::CachedImage;
 use crate::mermaid::diagram_now;
 use crate::theme::{KarasTheme, with_alpha};
@@ -554,11 +555,10 @@ pub fn render_display_math_card(
     font_size: f32,
     renderer: &SvgRenderer,
     id_key: String,
-    on_copy: Arc<dyn Fn(String) + 'static>,
 ) -> AnyElement {
     let math_size = (font_size + 3.5).clamp(15.0, 24.0);
     let latex = raw_latex.trim();
-    let copy_payload = latex.to_string();
+    let source = SharedString::new(latex);
 
     let typeset = rasterize_cached(&format!("math:{math_size}:{latex}"), th, renderer, || {
         math_svg(latex, math_size, th.fg)
@@ -574,7 +574,7 @@ pub fn render_display_math_card(
             .font_family(MONO_FONT)
             .text_size(px(font_size - 1.0))
             .text_color(th.muted_fg)
-            .child(copy_payload.clone())
+            .child(source.clone())
             .into_any_element(),
     };
 
@@ -605,23 +605,7 @@ pub fn render_display_math_card(
                         .text_color(th.muted_fg)
                         .child("LaTeX"),
                 )
-                .child(
-                    div()
-                        .key(SharedString::from(format!("math-copy-{id_key}")))
-                        .px(px(7.0))
-                        .py(px(2.0))
-                        .rounded(px(5.0))
-                        .cursor(CursorStyle::PointingHand)
-                        .flex()
-                        .items_center()
-                        .gap(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(th.muted_fg)
-                        .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                        .on_click(move |_, _, _| on_copy(copy_payload.clone()))
-                        .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
-                        .child(tr(lang, "Copy", "复制")),
-                ),
+                .child(CopyButton::new(format!("math-copy-{id_key}"), source, th, lang)),
         )
         .child(
             div()
@@ -727,7 +711,6 @@ pub fn render_vector_diagram_card(
     lang: Lang,
     svg_renderer: &SvgRenderer,
     id_key: String,
-    on_copy: Arc<dyn Fn(String) + 'static>,
     on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 ) -> Option<AnyElement> {
     let cached = rasterize_svg_cached(svg_source, th, svg_renderer)?;
@@ -749,6 +732,7 @@ pub fn render_vector_diagram_card(
         source_path: None,
         drawing: Some(drawing.clone()),
     };
+    let (Drawing::Mermaid(source) | Drawing::Svg(source)) = drawing;
 
     Some(
         div()
@@ -807,23 +791,7 @@ pub fn render_vector_diagram_card(
                                     })
                                     .child(tr(lang, "Expand", "放大")),
                             )
-                            .child(
-                                div()
-                                    .key(SharedString::from(format!("diag-copy-{id_key}")))
-                                    .px(px(7.0))
-                                    .py(px(2.0))
-                                    .rounded(px(5.0))
-                                    .cursor(CursorStyle::PointingHand)
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.0))
-                                    .text_size(px(11.0))
-                                    .text_color(th.muted_fg)
-                                    .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                                    .on_click(move |_, _, _| on_copy(drawing.source().to_string()))
-                                    .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
-                                    .child(tr(lang, "Copy", "复制")),
-                            ),
+                            .child(CopyButton::new(format!("diag-copy-{id_key}"), source, th, lang)),
                     ),
             )
             .child(
@@ -857,7 +825,6 @@ pub fn render_unified_diff_block(
     lang: Lang,
     font_size: f32,
     id_key: String,
-    on_copy: Arc<dyn Fn(String) + 'static>,
 ) -> AnyElement {
     let normalized = raw_code.replace("\r\n", "\n");
     let trimmed = normalized.strip_suffix('\n').unwrap_or(&normalized);
@@ -914,7 +881,7 @@ pub fn render_unified_diff_block(
         rows.push(row.into_any_element());
     }
 
-    let copy_payload = trimmed.to_string();
+    let source = SharedString::new(trimmed);
     div()
         .w_full()
         .rounded(px(9.0))
@@ -966,23 +933,7 @@ pub fn render_unified_diff_block(
                             )
                         }),
                 )
-                .child(
-                    div()
-                        .key(SharedString::from(format!("diff-copy-{id_key}")))
-                        .px(px(7.0))
-                        .py(px(2.0))
-                        .rounded(px(5.0))
-                        .cursor(CursorStyle::PointingHand)
-                        .flex()
-                        .items_center()
-                        .gap(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(th.muted_fg)
-                        .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                        .on_click(move |_, _, _| on_copy(copy_payload.clone()))
-                        .child(svg_icon("icons/copy.svg", 11.0, th.muted_fg))
-                        .child(tr(lang, "Copy", "复制")),
-                ),
+                .child(CopyButton::new(format!("diff-copy-{id_key}"), source, th, lang)),
         )
         .child(
             div()

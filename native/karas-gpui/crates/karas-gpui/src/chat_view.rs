@@ -32,6 +32,7 @@ use crate::app::exits::Exits;
 use crate::column::{COLUMN_PAD, Place, column_edges, keep_place};
 use crate::mark::Key;
 use crate::command::Command;
+use crate::copy_button::{Copied, CopyButton};
 use crate::components::{KarasTextInput, floating, menu_row, status_dot, svg_icon};
 use crate::composer_extras::{
     ComposerDraft, render_attachment_strip, render_file_mention_popover,
@@ -437,7 +438,6 @@ pub struct ChatBodyCallbacks {
     pub on_openui_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
     pub on_openui_submit:
         Arc<dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>) + 'static>,
-    pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_core_action: Arc<dyn Fn() + 'static>,
@@ -453,7 +453,6 @@ pub struct ChatBodyCallbacks {
     pub on_find_prev: Arc<dyn Fn() + 'static>,
     pub on_find_next: Arc<dyn Fn() + 'static>,
     pub on_find_close: Arc<dyn Fn() + 'static>,
-    pub on_copy_message: Arc<dyn Fn(String, String) + 'static>,
     pub on_quote_message: Arc<dyn Fn(String) + 'static>,
     pub on_quote_selection: Arc<dyn Fn() + 'static>,
     pub on_side_chat_selection: Arc<dyn Fn() + 'static>,
@@ -530,7 +529,8 @@ pub struct ChatBodyProps<'a> {
     pub find_input: Entity<KarasTextInput>,
     pub find_query: &'a str,
     pub find_active_idx: usize,
-    pub copied_msg_id: Option<&'a str>,
+    /// The message whose button says what became of copying it.
+    pub copied: Option<(&'a str, Copied)>,
     pub queue: &'a View,
     /// The queued message that is being changed in the composer.
     pub edited: Option<&'a str>,
@@ -539,6 +539,12 @@ pub struct ChatBodyProps<'a> {
     /// What was written for a session that has ended by now.
     pub unsent: Option<ComposerDraft>,
     pub cb: ChatBodyCallbacks,
+}
+
+impl ChatBodyProps<'_> {
+    fn copied(&self, id: &str) -> Option<Copied> {
+        self.copied.filter(|(message, _)| *message == id).map(|(_, copied)| copied)
+    }
 }
 
 /// What the reader folded or unfolded by hand, and when, by block key. Anything not in here
@@ -689,7 +695,6 @@ fn markdown_ctx<'a>(
         submitted_openui: p.submitted_openui,
         on_openui_change: p.cb.on_openui_change.clone(),
         on_openui_submit: p.cb.on_openui_submit.clone(),
-        on_copy_code: p.cb.on_copy_code.clone(),
         on_open_lightbox: p.cb.on_open_lightbox.clone(),
     }
 }
@@ -1145,10 +1150,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             &item.time,
                             text,
                             card_group(review),
-                            p.copied_msg_id == Some(item.id.as_str()),
+                            p.copied(&item.id),
                             th,
                             lang,
-                            p.cb.on_copy_message.clone(),
                             p.cb.on_quote_message.clone(),
                             None,
                             on_change,
@@ -1163,7 +1167,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         if after_letter && let Some(gap) = gaps.last_mut() {
                             *gap = FEED_GAP;
                         }
-                        let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         feed_els.push(render_user_message(
                             &item.id,
                             &item.time,
@@ -1171,12 +1174,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             images,
                             cwd,
                             chat_font,
-                            is_copied,
+                            p.copied(&item.id),
                             find_state,
                             th,
                             lang,
                             p.cb.on_open_lightbox.clone(),
-                            p.cb.on_copy_message.clone(),
                             p.cb.on_quote_message.clone(),
                             p.cb.on_resend_message.clone(),
                         ));
@@ -1184,7 +1186,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     ChatItemKind::Assistant { text } => {
                         let mctx = markdown_ctx(&p, cwd, &item.id, th, chat_font);
                         let grp = SharedString::from(format!("asst-msg-grp-{}", item.id));
-                        let is_copied = p.copied_msg_id == Some(item.id.as_str());
                         said_before = true;
                         gaps.resize(feed_els.len() + 1, FEED_GAP);
                         feed_els.push(
@@ -1199,10 +1200,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 &item.time,
                                 text,
                                 grp,
-                                is_copied,
+                                p.copied(&item.id),
                                 th,
                                 lang,
-                                p.cb.on_copy_message.clone(),
                                 p.cb.on_quote_message.clone(),
                                 None,
                                 None,
@@ -1300,12 +1300,11 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             &[],
             cwd,
             chat_font,
-            false,
+            p.copied("sent"),
             FindMatchState::None,
             th,
             lang,
             p.cb.on_open_lightbox.clone(),
-            p.cb.on_copy_message.clone(),
             p.cb.on_quote_message.clone(),
             p.cb.on_resend_message.clone(),
         );
@@ -2198,7 +2197,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             .child(
                 render_ended_card(ended, &pane.error, th, lang, p.cb.on_close_ended.clone())
                     .when_some(p.unsent.as_ref().filter(|unsent| !unsent.is_empty()), |d, unsent| {
-                        d.child(render_unsent(unsent, th, lang, p.cb.on_copy_code.clone()))
+                        d.child(render_unsent(unsent, th, lang))
                     })
                     .max_w(column_w),
             ),
@@ -2633,17 +2632,14 @@ fn render_msg_actions(
     time: &str,
     raw_text: &str,
     grp_name: SharedString,
-    is_copied: bool,
+    copied: Option<Copied>,
     th: KarasTheme,
     lang: Lang,
-    on_copy: Arc<dyn Fn(String, String) + 'static>,
     on_quote: Arc<dyn Fn(String) + 'static>,
     on_resend: Option<Arc<dyn Fn(String) + 'static>>,
     on_change: Option<Arc<dyn Fn() + 'static>>,
 ) -> gpui::Stateful<Div> {
     let time_label = format_msg_time(time, &Local);
-    let copy_id = msg_id.to_string();
-    let copy_text = raw_text.to_string();
     let quote_text = raw_text.to_string();
     let resend_text = raw_text.to_string();
     div()
@@ -2655,10 +2651,12 @@ fn render_msg_actions(
         .flex()
         .items_center()
         .gap(px(4.0))
-        .opacity(if is_copied { 1.0 } else { 0.0 })
-        .when(!is_copied, |d| {
+        .opacity(if copied.is_some() { 1.0 } else { 0.0 })
+        .when(copied.is_none(), |d| {
             d.group_hover(grp_name, |s| s.opacity(1.0)).hover(|s| s.opacity(1.0))
         })
+        // The actions end at the right, so before them the word moves none.
+        .children(copied.map(|copied| copied.word(th, lang)))
         .when_some(time_label, |d, t| {
             d.child(
                 div()
@@ -2740,36 +2738,7 @@ fn render_msg_actions(
                     .child(svg_icon("icons/refresh-cw.svg", 11.0, th.muted_fg)),
             )
         })
-        .child(
-            div()
-                .key(SharedString::from(format!("msg-copy-{msg_id}")))
-                .px(px(4.0))
-                .py(px(1.5))
-                .rounded(px(5.0))
-                .flex()
-                .items_center()
-                .gap(px(3.5))
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(th.hover))
-                .active(|s| s.opacity(0.68))
-                .tooltip(tooltip_view(tr(lang, "Copy message", "复制消息"), None, th))
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    on_copy(copy_id.clone(), copy_text.clone());
-                })
-                .when(is_copied, |d| {
-                    d.child(svg_icon("icons/check.svg", 11.5, th.success)).child(
-                        div()
-                            .text_size(px(10.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(th.success)
-                            .child(tr(lang, "Copied", "已复制")),
-                    )
-                })
-                .when(!is_copied, |d| {
-                    d.child(svg_icon("icons/copy.svg", 11.5, th.muted_fg))
-                }),
-        )
+        .child(CopyButton::of_message(msg_id, raw_text, th, lang))
 }
 
 /// The actions of a message that has no room for them itself.
@@ -2832,7 +2801,6 @@ fn review_card<'a>(p: &'a ChatBodyProps<'_>, review: &'a Arc<Review>, font: f32)
             theme: p.theme,
             lang: p.lang,
             svg_renderer: p.svg_renderer.clone(),
-            on_copy_code: p.cb.on_copy_code.clone(),
             on_open_lightbox: p.cb.on_open_lightbox.clone(),
         },
         on_set_open: p.cb.on_set_open.clone(),
@@ -2906,15 +2874,14 @@ impl SessionMessage<'_> {
                 if open { "" } else { &self.item.time },
                 self.text,
                 self.group(),
-                p.copied_msg_id == Some(id.as_str()),
+                p.copied(id),
                 p.theme,
                 p.lang,
-                p.cb.on_copy_message.clone(),
                 p.cb.on_quote_message.clone(),
                 None,
                 None,
             ),
-            copied: p.copied_msg_id == Some(id.as_str()),
+            copied: p.copied(id).is_some(),
             chevron: rotating_chevron(
                 SharedString::from(format!("hc-chev-{id}")),
                 open,
@@ -3241,12 +3208,11 @@ fn render_user_message(
     images: &[String],
     cwd: &str,
     ui_font: f32,
-    is_copied: bool,
+    copied: Option<Copied>,
     find_state: FindMatchState,
     th: KarasTheme,
     lang: Lang,
     on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
-    on_copy_message: Arc<dyn Fn(String, String) + 'static>,
     on_quote_message: Arc<dyn Fn(String) + 'static>,
     on_resend_message: Arc<dyn Fn(String) + 'static>,
 ) -> AnyElement {
@@ -3321,10 +3287,9 @@ fn render_user_message(
                         time,
                         text,
                         grp,
-                        is_copied,
+                        copied,
                         th,
                         lang,
-                        on_copy_message,
                         on_quote_message,
                         Some(on_resend_message),
                         None,
@@ -3382,10 +3347,9 @@ fn render_user_message(
                     time,
                     text,
                     grp,
-                    is_copied,
+                    copied,
                     th,
                     lang,
-                    on_copy_message,
                     on_quote_message,
                     Some(on_resend_message),
                     None,
@@ -3557,10 +3521,8 @@ fn render_unsent(
     unsent: &ComposerDraft,
     th: KarasTheme,
     lang: Lang,
-    on_copy: Arc<dyn Fn(String) + 'static>,
 ) -> gpui::Div {
-    let text = unsent.plain();
-    let copied = text.clone();
+    let text = SharedString::from(unsent.plain());
     let head = div()
         .flex()
         .items_center()
@@ -3569,17 +3531,7 @@ fn render_unsent(
         .text_size(px(11.5))
         .text_color(th.muted_fg)
         .child(tr(lang, "Not sent", "没有发出的内容"))
-        .child(
-            div()
-                .key("ended-copy-unsent")
-                .px(px(7.0))
-                .py(px(2.5))
-                .rounded(px(5.0))
-                .cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(th.hover).text_color(th.fg))
-                .on_click(move |_, _, _| on_copy(copied.clone()))
-                .child(tr(lang, "Copy", "复制")),
-        );
+        .child(CopyButton::new("ended-copy-unsent", text.clone(), th, lang));
     div().w_full().flex().flex_col().gap(px(4.0)).child(head).child(
         div()
             .id("ended-unsent-box")

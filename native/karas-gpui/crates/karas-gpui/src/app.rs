@@ -188,7 +188,6 @@ pub struct KarasApp {
     chat_find_idx: usize,
     palette_idx: usize,
     palette_scroll: gpui::ScrollHandle,
-    copied_msg_id: Option<String>,
     /// The messages that wait for their sessions, which phones change, too.
     outbox: Outbox,
     /// Which of them is being changed, by pane id. Lasts while another session is open.
@@ -640,7 +639,6 @@ impl KarasApp {
             chat_find_idx: 0,
             palette_idx: 0,
             palette_scroll: gpui::ScrollHandle::new(),
-            copied_msg_id: None,
             outbox,
             queue_edits: HashMap::new(),
             sent: HashMap::new(),

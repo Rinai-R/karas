@@ -120,7 +120,6 @@ pub struct ReviewText {
     pub theme: KarasTheme,
     pub lang: Lang,
     pub svg_renderer: SvgRenderer,
-    pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
@@ -143,7 +142,6 @@ impl ReviewText {
             submitted_openui: &SUBMITTED,
             on_openui_change: Arc::new(|_, _, _| {}),
             on_openui_submit: Arc::new(|_, _, _, _, _| {}),
-            on_copy_code: self.on_copy_code.clone(),
             on_open_lightbox: self.on_open_lightbox.clone(),
         };
         let content = render_markdown_message(&keep_lines(text), &ctx);

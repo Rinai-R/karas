@@ -750,14 +750,6 @@ impl KarasApp {
                         });
                     })
                 },
-                on_copy_code: {
-                    let (entity, acx) = (entity.clone(), acx.clone());
-                    Arc::new(move |code: String| {
-                        defer_app(&acx, &entity, move |_, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(code));
-                        });
-                    })
-                },
                 on_open_lightbox: {
                     let (entity, acx) = (entity.clone(), acx.clone());
                     Arc::new(move |item| {

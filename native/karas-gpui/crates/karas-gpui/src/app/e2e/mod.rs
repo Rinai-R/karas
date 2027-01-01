@@ -24,6 +24,7 @@ mod agent_messages;
 mod archive;
 mod chat;
 mod column;
+mod copying;
 mod core;
 mod core_host;
 mod diff;
