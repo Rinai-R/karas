@@ -247,6 +247,88 @@ fn the_actions_of_an_answer_are_not_covered_by_what_was_sent_after_it() {
     });
 }
 
+/// Where the parts of the actions of the message with this number are, with the pointer on `text`.
+#[track_caller]
+fn actions<const N: usize>(t: &mut E2e, n: usize, text: &str, kinds: [&str; N]) -> [Bounds<Pixels>; N] {
+    let said = t.text_bounds(text);
+    t.move_to(point(said.left() + px(8.0), said.center().y), None);
+    t.run(200);
+    kinds.map(|kind| t.bounds(&format!("msg-{kind}-r{n}")))
+}
+
+fn shows(t: &mut E2e, area: Bounds<Pixels>) -> bool {
+    colours(&t.picture_of(area)) > 2
+}
+
+#[test]
+fn the_actions_of_an_answer_are_below_where_its_text_begins_and_those_of_the_user_at_the_right() {
+    let review = Review { id: "a1".into(), opinion: "Too long.".into(), ..Review::default() };
+    let before = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        let sent = |text: &str| {
+            core.record("t1", json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
+        };
+        sent("Yes please");
+        core.say("t1", "A plain answer.");
+        sent(&review.message());
+        core.say("t1", "With a table:\n\n| a | b |\n|---|---|\n| one | two |");
+        sent(r#"OpenUI {"type":"openui.submit","messageId":"m","blockLine":0,"form":"f","label":"Order","values":{"loaves":"12"}}"#);
+        core.reply("t1", "With code:\n\n```sh\nbake\n```");
+    };
+    e2e(before, |t| {
+        t.until_text("With code:");
+        t.run(400);
+        for width in [1680.0, 900.0] {
+            t.resize(width, 1000.0);
+            let column = t.bounds("composer-card");
+            for (n, answer, last) in [(2, "A plain answer.", "A plain answer."), (4, "With a table:", "two"), (6, "With code:", "bake")] {
+                let (text, end) = (t.text_bounds(answer), t.text_bounds(last).bottom());
+                let [quote, copy, time] = actions(t, n, answer, ["quote", "copy", "time"]);
+                // The button has a ground around its icon.
+                assert_eq!(quote.left() + px(4.0), text.left(), "at {width}: {answer}");
+                assert!(quote.right() < copy.left() && copy.right() < time.left(), "at {width}: {quote:?} {copy:?} {time:?}");
+                assert!(time.right() < column.right() && quote.top() >= end, "at {width}: {answer}: {quote:?}, {time:?}");
+                // They stay on the way there, also right between the two.
+                let from = point(text.left() + px(8.0), text.center().y);
+                let between = point(copy.center().x, quote.top() - px(1.0));
+                t.move_to(from, None);
+                for at in [between, copy.center()] {
+                    t.move_to(at, None);
+                    assert!(shows(t, time), "{answer} at {width}: no time with the pointer at {at:?}");
+                }
+            }
+            let right = column.right();
+            // What a form sent can't be selected, so its text isn't found.
+            let bars = t.all("msg-bar-").into_iter().filter_map(|id| t.find(&id));
+            let at_right = bars.filter(|bar| (bar.right() - right).abs() <= px(4.0) && bar.left() > column.center().x);
+            assert_eq!(at_right.count(), 3, "{width}: the message, the review and the form");
+            for n in [1, 3, 5] {
+                let parts = ["time", "quote", "copy"].map(|kind| t.bounds(&format!("msg-{kind}-r{n}")));
+                assert!(parts.is_sorted_by(|a, b| a.right() < b.left()), "at {width}: {parts:?}");
+            }
+            t.shot(&format!("at-{width}"));
+        }
+    });
+}
+
+#[test]
+fn the_actions_of_an_answer_are_above_what_the_agent_is_at() {
+    e2e(saying("It rises."), |t| {
+        for bigger in [false, true] {
+            if bigger {
+                t.keys("cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-=");
+            }
+            t.core.set("t1", "status", json!({ "state": "working" }));
+            t.bounds("chat-working-line");
+            t.run(300);
+            let [bar] = actions(t, 1, "It rises.", ["bar"]);
+            let (text, line) = (t.text_bounds("It rises."), t.bounds("chat-working-line"));
+            assert!(bar.top() >= text.bottom() && bar.bottom() <= line.top(), "{bar:?}, {line:?}");
+            t.shot(if bigger { "large" } else { "small" });
+        }
+    });
+}
+
 #[test]
 fn attachments_are_uploaded_removed_and_sent() {
     e2e(saying("Ready."), |t| {

@@ -164,13 +164,15 @@ fn a_message_says_that_it_was_copied_without_moving_its_other_actions() {
         let quote = id.replace("copy", "quote");
         t.hover(&id);
         let beside = t.bounds(&quote);
+        let time = id.replace("copy", "time");
+        let (at, when) = (t.bounds(&id), t.bounds(&time));
         press(t, &id);
-        assert_eq!(t.bounds(&quote), beside);
-        let bar = id.replace("copy", "bar");
-        let wide = t.bounds(&bar).size.width;
+        assert_eq!([&quote, &id, &time].map(|id| t.bounds(id)), [beside, at, when]);
+        let word = id.replace("copy", "copied");
+        assert!(t.bounds(&word).left() >= when.right(), "the word isn't last");
         t.shot("message");
         pass(t, 1700);
-        assert!(t.bounds(&bar).size.width < wide - px(20.0), "the word is missing");
+        assert!(!t.sees(&word));
         copies(t, &id, "Ready.");
     });
 }

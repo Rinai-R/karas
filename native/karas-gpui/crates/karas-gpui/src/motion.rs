@@ -1,6 +1,7 @@
 //! Reusable 120fps GPUI 0.3 motion primitives matching Alma's HDS & HDC spring/easing physics.
 
 use std::cell::Cell;
+use std::f32::consts::TAU;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,8 +10,8 @@ use gpui::{
     Animation, AnimationExt, AnyElement, AnyView, App, Bounds, ContentMask, Context, CursorStyle,
     Easing, Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
     LayoutId, Pixels, Render, RenderOnce, ScrollHandle, SharedString, SpringAnimation, SpringConfig,
-    Styled, Task, TimedTransformation, Transformation, Window, canvas, div, percentage, prelude::*,
-    px, relative, svg,
+    Styled, Task, TimedTransformation, Transformation, Window, canvas, div, prelude::*,
+    px, radians, relative, svg,
 };
 
 use crate::fade::set_fade;
@@ -63,7 +64,8 @@ pub fn rotating_chevron(
             SpringAnimation::new(TAB_SPRING)
                 .to(target)
                 .with_epsilon(0.002),
-            |el, turns| el.with_transformation(Transformation::rotate(percentage(turns))),
+            // The spring goes a little past its ends, which `percentage` refuses.
+            |el, turns| el.with_transformation(Transformation::rotate(radians(turns * TAU))),
         )
         .into_any_element()
 }
