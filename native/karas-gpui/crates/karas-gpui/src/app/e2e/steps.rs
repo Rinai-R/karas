@@ -293,7 +293,8 @@ fn the_actions_of_a_message_leave_the_step_below_alone() {
         t.move_to(words.center(), None);
         t.run(200);
         let actions = t.all("msg-bar-").remove(0);
-        assert!(row.right() <= t.bounds(&actions).left(), "they overlap");
+        let at = t.bounds(&actions);
+        assert!(at.top() >= words.bottom() && at.bottom() <= row.top(), "{at:?} and {row:?} overlap");
         let copy = t.all("msg-copy-").remove(0);
         t.click(&copy);
         assert_eq!(t.clipboard(), "Now I look.");
