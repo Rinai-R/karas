@@ -169,9 +169,21 @@ pub struct Done {
     pub id: String,
     /// Otherwise it was removed.
     pub sent: bool,
-    /// What went to the session, and when. Not known after a restart.
+    /// Not known after a restart.
     #[serde(skip)]
-    pub shown: Option<(String, Instant)>,
+    pub went: Option<Went>,
+}
+
+/// How a message went to its session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Went {
+    /// What the conversation shows of it.
+    pub shown: String,
+    /// When it set out, in ms. The conversation has it from later on.
+    pub from_ms: i64,
+    pub arrived: Instant,
+    /// The turn the session was in.
+    pub turn: u64,
 }
 
 /// Who does something about a message.
@@ -306,8 +318,8 @@ impl Line {
         free(&self.waiting[at]).then_some(at)
     }
 
-    fn finish(&mut self, id: String, sent: bool, shown: Option<String>) {
-        self.done.push(Done { id, sent, shown: shown.map(|text| (text, Instant::now())) });
+    fn finish(&mut self, id: String, sent: bool, went: Option<Went>) {
+        self.done.push(Done { id, sent, went });
         let extra = self.done.len().saturating_sub(REMEMBERED);
         self.done.drain(..extra);
     }
@@ -746,8 +758,7 @@ impl Line {
 }
 
 enum Trip {
-    /// In this turn, and what went.
-    Arrived(u64, String),
+    Arrived(Went),
     /// The session isn't free after all.
     NotYet,
     /// Pictures and videos may be in the input of the agent already.
@@ -864,10 +875,10 @@ impl Inner {
                 return Ok(());
             }
             match trip {
-                Trip::Arrived(turn, shown) => {
-                    line.land(Some(turn));
+                Trip::Arrived(went) => {
+                    line.land(Some(went.turn));
                     line.starts = None;
-                    line.finish(message.id.clone(), true, Some(shown));
+                    line.finish(message.id.clone(), true, Some(went));
                     line.arrived.extend(message.extra.is_some().then(|| message.clone()));
                     event = Some(Event::Arrived { address: address.to_string(), message });
                 }
@@ -923,8 +934,9 @@ impl Inner {
         let message = message.message(Some(&pane));
         let shown = message.shown();
         let _ = self.events.send(Event::Went { address: address.to_string(), shown: shown.clone() });
+        let from_ms = chrono::Utc::now().timestamp_millis();
         Ok(match message.send(client, address) {
-            (Ok(turn), _) => Trip::Arrived(turn, shown),
+            (Ok(turn), _) => Trip::Arrived(Went { shown, from_ms, arrived: Instant::now(), turn }),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
     }
