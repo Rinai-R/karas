@@ -60,7 +60,6 @@ use composer::DictationRun;
 use core_host::CoreHost;
 use exits::Exits;
 use feed::{Feed, FeedSlot, SidePending};
-use queue_edit::QueueEdit;
 use reviews::Reviews;
 use sends::{Asked, Origin, says_it_asks};
 use telling::{About, Told};
@@ -76,6 +75,7 @@ use crate::chat_view::{
     todos_key,
 };
 use crate::column::ColumnDrag;
+use crate::command::matching_slash_commands;
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
@@ -196,8 +196,6 @@ pub struct KarasApp {
     palette_scroll: gpui::ScrollHandle,
     /// The messages that wait for their sessions, which phones change, too.
     outbox: Outbox,
-    /// Which of them is being changed, by pane id. Lasts while another session is open.
-    queue_edits: HashMap<String, QueueEdit>,
     /// Messages on their way into a transcript, by pane id.
     sent: HashMap<String, feed::Sent>,
     inspector_open: bool,
@@ -396,7 +394,7 @@ impl KarasApp {
         let sub_comp = cx.subscribe_in(&composer_input, window, |this, _, ev, window, cx| match ev {
             InputEvent::Submitted(_) => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = this.slash_matches(&raw);
+                let slash = matching_slash_commands(&raw);
                 if !slash.is_empty() {
                     let idx = this.slash_idx.min(slash.len() - 1);
                     this.run_slash(slash[idx].command, window, cx);
@@ -424,7 +422,7 @@ impl KarasApp {
             }
             InputEvent::HistoryPrev => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = this.slash_matches(&raw);
+                let slash = matching_slash_commands(&raw);
                 if !slash.is_empty() {
                     this.slash_idx = if this.slash_idx == 0 {
                         slash.len() - 1
@@ -444,17 +442,23 @@ impl KarasApp {
                     cx.notify();
                     return;
                 }
-                // Not in place of a queued message that is being changed.
-                if this.edited().is_none()
-                    && let Some(pid) = this.active_pane_id.clone()
+                // What still waits comes before what was sent, unless one looks through that already.
+                let looks_back = this.active_pane_id.as_ref().is_some_and(|id| this.composer_mem.looks_back(id));
+                if !looks_back && this.edit_last_queued(window, cx) {
+                    return;
+                }
+                if let Some(pid) = this.active_pane_id.clone()
                     && let Some(prev) = this.composer_mem.history_prev(&pid, &raw)
                 {
                     this.composer_input.update(cx, |inp, cx| inp.set_text(prev, cx));
                 }
             }
+            InputEvent::UpFromStart => {
+                this.edit_last_queued(window, cx);
+            }
             InputEvent::HistoryNext => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = this.slash_matches(&raw);
+                let slash = matching_slash_commands(&raw);
                 if !slash.is_empty() {
                     this.slash_idx = (this.slash_idx + 1) % slash.len();
                     cx.notify();
@@ -466,8 +470,7 @@ impl KarasApp {
                     cx.notify();
                     return;
                 }
-                if this.edited().is_none()
-                    && let Some(pid) = this.active_pane_id.clone()
+                if let Some(pid) = this.active_pane_id.clone()
                     && let Some(next) = this.composer_mem.history_next(&pid)
                 {
                     this.composer_input.update(cx, |inp, cx| inp.set_text(next, cx));
@@ -475,7 +478,7 @@ impl KarasApp {
             }
             InputEvent::TabComplete => {
                 let raw = this.composer_input.read(cx).text().to_string();
-                let slash = this.slash_matches(&raw);
+                let slash = matching_slash_commands(&raw);
                 if !slash.is_empty() {
                     let idx = this.slash_idx.min(slash.len() - 1);
                     let cmd = slash[idx].slash.to_string();
@@ -648,7 +651,6 @@ impl KarasApp {
             palette_idx: 0,
             palette_scroll: gpui::ScrollHandle::new(),
             outbox,
-            queue_edits: HashMap::new(),
             sent: HashMap::new(),
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,

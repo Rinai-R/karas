@@ -387,93 +387,72 @@ fn viewed(t: &mut E2e) -> Vec<String> {
 }
 
 #[test]
-fn a_review_waits_in_line_and_keeps_its_place_while_it_is_changed() {
+fn a_review_waits_in_line_and_can_be_taken_out_of_it() {
     e2e(a_change_by_omp, |t| {
         start(t);
         is(t, "working");
         t.bounds("cmp-stop-btn");
         t.send("first");
         comment(t, "trip.ts", "分钟", "分钟", "One.");
-        submit(t);
+        finish(t);
+        t.type_text("Mostly fine.");
+        t.click("review-submit");
         t.bounds("queued-review-1");
         t.send("third");
         t.run(900);
         comment(t, "README.md", "按天排好", "按天排好", "Later.");
+
+        // Its comments come before those written since, and what is behind it goes on.
+        t.click("queued-edit-1");
+        t.run(900);
+        assert_eq!((said(t), written(t)), (vec!["One.".to_string(), "Later.".into()], (String::new(), 0)));
         let queue = |t: &mut E2e| -> Vec<String> {
             t.app(|app, _| app.queue_view().waiting.iter().map(|q| q.text.clone()).collect())
         };
-        let before = queue(t);
-        assert_eq!((before.len(), sent(t).len()), (3, 0));
-
-        // Cancelled, it is as it was, and so is what was begun since.
-        t.click("queued-edit-1");
-        t.run(900);
-        assert_eq!((said(t), written(t)), (vec!["One.".to_string()], (String::new(), 0)));
-        let (id, _) = said_at(t, "One.");
-        t.click(&format!("review-delete-{id}"));
-        t.click("queued-cancel-1");
-        t.run(900);
-        assert_eq!((said(t), queue(t)), (vec!["Later.".to_string()], before.clone()));
-
-        t.click("queued-edit-1");
-        t.run(900);
-        let (id, _) = said_at(t, "One.");
-        t.click(&format!("review-edit-{id}"));
-        t.run(700);
-        t.keys("cmd-a backspace");
-        t.type_text("Two.");
-        t.keys("cmd-enter");
-        // Neither it nor what is behind it goes meanwhile.
+        assert_eq!(queue(t), ["first", "third"]);
+        assert!(kept(t, "review-drafts.json").contains("One.") && !kept(t, "queue.json").contains("One."));
+        rewrite(t, "One.", "Two.");
+        t.shot("editing");
         is(t, "idle");
         t.until("the first", |t| sent(t) == ["first"]);
         is(t, "idle");
-        t.run(4000);
-        assert_eq!((sent(t).len(), queue(t).len()), (1, 2));
-        t.shot("editing");
-
-        submit(t);
-        t.until("the review", |t| sent(t).len() == 2);
-        let review = Review::read(&sent(t)[1]).expect("a review");
-        assert_eq!(review.comments.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["Two."]);
-        assert_eq!(said(t), ["Later."]);
-        t.until("it in the history", |t| history(t).len() == 1);
+        t.until("the third", |t| sent(t) == ["first", "third"]);
         is(t, "idle");
-        t.until("the third", |t| sent(t).len() == 3);
-        assert_eq!(sent(t)[2], "third");
+        t.run(1500);
+        assert_eq!(sent(t).len(), 2);
+
+        finish(t);
+        let opinion = t.app(|app, cx| app.reviews.opinion_input.read(cx).text().to_string());
+        assert_eq!(opinion, "Mostly fine.");
+        t.click("review-submit");
+        t.until("the review", |t| sent(t).len() == 3);
+        let review = Review::read(&sent(t)[2]).expect("a review");
+        let mut words: Vec<_> = review.comments.iter().map(|c| c.text.as_str()).collect();
+        words.sort();
+        assert_eq!(words, ["Later.", "Two."]);
+        t.until("it in the history", |t| history(t).len() == 1);
         assert_eq!(history(t), [review]);
+        assert!(said(t).is_empty());
     });
 }
 
 #[test]
-fn a_queued_review_being_changed_can_go_at_once_or_be_removed() {
+fn queued_reviews_join_in_the_panel_one_after_another() {
     e2e(a_change_by_omp, |t| {
-        start(t);
-        is(t, "working");
-        t.bounds("cmp-stop-btn");
-        for text in ["One.", "Other."] {
-            comment(t, "trip.ts", "分钟", "分钟", text);
-            submit(t);
-            t.until("the form to go", |t| said(t).is_empty() && !t.sees("review-submit"));
-            t.run(700);
-        }
+        queue_reviews(t, &["One.", "Two.", "Unwanted."], "Own.");
+        t.click("queued-rm-2");
+        t.click("queued-edit-1");
+        t.run(900);
         t.click("queued-edit-0");
         t.run(900);
-        comment(t, "README.md", "按天排好", "按天排好", "And this.");
-        t.click("queued-send-0");
-        t.until("it to go", |t| sent(t).len() == 1);
-        let review = Review::read(&sent(t)[0]).expect("a review");
-        let said_there: Vec<_> = review.comments.iter().map(|c| c.text.as_str()).collect();
-        assert_eq!(said_there, ["And this.", "One."]);
-
-        t.click("queued-edit-0");
-        t.run(900);
-        assert_eq!(said(t), ["Other."]);
-        t.click("queued-rm-0");
-        t.run(900);
-        assert!(said(t).is_empty() && !t.sees("composer-prompt-queue-strip"));
+        assert_eq!(said(t), ["One.", "Two.", "Own."]);
+        assert!(!t.sees("composer-prompt-queue-strip"));
         is(t, "idle");
         t.run(1500);
-        assert_eq!(sent(t).len(), 1);
+        assert!(sent(t).is_empty());
+        submit(t);
+        t.until("the review", |t| sent(t).len() == 1);
+        assert_eq!(Review::read(&sent(t)[0]).expect("a review").comments.len(), 3);
         t.until("nothing left to keep", |t| t.app(|app, _| app.reviews.drafts.values().all(|d| d.is_empty())));
     });
 }
@@ -601,19 +580,15 @@ fn a_review_that_waits_is_kept_once_over_a_restart() {
         t.run(700);
         assert!(kept(t, "queue.json").contains("Waits."));
         assert!(!kept(t, "review-drafts.json").contains("Waits."), "it is there twice");
-        // While it is being changed, only what was changed is kept besides.
+        // Once it is taken out it is only there.
         t.click("queued-edit-0");
-        t.run(900);
-        comment(t, "trip.ts", "start: number", "start: number", "Unsaved.");
-        t.until("the change", |t| kept(t, "review-drafts.json").contains("Unsaved."));
-        assert!(!kept(t, "review-drafts.json").contains("Waits."), "it is there twice");
-        rewrite(t, "Waits.", "Reworded.");
-        t.until("the new words", |t| kept(t, "review-drafts.json").contains("Reworded."));
+        assert!(kept(t, "review-drafts.json").contains("Waits."));
+        assert!(!kept(t, "queue.json").contains("Waits."), "it is there twice");
     };
     e2e_and_again(a_change_by_omp, first, |t| {
         t.until("the drafts", |t| !said(t).is_empty());
-        assert_eq!(said(t), ["Reworded.", "Unsaved.", "Own."]);
-        assert_eq!(waiting(t), [["Waits."], ["Goes."], ["Unwanted."]]);
+        assert_eq!(said(t), ["Waits.", "Own."]);
+        assert_eq!(waiting(t), [["Goes."], ["Unwanted."]]);
         is(t, "idle");
         t.run(1500);
         assert!(sent(t).is_empty(), "nothing goes unasked");
@@ -637,37 +612,27 @@ fn a_review_that_waited_over_a_restart_can_be_changed_sent_and_removed() {
         turn(t, "README.md");
         turn(t, "trip.ts");
         t.click("queued-edit-0");
-        t.until("its comment", |t| said(t) == ["Waits."]);
-        t.bounds("queued-editing");
+        t.until("its comment", |t| said(t) == ["Waits.", "Own."]);
         t.run(900);
         t.shot("editing");
-        t.click("queued-cancel-0");
-        t.run(900);
-        assert_eq!(said(t), ["Own."]);
-        assert_eq!(waiting(t), [["Waits."], ["Goes."], ["Unwanted."]]);
-
-        t.click("queued-edit-0");
-        t.run(900);
         rewrite(t, "Waits.", "Changed.");
-        submit(t);
-        t.until("the change", |t| waiting(t) == [["Changed."], ["Goes."], ["Unwanted."]]);
-        t.until("the draft", |t| said(t) == ["Own."]);
-        t.click("queued-rm-2");
-        t.until("it to go", |t| waiting(t).len() == 2);
+        t.click("queued-rm-1");
+        t.until("it to go", |t| waiting(t).len() == 1);
         assert!(!kept(t, "queue.json").contains("Unwanted.") && history(t).is_empty());
 
         // It goes as any other does, and with all that was known of it.
-        t.click("queued-send-1");
+        t.click("queued-send-0");
         t.until("the review", |t| cards(t).len() == 1);
         t.until("it in the history", |t| history(t).len() == 1);
-        assert_eq!((history(t), waiting(t)), (cards(t), vec![vec!["Changed.".to_string()]]));
+        assert_eq!((history(t), waiting(t).len()), (cards(t), 0));
         assert_eq!(history(t)[0].comments[0].text, "Goes.");
         let places = t.app(|app, _| app.reviews.history[0].places.clone());
         assert!(places.len() == 1 && places[0].0.ends_with("src/trip.ts"));
         is(t, "idle");
-        t.click("queue-resume");
+        t.run(900);
+        submit(t);
         t.until("the other", |t| history(t).len() == 2);
-        assert_eq!((said(t), sent(t).len()), (vec!["Own.".to_string()], 2));
+        assert_eq!((said(t).len(), sent(t).len()), (0, 2));
     });
 }
 
@@ -709,15 +674,7 @@ fn a_phone_sends_and_removes_reviews_that_wait() {
         let ids: Vec<_> = outbox.view("t1").waiting.into_iter().map(|q| q.id).collect();
         let title = outbox.view("t1").waiting[0].extra.clone().expect("what it is made from").title;
         assert_eq!(title, "Review · Commented · 1 comment · 1 file\nUnwanted.");
-        assert!(outbox.edit("t1", &ids[0], Editor::Phone).is_err(), "it would change the tag");
-        // Nor does it take one that is being changed here.
-        t.click("queued-edit-0");
-        t.run(900);
-        assert!(outbox.remove("t1", &ids[0], Editor::Phone).is_err());
-        assert!(outbox.send_now("t1", &ids[0], Editor::Phone).is_err());
-        t.click("queued-cancel-0");
-        t.run(900);
-
+        assert!(outbox.edit("t1", &ids[0]).is_err(), "it would change the tag");
         outbox.remove("t1", &ids[0], Editor::Phone).unwrap();
         t.until("its row to go", |t| !t.sees("queued-review-1"));
         t.run(900);
@@ -746,8 +703,6 @@ fn reviews_that_wait_go_with_a_session_that_is_closed() {
     e2e_and_after(a_change_by_omp, |t| {
         t.core.add_session("omp", "other");
         queue_reviews(t, &["Secret one.", "Secret two."], "Own.");
-        t.click("queued-edit-0");
-        t.run(900);
         let close = |t: &mut E2e| {
             let row = t.row("t1").unwrap();
             t.hover(&row);
@@ -758,7 +713,7 @@ fn reviews_that_wait_go_with_a_session_that_is_closed() {
         t.core.fail_next("terminal.kill", "no");
         close(t);
         t.until("the reason", |t| t.app(|app, _| app.said().is_some()));
-        assert_eq!((waiting(t).len(), said(t)), (2, vec!["Secret one.".to_string()]));
+        assert_eq!((waiting(t).len(), said(t)), (2, vec!["Own.".to_string()]));
 
         close(t);
         t.until("it to go", |t| t.row("t1").is_none() && t.is_open("t2"));

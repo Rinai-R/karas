@@ -71,11 +71,23 @@ impl KarasApp {
     /// there.
     pub(super) fn persist_drafts(&mut self, cx: &mut Context<Self>) {
         self.reviews.persist();
+        let drafts = self.drafts_to_keep(cx);
+        if drafts == self.saved_drafts {
+            return;
+        }
+        match save_state(DRAFTS_FILE, &drafts) {
+            Ok(()) => self.saved_drafts = drafts,
+            // Logged where it is written, and tried again soon.
+            Err(_) => {}
+        }
+    }
+
+    /// What is written but not sent, by session or bot.
+    pub(super) fn drafts_to_keep(&self, cx: &Context<Self>) -> HashMap<String, ComposerDraft> {
         let mut drafts: HashMap<String, ComposerDraft> = self
             .composer_mem
             .drafts()
             .keys()
-            .chain(self.queue_edits.keys())
             .cloned()
             .chain(self.notes.leaving_from())
             .chain(self.composer_key())
@@ -89,14 +101,7 @@ impl KarasApp {
             draft.append(self.topics.input.read(cx).text(), &[]);
         }
         drafts.retain(|_, draft| !draft.is_empty());
-        if drafts == self.saved_drafts {
-            return;
-        }
-        match save_state(DRAFTS_FILE, &drafts) {
-            Ok(()) => self.saved_drafts = drafts,
-            // Logged where it is written, and tried again soon.
-            Err(_) => {}
-        }
+        drafts
     }
 
     pub(super) fn handle_pasted_image(&mut self, format: &str, bytes: &[u8], cx: &mut Context<Self>) {
@@ -155,7 +160,6 @@ impl KarasApp {
         let panes = &self.sessions.snapshot().panes;
         let pane = panes.iter().find(|p| Some(&p.id) == key.as_ref() && p.away.is_empty());
         let address = pane.map(|p| p.address.clone());
-        let edited = key.as_ref().and_then(|key| self.queue_edits.get(key)).map(|edit| edit.id.clone());
         cx.spawn(async move |this, cx| {
             let upload = move |local: PathBuf| {
                 let name = local
@@ -173,7 +177,7 @@ impl KarasApp {
                 .spawn(async move { paths.into_iter().take(MAX_ATTACHMENTS).map(upload).collect() })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                let attachments = app.attachments_of(key.as_deref(), edited.as_deref());
+                let attachments = app.attachments_of(key.as_deref());
                 let room = MAX_ATTACHMENTS.saturating_sub(attachments.len());
                 attachments.extend(uploaded.into_iter().take(room));
                 cx.notify();

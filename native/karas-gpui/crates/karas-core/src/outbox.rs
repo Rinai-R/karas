@@ -174,19 +174,19 @@ pub struct Done {
     pub shown: Option<(String, Instant)>,
 }
 
-/// Who changes a message.
+/// Who does something about a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Editor {
     Window,
     Phone,
 }
 
+/// A phone changes a message where it waits. The window takes it out of the queue.
 #[derive(Debug, Clone)]
 struct Edit {
     id: String,
-    by: Editor,
     /// A phone may be gone without a word.
-    until: Option<Instant>,
+    until: Instant,
 }
 
 /// What a message that is on its way waits for.
@@ -276,7 +276,7 @@ impl Line {
 
     /// Whether someone else changes it than `by`.
     fn is_taken(&self, id: &str, by: Editor) -> bool {
-        self.edits.iter().any(|edit| edit.id == id && edit.by != by)
+        by == Editor::Window && self.is_edited(id)
     }
 
     fn knows(&self, id: &str) -> bool {
@@ -312,8 +312,8 @@ impl Line {
         self.done.drain(..extra);
     }
 
-    fn drop_edit(&mut self, id: &str, by: Editor) {
-        self.edits.retain(|edit| edit.id != id || edit.by != by);
+    fn drop_edit(&mut self, id: &str) {
+        self.edits.retain(|edit| edit.id != id);
     }
 
     fn settle(&mut self) {
@@ -338,8 +338,8 @@ pub struct View {
     /// What the one on its way waits for, if it takes long, or the next one if it has to be tried again.
     pub slow: Option<Slow>,
     pub done: Vec<Done>,
-    /// Those that are being changed, and where.
-    pub edited: Vec<(String, Editor)>,
+    /// Those that are being changed on a phone.
+    pub edited: Vec<String>,
 }
 
 /// What the window has to do something about.
@@ -352,8 +352,6 @@ pub enum Event {
     Arrived { address: String, message: Queued },
     /// It is first in line again, and nothing goes on by itself. `unsure`: it may have arrived.
     Back { address: String, err: anyhow::Error, unsure: bool },
-    /// The user ended this session, and nothing waits for it anymore.
-    Closed { address: String },
 }
 
 pub type Events = mpsc::UnboundedReceiver<Event>;
@@ -487,7 +485,7 @@ impl Outbox {
             arrived: line.arrived.clone(),
             slow: line.slow.or(line.starts.map(|_| Slow::Wakes)),
             done: line.done.clone(),
-            edited: line.edits.iter().map(|edit| (edit.id.clone(), edit.by)).collect(),
+            edited: line.edits.iter().map(|edit| edit.id.clone()).collect(),
         }
     }
 
@@ -544,7 +542,7 @@ impl Outbox {
             let at = line.at(id)?;
             ensure!(!line.is_taken(id, by), BEING_CHANGED);
             ensure!(!pane.is_some_and(asks), ASKS);
-            line.drop_edit(id, by);
+            line.drop_edit(id);
             line.waiting[at].now = true;
             Ok(())
         })
@@ -569,39 +567,53 @@ impl Outbox {
         Ok(())
     }
 
-    /// Holds a message as long as it is being changed, and gives it. A phone has to ask again and
-    /// again.
-    pub fn edit(&self, address: &str, id: &str, by: Editor) -> Result<Queued> {
+    /// Takes a message out of the queue for the window to write on, once `keep` has written it down
+    /// elsewhere. It can't go meanwhile, and stays if that fails.
+    pub fn take_out(
+        &self,
+        address: &str,
+        id: &str,
+        keep: impl FnOnce(&Queued) -> Result<()>,
+    ) -> Result<Queued> {
         self.0.change(address, |line, _| {
             let at = line.at(id)?;
-            ensure!(!line.is_taken(id, by), BEING_CHANGED);
-            ensure!(by == Editor::Window || line.waiting[at].extra.is_none(), ONLY_THERE);
-            line.drop_edit(id, by);
-            let until = (by == Editor::Phone).then(|| Instant::now() + LEASE);
-            line.edits.push(Edit { id: id.to_string(), by, until });
+            ensure!(!line.is_edited(id), BEING_CHANGED);
+            keep(&line.waiting[at])?;
+            line.finish(id.to_string(), false, None);
+            Ok(line.waiting.remove(at))
+        })
+    }
+
+    /// Holds a message as long as a phone changes it, and gives it. The phone has to ask again and
+    /// again.
+    pub fn edit(&self, address: &str, id: &str) -> Result<Queued> {
+        self.0.change(address, |line, _| {
+            let at = line.at(id)?;
+            ensure!(line.waiting[at].extra.is_none(), ONLY_THERE);
+            line.drop_edit(id);
+            line.edits.push(Edit { id: id.to_string(), until: Instant::now() + LEASE });
             Ok(line.waiting[at].clone())
         })
     }
 
-    /// Leaves a message as it is.
-    pub fn leave(&self, address: &str, id: &str, by: Editor) {
+    /// The phone leaves a message as it is.
+    pub fn leave(&self, address: &str, id: &str) {
         let left = self.0.change(address, |line, _| {
-            line.drop_edit(id, by);
+            line.drop_edit(id);
             Ok(())
         });
         debug_assert!(left.is_ok());
     }
 
-    /// Puts what became of a message in its place, which is the one with its id.
-    pub fn save(&self, address: &str, by: Editor, new: Queued) -> Result<()> {
+    /// Puts what became of a message on a phone in its place, which is the one with its id.
+    pub fn save(&self, address: &str, new: Queued) -> Result<()> {
         ensure!(!new.message(None).is_empty(), EMPTY);
         let kept: HashSet<_> = new.attachments.iter().map(|a| a.path.clone()).collect();
         let old = self.0.change(address, |line, _| {
             let id = new.id.clone();
             let at = line.at(&id)?;
-            ensure!(!line.is_taken(&id, by), BEING_CHANGED);
-            ensure!(by == Editor::Window || line.waiting[at].extra.is_none(), ONLY_THERE);
-            line.drop_edit(&id, by);
+            ensure!(line.waiting[at].extra.is_none(), ONLY_THERE);
+            line.drop_edit(&id);
             Ok(std::mem::replace(&mut line.waiting[at], new))
         })?;
         if !old.unsure {
@@ -666,7 +678,6 @@ impl Outbox {
         for message in waited {
             discard(Some(client), address, &message.attachments);
         }
-        let _ = self.0.events.send(Event::Closed { address: address.to_string() });
         Ok(())
     }
 
@@ -806,7 +817,7 @@ impl Inner {
         let (mut going, mut changed, mut restless) = (Vec::new(), false, false);
         for (address, line) in lines.iter_mut() {
             let edits = line.edits.len();
-            line.edits.retain(|edit| edit.until.is_none_or(|until| now < until));
+            line.edits.retain(|edit| now < edit.until);
             changed |= edits != line.edits.len();
             let pane = panes.iter().find(|p| p.address == *address);
             if line.slow.is_none() && line.since.is_some_and(|since| now - since > HELD_UP) {
@@ -1337,9 +1348,9 @@ pub(crate) mod tests {
         assert!(outbox.ride_if_free(pane).is_none());
         outbox.post("t1", message("b", "two")).unwrap();
         assert!(outbox.ride_if_free(pane).is_none());
-        outbox.edit("t1", "b", Editor::Phone).unwrap();
+        outbox.edit("t1", "b").unwrap();
         assert!(outbox.ride_if_free(pane).is_none());
-        outbox.leave("t1", "b", Editor::Phone);
+        outbox.leave("t1", "b");
         outbox.hold("t1");
         std::thread::sleep(SEEN_WITHIN);
         assert!(outbox.ride_if_free(pane).is_none());
@@ -1370,7 +1381,7 @@ pub(crate) mod tests {
         assert_eq!((Path::new(&put.path).exists(), Path::new(&own.path).exists()), (false, true));
         post("b", vec![dropped.clone(), own.clone()]);
         let changed = |attachments| Queued { attachments, ..message("b", "read this") };
-        outbox.save("t1", Editor::Phone, changed(vec![own.clone()])).unwrap();
+        outbox.save("t1", changed(vec![own.clone()])).unwrap();
         assert_eq!((Path::new(&dropped.path).exists(), Path::new(&own.path).exists()), (false, true));
 
         fs::remove_file(&own.path).unwrap();
@@ -1378,7 +1389,7 @@ pub(crate) mod tests {
         until("it to be held", || outbox.view("t1").held);
         let waits = outbox.view("t1").waiting.remove(0);
         assert_eq!((waits.why, waits.unsure, fake.typed().len()), (Some(FILE_GONE.into()), false, 0));
-        outbox.save("t1", Editor::Phone, changed(Vec::new())).unwrap();
+        outbox.save("t1", changed(Vec::new())).unwrap();
         outbox.resume("t1");
         until("it to go", || fake.typed() == ["read this"]);
     }
@@ -1432,13 +1443,13 @@ pub(crate) mod tests {
         fake.terminal.lock()["status"] = json!({ "state": "working" });
         let outbox = fake.open();
         outbox.post("t1", message("a", "hello")).unwrap();
-        outbox.edit("t1", "a", Editor::Phone).unwrap();
-        assert!(outbox.edit("t1", "a", Editor::Window).is_err());
+        outbox.edit("t1", "a").unwrap();
+        assert!(outbox.take_out("t1", "a", |_| Ok(())).is_err());
         assert!(outbox.remove("t1", "a", Editor::Window).is_err());
         fake.becomes(&outbox, "idle");
         rest();
         assert!(fake.typed().is_empty(), "it went while it was being changed");
-        outbox.0.state.lock().lines.get_mut("t1").unwrap().edits[0].until = Some(Instant::now());
+        outbox.0.state.lock().lines.get_mut("t1").unwrap().edits[0].until = Instant::now();
         until("it to go", || fake.typed() == ["hello"]);
     }
 
@@ -1449,15 +1460,41 @@ pub(crate) mod tests {
         let outbox = fake.open();
         let extra = |n: u32| Some(Extra { title: "Review".into(), data: json!({ "comments": n }) });
         outbox.post("t1", Queued { extra: extra(1), ..message("a", "<review>…") }).unwrap();
-        assert!(outbox.edit("t1", "a", Editor::Phone).is_err());
-        assert!(outbox.save("t1", Editor::Phone, message("a", "words")).is_err());
-        outbox.edit("t1", "a", Editor::Window).unwrap();
-        outbox.save("t1", Editor::Window, Queued { extra: extra(2), ..message("a", "<review>……") }).unwrap();
+        assert!(outbox.edit("t1", "a").is_err());
+        assert!(outbox.save("t1", message("a", "words")).is_err());
         close(outbox);
         let outbox = fake.open();
-        assert_eq!(outbox.view("t1").waiting[0].extra, extra(2));
+        assert_eq!(outbox.view("t1").waiting[0].extra, extra(1));
         outbox.remove("t1", "a", Editor::Phone).unwrap();
         assert!(texts(&outbox).is_empty());
+    }
+
+    #[test]
+    fn what_is_taken_out_is_kept_elsewhere_first_and_never_sent() {
+        let fake = Fake::new();
+        fake.terminal.lock()["status"] = json!({ "state": "working" });
+        let outbox = fake.open();
+        let file = fake.put("plan.txt");
+        outbox.post("t1", Queued { attachments: vec![file.clone()], ..message("a", "one") }).unwrap();
+        outbox.post("t1", message("b", "two")).unwrap();
+        // It stays if it can't be kept.
+        assert!(outbox.take_out("t1", "a", |_| bail!("no room")).is_err());
+        assert_eq!(texts(&outbox), ["one", "two"]);
+        // A crash in between leaves it in both places.
+        let taken = outbox.take_out("t1", "a", |message| {
+            assert!(message.text == "one" && fake.kept().contains("\"one\""));
+            Ok(())
+        });
+        assert_eq!(taken.unwrap().attachments, [file.clone()]);
+        assert!(!fake.kept().contains("\"one\"") && Path::new(&file.path).exists());
+        // Nor does it come back from a phone that didn't hear that it was taken.
+        outbox.post("t1", message("a", "one")).unwrap();
+        fake.becomes(&outbox, "idle");
+        until("the next", || fake.typed() == ["two"]);
+        // One that went is left alone.
+        assert!(outbox.take_out("t1", "b", |_| unreachable!()).is_err());
+        rest();
+        assert_eq!(fake.typed(), ["two"]);
     }
 
     #[test]

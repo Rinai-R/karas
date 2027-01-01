@@ -138,31 +138,6 @@ impl ReviewDraft {
         self.put_before(earlier);
     }
 
-    /// What this has that `was`, from which it was made, doesn't. Comments that were changed get
-    /// ids of their own, as the others are still there.
-    pub fn beyond(&self, was: &Self) -> Self {
-        let old = |comment: &DraftComment| was.comments.iter().find(|c| c.id == comment.id);
-        let own = |comment: &DraftComment| {
-            let id = if old(comment).is_some() { format!("{}-new", comment.id) } else { comment.id.clone() };
-            DraftComment { id, went_with: None, ..comment.clone() }
-        };
-        let is_new = |c: &&DraftComment| old(c).is_none_or(|old| old.text != c.text);
-        let open = self.open.as_ref().filter(|open| open.is_new || open.written.trim() != open.comment.text);
-        let mut beyond = Self {
-            comments: self.comments.iter().filter(is_new).map(own).collect(),
-            open: open.map(|open| OpenComment { comment: own(&open.comment), is_new: true, ..open.clone() }),
-            ..Self::default()
-        };
-        if self.opinion.trim() != was.opinion.trim() {
-            beyond.opinion = self.opinion.clone();
-        }
-        // By itself it says nothing about what.
-        if !beyond.is_empty() {
-            beyond.verdict = self.verdict;
-        }
-        beyond
-    }
-
     /// The session has `review`: takes out what of it came back. Whether there was any.
     pub fn arrived(&mut self, review: &Review) -> bool {
         let was = self.comments.len();
@@ -225,12 +200,12 @@ pub struct Outgoing {
 }
 
 impl Outgoing {
-    /// As it waits. `id` is that of the message it takes the place of.
-    pub fn queued(&self, id: Option<String>, lang: Lang) -> Result<Queued> {
+    /// As it waits.
+    pub fn queued(&self, lang: Lang) -> Result<Queued> {
         let review = &self.sent.review;
         let new = Queued::new(review.message(), Vec::new());
         let extra = Extra { title: review.title(lang), data: serde_json::to_value(self)? };
-        Ok(Queued { id: id.unwrap_or(new.id), text: new.text, extra: Some(extra), ..Queued::default() })
+        Ok(Queued { extra: Some(extra), ..new })
     }
 
     /// Notes on `pictures`, or changes of those in `follows`. `drawn` are the files of [`to_draw`],

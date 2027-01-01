@@ -20,6 +20,7 @@ use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps,
     render_chat_body, render_chat_header,
 };
+use crate::command::matching_slash_commands;
 use crate::copy_button::copied_message;
 use crate::mark::Key;
 use crate::motion::{FOLD, come_and_go};
@@ -148,7 +149,7 @@ impl KarasApp {
                 let m_query = self.model_search_input.read(cx).text().to_string();
                 let find_q = self.chat_find_input.read(cx).text().to_string();
                 let composer_txt = self.composer_input.read(cx).text().to_string();
-                let slash_matches = self.slash_matches(&composer_txt);
+                let slash_matches = matching_slash_commands(&composer_txt);
                 let file_mentions = if slash_matches.is_empty() {
                     self.active_file_mentions(&composer_txt)
                 } else {
@@ -367,14 +368,6 @@ impl KarasApp {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |raw| {
                             defer_win(&acx, wh, &e, move |a, win, cx| {
-                                if a.edited().is_some() {
-                                    let first = tr(
-                                        a.lang,
-                                        "Save or cancel the queued message you are editing first",
-                                        "请先保存或取消正在编辑的排队消息",
-                                    );
-                                    return a.flash_banner(first.to_string(), cx);
-                                }
                                 a.composer_input
                                     .update(cx, |inp, cx| inp.set_text(raw, cx));
                                 let fh = a.composer_input.read(cx).focus_handle(cx);
@@ -431,7 +424,6 @@ impl KarasApp {
                             defer_win(&acx, wh, &e, move |a, win, cx| a.edit_queued(&id, win, cx));
                         })
                     },
-                    on_cancel_edit: cb_app(KarasApp::cancel_edit),
                     on_resume_queue: cb_app(|a, cx| a.resume_queue(cx)),
                     on_pick_file_mention: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -521,8 +513,6 @@ impl KarasApp {
                     find_active_idx: self.chat_find_idx,
                     copied: copied_message(cx),
                     queue: &queue,
-                    edited: self.edited(),
-                    edited_review: self.edited_review(),
                     unsent: active_pane
                         .as_ref()
                         .filter(|p| p.ended.is_some())

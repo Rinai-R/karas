@@ -24,10 +24,7 @@ impl KarasApp {
         let wh = window.window_handle();
         let pinned_set = self.activity.pinned_set();
         let mut draft_set = self.composer_mem.draft_pane_ids();
-        // What was put away for a change isn't sent either.
-        let edits = self.queue_edits.keys().filter(|id| self.active_pane_id.as_ref() != Some(id));
-        draft_set.extend(edits.cloned());
-        // Nor is what only waits for a word.
+        // What only waits for a word isn't sent either.
         let held = self.outbox.waiting().into_iter().filter(|(_, held)| *held);
         draft_set.extend(held.map(|(address, _)| format!("hc:{address}")));
         let topic_shown = self.topics.is_shown();
