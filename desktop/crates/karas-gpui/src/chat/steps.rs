@@ -20,7 +20,8 @@ use karas_core::transcript::{
 use parking_lot::Mutex;
 use serde_json::Value;
 
-use crate::chat::chat_view::{OpenState, picture_thumb, resolve_open};
+use crate::chat::message::picture_thumb;
+use crate::chat::open_state::{OpenState, resolve_open};
 use crate::chat::step_text::{
     Excerpt, Printed, Shown, calm, excerpt, printed_by, printed_by_command, shown,
 };

@@ -15,10 +15,8 @@ use karas_core::system::i18n::tr;
 use crate::app::sends::{Answer, Origin};
 use crate::app::telling::Place;
 use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
-use crate::chat::chat_view::{
-    ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps,
-    render_chat_body, render_chat_header,
-};
+use crate::chat::chat_view::{ChatBodyCallbacks, ChatBodyProps, render_chat_body};
+use crate::chat::header::{ActiveSurface, ChatHeaderProps, render_chat_header};
 use crate::chat::side_chat::quote_block;
 use crate::command::matching_slash_commands;
 use crate::content::chat_selection::selected_text;
@@ -468,6 +466,10 @@ impl KarasApp {
                 } else {
                     None
                 };
+                let mut sent = self.sent_messages();
+                if sent.is_empty() {
+                    sent.extend(starting.map(String::as_str).or(waking.as_deref()).map(|text| ("start", text)));
+                }
                 let chat_el = render_chat_body(ChatBodyProps {
                     cfg: &self.cfg,
                     theme: th,
@@ -479,7 +481,7 @@ impl KarasApp {
                     sessions: self.sessions.snapshot(),
                     workspace: &self.workspace,
                     transcript: &self.feed.snapshot,
-                    sent: self.sent_message().or(starting.map(String::as_str)).or(waking.as_deref()),
+                    sent: &sent,
                     transcript_loading: self.feed.loading(),
                     shown_seq: self.feed.shown_seq,
                     launch: &launch,

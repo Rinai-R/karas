@@ -19,7 +19,7 @@ use gpui::{
 use karas_core::system::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
 
-use crate::chat::chat_view::{OpenState, resolve_open};
+use crate::chat::open_state::{OpenState, resolve_open};
 use crate::content::chat_selection::{
     NUMBER_GAP, Part, PartLine, SelectionEnd, Surface, selectable_parts,
     selected_change, selection_surface,

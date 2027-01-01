@@ -214,7 +214,7 @@ fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
             assert_eq!(t.sees(&more), !is_open, "{needle}");
             let found = t.app(|app, _| {
                 let items = &app.feed.snapshot.items;
-                crate::chat::chat_view::chat_find_match_scroll_index(items, items.len(), 100, needle, 0)
+                crate::chat::blocks::chat_find_match_scroll_index(items, items.len(), 100, needle, 0)
             });
             assert_eq!(found.is_some(), is_found, "{needle}");
         }

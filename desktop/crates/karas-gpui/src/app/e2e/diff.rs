@@ -942,7 +942,7 @@ fn a_review_being_sent_is_not_shown_as_the_one_before() {
         for (id, code) in [("a", "const alpha = 1;"), ("b", "const beta = 2;")] {
             let message = about(id, code).message();
             t.app(|app, cx| {
-                app.note_sent("t1", &message);
+                app.note_sent("t1", "one", &message);
                 cx.notify();
             });
             t.run(700);

@@ -18,7 +18,7 @@ use karas_core::system::config::ChatConfig;
 use karas_core::system::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, SentBy, TranscriptSnapshot};
 
-use crate::chat::chat_view::notice_label;
+use crate::chat::message::notice_label;
 use crate::content::chat_selection::{
     SelectionEnd, Surface, selectable_plain_text, selection_surface,
 };

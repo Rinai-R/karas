@@ -20,6 +20,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::herdr::live::Update;
 use crate::herdr::{HerdrClient, HerdrPane, RpcError, SESSION_OVER};
+use crate::sessions::arrivals::Went;
 use crate::sessions::asks::ASKS;
 use crate::sessions::message::{Message, is_media};
 use crate::system::config::{karas_config_dir, write_file_atomic};
@@ -169,9 +170,9 @@ pub struct Done {
     pub id: String,
     /// Otherwise it was removed.
     pub sent: bool,
-    /// What went to the session, and when. Not known after a restart.
+    /// Not known after a restart.
     #[serde(skip)]
-    pub shown: Option<(String, Instant)>,
+    pub went: Option<Went>,
 }
 
 /// Who does something about a message.
@@ -306,8 +307,8 @@ impl Line {
         free(&self.waiting[at]).then_some(at)
     }
 
-    fn finish(&mut self, id: String, sent: bool, shown: Option<String>) {
-        self.done.push(Done { id, sent, shown: shown.map(|text| (text, Instant::now())) });
+    fn finish(&mut self, id: String, sent: bool, went: Option<Went>) {
+        self.done.push(Done { id, sent, went });
         let extra = self.done.len().saturating_sub(REMEMBERED);
         self.done.drain(..extra);
     }
@@ -323,7 +324,7 @@ impl Line {
 }
 
 /// It asks something, so a message would be taken for the answer.
-fn asks(pane: &HerdrPane) -> bool {
+pub(crate) fn asks(pane: &HerdrPane) -> bool {
     pane.needs_attention() && pane.error.is_empty()
 }
 
@@ -348,10 +349,10 @@ pub enum Event {
     /// Something else is to be shown.
     Changed,
     /// A message from the queue is on its way, and will be shown like this.
-    Went { address: String, shown: String },
+    Went { address: String, id: String, shown: String },
     Arrived { address: String, message: Queued },
     /// It is first in line again, and nothing goes on by itself. `unsure`: it may have arrived.
-    Back { address: String, err: anyhow::Error, unsure: bool },
+    Back { address: String, id: String, err: anyhow::Error, unsure: bool },
 }
 
 pub type Events = mpsc::UnboundedReceiver<Event>;
@@ -746,8 +747,7 @@ impl Line {
 }
 
 enum Trip {
-    /// In this turn, and what went.
-    Arrived(u64, String),
+    Arrived(Went),
     /// The session isn't free after all.
     NotYet,
     /// Pictures and videos may be in the input of the agent already.
@@ -864,10 +864,10 @@ impl Inner {
                 return Ok(());
             }
             match trip {
-                Trip::Arrived(turn, shown) => {
-                    line.land(Some(turn));
+                Trip::Arrived(went) => {
+                    line.land(Some(went.turn));
                     line.starts = None;
-                    line.finish(message.id.clone(), true, Some(shown));
+                    line.finish(message.id.clone(), true, Some(went));
                     line.arrived.extend(message.extra.is_some().then(|| message.clone()));
                     event = Some(Event::Arrived { address: address.to_string(), message });
                 }
@@ -893,14 +893,14 @@ impl Inner {
                     message.now = false;
                     message.unsure = !is_certain(&err);
                     message.why = Some(if message.unsure { UNSURE.into() } else { Why::of(&err) });
-                    let unsure = message.unsure;
+                    let (unsure, id) = (message.unsure, message.id.clone());
                     if message.message(None).is_empty() {
                         line.finish(message.id, false, None);
                     } else {
                         line.waiting.insert(0, message);
                         line.held = true;
                     }
-                    event = Some(Event::Back { address: address.to_string(), err, unsure });
+                    event = Some(Event::Back { address: address.to_string(), id, err, unsure });
                 }
             }
             Ok(())
@@ -920,11 +920,11 @@ impl Inner {
             return Ok(Trip::NotYet);
         }
         ensure!(are_there(client, &pane, &message.attachments), FILE_GONE);
-        let message = message.message(Some(&pane));
-        let shown = message.shown();
-        let _ = self.events.send(Event::Went { address: address.to_string(), shown: shown.clone() });
+        let (id, message) = (message.id.clone(), message.message(Some(&pane)));
+        let went = Went::now(message.shown(), pane.turns);
+        let _ = self.events.send(Event::Went { address: address.to_string(), id, shown: went.shown.clone() });
         Ok(match message.send(client, address) {
-            (Ok(turn), _) => Trip::Arrived(turn, shown),
+            (Ok(turn), _) => Trip::Arrived(Went { arrived: Instant::now(), turn, ..went }),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
     }

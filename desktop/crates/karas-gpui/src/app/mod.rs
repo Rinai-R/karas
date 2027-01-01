@@ -71,12 +71,12 @@ use phones::PhonesState;
 use picture_notes::Notes;
 use topics::{TopicsState, bot_key};
 
-use crate::chat::chat_view::{
-    ActiveSurface, OpenState, chat_find_match_scroll_index, resolve_open,
-    todos_key,
-};
+use crate::chat::blocks::chat_find_match_scroll_index;
+use crate::chat::chat_view::todos_key;
 use crate::chat::column::ColumnDrag;
 use crate::chat::composer_extras::{ComposerDraft, ComposerMemory};
+use crate::chat::header::ActiveSurface;
+use crate::chat::open_state::{OpenState, resolve_open};
 use crate::chat::side_chat::side_font;
 use crate::command::matching_slash_commands;
 use crate::content::chat_selection::clear_selection;
@@ -88,7 +88,7 @@ use crate::picture::PictureViewer;
 use crate::platform::macos_chrome::{hide_app, set_dock_badge};
 use crate::platform::opening;
 use crate::settings::settings_modal::SettingsPage;
-use crate::sidebar::{is_in_view, pane_needs_attention};
+use crate::sidebar::panes::{is_in_view, pane_needs_attention};
 use crate::terminal::terminal_view::GhosttyTerminalView;
 use crate::ui::background::{Background, Place};
 use crate::ui::components::{InputEvent, KarasTextInput};
@@ -197,7 +197,7 @@ pub struct KarasApp {
     /// The messages that wait for their sessions, which phones change, too.
     outbox: Outbox,
     /// Messages on their way into a transcript, by pane id.
-    sent: HashMap<String, feed::Sent>,
+    sent: HashMap<String, Vec<feed::Sent>>,
     inspector_open: bool,
     inspector_tab: InspectorTab,
     inspector_expanded_dirs: HashSet<PathBuf>,

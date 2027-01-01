@@ -508,3 +508,36 @@ fn a_message_that_stays_in_the_input_of_the_agent_is_not_shown_as_sent() {
         assert_eq!(sent(t).len(), 1, "it was sent again");
     });
 }
+
+#[test]
+fn a_message_an_agent_takes_late_is_shown_all_the_while_and_once() {
+    let shown = |t: &E2e| t.text().matches("Paint the fence.").count();
+    e2e(two_sessions, |t| {
+        t.open_session("t1");
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        t.bounds("cmp-stop-btn");
+        t.core.take_late();
+        for n in 1..=2 {
+            t.send("Paint the fence.");
+            t.until("it to wait", |t| queued(t) == 1);
+            let id = t.app(|app, _| app.outbox.view("t1").waiting[0].id.clone());
+            t.app(|app, cx| app.send_queued_now(&id, cx));
+            t.until("it to go", |t| sent(t).len() == n && queued(t) == 0);
+            t.core.say("t1", &format!("Board {n} is done."));
+            t.until_text(&format!("Board {n} is done."));
+            assert_eq!(shown(t), n);
+        }
+        // Nor is it gone after a look elsewhere.
+        t.open_session("t2");
+        t.run(300);
+        assert_eq!(shown(t), 0);
+        t.open_session("t1");
+        t.until_text("Board 2 is done.");
+        assert_eq!(shown(t), 2);
+        t.shot("waits");
+        t.core.take_late();
+        t.core.say("t1", "Which color?");
+        t.until_text("Which color?");
+        assert_eq!(shown(t), 2);
+    });
+}

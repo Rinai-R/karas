@@ -13,7 +13,7 @@ use gpui::{
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::workspaces::WorkspaceTab;
-use crate::sidebar::DraggedSession;
+use crate::sidebar::pane_row::DraggedSession;
 use crate::ui::components::{status_dot, svg_icon};
 use crate::ui::glide::ListOrigin;
 use crate::ui::mark::Key;

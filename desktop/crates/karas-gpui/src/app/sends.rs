@@ -13,7 +13,7 @@ use super::launch::OFFLINE;
 use super::telling::About;
 use super::{KarasApp, address_in};
 use crate::chat::composer_extras::ComposerDraft;
-use crate::sidebar::pane_needs_attention;
+use crate::sidebar::panes::pane_needs_attention;
 
 const CHANGED: Trouble = Trouble("the question has changed", "问题已经变了");
 
@@ -93,7 +93,7 @@ impl KarasApp {
     /// The open session has a message that its status doesn't show yet, perhaps as it only starts.
     pub(super) fn is_open_told(&self) -> bool {
         self.active_pane().is_some_and(|pane| {
-            let starts = || pane.is_new_conversation() && self.sent_message().is_some();
+            let starts = || pane.is_new_conversation() && !self.sent_messages().is_empty();
             !asks(pane) && (self.outbox.is_told(pane) || starts())
         })
     }
@@ -230,7 +230,8 @@ impl KarasApp {
             return;
         };
         let ride = self.outbox.ride(address);
-        self.note_sent(address, &message.shown());
+        let id = uuid::Uuid::new_v4().to_string();
+        self.note_sent(address, &id, &message.shown());
         let (mut ride, address) = (ride, address.to_string());
         let to = address.clone();
         cx.spawn(async move |this, cx| {
@@ -252,7 +253,7 @@ impl KarasApp {
                         }
                     }
                     Err(err) => {
-                        app.sent.remove(&pane_id);
+                        app.forget_sent(&pane_id, &id);
                         // Those are in the agent's own input already and go with what is sent next.
                         attachments.retain(|a| !(pasted && is_media(&a.path)));
                         app.put_back(&pane_id, text, attachments, origin, cx);
@@ -283,14 +284,14 @@ impl KarasApp {
         cx.notify();
         match event {
             Event::Changed => {}
-            Event::Went { address, shown } => self.note_sent(&address, &shown),
+            Event::Went { address, id, shown } => self.note_sent(&address, &id, &shown),
             Event::Arrived { address, message } => {
                 self.settle(&About::Sending(format!("hc:{address}")), cx);
                 self.keep_queued_review(&message);
                 self.outbox.note_arrival(&address, &message.id);
             }
-            Event::Back { address, err, unsure } => {
-                self.sent.remove(&format!("hc:{address}"));
+            Event::Back { address, id, err, unsure } => {
+                self.forget_sent(&format!("hc:{address}"), &id);
                 let failed = if unsure {
                     tr(self.lang, "It may not have arrived, and stays in the queue", "不确定有没有送达，内容留在队列里")
                 } else {
