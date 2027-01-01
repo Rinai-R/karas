@@ -1,3 +1,4 @@
+use karas_core::review::Review;
 use serde_json::json;
 
 use super::*;
@@ -188,6 +189,61 @@ fn messages_and_code_can_be_copied() {
         let copy = only(t, "msg-copy-");
         t.click(&copy);
         assert!(t.clipboard().starts_with("Run this:\n\n```sh"));
+    });
+}
+
+#[test]
+fn the_actions_of_an_answer_are_not_covered_by_what_was_sent_after_it() {
+    const ANSWER: &str = "It rises for forty-five minutes at twenty-seven degrees, and in a cold kitchen for about twice as long as that, so look at it now and then.";
+    let step = |core: &FakeCore, id: &str| {
+        let call = json!({ "type": "toolCall", "id": id, "name": "bash", "arguments": { "command": "bake" } });
+        core.record("t1", json!({ "role": "assistant", "content": [call] }));
+        let content = json!([{ "type": "text", "text": "ok" }]);
+        core.record("t1", json!({ "role": "toolResult", "toolCallId": id, "content": content }));
+    };
+    let sent = |core: &FakeCore, text: &str| {
+        core.record("t1", json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
+    };
+    let review = Review { id: "a1".into(), opinion: "Too long.".into(), ..Review::default() };
+    let before = |core: &FakeCore| {
+        core.add_session("omp", "work");
+        core.say("t1", ANSWER);
+        sent(core, "Yes");
+        step(core, "a");
+        core.say("t1", "First.");
+        sent(core, &review.message());
+        step(core, "b");
+        core.say("t1", "Second.");
+        step(core, "c");
+        core.reply("t1", "The end.");
+    };
+    e2e(before, |t| {
+        t.until_text("The end.");
+        for size in [13, 24] {
+            if size == 24 {
+                t.keys("cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-=");
+            }
+            t.run(600);
+            // The bubble is this much larger than its text.
+            let bubble = t.text_bounds("Yes").top() - px(10.0);
+            let card = t.bounds("review-card-a1").top();
+            for (answer, next) in [(ANSWER, bubble), ("First.", card)] {
+                let said = t.text_bounds(answer);
+                t.move_to(said.center(), None);
+                t.run(200);
+                let bars = t.all("msg-bar-").into_iter().filter_map(|id| t.find(&id));
+                let bar = bars.filter(|bar| bar.top() > said.center().y);
+                let bar = bar.min_by(|a, b| a.top().partial_cmp(&b.top()).unwrap()).unwrap();
+                assert!(bar.top() >= said.bottom() && bar.bottom() <= next, "{size}: {bar:?}, {next:?} is next");
+            }
+            t.shot(&format!("at-{size}"));
+            // Steps stay close to the answer they belong to.
+            let said = t.text_bounds("Second.").bottom();
+            let rows = t.all("").into_iter().filter(|id| id.contains("-row-"));
+            let tops = rows.filter_map(|id| t.find(&id)).map(|row| row.top() - said);
+            let gap = tops.filter(|gap| *gap > px(0.0)).min_by(|a, b| a.partial_cmp(b).unwrap()).unwrap();
+            assert!(gap < px(20.0), "{size}: {gap:?}");
+        }
     });
 }
 

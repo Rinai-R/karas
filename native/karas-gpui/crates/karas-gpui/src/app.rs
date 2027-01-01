@@ -84,6 +84,7 @@ use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
 use crate::background::{Background, Place};
 use crate::terminal_view::GhosttyTerminalView;
+use crate::side_chat::side_font;
 use crate::theme::KarasTheme;
 
 gpui::actions!(karas, [Quit]);
@@ -312,19 +313,19 @@ impl KarasApp {
         let composer_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
             inp.takes_files = true;
-            inp.font_size = theme.ui_font(cfg.ui.font_size);
+            inp.font_size = cfg.chat.font_size as f32;
             inp.apply_theme(&theme);
             inp
         });
         let side_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
-            inp.font_size = theme.ui_font(cfg.ui.font_size) - 0.5;
+            inp.font_size = side_font(&cfg.chat);
             inp.apply_theme(&theme);
             inp
         });
         let topic_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
-            inp.font_size = theme.ui_font(cfg.ui.font_size);
+            inp.font_size = cfg.chat.font_size as f32;
             inp.apply_theme(&theme);
             inp
         });
@@ -1691,11 +1692,3 @@ fn defer_win(
     .detach();
 }
 
-trait UiFontExt {
-    fn ui_font(&self, size: u32) -> f32;
-}
-impl UiFontExt for KarasTheme {
-    fn ui_font(&self, size: u32) -> f32 {
-        (size as f32).clamp(11.0, 20.0)
-    }
-}
