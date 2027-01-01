@@ -8,6 +8,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
+use crate::herdr::expand_tilde;
 use crate::i18n::{Lang, tr};
 use crate::transcript::ToolKind;
 
@@ -323,7 +324,7 @@ impl Default for ArchiveConfig {
 }
 
 /// What wakes a bot, by `Karas trigger emit <name>`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TriggerConfig {
     pub name: String,
@@ -331,6 +332,20 @@ pub struct TriggerConfig {
     pub bot: String,
     /// What the bot is to do with what comes.
     pub prompt: String,
+    /// What stands before its name: one that Karas has, an emoji, or a picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Where the session starts, instead of where the bot itself is at work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+}
+
+impl TriggerConfig {
+    /// Where its sessions start, if it says so by a whole path.
+    pub fn folder(&self) -> Option<PathBuf> {
+        let folder = expand_tilde(self.cwd.as_deref()?, dirs::home_dir().as_deref());
+        folder.is_absolute().then_some(folder)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -745,8 +760,11 @@ fn check_triggers(triggers: &[serde_json::Value], lang: Lang) -> Result<(), Stri
         let name = value["name"].as_str().unwrap_or_default();
         let wrong = match TriggerConfig::deserialize(value) {
             Err(err) => err.to_string(),
-            Ok(_) if names.insert(name) => continue,
-            Ok(_) => tr(lang, "another one has this name", "和另一个重名").to_string(),
+            Ok(_) if !names.insert(name) => tr(lang, "another one has this name", "和另一个重名").to_string(),
+            Ok(trigger) if trigger.cwd.is_some() && trigger.folder().is_none() => {
+                tr(lang, "`cwd` has to begin with / or ~/", "`cwd` 要以 / 或 ~/ 开头").to_string()
+            }
+            Ok(_) => continue,
         };
         return Err(format!("triggers[{at}] {name:?}{}{wrong}", tr(lang, ": ", "：")));
     }

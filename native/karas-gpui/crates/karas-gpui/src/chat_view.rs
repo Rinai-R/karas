@@ -1156,6 +1156,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         let card = TriggerCard {
                             id: &item.id,
                             event,
+                            icon: p.cfg.triggers.iter().find(|t| event.is_from(t)).and_then(|t| t.icon.as_deref()),
                             came: full_msg_time(&event.at, tr(lang, "Today %H:%M", "今天 %H:%M"), lang),
                             size: chat_font,
                             found: found_fill(find_state, th),

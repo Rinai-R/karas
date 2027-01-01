@@ -44,6 +44,7 @@ mod terminal_view;
 mod theme;
 mod topic_view;
 mod trigger_card;
+mod trigger_icon;
 mod trigger_list;
 
 use futures::StreamExt;
@@ -93,7 +94,7 @@ fn main() {
         Some(Ok(text)) => return println!("{text}"),
         Some(Err(err)) => {
             eprintln!("{err:#}");
-            std::process::exit(1);
+            std::process::exit(karas_core::triggers::exit_code(&err));
         }
         None => {}
     }

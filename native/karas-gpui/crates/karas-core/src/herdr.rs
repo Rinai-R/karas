@@ -2280,7 +2280,7 @@ fn is_executable_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn expand_tilde(raw: &str, home: Option<&Path>) -> PathBuf {
+pub(crate) fn expand_tilde(raw: &str, home: Option<&Path>) -> PathBuf {
     if let Some(h) = home {
         if raw == "~" {
             return h.to_path_buf();

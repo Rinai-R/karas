@@ -24,6 +24,23 @@ const MOST: usize = 16384;
 /// What the line starts with by which a message says that a trigger sent it. No event can contain it.
 pub(crate) const EVENT_MARK: &str = "[Karas event: ";
 
+/// Why a trigger isn't taken now, though it may be later.
+#[derive(Debug)]
+struct Later(String);
+
+impl std::fmt::Display for Later {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Later {}
+
+/// What a command that failed exits with: 75, which is `EX_TEMPFAIL`, if it may work later.
+pub fn exit_code(err: &anyhow::Error) -> i32 {
+    if err.is::<Later>() { 75 } else { 1 }
+}
+
 /// Runs the command with the arguments after `trigger` and returns what it prints.
 pub fn run(args: &[String]) -> Result<String> {
     match args {
@@ -47,19 +64,23 @@ fn emit(name: &str, text: &str) -> Result<String> {
     let trigger = trigger.with_context(|| format!("not taken: settings.jsonc has no trigger {name:?}"))?;
     let file = load_workspace()?.0;
     let bot = find_bot(&file.bots, &trigger.bot, Lang::En).map_err(|err| anyhow!("not taken: {err}"))?;
-    let (client, snapshot) = current().context("not taken: herdr-core can't be reached")?;
-    // Where the bot itself is at work, as it has no folder of its own.
+    let away = || Later("not taken: herdr-core can't be reached".into());
+    let (client, snapshot) = current().with_context(away)?;
+    // Else where the bot itself is at work, as it has no folder of its own.
     let mut homes = file.homes_of(&bot.id).into_iter();
     let main = homes.find_map(|home| snapshot.panes.iter().find(|pane| pane.address == home)?.local_folder());
     let home = dirs::home_dir().unwrap_or_default();
-    let cwd = main.map_or_else(|| home.to_string_lossy().into_owned(), str::to_string);
-    ensure!(Path::new(&cwd).is_dir(), "not taken: the folder of {} is gone: {cwd}", bot.name);
+    let (whose, cwd) = match trigger.folder() {
+        Some(folder) => (name, folder.to_string_lossy().into_owned()),
+        None => (bot.name.as_str(), main.map_or_else(|| home.to_string_lossy().into_owned(), str::to_string)),
+    };
+    ensure!(Path::new(&cwd).is_dir(), "not taken: the folder of {whose} is gone: {cwd}");
 
     let now = Utc::now().timestamp_millis();
     change_times(name, |times| {
         // The oldest of the last twelve.
         let full = times.len() == MOST_PER_HOUR && (0..3_600_000).contains(&(now - times[0]));
-        ensure!(!full, "not taken: {name:?} woke its bot {MOST_PER_HOUR} times within an hour");
+        ensure!(!full, Later(format!("not taken: {name:?} woke its bot {MOST_PER_HOUR} times within an hour")));
         times.drain(..(times.len() + 1).saturating_sub(MOST_PER_HOUR));
         times.push(now);
         Ok(())
@@ -76,13 +97,14 @@ fn emit(name: &str, text: &str) -> Result<String> {
     };
     let pane = client.run_agent(&start).or_else(|err| {
         let io = err.root_cause().downcast_ref::<std::io::Error>();
-        let refused = err.is::<RpcError>() || io.is_some_and(|io| matches!(io.kind(), ConnectionRefused | NotFound));
-        ensure!(refused, "it isn't known whether a session started: {err:#}");
+        let is_away = io.is_some_and(|io| matches!(io.kind(), ConnectionRefused | NotFound));
+        ensure!(is_away || err.is::<RpcError>(), "it isn't known whether a session started: {err:#}");
         change_times(name, |times| {
             times.iter().rposition(|at| *at == now).map(|at| times.remove(at));
             Ok(())
         })?;
-        Err(err.context("not taken: no session could be started"))
+        const WHY: &str = "not taken: no session could be started";
+        Err(if is_away { err.context(Later(WHY.into())) } else { err.context(WHY) })
     })?;
     let mut record = KarasProfileSession::of_bot(&bot.id, &bot.base_prompt, false, &pane.address);
     record.woken = true;
@@ -163,12 +185,17 @@ impl Event {
         let at = Local.timestamp_millis_opt(at).single().unwrap_or_default();
         let text = tame(&cut(text.trim_end())).trim_end().to_string();
         Self {
-            trigger: trigger.name.replace(['[', ']', '\n'], " "),
+            trigger: plain_name(trigger),
             at: at.to_rfc3339_opts(SecondsFormat::Secs, false),
             prompt: trigger.prompt.trim().to_string(),
             code: if text.is_empty() { String::new() } else { code.to_string() },
             text,
         }
+    }
+
+    /// Whether `trigger` sent it, which its name tells.
+    pub fn is_from(&self, trigger: &TriggerConfig) -> bool {
+        self.trigger == plain_name(trigger)
     }
 
     pub fn message(&self) -> String {
@@ -212,6 +239,11 @@ impl Event {
     }
 }
 
+/// As a message has it, where a bracket ends it.
+fn plain_name(trigger: &TriggerConfig) -> String {
+    trigger.name.replace(['[', ']', '\n'], " ")
+}
+
 /// A title without the marks around an event, for when an agent took the message for its title.
 pub(crate) fn plain_title(title: &str) -> &str {
     let Some((before, rest)) = title.split_once(EVENT_MARK.trim_end()) else { return title };
@@ -241,8 +273,10 @@ mod tests {
     const CODE: &str = "3f9ac21e07bd";
 
     fn event(prompt: &str, text: &str) -> Event {
-        let trigger = TriggerConfig { name: "Ship · it]".into(), bot: "Ann".into(), prompt: prompt.into() };
-        Event::new(&trigger, 0, text, CODE)
+        let trigger = TriggerConfig { name: "Ship · it]".into(), prompt: prompt.into(), ..Default::default() };
+        let event = Event::new(&trigger, 0, text, CODE);
+        assert!(event.is_from(&trigger));
+        event
     }
 
     fn told(raw: &str) -> Option<Event> {
