@@ -27,6 +27,7 @@ mod notes_view;
 mod openui_view;
 mod phones_page;
 mod picture_viewer;
+mod reply;
 mod review_view;
 mod rich_media;
 mod selection_bar;

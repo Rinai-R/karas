@@ -89,6 +89,10 @@ impl AssetSource for KarasAssets {
             "image",
             "wrench",
             "user",
+            "info",
+            "lightbulb",
+            "message-square-warning",
+            "triangle-alert",
         )
     }
 
