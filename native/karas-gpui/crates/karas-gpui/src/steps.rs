@@ -33,7 +33,8 @@ use crate::image_cache::{
     THUMB_ASPECTS, THUMB_HEIGHT, Thumb, ask_for_thumb, load_any_image_ref, thumb,
 };
 use crate::mark::Key;
-use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron, spinning_svg};
+use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron};
+use crate::status::{Status, status_mark};
 use crate::rich_media::LightboxItem;
 use crate::step_text::{
     Excerpt, Printed, Shown, calm, excerpt, printed_by, printed_by_command, shown,
@@ -1021,7 +1022,9 @@ impl Steps<'_> {
         let key = format!("{}:{n}", tc.id);
         let running = self.live && !tc.done && command.state == CommandState::Running;
         let sign = match command.state {
-            _ if running => spinning_svg("icons/loader.svg", 12.0, th.primary),
+            _ if running => {
+                status_mark(format!("command-at-{key}"), Status::Run, 12.0, th).into_any_element()
+            }
             CommandState::Done => svg_icon("icons/check.svg", 12.0, th.muted_fg).into_any_element(),
             CommandState::Failed => svg_icon("icons/x.svg", 12.0, th.danger).into_any_element(),
             _ => div().size(px(4.0)).rounded_full().bg(with_alpha(th.muted_fg, 0.6)).into_any_element(),
@@ -1176,7 +1179,8 @@ impl Steps<'_> {
         let quiet = if line.bad { th.danger } else { th.muted_fg };
         let lit = move |s: gpui::StyleRefinement| if unfolds { s.text_color(th.fg) } else { s };
         let icon = if line.running {
-            spinning_svg("icons/loader.svg", 14.0, th.muted_fg)
+            let status = if line.strong { Status::Run } else { Status::Work };
+            status_mark(format!("step-at-{key}"), status, 14.0, th).into_any_element()
         } else {
             svg_icon(line.icon, 14.0, quiet).into_any_element()
         };

@@ -36,6 +36,7 @@ mod selection_bar;
 mod settings_modal;
 mod side_chat;
 mod sidebar;
+mod status;
 mod step_text;
 mod steps;
 mod terminal_links;
@@ -55,7 +56,9 @@ use crate::app::{KarasApp, Quit};
 use crate::assets::{KarasAssets, bundled_fonts};
 use crate::command::Command;
 use crate::components::register_input_keybindings;
-use crate::macos_chrome::{ignore_toolbar_keys, install_dock_and_tray_icons, watch_menus};
+use crate::macos_chrome::{
+    ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
+};
 
 const HELP: &str = "\
 Karas shows and starts sessions of coding agents. Without a command it opens its window.
@@ -114,6 +117,7 @@ fn main() {
         install_dock_and_tray_icons();
         watch_menus();
         ignore_toolbar_keys(cx);
+        cx.set_reduce_motion(wants_less_motion());
 
         let (init_cfg, _, _) = karas_core::config::load_config_checked(karas_core::i18n::detect_lang());
         let init_gap = (init_cfg.map(|c| c.pane_gap).unwrap_or(0) as f32).min(16.0);
@@ -137,6 +141,11 @@ fn main() {
             cx.open_window(window_opts, |window, cx| cx.new(|cx| KarasApp::new(window, cx)));
         cx.spawn(async move |cx| {
             let window = window.await?;
+            window.update(cx, |_, window, cx| {
+                // It is set in another app, so it can't have changed while this one was in front.
+                cx.observe_window_activation(window, |_, _, cx| cx.set_reduce_motion(wants_less_motion()))
+                    .detach();
+            })?;
             while let Some(link) = links.next().await {
                 match Command::of_link(&link) {
                     Some(command) => {

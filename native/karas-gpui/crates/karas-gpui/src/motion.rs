@@ -7,10 +7,9 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, AnyView, App, Bounds, ContentMask, Context, CursorStyle,
-    Easing, Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
+    Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
     LayoutId, Pixels, Render, RenderOnce, ScrollHandle, SharedString, SpringAnimation, SpringConfig,
-    Styled, Task, TimedTransformation, Transformation, Window, canvas, div, percentage, prelude::*,
-    px, relative, svg,
+    Styled, Task, Transformation, Window, canvas, div, percentage, prelude::*, px, relative, svg,
 };
 
 use crate::fade::set_fade;
@@ -30,19 +29,6 @@ const LEAVE_SPRING: SpringConfig = SpringConfig::new(1200.0, 69.3, 1.0);
 /// Smooth fast-start, gentle-settle cubic ease-out curve (`1 - (1 - t)^3`).
 pub fn ease_out_expo(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
-}
-
-/// An icon that keeps turning. The window turns it in the picture it already has: anything that
-/// moves by being drawn again has the whole window drawn again with it.
-pub fn spinning_svg(path: &'static str, size_px: f32, color: Hsla) -> AnyElement {
-    let turn = TimedTransformation::rotation(Duration::from_millis(900), Transformation::default());
-    svg()
-        .path(path)
-        .size(px(size_px))
-        .text_color(color)
-        .flex_shrink_0()
-        .with_timed_transformation(turn.with_max_fps(30.0))
-        .into_any_element()
 }
 
 /// Renders a chevron-right icon smoothly rotating `0° <-> 90°` on `TAB_SPRING` (Alma `hdcChevron`).
@@ -65,24 +51,6 @@ pub fn rotating_chevron(
                 .with_epsilon(0.002),
             |el, turns| el.with_transformation(Transformation::rotate(percentage(turns))),
         )
-        .into_any_element()
-}
-
-/// A dot that gently fades and comes back.
-pub fn pulsing_dot(color: Hsla, size_px: f32) -> AnyElement {
-    const DOT: &[u8] =
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#;
-    let fade = TimedTransformation::new(Duration::from_millis(1400))
-        .to(Transformation::alpha(0.42))
-        .with_easing(Easing::EaseInOut)
-        .alternate()
-        .with_max_fps(20.0);
-    svg()
-        .data(DOT)
-        .size(px(size_px))
-        .text_color(color)
-        .flex_shrink_0()
-        .with_timed_transformation(fade)
         .into_any_element()
 }
 
@@ -966,9 +934,7 @@ mod tests {
 
     #[test]
     fn motion_primitives_construct_elements() {
-        let _ = spinning_svg("icons/loader.svg", 14.0, white());
         let _ = rotating_chevron("test-chev", true, 12.0, white());
-        let _ = pulsing_dot(white(), 8.0);
         let _ = rise_in("test-rise", 8.0, 220, div());
         let _ = come_and_go("test-pop", false, 4.0, div());
         let _ = modal_backdrop_fade("test-backdrop", div());

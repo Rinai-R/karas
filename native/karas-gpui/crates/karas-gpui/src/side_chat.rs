@@ -25,7 +25,8 @@ use crate::chat_selection::{
 use crate::chat_view::notice_label;
 use crate::components::{KarasTextInput, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
-use crate::motion::{render_overlay_scrollbar, spinning_svg, tooltip_view};
+use crate::motion::{render_overlay_scrollbar, tooltip_view};
+use crate::status::{Status, status_mark};
 use crate::rich_media::LightboxItem;
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::theme::{KarasTheme, font_family, with_alpha};
@@ -249,6 +250,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                 .into_any_element(),
         );
     } else if working {
+        let status = if tools == 0 { Status::Think } else { Status::Work };
         let label = match (tools, lang) {
             (0, _) => tr(lang, "Thinking…", "思考中…").to_string(),
             (n, Lang::Zh) => format!("已执行 {n} 次工具…"),
@@ -261,7 +263,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                 .gap(px(7.0))
                 .text_size(px(12.0))
                 .text_color(th.muted_fg)
-                .child(spinning_svg("icons/loader.svg", 12.0, th.muted_fg))
+                .child(status_mark("side-live", status, 14.0, th))
                 .child(label)
                 .into_any_element(),
         );

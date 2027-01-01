@@ -44,6 +44,7 @@ mod sent_notes;
 mod sessions;
 mod settings;
 mod shown_pictures;
+mod status;
 mod steps;
 mod telling;
 mod terminal;

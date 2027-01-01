@@ -17,10 +17,10 @@ mod imp {
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2_core_graphics::{CGEvent, CGEventField};
-    use objc2::{AnyThread, MainThreadMarker};
+    use objc2::{AnyThread, MainThreadMarker, msg_send};
     use objc2_app_kit::{
         NSApplication, NSEventType, NSImage, NSMenuDidBeginTrackingNotification,
-        NSMenuDidEndTrackingNotification, NSStatusBar, NSStatusItem,
+        NSMenuDidEndTrackingNotification, NSStatusBar, NSStatusItem, NSWorkspace,
     };
     use objc2_foundation::{NSData, NSNotification, NSNotificationCenter, NSSize, NSString};
     use crate::assets::{app_icon_png, tray_template_png};
@@ -28,6 +28,13 @@ mod imp {
     // Keep NSStatusItem alive for the lifetime of the app.
     struct SyncStatusItem(#[allow(dead_code)] usize);
     static TRAY_HOLD: OnceLock<SyncStatusItem> = OnceLock::new();
+
+    /// Whether the user asked macOS for less motion.
+    pub fn wants_less_motion() -> bool {
+        let workspace = NSWorkspace::sharedWorkspace();
+        unsafe { msg_send![&*workspace, accessibilityDisplayShouldReduceMotion] }
+    }
+
     pub fn install_dock_and_tray_icons() {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
@@ -128,6 +135,9 @@ mod imp {
 #[cfg(not(target_os = "macos"))]
 mod imp {
     pub fn install_dock_and_tray_icons() {}
+    pub fn wants_less_motion() -> bool {
+        false
+    }
     pub fn set_dock_badge(_count: usize) {}
     pub fn hide_app() {}
     pub fn watch_menus() {}
@@ -137,7 +147,7 @@ mod imp {
 }
 
 pub use imp::{
-    hide_app, install_dock_and_tray_icons, set_dock_badge, watch_menus,
+    hide_app, install_dock_and_tray_icons, set_dock_badge, wants_less_motion, watch_menus,
 };
 
 /// What tells who asked for a copy.

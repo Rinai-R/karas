@@ -83,7 +83,6 @@ impl AssetSource for KarasAssets {
             "undo-2",
             "signal",
             "check-circle",
-            "loader",
             "globe",
             "trash-2",
             "pin",
