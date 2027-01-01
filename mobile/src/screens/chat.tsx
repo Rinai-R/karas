@@ -72,10 +72,10 @@ function useChat(computer: Computer | undefined, session: string) {
     )
     return () => following.current?.close()
   }, [computer, session])
-  const older = useCallback(() => {
-    // All there is was asked for already.
+  const older = useCallback((twice = false) => {
+    // Otherwise it was asked for already.
     if (items && items.start > 0 && items.items.length >= limit.current) {
-      limit.current += STEP
+      limit.current = items.items.length + (twice ? items.items.length : STEP)
       following.current?.say({ limit: limit.current })
     }
   }, [items])
@@ -272,6 +272,21 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
   const writes = useWriting(id)
   const busy = writes || session?.state === 'working' || session?.state === 'asks'
   const shown = useMemo(() => turns(blocks(items?.items ?? []), busy, !steps), [items, busy, steps])
+  // One line may fold all the steps that came. The list only asks again once it got longer.
+  const before = useRef<{ start: number; blocks: number }>(undefined)
+  const askOlder = useCallback((twice?: boolean) => {
+    before.current = items && { start: items.start, blocks: shown.length }
+    older(twice)
+  }, [items, shown, older])
+  useEffect(() => {
+    const was = before.current
+    if (was && items && items.start < was.start) {
+      before.current = undefined
+      if (shown.length <= was.blocks) {
+        askOlder(true)
+      }
+    }
+  }, [items, shown, askOlder])
 
   // What was looked at is new nowhere.
   const turn = session?.turn ?? 0
@@ -508,7 +523,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
           <View />
         )
       }
-      onOlder={older}
+      onOlder={() => askOlder()}
       empty={
         over ? (
           <Text style={s.note}>{over}</Text>
