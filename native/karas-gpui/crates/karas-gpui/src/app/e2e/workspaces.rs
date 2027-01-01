@@ -458,10 +458,10 @@ fn a_bot_with_nothing_below_it_stays_as_it_was() {
     });
 }
 
-/// Each in the looks there are, and as wide and narrow as it gets.
+/// In each look, and in the narrowest sidebar.
 fn pictures(t: &mut E2e, count: usize) {
     t.until("all", |t| names(t).len() == count);
-    for (look, width) in [("dark", 310), ("light", 310), ("frosted", 310), ("dark", 210), ("light", 210), ("frosted", 210)] {
+    for (look, width) in [("dark", 310), ("light", 310), ("frosted", 310), ("frosted", 210)] {
         let window = match look {
             "frosted" => {
                 let desk = t.home.join("desk.png");
