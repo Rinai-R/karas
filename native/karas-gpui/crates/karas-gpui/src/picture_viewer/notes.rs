@@ -156,6 +156,26 @@ pub fn png_of(item: &LightboxItem) -> Option<Vec<u8>> {
     Some(png)
 }
 
+/// Some of the line from one point to another is within `area`.
+fn crosses(from: Point<f32>, to: Point<f32>, area: &Bounds<f32>) -> bool {
+    let (mut enters, mut leaves) = (0.0_f32, 1.0_f32);
+    let by = to - from;
+    for (at, by, low, high) in
+        [(from.x, by.x, area.left(), area.right()), (from.y, by.y, area.top(), area.bottom())]
+    {
+        if by.abs() < f32::EPSILON {
+            if at < low || at > high {
+                return false;
+            }
+            continue;
+        }
+        let (one, other) = ((low - at) / by, (high - at) / by);
+        enters = enters.max(one.min(other));
+        leaves = leaves.min(one.max(other));
+    }
+    enters <= leaves
+}
+
 /// A mark where it is seen.
 pub struct Shape {
     line: Vec<Point<f32>>,
@@ -194,6 +214,19 @@ impl Shape {
             return self.bounds();
         }
         self.bounds().union(&Bounds::centered_at(self.line[0], size(AROUND * 2.0, AROUND * 2.0)))
+    }
+
+    /// Something at `over` would hide some of the line, the number or what was clicked.
+    pub fn is_below(&self, over: &Bounds<f32>) -> bool {
+        if !self.keep_clear().intersects(over) {
+            return false;
+        }
+        if !self.is_drawn() {
+            return true;
+        }
+        let badge = Bounds::centered_at(self.badge, size(BADGE * 2.0 + 3.0, BADGE * 2.0 + 3.0));
+        let around = over.dilate(3.0);
+        badge.intersects(over) || self.line.windows(2).any(|two| crosses(two[0], two[1], &around))
     }
 
     pub fn bounds(&self) -> Bounds<f32> {

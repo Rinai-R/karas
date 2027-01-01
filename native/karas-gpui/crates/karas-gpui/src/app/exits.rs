@@ -53,6 +53,8 @@ pub struct Here {
 
     /// What is said above the composer, or in the header.
     pub banner: Exit<Notice>,
+    /// How many were removed from the composer.
+    pub removed_notes: Exit<usize>,
     /// With the model and the effort that are marked.
     pub models: Exit<String>,
     pub efforts: Exit<String>,
@@ -139,6 +141,11 @@ impl KarasApp {
         }
         here.text_menu.follow(self.text_menu.clone(), LEAVE, cx);
         here.banner.follow(said(false), FOLD, cx);
+        here.removed_notes.follow(self.notes.removed_here(), FOLD, cx);
+        if !self.notes.here.is_empty() {
+            // They are back, at the same place.
+            here.removed_notes.forget();
+        }
         let launch = (self.model_menu_open || self.effort_menu_open).then(|| self.active_launch());
         let transcript = &self.feed.snapshot;
         let marked = |open: bool, mark: fn(&_, &_) -> String| {
