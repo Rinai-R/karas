@@ -8,8 +8,7 @@ use std::time::Duration;
 use gpui::{Context, Entity, ScrollHandle};
 use karas_core::prompt::PendingPrompt;
 use karas_core::topic::Member;
-use karas_core::transcript::ChatItemKind;
-use karas_core::triggers::Trigger;
+use karas_core::transcript::{ChatItemKind, SentBy};
 
 use super::telling::Place;
 use super::text_menu::TextMenu;
@@ -22,6 +21,7 @@ use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
 use crate::notice_bar::Notice;
 use crate::picture_viewer::PictureViewer;
 use crate::sidebar::PaneMenu;
+use crate::trigger_list::Row;
 
 #[derive(Default)]
 pub struct Exits {
@@ -36,9 +36,8 @@ pub struct Exits {
     pub viewer: Exit<Entity<PictureViewer>>,
     /// The open dialog and those on their way out.
     pub(super) modals: Vec<(ActiveModal, Exit)>,
-    /// The triggers in the editor of a bot, and the one in the form. They may be deleted there.
-    pub bot_triggers: Exit<Vec<Trigger>>,
-    pub form_trigger: Exit<Option<Trigger>>,
+    /// What the editor of a bot says of its triggers. It may be deleted there.
+    pub bot_triggers: Exit<Vec<Row>>,
     pub versions: Exit,
     pub here: Here,
 }
@@ -54,6 +53,8 @@ pub struct Here {
 
     /// What is said above the composer, or in the header.
     pub banner: Exit<Notice>,
+    /// How many were removed from the composer.
+    pub removed_notes: Exit<usize>,
     /// With the model and the effort that are marked.
     pub models: Exit<String>,
     pub efforts: Exit<String>,
@@ -114,8 +115,6 @@ impl KarasApp {
         });
         let triggers = (open == ActiveModal::BotEditor).then(|| self.bot_triggers());
         exits.bot_triggers.follow(triggers, LEAVE, cx);
-        let trigger = (open == ActiveModal::Trigger).then(|| self.form_trigger());
-        exits.form_trigger.follow(trigger, LEAVE, cx);
         exits.versions.follow(self.settings_versions_open.then_some(()), FOLD, cx);
 
         let notice = self.notice();
@@ -142,6 +141,11 @@ impl KarasApp {
         }
         here.text_menu.follow(self.text_menu.clone(), LEAVE, cx);
         here.banner.follow(said(false), FOLD, cx);
+        here.removed_notes.follow(self.notes.removed_here(), FOLD, cx);
+        if !self.notes.here.is_empty() {
+            // They are back, at the same place.
+            here.removed_notes.forget();
+        }
         let launch = (self.model_menu_open || self.effort_menu_open).then(|| self.active_launch());
         let transcript = &self.feed.snapshot;
         let marked = |open: bool, mark: fn(&_, &_) -> String| {
@@ -184,7 +188,9 @@ impl KarasApp {
             return HashSet::new();
         }
         let has_it = |kind: &ChatItemKind| match kind {
-            ChatItemKind::User { text, sender: Some(_), .. } => text.to_lowercase().contains(&needle),
+            ChatItemKind::User { text, sender: Some(SentBy::Session { .. }), .. } => {
+                text.to_lowercase().contains(&needle)
+            }
             _ => false,
         };
         let items = self.feed.snapshot.items.iter();

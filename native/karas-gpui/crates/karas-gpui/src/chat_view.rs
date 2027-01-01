@@ -25,7 +25,7 @@ use karas_core::prompt::PendingPrompt;
 use karas_core::review::Review;
 use karas_core::review_drafts::{Base, NotedPicture};
 use karas_core::sender::Sender;
-use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
+use karas_core::transcript::{ChatItem, ChatItemKind, SentBy, TranscriptSnapshot};
 use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
 use crate::app::core_host::CoreNotice;
 use crate::app::exits::Exits;
@@ -43,7 +43,7 @@ use crate::chat_selection::{
     Surface, selectable_cover, selectable_message, selectable_plain_text, selection_surface,
 };
 use crate::markdown::{
-    LETTER_LINE, MONO_FONT, MarkdownRenderCtx, letter_start, render_markdown_message,
+    LETTER_LINE, MarkdownRenderCtx, letter_start, render_markdown_message,
 };
 use crate::motion::{
     HoverFade, REVEAL_CLOSE, Reveal, SegmentedItem, come_and_go, ease_out_expo, pulsing_dot,
@@ -51,12 +51,13 @@ use crate::motion::{
     tooltip_view, with_fold,
 };
 use crate::notice_bar::notice_bar;
-use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images};
+use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images, removed_notes};
 use crate::rich_media::LightboxItem;
 use crate::review_view::{OnReview, ReviewCard, ReviewText, card_group};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 use crate::steps::Steps;
+use crate::trigger_card::{TriggerCard, trigger_group};
 
 fn format_elapsed_mmss(secs: u64) -> String {
     let m = secs / 60;
@@ -525,8 +526,6 @@ pub struct ChatBodyProps<'a> {
     pub notes: &'a [NotedPicture],
     /// What they change, if they were sent before.
     pub follows: Option<&'a Base>,
-    /// How many notes were just removed, which can be undone.
-    pub removed_notes: Option<usize>,
     /// The pictures of notes that were sent, by the message.
     pub noted: &'a HashMap<String, Vec<NotedPicture>>,
     pub find_open: bool,
@@ -586,6 +585,10 @@ enum FindMatchState {
 fn block_matches_query(block: &FeedBlock<'_>, needle_lower: &str) -> bool {
     match block {
         FeedBlock::Single(item) => match &item.kind {
+            ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => {
+                let said = [&event.trigger, &event.prompt, &event.text];
+                said.iter().any(|said| said.to_lowercase().contains(needle_lower))
+            }
             ChatItemKind::User { text, .. }
             | ChatItemKind::Assistant { text }
             | ChatItemKind::Notice { text }
@@ -745,7 +748,7 @@ fn render_live_line(
                     .key("chat-working-clock")
                     .flex_shrink_0()
                     .text_size(px(size - 1.0))
-                    .font_family(MONO_FONT)
+                    .font_family(th.fonts.mono)
                     .child(clock),
             )
         });
@@ -1077,7 +1080,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let after_letter = is_letter;
             is_letter = matches!(
                 &block,
-                FeedBlock::Single(ChatItem { kind: ChatItemKind::User { sender: Some(_), .. }, .. })
+                FeedBlock::Single(ChatItem {
+                    kind: ChatItemKind::User { sender: Some(SentBy::Session { .. }), .. },
+                    ..
+                })
             );
             let find_state = if active_block_idx == Some(block_idx) {
                 FindMatchState::Active
@@ -1124,9 +1130,41 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     );
                 }
                 FeedBlock::Single(item) => match &item.kind {
-                    ChatItemKind::User { text, images, sender: Some(by), .. } => {
-                        let sender = Sender::find(&by.terminal, pane.machine(), p.sessions, p.workspace);
-                        let is_task = by.is_task;
+                    ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => {
+                        let is_found = find_state != FindMatchState::None;
+                        let actions = render_msg_actions(
+                            &item.id,
+                            // The card tells it.
+                            "",
+                            &event.text,
+                            trigger_group(&item.id),
+                            p.copied(&item.id),
+                            th,
+                            lang,
+                            p.cb.on_quote_message.clone(),
+                            None,
+                            None,
+                        );
+                        let card = TriggerCard {
+                            id: &item.id,
+                            event,
+                            came: full_msg_time(&event.at, tr(lang, "Today %H:%M", "今天 %H:%M"), lang),
+                            size: chat_font,
+                            found: found_fill(find_state, th),
+                            is_found_inside: is_found && event.text.to_lowercase().contains(&find_needle),
+                            open_state: p.open_state,
+                            on_set_open: p.cb.on_set_open.clone(),
+                            actions: actions.into_any_element(),
+                            th,
+                            lang,
+                        };
+                        feed_els.push(card.render());
+                    }
+                    ChatItemKind::User {
+                        text, images, sender: Some(SentBy::Session { terminal, is_task }), ..
+                    } => {
+                        let sender = Sender::find(terminal, pane.machine(), p.sessions, p.workspace);
+                        let is_task = *is_task;
                         let message = SessionMessage { item, text, images, sender: &sender, is_task };
                         gaps.resize(feed_els.len(), FEED_GAP);
                         if (after_letter || below_steps) && let Some(gap) = gaps.last_mut() {
@@ -1343,7 +1381,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 div()
                     .flex_shrink_0()
                     .text_size(px(11.0))
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_color(with_alpha(th.muted_fg, 0.8))
                     .child(todo_count.clone()),
             )
@@ -1545,7 +1583,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 .rounded(px(4.0))
                                                 .bg(with_alpha(th.primary, 0.14))
                                                 .text_size(px(9.5))
-                                                .font_family("JetBrainsMono Nerd Font Mono")
+                                                .font_family(th.fonts.mono)
                                                 .text_color(th.primary)
                                                 .child("auto"),
                                         )
@@ -1554,7 +1592,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .child(
                                 div()
                                     .text_size(px(10.0))
-                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                    .font_family(th.fonts.mono)
                                     .text_color(with_alpha(th.muted_fg, 0.78))
                                     .overflow_hidden()
                                     .text_ellipsis()
@@ -1576,7 +1614,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                         .rounded(px(5.0))
                                         .bg(th.muted)
                                         .text_size(px(10.0))
-                                        .font_family("JetBrainsMono Nerd Font Mono")
+                                        .font_family(th.fonts.mono)
                                         .text_color(th.muted_fg)
                                         .child(badge),
                                 )
@@ -1651,7 +1689,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                 .rounded(px(5.0))
                                 .bg(with_alpha(th.fg, if th.dark { 0.06 } else { 0.05 }))
                                 .text_size(px(10.0))
-                                .font_family("JetBrainsMono Nerd Font Mono")
+                                .font_family(th.fonts.mono)
                                 .text_color(th.muted_fg)
                                 .child(format!("{total_matched}")),
                         ),
@@ -1743,7 +1781,14 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         th,
         p.cb.on_remove_attachment.clone(),
     );
-    let notes_row = composer_notes(p.notes, p.follows, p.removed_notes, th, lang, p.cb.on_notes.clone());
+    let notes_row = composer_notes(p.notes, p.follows, th, lang, p.cb.on_notes.clone());
+    // There at once, where the notes were, and only its going is seen.
+    let removed = p.exits.here.removed_notes.shown().map(|_| {
+        p.exits.here.removed_notes.reveal("composer-notes-gone", |count| {
+            let line = removed_notes(*count, th, lang, p.cb.on_notes.clone());
+            div().px(px(14.0)).pb(px(8.0)).child(line).into_any_element()
+        })
+    });
     // In a flex box the room below them counts.
     let below_composer = |list: AnyElement| div().flex().flex_col().child(list).into_any_element();
     let slash_popover = p.exits.here.commands.reveal("chat-slash-pop", |(commands, picked)| {
@@ -1880,6 +1925,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .flex_col()
                         .gap(px(8.0))
                         .when_some(notes_row, |d, row| d.child(div().px(px(14.0)).child(row)))
+                        // The gap to what follows folds with it.
+                        .when_some(removed, |d, line| d.child(div().mb(px(-8.0)).child(line)))
                         .when_some(att_strip, |d, strip| {
                             d.child(div().px(px(14.0)).child(strip))
                         })
@@ -2040,7 +2087,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                     .gap(px(5.0))
                                                     .cursor(CursorStyle::PointingHand)
                                                     .text_size(px(11.0))
-                                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                                    .font_family(th.fonts.mono)
                                                     .text_color(meta_fg)
                                                     .hover(move |s| s.bg(th.hover).text_color(th.fg))
                                                     .active(|s| s.opacity(0.70))
@@ -2372,7 +2419,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                     .rounded(px(5.0))
                                     .bg(th.muted)
                                     .text_size(px(10.5))
-                                    .font_family("JetBrainsMono Nerd Font Mono")
+                                    .font_family(th.fonts.mono)
                                     .text_color(if find_total == 0 {
                                         th.danger
                                     } else {
@@ -2581,11 +2628,11 @@ where
     Some(at.with_timezone(zone).format("%H:%M").to_string())
 }
 
-/// When a message was sent, with its day if that is over.
-fn full_msg_time(raw: &str, lang: Lang) -> Option<String> {
+/// When a message was sent, as `today` says it or with its day if that is over.
+fn full_msg_time(raw: &str, today: &str, lang: Lang) -> Option<String> {
     let at = DateTime::parse_from_rfc3339(raw.trim()).ok()?.with_timezone(&Local);
     let form = match (Local::now().date_naive() - at.date_naive()).num_days() {
-        0 => "%H:%M",
+        0 => today,
         1 => tr(lang, "Yesterday %H:%M", "昨天 %H:%M"),
         _ => tr(lang, "%b %-d, %Y, %H:%M", "%Y年%-m月%-d日 %H:%M"),
     };
@@ -2628,7 +2675,7 @@ fn render_msg_actions(
             d.child(
                 div()
                     .text_size(px(10.5))
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_color(th.muted_fg)
                     .child(t),
             )
@@ -2988,7 +3035,7 @@ impl SessionMessage<'_> {
         let (thumbs, decoded_any) =
             render_message_images(id, self.images, cwd, th, p.lang, &p.cb.on_open_lightbox);
         let text = clean_image_placeholder_lines(self.text, decoded_any);
-        let time = full_msg_time(&self.item.time, p.lang).map(|time| {
+        let time = full_msg_time(&self.item.time, "%H:%M", p.lang).map(|time| {
             div()
                 .text_size(px(size - 1.0))
                 .line_height(px(size + 3.0))
@@ -3474,7 +3521,7 @@ fn render_ended_card(
                     .rounded(px(8.0))
                     .bg(with_alpha(th.fg, 0.045))
                     .overflow_hidden()
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_size(px(11.5))
                     .line_height(px(17.0))
                     .text_color(with_alpha(th.fg, 0.8))
@@ -3585,7 +3632,7 @@ fn render_pending_prompt_card(
                 .flex_shrink_0()
                 .text_size(px(10.5))
                 .font_weight(FontWeight::SEMIBOLD)
-                .font_family("JetBrainsMono Nerd Font Mono")
+                .font_family(th.fonts.mono)
                 .text_color(if is_danger {
                     th.danger
                 } else if opt.selected {
@@ -3649,7 +3696,7 @@ fn render_pending_prompt_card(
                             .rounded(px(4.0))
                             .bg(with_alpha(badge_color, 0.16))
                             .text_size(px(10.0))
-                            .font_family("JetBrainsMono Nerd Font Mono")
+                            .font_family(th.fonts.mono)
                             .text_color(badge_color)
                             .child("⏎"),
                     )
@@ -3756,7 +3803,7 @@ fn render_pending_prompt_card(
                     .bg(th.code_bg)
                     .border_1()
                     .border_color(th.code_border)
-                    .font_family("JetBrainsMono Nerd Font Mono")
+                    .font_family(th.fonts.mono)
                     .text_size(px(11.5))
                     .text_color(th.fg)
                     .child(format!("$ {cmd}")),

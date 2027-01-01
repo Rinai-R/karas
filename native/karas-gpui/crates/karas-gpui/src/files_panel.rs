@@ -22,13 +22,13 @@ use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
 use crate::mark::Key;
 use crate::browser::BrowserPane;
 use crate::chat_selection::{
-    NUMBER_GAP, Part, PartLine, SelectionEnd, Surface, digit_width, selectable_parts,
+    NUMBER_GAP, Part, PartLine, SelectionEnd, Surface, selectable_parts,
     selected_change, selection_surface,
 };
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
+use crate::markdown::highlight_code_syntect_cached;
 use crate::opening::{self, Kind};
-use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
 use crate::motion::{
     Reveal, SegmentedItem, rotating_chevron, segmented_pill_control, slide_page_entrance,
     tooltip_view,
@@ -698,7 +698,7 @@ pub fn counts(added: usize, removed: usize, th: KarasTheme) -> Div {
         .flex_shrink_0()
         .gap(px(5.0))
         .text_size(px(10.5))
-        .font_family(MONO_FONT)
+        .font_family(th.fonts.mono)
         .when(added > 0, |d| {
             d.child(div().text_color(th.success).child(format!("+{added}")))
         })
@@ -726,10 +726,10 @@ impl Gutter {
     const PLAIN: Self = Self { number: 42.0, both: false, signs: false };
 
     /// For the rows of a change that are `room` wide, if the numbers of both sides are known.
-    pub fn of(rows: &[CodeRow], room: Option<f32>) -> Self {
+    pub fn of(rows: &[CodeRow], room: Option<f32>, th: KarasTheme) -> Self {
         let most = rows.iter().flat_map(|row| [row.number, row.old]).flatten().max().unwrap_or(0);
         let digits = (most.checked_ilog10().unwrap_or(0) + 1).max(2);
-        let number = digits as f32 * digit_width(10.0) + 12.0;
+        let number = digits as f32 * th.fonts.digit_width(10.0) + 12.0;
         let both = room.is_some_and(|room| room - number * 2.0 - SIGN_W >= CODE_ROOM);
         Self { number, both, signs: true }
     }
@@ -866,7 +866,7 @@ fn lay_out_row(
         .when(!gutter.signs, |d| d.items_start())
         .text_size(px(size))
         .line_height(px(size + 7.0))
-        .font_family(MONO_FONT)
+        .font_family(th.fonts.mono)
         .when_some(tint, |d, c| d.bg(with_alpha(c, if th.dark { 0.11 } else { 0.10 })))
         .children(numbers)
         .children(sign)
@@ -974,7 +974,7 @@ fn render_diff(change: &GitChange, key: &str, rows: &[CodeRow], p: &FilesPanelPr
     let (th, lang) = (p.theme, p.lang);
     let shown = &rows[..rows.len().min(MAX_DIFF_ROWS)];
     let placed = p.review.place(&change.path, shown, p.can_review);
-    let gutter = Gutter::of(shown, Some(p.width - (BOX_MARGIN + 1.0) * 2.0));
+    let gutter = Gutter::of(shown, Some(p.width - (BOX_MARGIN + 1.0) * 2.0), p.theme);
     let at = RowPlace { change, key, gutter, placed: &placed };
     let code = selectable_rows(code_key(&change.path), shown, 11.0, gutter, th, |i, row, line| {
         let line = render_change_row(&at, i, row, line, p);
@@ -1071,7 +1071,7 @@ fn path_label(rel: &str, th: KarasTheme) -> Div {
     div()
         .min_w_0()
         .flex()
-        .font_family(MONO_FONT)
+        .font_family(th.fonts.mono)
         .text_size(px(11.5))
         .text_color(th.fg)
         .when(at > 0, |d| d.child(folder))
@@ -1228,7 +1228,7 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
                 .flex_shrink_0()
                 .text_center()
                 .text_size(px(10.5))
-                .font_family(MONO_FONT)
+                .font_family(th.fonts.mono)
                 .text_color(status_color)
                 .child(change.status.to_string()),
         )

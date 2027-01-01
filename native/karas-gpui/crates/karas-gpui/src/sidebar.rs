@@ -40,7 +40,6 @@ use crate::motion::{
 };
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 use crate::topic_view::{OnTopic, TopicAction};
-use crate::trigger_form::Note;
 
 const BOT_ROW_H: f32 = 34.0;
 const PANE_ROW_H: f32 = 32.0;
@@ -59,6 +58,7 @@ impl Render for DraggedSession {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let th = self.theme;
         div()
+            .font_family(th.fonts.ui)
             .max_w(px(220.0))
             .h(px(PANE_ROW_H))
             .px(px(10.0))
@@ -138,8 +138,6 @@ pub struct SidebarViewData<'a> {
     /// A newer Karas, if there is one to tell of.
     pub update: Option<&'a Update>,
     pub bots: &'a [KarasBot],
-    /// What there is to say of a bot's triggers, by its id.
-    pub trigger_notes: &'a HashMap<String, Note>,
     pub partition: &'a BotPartition,
     /// How many sessions of each bot are archived, if any are.
     pub archived: &'a HashMap<String, usize>,
@@ -809,18 +807,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                     } else {
                         None
                     };
-                let status = status.map(|(label, mark)| (label.into(), mark));
-                let status: Option<(SharedString, AnyElement)> = status.or_else(|| {
-                    let note = data.trigger_notes.get(&bot.id)?;
-                    let mark = if note.short.is_empty() {
-                        svg_icon("icons/clock.svg", 12.0, th.danger).into_any_element()
-                    } else {
-                        let quiet = with_alpha(th.muted_fg, 0.65);
-                        div().text_size(px(11.0)).text_color(quiet).child(note.short.clone()).into_any_element()
-                    };
-                    Some((note.text.clone(), mark))
-                });
-                let status_label = status.as_ref().map(|(label, _)| label.clone());
+                let status_label = status.as_ref().map(|(label, _)| SharedString::from(*label));
                 let on_sel_bot = data.cb.on_select_bot.clone();
                 let on_edit_bot = data.cb.on_edit_bot.clone();
                 let on_exp_bot = data.cb.on_toggle_bot_expand.clone();
@@ -992,7 +979,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                                                 d.child(
                                                     div()
                                                         .text_size(px(10.5))
-                                                        .font_family("JetBrainsMono Nerd Font Mono")
+                                                        .font_family(th.fonts.mono)
                                                         .text_color(with_alpha(th.muted_fg, 0.65))
                                                         .child(format!("{count}")),
                                                 )
@@ -1916,7 +1903,7 @@ fn render_pane_row(
             .border_1()
             .border_color(with_alpha(th.primary, 0.40))
             .text_size(px(10.5))
-            .font_family("JetBrainsMono Nerd Font Mono")
+            .font_family(th.fonts.mono)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(th.primary)
             .child(format!("⌘{num}"))
@@ -2082,7 +2069,7 @@ fn render_pane_row(
                         div()
                             .flex_shrink_0()
                             .text_size(px(11.0))
-                            .font_family("JetBrainsMono Nerd Font Mono")
+                            .font_family(th.fonts.mono)
                             .text_color(with_alpha(th.muted_fg, 0.5))
                             .child(addr),
                     )

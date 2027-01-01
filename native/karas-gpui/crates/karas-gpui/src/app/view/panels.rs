@@ -7,7 +7,6 @@ use karas_core::i18n::tr;
 use karas_core::memory::Memory;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
-use crate::app::launch::Starter;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat_selection::clear_change_selection;
 use crate::composer_extras::ComposerDraft;
@@ -109,8 +108,8 @@ impl KarasApp {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |bid| {
                     defer_app(&acx, &e, move |a, cx| {
-                        let starter = Starter::User(ComposerDraft::default());
-                        a.launch_bot_session(bid, false, String::new(), starter, cx);
+                        let back = ComposerDraft::default();
+                        a.launch_bot_session(bid, false, String::new(), back, cx);
                     });
                 })
             },
@@ -244,7 +243,6 @@ impl KarasApp {
             core: self.core_notice(),
             update: Some(&self.update).filter(|update| update.is_news()),
             bots: &self.workspace.bots,
-            trigger_notes: &self.triggers.notes,
             partition: &self.partition,
             archived: &archived,
             open_archived: self.open_archived_of().filter(|_| !topic_shown),

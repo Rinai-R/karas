@@ -5,7 +5,7 @@
 use anyhow::{Result, bail};
 
 use crate::config::{SkillsConfig, load_config};
-use crate::{topic_cli, workspace_cli};
+use crate::{topic_cli, triggers, workspace_cli};
 
 pub struct Skill {
     pub id: &'static str,
@@ -40,6 +40,13 @@ pub const SKILLS: &[Skill] = &[
         about: "group chats for jobs in which several agents have to know what the others found",
         text: topic_cli::HELP,
         enabled: |s| s.topic,
+    },
+    Skill {
+        id: "triggers",
+        about: "have a bot woken at set times or when something happens, for a user who asks for that",
+        text: triggers::HELP,
+        // Like that one it changes Karas for the user.
+        enabled: |s| s.workspace,
     },
 ];
 

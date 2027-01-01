@@ -365,6 +365,7 @@ pub struct KarasTextInput {
     pub placeholder: SharedString,
     pub multiline: bool,
     pub monospace: bool,
+    mono: &'static str,
     /// A password: it is not shown, and can't be copied.
     pub secret: bool,
     /// Colours the text as this language, by its syntect token.
@@ -415,6 +416,7 @@ impl KarasTextInput {
             placeholder: placeholder.into(),
             multiline,
             monospace: false,
+            mono: "",
             secret: false,
             syntax: None,
             dark: true,
@@ -449,6 +451,7 @@ impl KarasTextInput {
     }
 
     pub fn apply_theme(&mut self, th: &KarasTheme) {
+        self.mono = th.fonts.mono;
         self.dark = th.dark;
         self.text_color = th.fg;
         self.placeholder_color = with_alpha(th.muted_fg, 0.72);
@@ -651,7 +654,7 @@ impl KarasTextInput {
     fn font(&self, window: &Window) -> Font {
         let mut style = window.text_style();
         if self.monospace {
-            style.font_family = "JetBrainsMono Nerd Font Mono".into();
+            style.font_family = self.mono.into();
         }
         style.font()
     }
@@ -1604,7 +1607,7 @@ pub fn kbd_badge(label: impl Into<SharedString>, th: &KarasTheme) -> impl IntoEl
         .border_color(with_alpha(th.border, 0.8))
         .text_size(px(11.0))
         .text_color(th.muted_fg)
-        .font_family("JetBrainsMono Nerd Font Mono")
+        .font_family(th.fonts.mono)
         .child(label.into())
 }
 

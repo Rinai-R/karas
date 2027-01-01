@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, FontWeight, Hsla, ImageSource, ObjectFit, SharedString,
-    canvas, div, img, prelude::*, px, relative,
+    AnyElement, App, CursorStyle, Div, FontWeight, Hsla, ImageSource, ObjectFit, Pixels, Point,
+    SharedString, Stateful, Window, canvas, div, img, prelude::*, px, relative,
 };
 use karas_core::i18n::{Lang, tr};
 use karas_core::review::{Change, Picture, Review, count_changes, count_notes};
@@ -29,10 +29,22 @@ use crate::theme::{KarasTheme, with_alpha};
 pub enum NotesAct {
     /// Goes on with one of the pictures.
     Open(usize),
-    Remove,
+    /// With where the mouse was then.
+    Remove(Point<Pixels>),
     Undo,
+    /// The mouse came onto the line that says they were removed, or onto its button to undo that,
+    /// or left it.
+    Hover { on: RemovedPart, is_over: bool, at: Point<Pixels> },
+    /// Takes that line away.
+    Forget,
     /// Changes the notes that were first sent with the review with this id.
     Change(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RemovedPart {
+    Line,
+    Undo,
 }
 
 pub type OnNotes = Arc<dyn Fn(NotesAct) + 'static>;
@@ -46,46 +58,85 @@ const BESIDE: f32 = 264.0;
 /// More notes than these on a picture are folded.
 const SHOWN: usize = 4;
 
-/// The notes that go with what is in the composer, or that they were removed.
+fn composer_row(th: KarasTheme) -> gpui::Div {
+    div()
+        .mt(px(10.0))
+        .px(px(10.0))
+        .rounded(px(10.0))
+        .bg(with_alpha(th.fg, 0.045))
+        .flex()
+        .items_center()
+        .gap(px(14.0))
+}
+
+fn close_button(id: &'static str, tip: &'static str, th: KarasTheme) -> Stateful<gpui::Div> {
+    div()
+        .key(id)
+        .size(px(22.0))
+        .flex_shrink_0()
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(th.hover))
+        .tooltip(tooltip_view(tip, None, th))
+        .child(svg_icon("icons/x.svg", 12.0, th.muted_fg))
+}
+
+/// Says that the notes were removed from the composer, and gives them back.
+pub fn removed_notes(count: usize, th: KarasTheme, lang: Lang, on: OnNotes) -> AnyElement {
+    let label = match (count, lang) {
+        (0, Lang::Zh) => "没有修改批注".to_string(),
+        (0, Lang::En) => "The notes stay as they were".to_string(),
+        (count, Lang::Zh) => format!("已移除 {count} 条批注"),
+        (1, Lang::En) => "1 note removed".to_string(),
+        (count, Lang::En) => format!("{count} notes removed"),
+    };
+    let forgets = on.clone();
+    let hover = |part| {
+        let on = on.clone();
+        move |is_over: &bool, window: &mut Window, _: &mut App| {
+            on(NotesAct::Hover { on: part, is_over: *is_over, at: window.mouse_position() });
+        }
+    };
+    let (over_line, over_undo) = (hover(RemovedPart::Line), hover(RemovedPart::Undo));
+    let undo = div()
+        .key("composer-notes-undo")
+        .px(px(8.0))
+        .py(px(3.0))
+        .rounded(px(6.0))
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(th.hover))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(th.fg)
+        .on_hover(over_undo)
+        .on_click(move |_, _, _| on(NotesAct::Undo))
+        .child(tr(lang, "Undo", "撤销"));
+    let close = close_button("composer-notes-forget", tr(lang, "Close", "关闭"), th)
+        // It is where they were removed, and a double click there isn't meant for it.
+        .on_click(move |click, _, _| if click.click_count() < 2 { forgets(NotesAct::Forget) });
+    composer_row(th)
+        .key("composer-notes-removed")
+        .py(px(5.0))
+        .text_size(px(12.0))
+        .text_color(th.muted_fg)
+        .on_hover(over_line)
+        .child(div().flex_1().child(label))
+        .child(div().flex().items_center().gap(px(2.0)).child(undo).child(close))
+        .into_any_element()
+}
+
+/// The notes that go with what is in the composer.
 pub fn composer_notes(
     notes: &[NotedPicture],
     follows: Option<&Base>,
-    removed: Option<usize>,
     th: KarasTheme,
     lang: Lang,
     on: OnNotes,
 ) -> Option<AnyElement> {
-    let row = || {
-        div()
-            .mt(px(10.0))
-            .px(px(10.0))
-            .rounded(px(10.0))
-            .bg(with_alpha(th.fg, 0.045))
-            .flex()
-            .items_center()
-            .gap(px(14.0))
-    };
     if notes.is_empty() {
-        let label = match (removed?, lang) {
-            (0, Lang::Zh) => "没有修改批注".to_string(),
-            (0, Lang::En) => "The notes stay as they were".to_string(),
-            (count, Lang::Zh) => format!("已移除 {count} 条批注"),
-            (1, Lang::En) => "1 note removed".to_string(),
-            (count, Lang::En) => format!("{count} notes removed"),
-        };
-        let undo = div()
-            .key("composer-notes-undo")
-            .px(px(8.0))
-            .py(px(3.0))
-            .rounded(px(6.0))
-            .cursor(CursorStyle::PointingHand)
-            .hover(move |s| s.bg(th.hover))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(th.fg)
-            .on_click(move |_, _, _| on(NotesAct::Undo))
-            .child(tr(lang, "Undo", "撤销"));
-        let row = row().key("composer-notes-removed").py(px(5.0)).text_size(px(12.0)).text_color(th.muted_fg);
-        return Some(row.child(div().flex_1().child(label)).child(undo).into_any_element());
+        return None;
     }
     let pictures = notes.iter().enumerate().map(|(at, picture)| {
         let on = on.clone();
@@ -178,33 +229,23 @@ pub fn composer_notes(
                 .child(more),
         );
     let pictures = div().min_w_0().flex().flex_wrap().gap(px(12.0)).children(pictures);
-    let remove = {
-        let on = on.clone();
-        div()
+    let remove = match follows {
+        Some(_) => div()
             .key("composer-notes-remove")
             .flex_shrink_0()
             .rounded(px(6.0))
-            .flex()
-            .items_center()
-            .justify_center()
             .cursor(CursorStyle::PointingHand)
             .hover(move |s| s.bg(th.hover))
-            .on_click(move |_, _, _| on(NotesAct::Remove))
-            .map(|d| match follows {
-                Some(_) => d
-                    .px(px(8.0))
-                    .py(px(4.0))
-                    .text_size(px(11.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(th.muted_fg)
-                    .child(tr(lang, "Cancel", "取消")),
-                None => d
-                    .size(px(22.0))
-                    .tooltip(tooltip_view(tr(lang, "Remove the notes", "移除批注"), None, th))
-                    .child(svg_icon("icons/x.svg", 12.0, th.muted_fg)),
-            })
+            .px(px(8.0))
+            .py(px(4.0))
+            .text_size(px(11.5))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(th.muted_fg)
+            .child(tr(lang, "Cancel", "取消")),
+        None => close_button("composer-notes-remove", tr(lang, "Remove the notes", "移除批注"), th),
     };
-    let row = row().when(follows.is_some(), |d| d.bg(with_alpha(th.primary, 0.10)));
+    let remove = remove.on_click(move |click, _, _| on(NotesAct::Remove(click.position())));
+    let row = composer_row(th).when(follows.is_some(), |d| d.bg(with_alpha(th.primary, 0.10)));
     let row = row.key("composer-notes").py(px(8.0)).child(pictures).child(words).child(remove);
     Some(row.into_any_element())
 }

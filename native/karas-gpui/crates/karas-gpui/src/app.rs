@@ -66,7 +66,6 @@ use telling::{About, Told};
 use phones::PhonesState;
 use picture_notes::Notes;
 use topics::{TopicsState, bot_key};
-use triggers::TriggersState;
 
 use crate::browser::BrowserPane;
 use crate::chat_selection::clear_selection;
@@ -101,8 +100,6 @@ enum ActiveModal {
     None,
     Settings,
     BotEditor,
-    /// The form for one of the bot's triggers, over its editor.
-    Trigger,
     NewChat,
     CommandPalette,
     CloseSession,
@@ -230,6 +227,8 @@ pub struct KarasApp {
     notes: Notes,
     told: Told,
     active_modal: ActiveModal,
+    /// The settings were opened from the editor of a bot, which is there again after them.
+    editor_waits: bool,
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
     exits: Exits,
@@ -275,7 +274,6 @@ pub struct KarasApp {
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
-    triggers: TriggersState,
     archive: ArchiveState,
     phones: PhonesState,
     core: CoreHost,
@@ -299,7 +297,7 @@ impl KarasApp {
         } else {
             serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}\n".to_string())
         };
-        let theme = KarasTheme::resolve(&cfg, window.appearance());
+        let theme = KarasTheme::resolve(&cfg, window.appearance()).with_fonts(&cfg, cx.text_system());
         window.set_background_appearance(KarasTheme::window_background_appearance(&cfg));
         let version_history = load_version_history();
         let (workspace, workspace_mtime) = load_workspace().unwrap_or_default();
@@ -577,7 +575,6 @@ impl KarasApp {
         .detach();
         Self::close_text_menu_on_keys(cx);
         let phones = PhonesState::new(&theme, window, cx);
-        let triggers = TriggersState::new(&theme, cx);
         let archive = ArchiveState::default();
         let (outbox, outbox_events) = Outbox::open();
         let mut app = Self {
@@ -676,6 +673,7 @@ impl KarasApp {
             notes: Notes::default(),
             told: Told::default(),
             active_modal: ActiveModal::None,
+            editor_waits: false,
             modal_shown: ActiveModal::None,
             exits: Exits::default(),
             viewer: None,
@@ -714,7 +712,6 @@ impl KarasApp {
             bot_prompt_input,
             side_input,
             topics: TopicsState::new(topic_input),
-            triggers,
             archive,
             phones,
             _bg_tasks: Vec::new(),
@@ -759,7 +756,7 @@ impl KarasApp {
         app._bg_tasks.push(watch_task);
 
         app.start_watching(outbox_events, cx);
-        app.follow_triggers(cx);
+        app.tell_of_old_schedules(cx);
         app.follow_archive(cx);
         app.keep_up_to_date(cx);
         app.reach_paired_phones(cx);
@@ -1329,12 +1326,9 @@ impl KarasApp {
                 ActiveModal::BotEditor if self.bot_is_new => {
                     Some(self.bot_name_input.read(cx).focus_handle(cx))
                 }
-                // Its form had it, and is gone.
-                ActiveModal::BotEditor if self.modal_shown == ActiveModal::Trigger => {
+                // A field of the other one may have had it, and is gone.
+                ActiveModal::BotEditor | ActiveModal::Settings if self.editor_waits => {
                     Some(self.focus_handle.clone())
-                }
-                ActiveModal::Trigger => {
-                    Some(self.triggers.fields.name.read(cx).focus_handle(cx))
                 }
                 ActiveModal::RenameSession => {
                     Some(self.session_name_input.read(cx).focus_handle(cx))
@@ -1396,7 +1390,6 @@ impl KarasApp {
                         &self.session_name_input,
                     ]
                     .into_iter()
-                    .chain(self.triggers.fields.all())
                     .any(|i| i.read(cx).focus_handle(cx).is_focused(window)));
         if stranded {
             let home = if shown == ActiveSurface::Terminal { terminal } else { composer };
