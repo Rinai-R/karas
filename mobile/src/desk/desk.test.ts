@@ -25,17 +25,20 @@ const step = (id: string, agents = 0): Item => ({
 
 it('takes news of a conversation as the computer tells them', () => {
   let had = merge(undefined, { start: 4, from: 4, items: [say('e'), say('f')] })
-  // The last one goes on and another follows, while the first leaves the window.
+  // The last one goes on and another follows. The computer doesn't tell of the first anymore.
   had = merge(had, { start: 5, from: 5, items: [say('f'), say('g')] })
-  expect([had.start, ids(had.items)]).toEqual([5, 'fg'])
+  expect([had.start, ids(had.items)]).toEqual([4, 'efg'])
   had = merge(had, { start: 6, from: 7, items: [say('h')] })
-  expect([had.start, ids(had.items)]).toEqual([6, 'gh'])
+  expect([had.start, ids(had.items)]).toEqual([4, 'efgh'])
   // More of the past.
   had = merge(had, { start: 2, from: 2, items: ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => say(id)) })
   expect([had.start, ids(had.items)]).toEqual([2, 'cdefgh'])
   // Taken back.
   had = merge(had, { start: 2, from: 4, items: [] })
   expect(ids(had.items)).toBe('cd')
+  // Another conversation, or one that went on for too long meanwhile.
+  expect(merge(had, { start: 3, from: 3, items: [say('x'), say('y')] })).toEqual({ start: 3, items: [say('x'), say('y')] })
+  expect(merge(had, { start: 9, from: 9, items: [say('j')] })).toEqual({ start: 9, items: [say('j')] })
 })
 
 it('folds steps and thoughts together, but not those with subagents', () => {
