@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use gpui::{
-    App, Bounds, ClipboardEntry, ClipboardItem, ClipboardString, FontWeight, LineCap, LineJoin,
-    PathBuilder, PathStyle, Point, RenderImage, StrokeOptions, SvgRenderer, TextAlign,
-    TextRun, Window, fill, point, px, size,
+    App, BorderStyle, Bounds, ClipboardEntry, ClipboardItem, ClipboardString, FontWeight, LineCap,
+    LineJoin, PathBuilder, PathStyle, Point, RenderImage, Size, StrokeOptions, SvgRenderer,
+    TextAlign, TextRun, Window, fill, point, px, quad, size,
 };
 use image::{ImageEncoder, Rgb, RgbImage, codecs};
 use karas_core::review::review_drafts::{self, DrawnFrom, NoteMark, NotedPicture};
@@ -34,6 +34,57 @@ const MOST_SENT: f32 = 6.0e6;
 const LARGE: usize = 4_000_000;
 /// The longest side of a small picture is made this long, or the marks would cover it.
 const LEAST: f32 = 640.0;
+/// A side of what was drawn that is shorter stays as it is: it was meant to be a line along the other.
+const FLAT: f32 = 12.0;
+/// How large what is drawn gets at least, and how near a corner of it the pointer has to be.
+const SMALLEST: f32 = 16.0;
+const REACH: f32 = 8.0;
+
+/// What a mark is held by while it is dragged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Grip {
+    /// The mark itself, which moves as a whole.
+    All,
+    /// A corner of what was drawn: whether it is at the right, and at the bottom.
+    Corner { right: bool, bottom: bool },
+}
+
+impl Grip {
+    /// A line that was dragged `by` so much, all in the points of a picture of this size.
+    /// `scale` is how large one of them is in the window.
+    pub fn drag(self, line: &[Point<f32>], by: Point<f32>, picture: Size<f32>, scale: f32) -> Vec<Point<f32>> {
+        let all = bounds_of(line);
+        let (start, end) = (all.origin, all.bottom_right());
+        let Self::Corner { right, bottom } = self else {
+            let within = |by: f32, start: f32, end: f32, long: f32| by.min(long - end).max(-start);
+            let by = point(
+                within(by.x, start.x, end.x, picture.width),
+                within(by.y, start.y, end.y, picture.height),
+            );
+            return line.iter().map(|at| *at + by).collect();
+        };
+        // Where the other side stays, and by how much the line gets longer from there.
+        let along = |is_end: bool, start: f32, end: f32, by: f32, long: f32| {
+            let old = end - start;
+            if old * scale < FLAT {
+                return (start, 1.0);
+            }
+            let least = (SMALLEST / scale).min(old);
+            match is_end {
+                true => (start, ((end + by).min(long) - start).max(least) / old),
+                false => (end, (end - (start + by).max(0.0)).max(least) / old),
+            }
+        };
+        let (x, wider) = along(right, start.x, end.x, by.x, picture.width);
+        let (y, higher) = along(bottom, start.y, end.y, by.y, picture.height);
+        line.iter().map(|at| point(x + (at.x - x) * wider, y + (at.y - y) * higher)).collect()
+    }
+}
+
+fn bounds_of(line: &[Point<f32>]) -> Bounds<f32> {
+    let start = Bounds::new(line[0], size(0.0, 0.0));
+    line.iter().fold(start, |all, at| all.union(&Bounds::new(*at, size(0.0, 0.0))))
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
@@ -44,7 +95,19 @@ pub struct Mark {
     pub number: Option<usize>,
 }
 
+/// What a note says that only asks for the thing to go. It is known by its words, whatever the
+/// language was when it was made.
+const REMOVE: (&str, &str) = ("Remove this.", "去掉这个。");
+
+pub fn remove_this(lang: Lang) -> &'static str {
+    tr(lang, REMOVE.0, REMOVE.1)
+}
+
 impl Mark {
+    pub fn is_removal(&self) -> bool {
+        [REMOVE.0, REMOVE.1].contains(&self.note.trim())
+    }
+
     pub fn colour(&self) -> u32 {
         if self.line.len() > 1 { DRAWN } else { PICKED }
     }
@@ -112,11 +175,15 @@ pub fn noted(item: &LightboxItem, id: &str, marks: &[Mark]) -> NotedPicture {
         title: item.title.clone(),
         source_path: item.source_path.clone(),
         size: [item.width, item.height],
-        drawn_from: item.drawing.as_ref().map(|drawing| match drawing {
-            Drawing::Mermaid(source) => DrawnFrom::Mermaid(source.to_string()),
-            Drawing::Svg(source) => DrawnFrom::Svg(source.to_string()),
-        }),
+        drawn_from: item.drawing.as_ref().map(source_of),
         marks: Mark::to_notes(marks, item),
+    }
+}
+
+fn source_of(drawing: &Drawing) -> DrawnFrom {
+    match drawing {
+        Drawing::Mermaid(source) => DrawnFrom::Mermaid(source.to_string()),
+        Drawing::Svg(source) => DrawnFrom::Svg(source.to_string()),
     }
 }
 
@@ -242,7 +309,50 @@ impl Shape {
             let part = ((at.x - from.x) * along.x + (at.y - from.y) * along.y) / long;
             far(from + along.map(|side| side * part.clamp(0.0, 1.0))) < 7.0
         });
-        near_line || far(self.badge) < BADGE + 3.0
+        near_line || self.is_on_badge(at)
+    }
+
+    fn is_on_badge(&self, at: Point<f32>) -> bool {
+        (self.badge.x - at.x).hypot(self.badge.y - at.y) < BADGE + 3.0
+    }
+
+    /// The corners that can be dragged. There are none on what is too small to hold them apart, and a
+    /// point has no size.
+    fn corners(&self) -> impl Iterator<Item = (Grip, Point<f32>)> + use<> {
+        let all = self.bounds_of_line();
+        let has_any = self.is_drawn() && all.size.width.max(all.size.height) >= FLAT * 2.0;
+        let corners = [(false, false), (true, false), (true, true), (false, true)];
+        corners.into_iter().filter(move |_| has_any).map(move |(right, bottom)| {
+            let x = if right { all.right() } else { all.left() };
+            let y = if bottom { all.bottom() } else { all.top() };
+            (Grip::Corner { right, bottom }, point(x, y))
+        })
+    }
+
+    /// The corner that is there. The number can lie on one, and is what the mark is held by then.
+    pub fn corner_at(&self, at: Point<f32>) -> Option<Grip> {
+        let is_near = |corner: Point<f32>| (corner.x - at.x).abs() < REACH && (corner.y - at.y).abs() < REACH;
+        let near = self.corners().find(|(_, corner)| is_near(*corner)).map(|(grip, _)| grip);
+        near.filter(|_| !self.is_on_badge(at))
+    }
+
+    /// On the way from the line to one of its corners.
+    pub fn is_around(&self, at: Point<f32>) -> bool {
+        self.is_drawn() && self.bounds_of_line().dilate(REACH).contains(&at)
+    }
+
+    /// What a mark is resized by, around it.
+    pub fn paint_corners(&self, window: &mut Window) {
+        let colour = gpui::rgb(self.colour);
+        let around = self.bounds_of_line().map(px);
+        if self.corners().next().is_some() {
+            let edge = gpui::rgba(self.colour << 8 | 0x73);
+            window.paint_quad(quad(around, px(0.0), gpui::transparent_black(), px(1.0), edge, BorderStyle::Solid));
+        }
+        for (_, corner) in self.corners() {
+            let square = Bounds::centered_at(corner.map(px), size(px(8.0), px(8.0)));
+            window.paint_quad(quad(square, px(2.0), gpui::white(), px(1.5), colour, BorderStyle::Solid));
+        }
     }
 
     /// What the number points with: the tip, and two places at its sides.
@@ -293,8 +403,7 @@ impl Shape {
     }
 
     fn bounds_of_line(&self) -> Bounds<f32> {
-        let start = Bounds::new(self.line[0], size(0.0, 0.0));
-        self.line.iter().fold(start, |all, at| all.union(&Bounds::new(*at, size(0.0, 0.0))))
+        bounds_of(&self.line)
     }
 
     /// `is_lit`: it is the one that is talked about.
@@ -514,7 +623,9 @@ impl Outgoing {
             let note = if note.is_empty() { tr(self.lang, "see the picture", "见图") } else { &note };
             format!("\n{number}. {note}")
         });
-        head + &notes.collect::<String>()
+        let source = self.item.drawing.as_ref().and_then(|drawing| source_of(drawing).to_send());
+        let source = source.map(|source| format!("\n{}", source.quoted(self.lang))).unwrap_or_default();
+        head + &notes.collect::<String>() + &source
     }
 }
 

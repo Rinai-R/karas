@@ -504,7 +504,7 @@ impl KarasApp {
                     this.insert_file_mention(&picked, cx);
                 }
             }
-            InputEvent::NothingToUndo => {}
+            InputEvent::NothingToUndo | InputEvent::NothingToDelete => {}
         });
         let sub_search = cx.subscribe(&search_input, |_, _, ev, cx| {
             if matches!(ev, InputEvent::Changed(_)) {

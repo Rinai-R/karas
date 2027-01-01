@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::review::{Anchor, Change, Comment, Line, Picture, Review, Verdict};
 use crate::sessions::outbox::{Attachment, Extra, Queued};
 use crate::system::config::{karas_config_dir, write_file_atomic};
-use crate::system::i18n::Lang;
+use crate::system::i18n::{Lang, tr};
 
 /// By session, like `drafts.json`.
 pub const REVIEW_DRAFTS_FILE: &str = "review-drafts.json";
@@ -265,11 +265,64 @@ pub struct NotedPicture {
 }
 
 /// What a diagram is drawn from, which stays sharp.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DrawnFrom {
     Mermaid(String),
     Svg(String),
+}
+
+impl DrawnFrom {
+    /// More than that would drown what is said about it, and only an SVG that a program wrote has it.
+    const MOST: usize = 32_000;
+
+    /// As it goes with the notes, if it isn't too long for that.
+    pub fn to_send(&self) -> Option<Self> {
+        let tidy = |source: &str| {
+            let lines = source.trim_end().trim_start_matches(['\r', '\n']).lines();
+            lines.collect::<Vec<_>>().join("\n")
+        };
+        let tidy = match self {
+            Self::Mermaid(source) => Self::Mermaid(tidy(source)),
+            Self::Svg(source) => Self::Svg(tidy(source)),
+        };
+        Some(tidy).filter(|from| !from.source().is_empty() && from.source().len() <= Self::MOST)
+    }
+
+    pub fn source(&self) -> &str {
+        let (Self::Mermaid(source) | Self::Svg(source)) = self;
+        source
+    }
+
+    /// What an agent is asked to do with it.
+    pub(super) fn ask(&self, lang: Lang) -> &'static str {
+        match self {
+            Self::Mermaid(_) => tr(
+                lang,
+                "It is drawn from the Mermaid source below. Make the changes in that source and not in the image: edit it in its file, or reply with the whole diagram in a ```mermaid block.",
+                "这张图由下面的 Mermaid 源码画成。请改源码，不要改图片：源码在文件里就改那个文件，否则把整张图放在 ```mermaid 代码块里回复。",
+            ),
+            Self::Svg(_) => tr(
+                lang,
+                "It is drawn from the SVG source below. Make the changes in that source and not in the image: edit it in its file, or reply with the whole drawing in an ```svg block.",
+                "这张图由下面的 SVG 源码画成。请改源码，不要改图片：源码在文件里就改那个文件，否则把整张图放在 ```svg 代码块里回复。",
+            ),
+        }
+    }
+
+    /// The lines around it, which are longer than any like them within.
+    pub(super) fn fences(&self) -> [String; 2] {
+        let longest = self.source().split(|c| c != '`').map(str::len).max().unwrap_or_default();
+        let fence = "`".repeat((longest + 1).max(3));
+        let kind = if matches!(self, Self::Mermaid(_)) { "mermaid" } else { "svg" };
+        [format!("{fence}{kind}"), fence]
+    }
+
+    /// The source with what to do with it, for whoever reads it as text.
+    pub fn quoted(&self, lang: Lang) -> String {
+        let [open, close] = self.fences();
+        format!("{}\n{open}\n{}\n{close}", self.ask(lang), self.source())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -294,7 +347,9 @@ impl NotedPicture {
             false => Vec::new(),
         };
         let name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
-        Picture { name, sent, notes, places: Vec::new(), changes }
+        // Without a picture all notes on it are taken back.
+        let drawn_from = self.drawn_from.as_ref().filter(|_| !sent.is_empty()).and_then(DrawnFrom::to_send);
+        Picture { name, sent, notes, places: Vec::new(), changes, drawn_from }
     }
 }
 
@@ -336,17 +391,26 @@ impl Base {
     }
 }
 
+impl NoteMark {
+    /// It marks the same, but for the rounding each time it is opened.
+    fn is_where(&self, other: &Self) -> bool {
+        let near = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5;
+        self.line.len() == other.line.len() && self.line.iter().zip(&other.line).all(near)
+    }
+}
+
 fn changes(was: &[NoteMark], now: &[NoteMark]) -> Vec<Change> {
-    let words = |marks: &[NoteMark], number: usize| {
-        marks.iter().find(|mark| mark.number == Some(number)).map(|mark| mark.text.trim().to_string())
-    };
+    let words = |mark: Option<&NoteMark>| mark.map(|mark| mark.text.trim().to_string());
     let mut numbers: Vec<usize> = was.iter().chain(now).filter_map(|mark| mark.number).collect();
     numbers.sort_unstable();
     numbers.dedup();
     let changes = numbers.into_iter().map(|number| {
-        Change { number, was: words(was, number), now: words(now, number) }
+        let of = |marks: &'_ [NoteMark]| marks.iter().position(|mark| mark.number == Some(number));
+        let (was, now) = (of(was).map(|at| &was[at]), of(now).map(|at| &now[at]));
+        let moved = was.zip(now).is_some_and(|(was, now)| !was.is_where(now));
+        Change { number, was: words(was), now: words(now), moved }
     });
-    changes.filter(|change| change.was != change.now).collect()
+    changes.filter(|change| change.moved || change.was != change.now).collect()
 }
 
 /// The numbers of marks, of which some have theirs already. `first` is the highest one before.
@@ -602,6 +666,20 @@ mod tests {
         let mut now = Base::of(&sent).pictures;
         now[0].marks.push(mark("last"));
         assert_eq!(Base::of(&sent).changed(&now)[0].1[0].number, 5);
+    }
+
+    #[test]
+    fn a_mark_that_was_moved_is_a_change_and_rounding_is_none() {
+        let mark = |x: f32| NoteMark { line: vec![[x, 0.5], [x + 0.1, 0.7]], text: "Here".into(), number: Some(1) };
+        // As the viewer has it in between.
+        let rounded = [1799.0_f32, 1213.0, 7.0].map(|wide| (0.123_456_7 * wide) / wide);
+        for x in rounded {
+            assert!(changes(&[mark(0.123_456_7)], &[mark(x)]).is_empty(), "{x}");
+        }
+        let moved = changes(&[mark(0.2)], &[mark(0.201)]);
+        assert!(moved.len() == 1 && moved[0].is_only_moved(), "{moved:?}");
+        let cut = NoteMark { line: vec![[0.2, 0.5]], ..mark(0.2) };
+        assert!(changes(&[mark(0.2)], &[cut])[0].moved);
     }
 
     #[test]
