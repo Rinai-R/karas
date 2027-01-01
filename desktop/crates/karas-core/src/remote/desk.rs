@@ -38,6 +38,7 @@ use crate::herdr::live::{self, Update};
 use crate::herdr::watch::{Watch, watch};
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
 use crate::review::Review;
+use crate::sessions::arrivals::Arrivals;
 use crate::sessions::outbox::{Attachment, Editor, Outbox, Queued, View, Why};
 use crate::sessions::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
 use crate::sessions::sender::Sender;
@@ -57,9 +58,6 @@ const LOOKS: usize = 12;
 /// How many items of a conversation are sent if the phone doesn't say, and at most.
 const ITEMS: u64 = 60;
 const MOST_ITEMS: u64 = 2000;
-/// How long a message is shown that was sent but isn't in the conversation. Some, like commands,
-/// never get there.
-const SHOWN_FOR: Duration = Duration::from_secs(20);
 /// How many messages that are done with a phone is told of, so that it doesn't send them again.
 const DONE: usize = 30;
 const LARGEST_FILE: usize = 32 * 1024 * 1024;
@@ -486,7 +484,7 @@ impl Shared {
                 }
             }
             about["senders"] = senders(&others, &pane, &self.now.borrow());
-            let (mut queue, arrives, cards) = arrivals.queue(&self.outbox.view(&address), pane.is_working());
+            let (mut queue, arrives, cards) = queue_json(&arrivals, &self.outbox.view(&address), &pane);
             if !cards.is_empty() {
                 let (shared, pane) = (self.clone(), pane.clone());
                 queue = blocking(move || {
@@ -1135,101 +1133,56 @@ fn unread(read: &[Value], writing: Option<Written>) -> Vec<Value> {
     writing.items
 }
 
-/// Finds the messages that were sent from the queue in the conversation, so that each is shown all the
-/// time, and once.
-#[derive(Default)]
-struct Arrivals {
-    /// The messages of users in what was read last, by their number.
-    read: Vec<(usize, String, bool)>,
-    total: usize,
-    /// How much there was of the conversation when a message was first seen in the queue.
-    after: HashMap<String, usize>,
-    /// Which message each was found to be.
-    found: HashMap<usize, String>,
-}
-
-impl Arrivals {
-    fn read(&mut self, start: usize, items: &[ChatItem]) {
-        let user = |(at, item): (usize, &ChatItem)| match &item.kind {
-            ChatItemKind::User { text, images, sender: None, .. } => {
-                Some((start + at, text.trim().to_string(), !images.is_empty()))
-            }
-            _ => None,
+/// The queue as a phone shows it, and whether something of it will be gone in a while. Also which
+/// of it are notes on pictures.
+fn queue_json(arrivals: &Arrivals, view: &View, pane: &HerdrPane) -> (Value, bool, Vec<(usize, Arc<Review>)>) {
+    let mut items = Vec::new();
+    let mut cards = Vec::new();
+    let mut note = |at: usize, review: Review| {
+        if !review.pictures.is_empty() {
+            cards.push((at, Arc::new(review)));
+        }
+    };
+    let sent: Vec<_> = view.done.iter().filter_map(|done| Some((&done.id, done.went.as_ref()?))).collect();
+    let went: Vec<_> = sent.iter().map(|(_, went)| *went).collect();
+    for ((id, went), is_to_come) in sent.into_iter().zip(arrivals.to_come(&went, pane)) {
+        if !is_to_come {
+            continue;
+        }
+        // The conversation has a review without its tag.
+        let (review, text) = match Review::told(&went.shown, |around| around.trim().to_string()) {
+            Some((review, text)) => (Some(review), text),
+            None => (None, went.shown.clone()),
         };
-        self.read = items.iter().enumerate().filter_map(user).collect();
-        self.total = start + items.len();
+        review.into_iter().for_each(|review| note(items.len(), review));
+        items.push(json!({ "id": id, "state": "sent", "text": text, "files": [] }));
     }
-
-    fn is_there(&mut self, id: &str, shown: &str) -> bool {
-        if self.found.values().any(|found| found == id) {
-            return true;
-        }
-        let after = self.after.get(id).copied().unwrap_or(0);
-        let it = self.read.iter().find(|(at, text, pictures)| {
-            // Of pictures alone the conversation has no words.
-            let same = text == shown.trim() || text.is_empty() && *pictures;
-            *at >= after && same && !self.found.contains_key(at)
-        });
-        let Some((at, ..)) = it else { return false };
-        self.found.insert(*at, id.to_string());
-        true
+    let arrives = !items.is_empty();
+    let mut tell = |message: &Queued, state: &str, why: Option<Why>| {
+        let edited = view.edited.contains(&message.id).then_some("phone");
+        let review = message.extra.as_ref().and_then(|_| Review::read(&message.text));
+        review.into_iter().for_each(|review| note(items.len(), review));
+        items.push(json!({
+            "id": message.id,
+            "state": state,
+            "text": message.extra.as_ref().map_or(&message.text, |extra| &extra.title),
+            "editable": message.extra.is_none(),
+            "files": message.attachments.iter().map(|a| &a.name).collect::<Vec<_>>(),
+            "why": why,
+            "unsure": message.unsure,
+            "edited": edited,
+        }));
+    };
+    let mut slow: Option<Why> = view.slow.map(|slow| slow.why().into());
+    if let Some(message) = &view.sending {
+        tell(message, "sending", slow.take());
     }
-
-    /// The queue as a phone shows it, and whether something of it will be gone in a while. Also which
-    /// of it are notes on pictures.
-    fn queue(&mut self, view: &View, works: bool) -> (Value, bool, Vec<(usize, Arc<Review>)>) {
-        for message in view.waiting.iter().chain(&view.sending) {
-            self.after.entry(message.id.clone()).or_insert(self.total);
-        }
-        let mut items = Vec::new();
-        let mut cards = Vec::new();
-        let mut note = |at: usize, review: Review| {
-            if !review.pictures.is_empty() {
-                cards.push((at, Arc::new(review)));
-            }
-        };
-        for done in &view.done {
-            let Some((sent, at)) = done.shown.as_ref().filter(|_| done.sent) else { continue };
-            if !works && at.elapsed() >= SHOWN_FOR {
-                continue;
-            }
-            // The conversation has a review without its tag.
-            let (review, shown) = match Review::told(sent, |around| around.trim().to_string()) {
-                Some((review, text)) => (Some(review), text),
-                None => (None, sent.clone()),
-            };
-            if !self.is_there(&done.id, &shown) {
-                review.into_iter().for_each(|review| note(items.len(), review));
-                items.push(json!({ "id": done.id, "state": "sent", "text": shown, "files": [] }));
-            }
-        }
-        let arrives = !items.is_empty();
-        let mut tell = |message: &Queued, state: &str, why: Option<Why>| {
-            let edited = view.edited.contains(&message.id).then_some("phone");
-            let review = message.extra.as_ref().and_then(|_| Review::read(&message.text));
-            review.into_iter().for_each(|review| note(items.len(), review));
-            items.push(json!({
-                "id": message.id,
-                "state": state,
-                "text": message.extra.as_ref().map_or(&message.text, |extra| &extra.title),
-                "editable": message.extra.is_none(),
-                "files": message.attachments.iter().map(|a| &a.name).collect::<Vec<_>>(),
-                "why": why,
-                "unsure": message.unsure,
-                "edited": edited,
-            }));
-        };
-        let mut slow: Option<Why> = view.slow.map(|slow| slow.why().into());
-        if let Some(message) = &view.sending {
-            tell(message, "sending", slow.take());
-        }
-        for message in &view.waiting {
-            let why = message.why.clone().or_else(|| slow.take());
-            tell(message, if message.now { "next" } else { "waiting" }, why);
-        }
-        let done: Vec<_> = view.done.iter().rev().take(DONE).map(|done| &done.id).collect();
-        (json!({ "held": view.held, "items": items, "done": done }), arrives, cards)
+    for message in &view.waiting {
+        let why = message.why.clone().or_else(|| slow.take());
+        tell(message, if message.now { "next" } else { "waiting" }, why);
     }
+    let done: Vec<_> = view.done.iter().rev().take(DONE).map(|done| &done.id).collect();
+    (json!({ "held": view.held, "items": items, "done": done }), arrives, cards)
 }
 
 fn session(pane: &HerdrPane) -> Value {
@@ -1684,37 +1637,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sent_message_is_shown_until_the_conversation_has_it() {
-        let user = |text: &str| ChatItem {
-            id: String::new(),
-            time: String::new(),
-            kind: ChatItemKind::User { text: text.into(), images: vec![], sender: None, review: None },
-        };
-        let queued = |id: &str| Queued { id: id.into(), text: "go on".into(), ..Default::default() };
-        let sent = |id: &str| crate::sessions::outbox::Done {
-            id: id.into(),
-            sent: true,
-            shown: Some(("go on".into(), std::time::Instant::now())),
-        };
-        let shown = |arrivals: &mut Arrivals, view: &View| {
-            let (queue, ..) = arrivals.queue(view, true);
-            let items = queue["items"].as_array().unwrap().iter();
-            items.map(|i| format!("{} {}", i["id"].as_str().unwrap(), i["state"].as_str().unwrap())).collect::<Vec<_>>()
-        };
-        let mut arrivals = Arrivals::default();
-        // It was said before, which isn't this one.
-        arrivals.read(3, &[user("go on")]);
-        let mut view = View { waiting: vec![queued("a"), queued("b")], ..Default::default() };
-        assert_eq!(shown(&mut arrivals, &view), ["a waiting", "b waiting"]);
-        view = View { done: vec![sent("a"), sent("b")], ..Default::default() };
-        assert_eq!(shown(&mut arrivals, &view), ["a sent", "b sent"]);
-        arrivals.read(3, &[user("go on"), user("go on")]);
-        assert_eq!(shown(&mut arrivals, &view), ["b sent"]);
-        arrivals.read(3, &[user("go on"), user("go on"), user("go on")]);
-        assert!(shown(&mut arrivals, &view).is_empty());
-    }
-
-    #[test]
     fn a_review_that_was_sent_is_shown_once_and_without_its_tag() {
         let review = crate::review::Review {
             id: "a1".into(),
@@ -1730,7 +1652,7 @@ mod tests {
         let mut arrivals = Arrivals::default();
         let mut shown = |read: &[ChatItem]| {
             arrivals.read(0, read);
-            arrivals.queue(&outbox.view("t1"), true).0["items"].clone()
+            queue_json(&arrivals, &outbox.view("t1"), &fake.snapshot().panes[0]).0["items"].clone()
         };
         let waits = shown(&[]);
         assert_eq!((&waits[0]["text"], &waits[0]["editable"]), (&json!("Review: Sort it."), &json!(false)));
@@ -1746,7 +1668,8 @@ mod tests {
             sender: None,
             review: Some(Arc::new(review)),
         };
-        assert_eq!(shown(&[ChatItem { id: String::new(), time: String::new(), kind }]), json!([]));
+        let time = chrono::Utc::now().to_rfc3339();
+        assert_eq!(shown(&[ChatItem { id: String::new(), time, kind }]), json!([]));
     }
 
     #[tokio::test]
@@ -1766,9 +1689,8 @@ mod tests {
             shared.send(&mut request, &params(id, file)).await.unwrap();
         }
         let view = outbox.view("t1");
-        let mut arrivals = Arrivals::default();
-        let (mut queue, _, cards) = arrivals.queue(&view, true);
         let pane = fake.snapshot().panes[0].clone();
+        let (mut queue, _, cards) = queue_json(&Arrivals::default(), &view, &pane);
         cards.into_iter().for_each(|(at, review)| shared.show_notes(&pane, &mut queue["items"][at], review));
         let [card, text] = &queue["items"].as_array().unwrap()[..] else { panic!("{queue}") };
         // A phone from before there were cards shows the title.
@@ -1781,21 +1703,117 @@ mod tests {
         assert_eq!((&text["text"], &text["editable"], &text["notes"]), (&json!("as text"), &json!(true), &Value::Null));
     }
 
-    /// Runs in a process of its own, for the home its conversation is found in.
+    /// The home of a test that runs in a process of its own, for the home its conversation is found in.
+    /// None in the process that only starts that.
+    fn own_home(test: &str) -> Option<PathBuf> {
+        const HOME: &str = "KARAS_TEST_OWN_HOME";
+        if let Some(home) = std::env::var_os(HOME) {
+            return Some(home.into());
+        }
+        let home = Folder::new();
+        std::fs::create_dir(home.join("work")).unwrap();
+        let name = format!("remote::desk::tests::{test}");
+        let mut test = std::process::Command::new(std::env::current_exe().unwrap());
+        test.args([&name, "--exact", "--nocapture"]).env(HOME, &*home).env("HOME", &*home);
+        let out = test.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+        None
+    }
+
+    /// What is at the end of a conversation for a phone that connects now, and then loads more.
+    async fn seen_anew(shared: &Arc<Shared>) -> [Vec<String>; 2] {
+        let (mut request, mut phone) = Request::alone();
+        let shared = shared.clone();
+        let chat = tokio::spawn(async move { shared.chat(&mut request, &json!({ "session": "t1" })).await });
+        let mut seen = [const { Vec::new() }; 2];
+        for at in 0..2 {
+            let since = std::time::Instant::now();
+            let news = loop {
+                assert!(since.elapsed() < Duration::from_secs(20), "the phone hears nothing");
+                let heard = phone.heard().into_iter().filter_map(|message| match message {
+                    Message::Text(text) => serde_json::from_str::<Value>(&text).ok(),
+                    _ => None,
+                });
+                match heard.filter(|news| !news["ok"]["items"].is_null()).last() {
+                    Some(news) => break news,
+                    None => tokio::time::sleep(Duration::from_millis(10)).await,
+                }
+            };
+            let items = news["ok"]["queue"]["items"].as_array().unwrap();
+            seen[at] = items.iter().map(|item| item["text"].as_str().unwrap().to_string()).collect();
+            if news["ok"]["items"]["start"] == 0 {
+                seen[1] = seen[at].clone();
+                break;
+            }
+            phone.say(Message::Text(json!({ "limit": 2000 }).to_string().into()));
+        }
+        chat.abort();
+        seen
+    }
+
+    #[test]
+    fn a_phone_that_connects_anew_sees_no_old_message_at_the_end() {
+        let Some(home) = own_home("a_phone_that_connects_anew_sees_no_old_message_at_the_end") else { return };
+        let work = home.join("work");
+        let sessions = home.join(".omp/agent/sessions/-work");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let file = sessions.join("session_long.jsonl");
+        let mut lines = vec![json!({ "type": "session", "version": 3, "id": "long", "cwd": work })];
+        let mut say = |role: &str, text: &str| {
+            let at = chrono::Utc::now().to_rfc3339();
+            lines.push(json!({ "type": "message", "id": format!("m{}", lines.len()), "timestamp": at, "message": {
+                "role": role, "content": [{ "type": "text", "text": text }] } }));
+            let all = lines.iter().map(|line| format!("{line}\n")).collect::<String>();
+            std::fs::write(&file, all).unwrap();
+        };
+        say("user", "Go on");
+
+        let fake = Fake::new();
+        let outbox = fake.open();
+        let send = |id: &str, text: &str| {
+            let message = Queued { id: id.into(), text: text.into(), now: true, ..Default::default() };
+            outbox.post("t1", message).unwrap();
+            outbox.send_now("t1", id, Editor::Phone).ok();
+            until("it to go", || outbox.view("t1").done.iter().any(|done| done.id == id));
+        };
+        let desk = || {
+            let mut sessions = fake.snapshot();
+            sessions.panes[0].session_id = "session_long".into();
+            sessions.panes[0].cwd = work.to_string_lossy().into();
+            desk(fake.client.clone(), sessions, outbox.clone())
+        };
+        let run = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let seen = || run.block_on(seen_anew(&desk()));
+
+        let nothing = [[""; 0]; 2];
+        send("a", "Count the lamps");
+        // The agent is at work and takes it late.
+        say("assistant", "Done.");
+        assert_eq!(seen(), [["Count the lamps"], ["Count the lamps"]]);
+        say("user", "Count the lamps");
+        assert_eq!(seen(), nothing);
+        for n in 0..80 {
+            say("assistant", &format!("Lamp {n}"));
+        }
+        assert_eq!(seen(), nothing);
+        // Two that were both said before.
+        send("b", "Count the lamps");
+        send("c", "Go on");
+        assert_eq!(seen(), [["Count the lamps", "Go on"], ["Count the lamps", "Go on"]]);
+        say("user", "Count the lamps");
+        assert_eq!(seen(), [["Go on"], ["Go on"]]);
+        say("user", "Go on");
+        // A command is told in other words.
+        send("d", "/skill:count kettles");
+        assert_eq!(seen(), [["/skill:count kettles"], ["/skill:count kettles"]]);
+        say("user", "How to count: one by one. Kettles.");
+        assert_eq!(seen(), nothing);
+    }
+
     #[test]
     fn a_phone_gets_the_pictures_of_a_conversation() {
-        const HOME: &str = "KARAS_TEST_PICTURES_HOME";
-        let Some(home) = std::env::var_os(HOME).map(PathBuf::from) else {
-            let home = Folder::new();
-            std::fs::create_dir(home.join("work")).unwrap();
-            let name = "remote::desk::tests::a_phone_gets_the_pictures_of_a_conversation";
-            let mut test = std::process::Command::new(std::env::current_exe().unwrap());
-            test.args([name, "--exact", "--nocapture"]).env(HOME, &*home).env("HOME", &*home);
-            let out = test.output().unwrap();
-            let said = String::from_utf8_lossy(&out.stdout);
-            assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
-            return;
-        };
+        let Some(home) = own_home("a_phone_gets_the_pictures_of_a_conversation") else { return };
         let work = home.join("work");
         image::RgbImage::new(300, 200).save(work.join("shot.png")).unwrap();
         let blob = "ab".repeat(32);
