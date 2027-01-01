@@ -265,6 +265,9 @@ fn a_woken_bot_is_the_bot_itself_with_its_memory() {
 
         // Put to sleep and written to, it comes back as the bot it was.
         t.core.put_to_sleep("t4");
+        // Its row slides up as the one of t6 comes, and a click would miss it.
+        t.until("both rows", |t| t.sees("sb-pane-hc:t4") && t.sees("sb-work-hc:t6"));
+        t.run(800);
         t.open_session("t4");
         t.send("Go on.");
         t.until("both", |t| t.core.calls("terminal.send").len() == 2);
