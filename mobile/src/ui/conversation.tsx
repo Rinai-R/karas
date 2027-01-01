@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { held, onward } from '../desk/reading'
 import { tr } from '../i18n'
 import { useStyles, useTheme, type Theme } from '../theme'
 import { Fade, GlassButton } from './basics'
@@ -38,11 +39,24 @@ export function Conversation<T>({
   const keyboard = useReanimatedKeyboardAnimation()
   const list = useRef<FlatList<T>>(null)
   const [away, setAway] = useState(false)
+  // What was there when one went up to read.
+  const [was, setWas] = useState<T[]>()
+  const shown = was ? held(was, items, keyOf) : items
   // The newest comes first, as the list is upside down: what is new grows from its start.
-  const newest = [...items].reverse()
-  const scrolled = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setAway(event.nativeEvent.contentOffset.y > 260)
-  }, [])
+  const newest = [...shown].reverse()
+  const scrolled = (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
+    const { contentOffset, layoutMeasurement } = event.nativeEvent
+    setAway(contentOffset.y > 260)
+    const isFar = contentOffset.y > 1.5 * layoutMeasurement.height
+    if (isFar !== !!was) {
+      setWas(isFar ? items : onward(shown, items, keyOf))
+    }
+  }
+  const toEnd = (): void => {
+    setWas(undefined)
+    // Once what is new is there.
+    requestAnimationFrame(() => list.current?.scrollToOffset({ offset: 0, animated: !was }))
+  }
   const lift = useAnimatedStyle(() => ({
     // Its height is below zero.
     paddingBottom: Math.max(-keyboard.height.value, insets.bottom) + 8
@@ -83,7 +97,7 @@ export function Conversation<T>({
             <GlassButton
               icon="ArrowDown"
               label={tr('To the end', '回到最新')}
-              onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+              onPress={toEnd}
             />
           </Appear>
         )}

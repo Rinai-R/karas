@@ -11,9 +11,14 @@ export function merge(had: Items | undefined, news: NonNullable<ChatNews['items'
     return { start, items }
   }
   const at = from - had.start
+  // What didn't change stays the same object, or all of it would be drawn anew and the list lose its place.
+  const now = items.map((item, n) => {
+    const was = had.items[at + n]
+    return was?.id === item.id && JSON.stringify(was) === JSON.stringify(item) ? was : item
+  })
   // With a new connection it tells of all anew, and then it may be another conversation.
   const goesOn = from > start || (at > 0 && !!items[0] && had.items[at]?.id === items[0].id)
-  return goesOn ? { start: had.start, items: [...had.items.slice(0, at), ...items] } : { start, items }
+  return goesOn ? { start: had.start, items: [...had.items.slice(0, at), ...now] } : { start, items: now }
 }
 
 /** Steps and thoughts between two messages, which are folded into one line, or all that led to an
