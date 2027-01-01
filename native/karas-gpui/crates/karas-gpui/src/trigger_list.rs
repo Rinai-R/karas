@@ -8,12 +8,14 @@ use karas_core::i18n::{Lang, tr};
 use crate::dialog::label;
 use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};
+use crate::trigger_icon;
 
 /// A trigger, and when it last woke the bot or what is wrong with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub name: String,
     pub state: Result<String, String>,
+    pub icon: Option<String>,
 }
 
 /// `on_open` shows the settings they are in.
@@ -38,10 +40,22 @@ pub fn render_triggers(rows: &[Row], on_open: Arc<dyn Fn()>, th: KarasTheme, lan
     };
     let each = rows.iter().enumerate().map(|(at, row)| {
         let (Ok(text) | Err(text)) = &row.state;
+        let icon = row.icon.as_deref().map(|icon| trigger_icon::wrong(icon, lang));
+        let (wrong, asks) = match icon {
+            Some(Ok(wrong)) => (wrong, None),
+            Some(Err(asks)) => (None, Some(div().absolute().inset_0().child(asks))),
+            None => (None, None),
+        };
         line(format!("trigger-{}", row.name).into())
             .when(at > 0, |d| d.border_t_1().border_color(with_alpha(th.border, 0.55)))
             .child(div().truncate().text_size(px(12.5)).text_color(th.fg).child(row.name.clone()))
             .child(small(text.clone().into()).when(row.state.is_err(), |d| d.text_color(th.danger)))
+            .children(wrong.map(|wrong| {
+                let id = SharedString::from(format!("trigger-wrong-{}", row.name));
+                small(wrong.into()).key(id).text_color(th.danger)
+            }))
+            .relative()
+            .children(asks)
     });
     let card = div().overflow_hidden().rounded(px(8.0)).bg(th.muted);
     div()

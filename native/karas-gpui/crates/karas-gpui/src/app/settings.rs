@@ -20,6 +20,7 @@ use crate::motion::{REVEAL_CLOSE, come_and_go};
 use crate::settings_modal::SettingsPage;
 use crate::side_chat::side_font;
 use crate::theme::KarasTheme;
+use crate::trigger_icon;
 
 impl KarasApp {
     pub(super) fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
@@ -162,6 +163,7 @@ impl KarasApp {
                     if !self.last_valid_cfg_raw.is_empty() && self.last_valid_cfg_raw != raw {
                         record_version(&self.last_valid_cfg_raw);
                     }
+                    trigger_icon::forget(cfg.triggers.iter().filter_map(|trigger| trigger.icon.as_deref()));
                     self.cfg = cfg;
                     self.cfg_raw = raw.clone();
                     self.last_valid_cfg_raw = raw.clone();

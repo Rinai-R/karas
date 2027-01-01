@@ -16,6 +16,7 @@ use crate::chat_view::{OpenState, resolve_open};
 use crate::mark::Key;
 use crate::motion::Reveal;
 use crate::theme::{KarasTheme, with_alpha};
+use crate::trigger_icon;
 
 /// How many lines of what came are shown until all is asked for.
 const LINES: usize = 6;
@@ -29,6 +30,8 @@ const ROOM: f32 = 16.0;
 pub struct TriggerCard<'a> {
     pub id: &'a str,
     pub event: &'a Event,
+    /// As the settings have it now.
+    pub icon: Option<&'a str>,
     /// When it came, in words.
     pub came: Option<String>,
     /// How large an answer is written.
@@ -70,12 +73,18 @@ impl TriggerCard<'_> {
             .child(div().truncate().text_size(px(size - 2.5)).text_color(th.muted_fg).child(meta));
         // Beside the name, not both lines.
         let actions = div().h(px(size * 1.35)).flex_shrink_0().flex().items_center().child(self.actions);
+        let icon = self.icon.and_then(|icon| trigger_icon::render(icon, th.dark)).map(|icon| {
+            // In the middle of both lines.
+            let place = div().key(key("icon")).h(px((size * 2.0 - 2.5) * 1.35));
+            place.flex_shrink_0().flex().items_center().child(icon)
+        });
         let head = div()
             .key(key("head"))
             .pl(px(EDGE))
             .pr(px(PAD))
             .flex()
             .gap(px(PAD))
+            .children(icon)
             .child(who)
             // There is only something to copy if something came.
             .when(!event.text.is_empty(), |d| d.child(actions));
