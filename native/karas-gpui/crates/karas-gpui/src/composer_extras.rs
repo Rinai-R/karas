@@ -11,7 +11,7 @@ use gpui::{
     prelude::*, px,
 };
 use karas_core::i18n::{Lang, tr};
-use karas_core::outbox::{Attachment, Editor, Queued, View};
+use karas_core::outbox::{Attachment, Queued, View};
 use karas_core::review::Review;
 use karas_core::review_drafts::{Base, NotedPicture, Outgoing};
 
@@ -232,8 +232,7 @@ impl ComposerMemory {
         self.drafts.keys().cloned().collect()
     }
     pub fn push_history(&mut self, pane_id: &str, prompt: String) {
-        self.history_cursor.remove(pane_id);
-        self.history_scratch.remove(pane_id);
+        self.stop_looking_back(pane_id);
         if prompt.trim().is_empty() {
             return;
         }
@@ -245,6 +244,17 @@ impl ComposerMemory {
                 entries.drain(..overflow);
             }
         }
+    }
+
+    /// Something that was sent before is in the composer, to be looked through or sent again.
+    pub fn looks_back(&self, pane_id: &str) -> bool {
+        self.history_cursor.contains_key(pane_id)
+    }
+
+    /// What is in the composer now is no longer one of those.
+    pub fn stop_looking_back(&mut self, pane_id: &str) {
+        self.history_cursor.remove(pane_id);
+        self.history_scratch.remove(pane_id);
     }
 
     pub fn history_prev(&mut self, pane_id: &str, current_input: &str) -> Option<String> {
@@ -405,18 +415,13 @@ pub fn render_attachment_strip(
     )
 }
 
-/// The messages that wait for a session. `edited`: the one that is being changed in the composer.
-/// `edited_review`: in the panel.
+/// The messages that wait for a session.
 pub fn render_prompt_queue_strip(
     view: &View,
-    edited: Option<&str>,
-    edited_review: Option<&str>,
     th: KarasTheme,
     lang: Lang,
     on_send_now: Arc<dyn Fn(String) + 'static>,
     on_edit: Arc<dyn Fn(String) + 'static>,
-    on_cancel_edit: Arc<dyn Fn() + 'static>,
-    on_cancel_review: Arc<dyn Fn() + 'static>,
     on_remove: Arc<dyn Fn(String) + 'static>,
     on_resume: Arc<dyn Fn() + 'static>,
 ) -> Option<AnyElement> {
@@ -434,12 +439,9 @@ pub fn render_prompt_queue_strip(
 
     let mut rows = Vec::with_capacity(queue.len());
     for (idx, item) in queue.iter().enumerate() {
-        let is_edited_review = edited_review == Some(item.id.as_str());
-        let is_edited = is_edited_review || edited == Some(item.id.as_str());
-        let elsewhere = view.edited.iter().any(|(id, by)| *id == item.id && *by == Editor::Phone);
+        let elsewhere = view.edited.contains(&item.id);
         let (send_cb, send_id) = (on_send_now.clone(), item.id.clone());
         let (edit_cb, edit_id) = (on_edit.clone(), item.id.clone());
-        let cancel_cb = if is_edited_review { &on_cancel_review } else { &on_cancel_edit }.clone();
         let (rm_cb, rm_id) = (on_remove.clone(), item.id.clone());
         let action = |key: String, label: &'static str| {
             div()
@@ -491,7 +493,7 @@ pub fn render_prompt_queue_strip(
             .px(px(8.0))
             .py(px(4.5))
             .rounded(px(7.0))
-            .bg(if is_edited { with_alpha(th.primary, 0.14) } else { with_alpha(th.muted, 0.55) })
+            .bg(with_alpha(th.muted, 0.55))
             .flex()
             .items_center()
             .justify_between()
@@ -503,21 +505,6 @@ pub fn render_prompt_queue_strip(
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .when(is_edited, |d| {
-                        d.child(
-                            div()
-                                .key("queued-editing")
-                                .flex_shrink_0()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.0))
-                                .text_size(px(11.0))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(th.primary)
-                                .child(svg_icon("icons/pencil.svg", 11.0, th.primary))
-                                .child(tr(lang, "Editing", "正在编辑")),
-                        )
-                    })
                     .children(review.map(|review| {
                         div()
                             .key(SharedString::from(format!("queued-review-{idx}")))
@@ -581,20 +568,12 @@ pub fn render_prompt_queue_strip(
                     .items_center()
                     .gap(px(4.0))
                     .flex_shrink_0()
-                    .children(if is_edited {
-                        let cancel = action(format!("queued-cancel-{idx}"), tr(lang, "Cancel", "取消编辑"));
-                        Some(cancel.on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            cancel_cb();
-                        }))
-                    } else if item.can_change() {
+                    .when(item.can_change(), |d| {
                         let edit = action(format!("queued-edit-{idx}"), tr(lang, "Edit", "编辑"));
-                        Some(edit.on_click(move |_, _, cx| {
+                        d.child(edit.on_click(move |_, _, cx| {
                             cx.stop_propagation();
                             edit_cb(edit_id.clone());
                         }))
-                    } else {
-                        None
                     })
                     .child(
                         action(format!("queued-send-{idx}"), tr(lang, "Send now", "立即发送"))
@@ -686,24 +665,6 @@ pub fn render_prompt_queue_strip(
                                 .child(tr(lang, "Continue all", "继续全部")),
                         )
                     })
-                    .when(edited.or(edited_review).is_some(), |d| {
-                        d.child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .text_right()
-                                .text_size(px(11.0))
-                                .text_color(th.muted_fg)
-                                .child(tr(
-                                    lang,
-                                    "The one being edited and those after it wait until you are done",
-                                    "编辑结束前，这条和它后面的不会自动发送",
-                                )),
-                        )
-                    }),
             )
             .children(rows)
             .into_any_element(),

@@ -263,6 +263,8 @@ pub enum InputEvent {
     PastedFiles(Vec<std::path::PathBuf>),
     HistoryPrev,
     HistoryNext,
+    /// Up was pressed at the start of text that isn't replaced by an earlier entry.
+    UpFromStart,
     TabComplete,
     /// Undo was asked for, and all of it is undone.
     NothingToUndo,
@@ -675,6 +677,8 @@ impl KarasTextInput {
             self.move_to_row(row - 1, window, cx);
         } else if self.recalls() {
             cx.emit(InputEvent::HistoryPrev);
+        } else if self.selected_range == (0..0) {
+            cx.emit(InputEvent::UpFromStart);
         } else {
             self.move_to(0, window, cx);
         }

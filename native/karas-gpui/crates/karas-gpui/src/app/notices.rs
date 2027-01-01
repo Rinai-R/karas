@@ -202,7 +202,6 @@ impl KarasApp {
         self.sessions.close_ended(pane_id);
         self.reviews.put_away(pane_id, &self.outbox.view(address_in(pane_id)).waiting);
         self.outbox.forget(address_in(pane_id));
-        self.queue_edits.remove(pane_id);
         self.recompute_partition();
         self.leave_gone_session(cx);
         // Kept with the drafts, as what was in the composer is.

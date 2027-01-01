@@ -60,8 +60,6 @@ pub enum ReviewAct {
     Finish(bool),
     Decide(Verdict),
     Submit,
-    /// Leaves the queued review as it was.
-    CancelEdit,
     ShowHistory,
     /// Shows the sent review with this id.
     ShowSent(String),
@@ -109,7 +107,6 @@ pub struct ClosedForm {
     pub draft: ReviewDraft,
     /// A copy of its field.
     pub opinion: (Entity<KarasTextInput>, FocusHandle),
-    pub is_queued: bool,
     pub trouble: Option<String>,
 }
 
@@ -177,8 +174,6 @@ pub struct ReviewProps<'a> {
     /// Why the review wasn't sent.
     pub trouble: Option<&'a str>,
     pub is_sending: bool,
-    /// The comments are those of a review that waits in the queue.
-    pub is_queued: bool,
     pub asks_to_delete: bool,
     /// Files that were looked at.
     pub viewed: Option<&'a HashMap<PathBuf, u64>>,
@@ -880,17 +875,13 @@ impl<'a> ReviewProps<'a> {
     /// The form over the changes that sends the review.
     pub fn finish_form(&self, width: f32, th: KarasTheme, lang: Lang) -> Option<AnyElement> {
         let finish = self.finish?;
-        let (draft, input, is_queued, trouble, gone) = match finish {
-            Finish::Open => (self.draft, &self.opinion_input, self.is_queued, self.trouble, false),
-            Finish::Leaving(ClosedForm { draft, opinion, is_queued, trouble }) => {
-                (draft, opinion, *is_queued, trouble.as_deref(), true)
+        let (draft, input, trouble, gone) = match finish {
+            Finish::Open => (self.draft, &self.opinion_input, self.trouble, false),
+            Finish::Leaving(ClosedForm { draft, opinion, trouble }) => {
+                (draft, opinion, trouble.as_deref(), true)
             }
         };
-        let title = if is_queued {
-            tr(lang, "Change the queued review", "修改排队的评审")
-        } else {
-            tr(lang, "Finish your review", "完成评审")
-        };
+        let title = tr(lang, "Finish your review", "完成评审");
         let close = self.on.clone();
         let head = div()
             .h(px(40.0))
@@ -969,10 +960,9 @@ impl<'a> ReviewProps<'a> {
         let trouble = trouble.map(|why| {
             div().px(px(14.0)).pb(px(10.0)).child(div().key("review-trouble").child(note(why.to_string(), th)))
         });
-        let submit = match (is_queued, self.is_sending) {
-            (true, _) => tr(lang, "Save to queue", "保存到队列"),
-            (_, true) => tr(lang, "Submitting…", "正在提交…"),
-            _ => tr(lang, "Submit review", "提交评审"),
+        let submit = match self.is_sending {
+            true => tr(lang, "Submitting…", "正在提交…"),
+            false => tr(lang, "Submit review", "提交评审"),
         };
         let foot = div()
             .px(px(10.0))

@@ -828,15 +828,15 @@ impl Shared {
                 match method {
                     "queue.now" => outbox.send_now(address, id, by)?,
                     "queue.remove" => outbox.remove(address, id, by)?,
-                    "queue.leave" => outbox.leave(address, id, by),
-                    "queue.save" => outbox.save(address, by, Queued {
+                    "queue.leave" => outbox.leave(address, id),
+                    "queue.save" => outbox.save(address, Queued {
                         id: id.to_string(),
                         text: maybe(params, "text"),
                         attachments: files(params),
                         ..Queued::default()
                     })?,
                     _ => {
-                        let message = outbox.edit(address, id, by)?;
+                        let message = outbox.edit(address, id)?;
                         return Ok(json!({ "text": message.text, "files": message.attachments }));
                     }
                 }
@@ -1205,10 +1205,7 @@ impl Arrivals {
         }
         let arrives = !items.is_empty();
         let mut tell = |message: &Queued, state: &str, why: Option<Why>| {
-            let edited = view.edited.iter().find(|(id, _)| *id == message.id).map(|(_, by)| match by {
-                Editor::Window => "computer",
-                Editor::Phone => "phone",
-            });
+            let edited = view.edited.contains(&message.id).then_some("phone");
             let review = message.extra.as_ref().and_then(|_| Review::read(&message.text));
             review.into_iter().for_each(|review| note(items.len(), review));
             items.push(json!({

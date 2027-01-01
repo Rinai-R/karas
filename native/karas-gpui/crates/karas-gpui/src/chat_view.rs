@@ -53,7 +53,7 @@ use crate::motion::{
 use crate::notice_bar::notice_bar;
 use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images, removed_notes};
 use crate::rich_media::LightboxItem;
-use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
+use crate::review_view::{OnReview, ReviewCard, ReviewText, card_group};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 use crate::steps::Steps;
@@ -469,7 +469,6 @@ pub struct ChatBodyCallbacks {
     pub on_send_queued_now: Arc<dyn Fn(String) + 'static>,
     pub on_remove_queued: Arc<dyn Fn(String) + 'static>,
     pub on_edit_queued: Arc<dyn Fn(String) + 'static>,
-    pub on_cancel_edit: Arc<dyn Fn() + 'static>,
     pub on_review: OnReview,
     pub on_resume_queue: Arc<dyn Fn() + 'static>,
     pub on_pick_file_mention: Arc<dyn Fn(String) + 'static>,
@@ -536,10 +535,6 @@ pub struct ChatBodyProps<'a> {
     /// The message whose button says what became of copying it.
     pub copied: Option<(&'a str, Copied)>,
     pub queue: &'a View,
-    /// The queued message that is being changed in the composer.
-    pub edited: Option<&'a str>,
-    /// The queued review that is being changed in the panel.
-    pub edited_review: Option<&'a str>,
     /// What was written for a session that has ended by now.
     pub unsent: Option<ComposerDraft>,
     pub cb: ChatBodyCallbacks,
@@ -1812,17 +1807,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     });
     let queue_strip = render_prompt_queue_strip(
         p.queue,
-        p.edited,
-        p.edited_review,
         th,
         lang,
         p.cb.on_send_queued_now.clone(),
         p.cb.on_edit_queued.clone(),
-        p.cb.on_cancel_edit.clone(),
-        {
-            let on = p.cb.on_review.clone();
-            Arc::new(move || on(ReviewAct::CancelEdit))
-        },
         p.cb.on_remove_queued.clone(),
         p.cb.on_resume_queue.clone(),
     );
@@ -1899,10 +1887,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         );
         (dot_col, label)
     });
-    let edits = p.edited.is_some();
-    let card_border = if edits {
-        with_alpha(th.primary, 0.55)
-    } else if p.composer_focused {
+    let card_border = if p.composer_focused {
         with_alpha(th.fg, if th.dark { 0.24 } else { 0.28 })
     } else {
         with_alpha(th.border, 0.88)
@@ -2152,9 +2137,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                         .active(|s| s.opacity(0.68))
                                                 })
                                                 .tooltip(tooltip_view(
-                                                    if edits {
-                                                        tr(lang, "Save to queue", "保存到队列")
-                                                    } else if is_working {
+                                                    if is_working {
                                                         tr(lang, "Queue message", "排队发送")
                                                     } else {
                                                         tr(lang, "Send message", "发送消息")
@@ -2164,11 +2147,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 ))
                                                 .on_click(move |_, _, _| on_send())
                                                 .child(svg_icon(
-                                                    if edits {
-                                                        "icons/check.svg"
-                                                    } else {
-                                                        "icons/arrow-up.svg"
-                                                    },
+                                                    "icons/arrow-up.svg",
                                                     13.5,
                                                     if can_send {
                                                         th.bg
@@ -2221,18 +2200,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .child(
                             div()
                                 .text_size(px(10.5))
-                                .text_color(if edits {
-                                    th.muted_fg
-                                } else {
-                                    with_alpha(th.muted_fg, 0.52)
-                                })
-                                .child(if edits {
-                                    tr(
-                                        lang,
-                                        "↵ save · Esc cancel · ⇧↵ newline",
-                                        "↵ 保存 · Esc 取消 · ⇧↵ 换行",
-                                    )
-                                } else if is_working {
+                                .text_color(with_alpha(th.muted_fg, 0.52))
+                                .child(if is_working {
                                     tr(lang, "↵ queue · ⇧↵ newline", "↵ 排队发送 · ⇧↵ 换行")
                                 } else {
                                     tr(lang, "↵ send · ⇧↵ newline", "↵ 发送 · ⇧↵ 换行")

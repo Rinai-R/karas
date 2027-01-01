@@ -91,7 +91,6 @@ impl KarasApp {
             && !self.in_composer(cx).is_empty();
         let written = in_composer
             || self.composer_mem.draft_pane_ids().contains(id)
-            || self.queue_edits.contains_key(id)
             || self.notes.is_leaving(id)
             || self.reviews.has_unsent(id)
             || self.side_quotes.contains_key(id)
@@ -450,7 +449,7 @@ impl KarasApp {
                 }
                 app.sessions_changed(cx);
                 if !told.notes.is_empty() {
-                    app.send_notes(&id, told, None, cx);
+                    app.send_notes(&id, told, cx);
                 } else if !told.is_empty() {
                     app.send_message(&address, told.text, told.attachments, Origin::Composer, cx);
                 }

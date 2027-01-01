@@ -76,7 +76,14 @@ impl KarasApp {
             Command::Back => self.go_back(cx),
             Command::Forward => self.go_forward(cx),
             Command::SideChat => self.toggle_side_chat(window, cx),
-            Command::EditQueued => self.edit_previous_queued(window, cx),
+            Command::EditQueued => {
+                if !self.edit_last_queued(window, cx)
+                    && let Some(last) = self.queue_view().waiting.last()
+                {
+                    // It says why not.
+                    self.edit_queued(&last.id, window, cx);
+                }
+            }
             Command::LargerText => self.mutate_config(window, cx, |c| {
                 c.chat.font_size = (c.chat.font_size + 1).min(24);
             }),
@@ -184,17 +191,6 @@ impl KarasApp {
             cx.stop_propagation();
             return;
         }
-        // A click on a queued message or a file takes the focus from the composer, which still
-        // says that enter saves.
-        if ks.key == "enter"
-            && !ks.modifiers.modified()
-            && self.takes_stray_text(window, cx)
-            && self.is_edit_in_hand(window, cx)
-        {
-            self.send_composer(cx);
-            cx.stop_propagation();
-            return;
-        }
         // Also while the palette's input doesn't have the focus.
         if self.active_modal == ActiveModal::CommandPalette
             && let Some(by) = match ks.key.as_str() {
@@ -260,8 +256,6 @@ impl KarasApp {
             self.leave_comment(window, cx);
         } else if selected_text().is_some() {
             clear_selection();
-        } else if self.is_edit_in_hand(window, cx) {
-            self.cancel_edit(cx);
         } else {
             return false;
         }
