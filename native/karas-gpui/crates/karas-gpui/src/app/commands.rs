@@ -8,7 +8,7 @@ use karas_core::models::compact_command;
 
 use super::notices::come_forward;
 use super::{ActiveModal, KarasApp};
-use crate::chat_selection::{clear_selection, selected_text};
+use crate::chat_selection::{clear_selection, copy_selection, selected_text};
 use crate::chat_view::ActiveSurface;
 use crate::command::{COMMANDS, Command};
 use crate::files_panel::InspectorTab;
@@ -213,7 +213,7 @@ impl KarasApp {
             let plain = !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt;
             let done = match ks.key.as_str() {
                 "c" if plain => {
-                    !self.any_text_surface_focused(window, cx) && self.copy_selection(cx)
+                    !self.any_text_surface_focused(window, cx) && copy_selection(cx)
                 }
                 "v" if plain => self.paste_into_main_input(window, cx),
                 key => self.jump_to_session(key, cx),

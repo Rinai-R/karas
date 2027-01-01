@@ -9,6 +9,7 @@ use gpui::{
     px, relative, size, svg,
 };
 
+use crate::app::text_menu::{Edit, TextMenu};
 use crate::assets::agent_icon_asset;
 use crate::mark::Key;
 use crate::markdown::highlight_code_syntect_cached;
@@ -912,8 +913,12 @@ impl KarasTextInput {
         cx.notify();
     }
 
+    fn can_copy(&self) -> bool {
+        !self.selected_range.is_empty() && !self.secret
+    }
+
     fn on_copy(&mut self, _: &InputCopy, _window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() && !self.secret {
+        if self.can_copy() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
@@ -921,7 +926,7 @@ impl KarasTextInput {
     }
 
     fn on_cut(&mut self, _: &InputCut, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() && !self.secret {
+        if self.can_copy() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
@@ -1028,6 +1033,32 @@ impl KarasTextInput {
                 self.move_to(idx, window, cx);
             }
         }
+    }
+
+    fn on_right_press(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        window.focus(&self.focus_handle, cx);
+        let mut edits = vec![(Edit::Paste, true), (Edit::SelectAll, true)];
+        if self.can_copy() {
+            edits.splice(0..0, [(Edit::Copy, true), (Edit::Cut, true)]);
+        }
+        let input = cx.entity();
+        let run = move |edit, window: &mut Window, cx: &mut App| {
+            input.update(cx, |input, cx| input.edit(edit, window, cx))
+        };
+        TextMenu::open(ev.position, edits, run, window, cx);
+    }
+
+    /// What the keys for it do. Tells whether something was copied.
+    fn edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let copies = matches!(edit, Edit::Copy | Edit::Cut) && self.can_copy();
+        match edit {
+            Edit::Copy => self.on_copy(&InputCopy, window, cx),
+            Edit::Cut => self.on_cut(&InputCut, window, cx),
+            Edit::Paste => self.on_paste(&InputPaste, window, cx),
+            Edit::SelectAll => self.on_select_all(&InputSelectAll, window, cx),
+        }
+        copies
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _cx: &mut Context<Self>) {
@@ -1489,6 +1520,7 @@ impl Render for KarasTextInput {
             .on_action(cx.listener(Self::on_newline))
             .on_action(cx.listener(Self::on_tab))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_press))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
@@ -1579,6 +1611,38 @@ pub fn floating<E: Styled>(el: E, radius: f32, th: KarasTheme) -> E {
         .border_1()
         .border_color(th.border)
         .shadow(vec![shade(18.0, 48.0, far), shade(2.0, 6.0, near)])
+}
+
+/// The card of a menu that a right click opens. Nothing below it hears of the mouse.
+pub fn context_menu(
+    id: impl Into<gpui::ElementId>,
+    width: f32,
+    th: KarasTheme,
+) -> gpui::Stateful<Div> {
+    floating(div().key(id), 12.0, th)
+        .occlude()
+        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+        .w(px(width))
+        .p(px(5.0))
+        .flex()
+        .flex_col()
+        .gap(px(1.0))
+        .on_click(|_, _, cx| cx.stop_propagation())
+}
+
+/// A row of a [`context_menu`].
+pub fn popover_menu_row(
+    id: impl Into<ElementId>,
+    icon: &'static str,
+    label: impl Into<SharedString>,
+    checked: bool,
+    th: KarasTheme,
+) -> gpui::Stateful<Div> {
+    menu_row(id, false, th)
+        .child(svg_icon(icon, 14.0, th.muted_fg))
+        .child(div().flex_1().min_w_0().truncate().child(label.into()))
+        .when(checked, |d| d.child(svg_icon("icons/check.svg", 12.5, th.primary)))
 }
 
 /// A row of a menu. The one that is `picked` is what is set now, or what Enter takes.

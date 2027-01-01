@@ -59,6 +59,7 @@ use karas_core::i18n::{Lang, resolve_lang, tr};
 use karas_core::message::quote_path;
 use smallvec::SmallVec;
 
+use crate::app::text_menu::{Edit, TextMenu};
 use crate::mark::Key;
 use crate::command::{Command, Run};
 use crate::components::{
@@ -1211,6 +1212,25 @@ impl GhosttyTerminalView {
         }
 
         let reported = self.is_mouse_reporting(&event.modifiers);
+        // A program that takes the mouse clears the selection with every click it gets. So if there
+        // is one the user made it past the program, with shift or ⌘A, and this is about that.
+        let selected = self.selected_text().is_some();
+        if event.button == MouseButton::Right && (selected || !reported) {
+            let view = cx.entity();
+            let run = move |edit, _: &mut Window, cx: &mut App| {
+                view.update(cx, |view, cx| match edit {
+                    Edit::Copy => view.copy(cx),
+                    _ => {
+                        view.paste(cx);
+                        false
+                    }
+                })
+            };
+            let edits = vec![(Edit::Copy, selected), (Edit::Paste, true)];
+            TextMenu::open(event.position, edits, run, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if !reported && event.button != MouseButton::Left {
             return;
         }

@@ -465,14 +465,6 @@ impl KarasApp {
         cx.notify();
     }
 
-    pub(super) fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(text) = selected_text() else {
-            return false;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        true
-    }
-
     /// Puts an already quoted `block` below what is typed in the composer, to write about it there.
     pub(super) fn quote_into_composer(
         &mut self,
