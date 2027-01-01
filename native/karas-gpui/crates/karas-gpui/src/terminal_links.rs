@@ -2,7 +2,6 @@
 //! a file named on screen.
 
 use std::ops::Range;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use ghostty_vt::Terminal;
@@ -27,20 +26,9 @@ pub struct TerminalLink {
 
 impl TerminalLink {
     pub fn open(&self) {
-        let path = Path::new(&self.target);
-        if !path.is_absolute() {
-            opening::open(Kind::Link, &self.target);
-        } else if is_program(path) || path.extension().is_some_and(|e| e == "app") {
-            // Opening a program would run it, and nothing on screen tells it from a text file.
-            opening::reveal(&self.target);
-        } else {
-            opening::open(Kind::File, &self.target);
-        }
+        let is_path = Path::new(&self.target).is_absolute();
+        opening::open(if is_path { Kind::File } else { Kind::Link }, &self.target);
     }
-}
-
-fn is_program(path: &Path) -> bool {
-    path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 /// One cell of a line that may wrap over several rows.

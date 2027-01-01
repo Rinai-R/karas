@@ -296,15 +296,19 @@ fn cmd_click_opens_a_file_the_program_names() {
         std::fs::create_dir_all(t.home.join("work/src")).unwrap();
         std::fs::write(t.home.join("work/src/main.rs"), "").unwrap();
         std::fs::write(t.home.join("work/run.sh"), "").unwrap();
-        let run = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(t.home.join("work/run.sh"), run).unwrap();
+        std::fs::write(t.home.join("work/bake.d"), "").unwrap();
+        for program in ["work/run.sh", "work/bake.d"] {
+            let run = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(t.home.join(program), run).unwrap();
+        }
         show_terminal(t);
         let file = |t: &E2e, name: &str| t.home.join("work").join(name).to_string_lossy().into_owned();
-        print(t, "at src/main.rs:3:14\r\n修改了（src/main.rs）\r\n./run.sh\r\nno/such/file.rs");
+        print(t, "at src/main.rs:3:14\r\n修改了（src/main.rs）\r\n./run.sh\r\nno/such/file.rs\r\n./bake.d");
         assert_eq!(opens(t, MouseButton::Left, 6, 0), file(t, "src/main.rs"));
         assert_eq!(opens(t, MouseButton::Right, 12, 1), file(t, "src/main.rs"));
-        // Shown in Finder: opening it would run it.
-        assert_eq!(opens(t, MouseButton::Left, 4, 2), format!("-R {}", file(t, "run.sh")));
+        // Opening these would run them.
+        assert_eq!(opens(t, MouseButton::Left, 4, 2), format!("-t {}", file(t, "run.sh")));
+        assert_eq!(opens(t, MouseButton::Left, 4, 4), format!("-R {}", file(t, "bake.d")));
         let count = t.opened().len();
         cmd_click(t, MouseButton::Left, 4, 3);
         t.run(200);
