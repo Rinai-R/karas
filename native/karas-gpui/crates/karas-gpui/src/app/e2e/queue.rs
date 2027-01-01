@@ -233,7 +233,7 @@ fn a_message_can_not_be_saved_empty() {
         t.type_text("a draft");
         t.click("queued-edit-0");
         t.keys("cmd-a backspace enter");
-        let said = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        let said = t.app(|app, _| app.said()).unwrap_or_default();
         assert!(said.contains("can't be saved"), "{said:?}");
         t.click("queued-send-0");
         // Nor by going on to another.
@@ -270,7 +270,7 @@ fn an_earlier_message_does_not_take_the_place_of_the_one_being_changed() {
         let resend = t.all("msg-resend-").pop().expect("the earlier message can be sent again");
         t.click(&resend);
         assert_eq!((written(t).as_str(), t.all("att-chip-").len()), ("two more", 1));
-        let said = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        let said = t.app(|app, _| app.said()).unwrap_or_default();
         assert!(said.contains("Save or cancel"), "{said:?}");
         t.keys("enter");
         assert_eq!((queue(t).join(", "), written(t)), ("one, two more".into(), "a draft".into()));
@@ -338,7 +338,7 @@ fn what_comes_late_for_the_draft_does_not_end_up_in_the_message_being_changed() 
                 app.edit_queued(&id, window, cx);
             })
             .unwrap();
-        t.until("the message to come back", |t| t.app(|app, _| app.status_banner.is_some()));
+        t.until("the message to come back", |t| t.app(|app, _| app.said().is_some()));
         t.run(500);
         assert_eq!((written(t).as_str(), t.all("att-chip-").len()), ("one", 0));
         t.keys("escape");
@@ -408,7 +408,7 @@ fn what_waits_goes_with_a_session_that_is_closed() {
         // It couldn't be ended, so everything is as it was.
         t.core.fail_next("terminal.kill", "no");
         close(t);
-        t.until("the reason", |t| t.app(|app, _| app.status_banner.is_some()));
+        t.until("the reason", |t| t.app(|app, _| app.said().is_some()));
         assert_eq!(queue(t), ["secret one", "secret two", "secret three"]);
         assert_eq!((written(t).as_str(), file.exists()), ("secret one changed", true));
 
@@ -495,7 +495,7 @@ fn a_queue_that_cannot_be_read_does_not_keep_the_app_from_opening() {
     };
     e2e(newer, |t| {
         t.open_session("t1");
-        let said = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        let said = t.app(|app, _| app.said()).unwrap_or_default();
         assert!(said.contains("can't be read") && said.contains("queue-"), "{said:?}");
         t.shot("said");
         t.send("hello");

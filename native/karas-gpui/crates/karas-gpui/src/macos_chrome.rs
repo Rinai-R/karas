@@ -65,10 +65,6 @@ mod imp {
         }
     }
 
-    pub fn open_external_path(path: &str) {
-        let _ = std::process::Command::new("open").arg(path).spawn();
-    }
-
     pub fn set_dock_badge(count: usize) {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
@@ -132,7 +128,6 @@ mod imp {
 #[cfg(not(target_os = "macos"))]
 mod imp {
     pub fn install_dock_and_tray_icons() {}
-    pub fn open_external_path(_path: &str) {}
     pub fn set_dock_badge(_count: usize) {}
     pub fn hide_app() {}
     pub fn watch_menus() {}
@@ -142,7 +137,7 @@ mod imp {
 }
 
 pub use imp::{
-    hide_app, install_dock_and_tray_icons, open_external_path, set_dock_badge, watch_menus,
+    hide_app, install_dock_and_tray_icons, set_dock_badge, watch_menus,
 };
 
 /// What tells who asked for a copy.

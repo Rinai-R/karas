@@ -18,7 +18,7 @@ use objc2_foundation::NSString;
 use crate::mark::Key;
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::files_panel::{empty_state, icon_btn};
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::motion::HDS_SPRING;
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -446,7 +446,7 @@ impl Render for BrowserPane {
                     th,
                     move || {
                         if !opened.is_empty() {
-                            open_external_path(&opened);
+                            opening::open(Kind::Link, &opened);
                         }
                     },
                 ),

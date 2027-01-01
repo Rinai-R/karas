@@ -22,6 +22,7 @@ use core::FakeCore;
 
 mod agent_messages;
 mod archive;
+mod blocks;
 mod chat;
 mod column;
 mod copying;
@@ -43,6 +44,7 @@ mod sessions;
 mod settings;
 mod shown_pictures;
 mod steps;
+mod telling;
 mod terminal;
 mod terminal_pictures;
 mod terminal_size;
