@@ -53,6 +53,17 @@
 //!
 //! These are never the user's words, and no line break gets into them, see `remote/notes.rs`.
 //!
+//! A diagram has the source it is drawn from after all of that, and `;s:3` says how many lines:
+//!
+//! ````text
+//! It is drawn from the Mermaid source below. Make the changes in that source and not in the image: …
+//! ```mermaid
+//! flowchart LR
+//!   A[Cart] --> B[Checkout]
+//!   B --> C[Ship]
+//! ```
+//! ````
+//!
 //! What is changed about them later is another message, whose `follows` has the id of the first:
 //!
 //! ```text
@@ -83,6 +94,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::system::i18n::{Lang, tr};
+use review_drafts::DrawnFrom;
 
 pub mod review_drafts;
 
@@ -163,6 +175,9 @@ pub struct Picture {
     /// What is changed about notes that were sent before, in place of new ones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<Change>,
+    /// The source of a diagram, as it goes with the notes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_from: Option<DrawnFrom>,
 }
 
 /// How the place of what was drawn over begins, not tapped.
@@ -255,7 +270,7 @@ const REMOVED: &str = " (removed)";
 
 static RE_TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"^<karas-review id="([0-9a-z-]+)"(?: follows="([0-9a-z-]+)")? verdict="([a-z]+)" shape="([0-9cdmpwx,:;-]+)" sum="([0-9a-f]{8})">\s*$"#,
+        r#"^<karas-review id="([0-9a-z-]+)"(?: follows="([0-9a-z-]+)")? verdict="([a-z]+)" shape="([0-9cdmpswx,:;-]+)" sum="([0-9a-f]{8})">\s*$"#,
     )
     .expect("valid regex")
 });
@@ -417,7 +432,13 @@ impl Review {
         }
         let mut number = 0;
         for (at, picture) in self.pictures.iter().enumerate() {
-            let Picture { name, sent, notes, places, changes } = picture;
+            let Picture { name, sent, notes, places, changes, drawn_from } = picture;
+            let add_source = |body: &mut String, shape: &mut String| {
+                if let Some(from) = drawn_from {
+                    let _ = write!(body, "\n{}", from.quoted(Lang::En));
+                    let _ = write!(shape, ";s:{}", line_count(from.source()));
+                }
+            };
             let sent = if sent.is_empty() { NONE_LEFT } else { sent };
             let _ = write!(body, "\n\nPicture {}: {name}\n{PICTURE_SENT}{sent}", at + 1);
             let mut lines = Vec::new();
@@ -442,6 +463,7 @@ impl Review {
             }
             if self.follows.is_some() {
                 let _ = write!(shape, ";c:{}", lines.join(","));
+                add_source(&mut body, &mut shape);
                 continue;
             }
             for note in notes.iter().map(|note| note.trim()) {
@@ -457,6 +479,7 @@ impl Review {
                 }
                 let _ = write!(shape, ";w:{}", places.len());
             }
+            add_source(&mut body, &mut shape);
         }
         (body, shape)
     }
@@ -498,6 +521,20 @@ impl Review {
                 }
                 continue;
             }
+            if code == "s" {
+                let picture = review.pictures.last_mut().filter(|picture| picture.drawn_from.is_none())?;
+                let (ask, open) = (next()?, next()?);
+                let source = take_lines(text.parse().ok()?, &mut next)?.join("\n");
+                let from = match ask == DrawnFrom::Svg(String::new()).ask(Lang::En) {
+                    true => DrawnFrom::Svg(source),
+                    false => DrawnFrom::Mermaid(source),
+                };
+                if ask != from.ask(Lang::En) || [open, next()?] != from.fences() {
+                    return None;
+                }
+                picture.drawn_from = Some(from);
+                continue;
+            }
             if code == "p" || code == "c" {
                 next()?;
                 let name = next()?.strip_prefix(&format!("Picture {}: ", review.pictures.len() + 1))?;
@@ -509,6 +546,7 @@ impl Review {
                     notes: Vec::new(),
                     places: Vec::new(),
                     changes: Vec::new(),
+                    drawn_from: None,
                 };
                 if code == "c" {
                     for change in text.split(',') {
@@ -994,6 +1032,7 @@ mod tests {
             notes: notes.iter().map(|note| note.to_string()).collect(),
             places: Vec::new(),
             changes: Vec::new(),
+            drawn_from: None,
         };
         Review {
             id: "4f1c22ab".into(),
@@ -1053,6 +1092,38 @@ mod tests {
         assert_eq!(Review::read(&notes.message()), Some(notes.clone()));
         // One without it is written as it always was.
         assert!(!before.contains("w:") && Review::read(&before).unwrap().pictures[0].places.is_empty());
+    }
+
+    #[test]
+    fn a_diagram_goes_with_its_source_and_comes_back_as_it_was() {
+        let mut notes = notes();
+        let source = "mindmap\n  root\n    A[\"```x```\"]\n\n</karas-review>\n3. Not a note";
+        let sent = DrawnFrom::Mermaid(format!("\n{}\n\n", source.replace('\n', "\r\n"))).to_send();
+        assert_eq!(sent, Some(DrawnFrom::Mermaid(source.into())));
+        notes.pictures[1].drawn_from = sent;
+        let plain = notes.plain();
+        let (said, quoted) = plain.split_once("\n3. 2. Later.\n").unwrap();
+        assert!(said.ends_with("With the numbers: /files/t1/notes-2.png"), "{said}");
+        assert!(quoted.starts_with("It is drawn from the Mermaid source below. "), "{quoted}");
+        assert!(quoted.ends_with(&format!("\n````mermaid\n{source}\n````")), "{quoted}");
+        let message = notes.message();
+        assert_eq!(Review::read(&message), Some(notes.clone()));
+        for (what, with) in [(";s:6", ";s:5"), (";s:6", ""), ("````mermaid", "```mermaid"), (" root", " route")] {
+            assert!(message.contains(what), "{what}");
+            assert_eq!(Review::read(&message.replacen(what, with, 1)), None, "{what} as {with}");
+        }
+        // Not the last one, one with places, and a change.
+        notes.pictures[0].drawn_from = Some(DrawnFrom::Svg("<svg>\n</svg>".into()));
+        notes.pictures[0].places = vec!["h1".into(), "h2".into()];
+        assert_eq!(Review::read(&notes.message()), Some(notes.clone()));
+        notes.follows = Some("0f".into());
+        for picture in &mut notes.pictures {
+            (picture.notes, picture.places) = Default::default();
+            picture.changes = vec![Change { number: 1, was: None, now: Some("x".into()), moved: false }];
+        }
+        assert_eq!(Review::read(&notes.message()), Some(notes));
+        assert_eq!(DrawnFrom::Svg("x".repeat(32_001)).to_send(), None);
+        assert_eq!(DrawnFrom::Mermaid(" \n".into()).to_send(), None);
     }
 
     #[test]

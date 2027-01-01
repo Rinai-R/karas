@@ -643,6 +643,53 @@ fn a_mark_that_was_sent_is_moved_with_another_message() {
     });
 }
 
+const TWO_FLOWS: &str = "Before:\n\n```mermaid\nflowchart LR\n  A[Cart] --> B[Checkout]\n  B --> C[Ship]\n```\n\nAfter:\n\n```mermaid\nflowchart LR\n  A[Cart] --> B[Checkout]\n  B --> D[Pay]\n  D --> C[Ship]\n```\n";
+
+/// Both begin with the same words, by which they were told apart before.
+#[test]
+fn notes_on_a_diagram_take_the_source_of_that_one_along() {
+    let two_flows = |core: &FakeCore| {
+        core.keep_files();
+        let address = core.add_session("omp", "work");
+        core.reply(&address, TWO_FLOWS);
+    };
+    e2e(two_flows, |t| {
+        t.until("the diagrams", |t| t.all("diag-body-").len() == 2);
+        t.run(400);
+        let mut all: Vec<_> = t.all("diag-body-").into_iter().filter_map(|id| Some((t.find(&id)?.top(), id))).collect();
+        all.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        t.click(&all[1].1);
+        t.bounds("viewer-picture");
+        t.run(500);
+        t.click("viewer-notes");
+        say(t, (0.5, 0.5), "Call it payment");
+        // Where only words go, they have it too, and end with the picture.
+        t.click("viewer-copy-notes");
+        t.until("the words", |t| t.clipboard().contains("Call it payment"));
+        let source = "```mermaid\nflowchart LR\n  A[Cart] --> B[Checkout]\n  B --> D[Pay]\n  D --> C[Ship]\n```\n";
+        let copied = t.clipboard();
+        assert!(copied.contains(&format!("{source}The picture with the marks: /")), "{copied}");
+        done(t);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the card", |t| cards(t).len() == 1 && t.all("notes-card-").len() == 1);
+        let said = sent(t).remove(0);
+        assert!(said.contains("\n1. Call it payment\nIt is drawn from the Mermaid source below. "), "{said}");
+        assert!(said.ends_with(&format!("{source}</karas-review>")), "{said}");
+        assert_eq!(said.matches("flowchart LR\n").count(), 1, "{said}");
+
+        // The card has it folded.
+        t.run(600);
+        let shown = |t: &E2e| t.text().matches("B --> D[Pay]").count();
+        let before = shown(t);
+        let fold = t.all("notes-places-").remove(0);
+        t.click(&fold);
+        t.until("the source", |t| shown(t) == before + 1);
+        t.run(300);
+        t.shot("source");
+    });
+}
+
 #[test]
 fn notes_are_not_changed_again_while_a_change_is_on_its_way() {
     e2e(two_pictures, |t| {

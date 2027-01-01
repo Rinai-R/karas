@@ -452,7 +452,8 @@ impl NotesCard<'_> {
                 })
                 .child(svg_icon("icons/chevron-down.svg", 10.5, th.muted_fg))
         });
-        let places = (!picture.places.is_empty()).then(|| self.places(&key, picture, first, small));
+        let has_places = !picture.places.is_empty() || picture.drawn_from.is_some();
+        let places = has_places.then(|| self.places(&key, picture, first, small));
         let name = Path::new(&picture.name).file_name().unwrap_or_default().to_string_lossy();
         let name = if picture.name.starts_with('/') { name.into_owned() } else { picture.name.clone() };
         let list = div()
@@ -481,7 +482,8 @@ impl NotesCard<'_> {
         }
     }
 
-    /// Where the notes are on their page, which is for the agent and folded.
+    /// Where the notes are on their page, or what the diagram is drawn from, which is for the agent
+    /// and folded.
     fn places(&self, key: &str, picture: &Picture, first: usize, small: f32) -> Div {
         let th = self.th;
         let open_key = format!("notes-places-{key}");
@@ -497,17 +499,23 @@ impl NotesCard<'_> {
             .text_color(th.muted_fg)
             .hover(move |s| s.text_color(th.fg))
             .on_click(move |_, _, _| on(turned.clone(), !is_open))
-            .child(tr(self.lang, "Details for the agent", "给智能体的定位信息"))
+            .child(match picture.drawn_from {
+                Some(_) => tr(self.lang, "The diagram's source, for the agent", "图的源码（给智能体）"),
+                None => tr(self.lang, "Details for the agent", "给智能体的定位信息"),
+            })
             .child(svg_icon(if is_open { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" }, 10.5, th.muted_fg));
-        let lines = (first + 1..).zip(&picture.places).filter(|_| is_open).map(|(number, place)| {
-            let id = SharedString::from(format!("notes-place-{key}-{number}"));
+        let line = |part: String, text: String| {
             div()
                 .text_size(px((small - 1.0).max(10.0)))
                 .line_height(px(small * 1.4))
                 .text_color(th.muted_fg)
-                .child(selectable_plain_text(id, format!("{number}. {place}"), th))
-        });
-        div().w_full().min_w_0().flex().flex_col().gap(px(5.0)).child(head).children(lines)
+                .child(selectable_plain_text(SharedString::from(format!("notes-place-{key}-{part}")), text, th))
+        };
+        let places = (first + 1..).zip(&picture.places).filter(|_| is_open);
+        let lines = places.map(|(number, place)| line(number.to_string(), format!("{number}. {place}")));
+        let source = picture.drawn_from.as_ref().filter(|_| is_open);
+        let source = source.map(|from| line("source".into(), from.source().to_string()).font_family(th.fonts.mono));
+        div().w_full().min_w_0().flex().flex_col().gap(px(5.0)).child(head).children(lines).children(source)
     }
 
     /// What is said about a picture.

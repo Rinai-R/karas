@@ -105,6 +105,7 @@ fn review_of(notes: &Value, files: &[Attachment], address: &str) -> Result<Revie
             places: notes.iter().map(|note| note.on.place()).collect(),
             notes: notes.into_iter().map(|note| note.text.trim().to_string()).collect(),
             changes: Vec::new(),
+            drawn_from: None,
         })
     };
     let pictures = noted.into_iter().map(picture).collect::<Result<Vec<_>>>()?;
@@ -202,6 +203,7 @@ mod tests {
             notes: notes.iter().map(|note| note.to_string()).collect(),
             places: vec![place.into(); notes.len()],
             changes: Vec::new(),
+            drawn_from: None,
         };
         let [one, two] = files().try_into().unwrap();
         assert_eq!(review.pictures, [picture(&one.path, &["Larger", ""]), picture(&two.path, &["它说：\n\n2. Later"])]);

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::review::{Anchor, Change, Comment, Line, Picture, Review, Verdict};
 use crate::sessions::outbox::{Attachment, Extra, Queued};
 use crate::system::config::{karas_config_dir, write_file_atomic};
-use crate::system::i18n::Lang;
+use crate::system::i18n::{Lang, tr};
 
 /// By session, like `drafts.json`.
 pub const REVIEW_DRAFTS_FILE: &str = "review-drafts.json";
@@ -264,11 +264,64 @@ pub struct NotedPicture {
 }
 
 /// What a diagram is drawn from, which stays sharp.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DrawnFrom {
     Mermaid(String),
     Svg(String),
+}
+
+impl DrawnFrom {
+    /// More than that would drown what is said about it, and only an SVG that a program wrote has it.
+    const MOST: usize = 32_000;
+
+    /// As it goes with the notes, if it isn't too long for that.
+    pub fn to_send(&self) -> Option<Self> {
+        let tidy = |source: &str| {
+            let lines = source.trim_end().trim_start_matches(['\r', '\n']).lines();
+            lines.collect::<Vec<_>>().join("\n")
+        };
+        let tidy = match self {
+            Self::Mermaid(source) => Self::Mermaid(tidy(source)),
+            Self::Svg(source) => Self::Svg(tidy(source)),
+        };
+        Some(tidy).filter(|from| !from.source().is_empty() && from.source().len() <= Self::MOST)
+    }
+
+    pub fn source(&self) -> &str {
+        let (Self::Mermaid(source) | Self::Svg(source)) = self;
+        source
+    }
+
+    /// What an agent is asked to do with it.
+    pub(super) fn ask(&self, lang: Lang) -> &'static str {
+        match self {
+            Self::Mermaid(_) => tr(
+                lang,
+                "It is drawn from the Mermaid source below. Make the changes in that source and not in the image: edit it in its file, or reply with the whole diagram in a ```mermaid block.",
+                "这张图由下面的 Mermaid 源码画成。请改源码，不要改图片：源码在文件里就改那个文件，否则把整张图放在 ```mermaid 代码块里回复。",
+            ),
+            Self::Svg(_) => tr(
+                lang,
+                "It is drawn from the SVG source below. Make the changes in that source and not in the image: edit it in its file, or reply with the whole drawing in an ```svg block.",
+                "这张图由下面的 SVG 源码画成。请改源码，不要改图片：源码在文件里就改那个文件，否则把整张图放在 ```svg 代码块里回复。",
+            ),
+        }
+    }
+
+    /// The lines around it, which are longer than any like them within.
+    pub(super) fn fences(&self) -> [String; 2] {
+        let longest = self.source().split(|c| c != '`').map(str::len).max().unwrap_or_default();
+        let fence = "`".repeat((longest + 1).max(3));
+        let kind = if matches!(self, Self::Mermaid(_)) { "mermaid" } else { "svg" };
+        [format!("{fence}{kind}"), fence]
+    }
+
+    /// The source with what to do with it, for whoever reads it as text.
+    pub fn quoted(&self, lang: Lang) -> String {
+        let [open, close] = self.fences();
+        format!("{}\n{open}\n{}\n{close}", self.ask(lang), self.source())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -293,7 +346,9 @@ impl NotedPicture {
             false => Vec::new(),
         };
         let name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
-        Picture { name, sent, notes, places: Vec::new(), changes }
+        // Without a picture all notes on it are taken back.
+        let drawn_from = self.drawn_from.as_ref().filter(|_| !sent.is_empty()).and_then(DrawnFrom::to_send);
+        Picture { name, sent, notes, places: Vec::new(), changes, drawn_from }
     }
 }
 

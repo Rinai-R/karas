@@ -175,11 +175,15 @@ pub fn noted(item: &LightboxItem, id: &str, marks: &[Mark]) -> NotedPicture {
         title: item.title.clone(),
         source_path: item.source_path.clone(),
         size: [item.width, item.height],
-        drawn_from: item.drawing.as_ref().map(|drawing| match drawing {
-            Drawing::Mermaid(source) => DrawnFrom::Mermaid(source.to_string()),
-            Drawing::Svg(source) => DrawnFrom::Svg(source.to_string()),
-        }),
+        drawn_from: item.drawing.as_ref().map(source_of),
         marks: Mark::to_notes(marks, item),
+    }
+}
+
+fn source_of(drawing: &Drawing) -> DrawnFrom {
+    match drawing {
+        Drawing::Mermaid(source) => DrawnFrom::Mermaid(source.to_string()),
+        Drawing::Svg(source) => DrawnFrom::Svg(source.to_string()),
     }
 }
 
@@ -619,7 +623,9 @@ impl Outgoing {
             let note = if note.is_empty() { tr(self.lang, "see the picture", "见图") } else { &note };
             format!("\n{number}. {note}")
         });
-        head + &notes.collect::<String>()
+        let source = self.item.drawing.as_ref().and_then(|drawing| source_of(drawing).to_send());
+        let source = source.map(|source| format!("\n{}", source.quoted(self.lang))).unwrap_or_default();
+        head + &notes.collect::<String>() + &source
     }
 }
 
