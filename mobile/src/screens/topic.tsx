@@ -288,7 +288,7 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
               <Icon name="CircleQuestionMark" size={20} color={theme.agentQuestion} />
               <View style={s.grow}>
                 <Text style={s.pinTitle}>{tr(`To decide · ${open.length}`, `待决定 · ${open.length}`)}</Text>
-                <Text style={s.pinText} numberOfLines={1}>{`${open[0].name} · ${open[0].text}`}</Text>
+                <Text style={s.pinText} numberOfLines={1}>{`${open[0].name} · ${headline(open[0].text)}`}</Text>
               </View>
               <Text style={s.go}>{tr('Answer', '回答')}</Text>
             </Press>
@@ -319,7 +319,7 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
       {question && (
         <Press style={s.answering} onPress={() => setAnswering(undefined)}>
           <Text style={[s.pinText, s.grow]} numberOfLines={2}>
-            {tr(`Answering ${question.name}: ${question.text}`, `正在回答 ${question.name}：${question.text}`)}
+            {tr(`Answering ${question.name}: ${headline(question.text)}`, `正在回答 ${question.name}：${headline(question.text)}`)}
           </Text>
           <Icon name="X" size={16} color={theme.textMuted} />
         </Press>
