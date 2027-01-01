@@ -26,7 +26,7 @@ use crate::ui::components::{InputEvent, InputRedo, InputUndo, KarasTextInput, fl
 use crate::ui::mark::Key;
 use crate::ui::motion::{ease_out_expo, modal_backdrop_fade, tooltip_view};
 use crate::ui::theme::{KarasTheme, with_alpha};
-use notes::{Desk, Mark, Marked, Notes, Outgoing, Shape};
+use notes::{Desk, Grip, Mark, Marked, Notes, Outgoing, Shape};
 use noting::{At, Extent, Over, over_picture};
 use placing::Place;
 
@@ -272,6 +272,17 @@ struct Press {
     clicks: usize,
     /// It is a drag by now.
     moved: bool,
+    /// The mark that it is on.
+    held: Option<Held>,
+}
+
+/// A mark under the pressed button: a click writes about it, and a drag moves it or changes its size.
+struct Held {
+    mark: usize,
+    grip: Grip,
+    /// Where in the picture it was pressed, and the line as it was then.
+    at: Point<f32>,
+    line: Vec<Point<f32>>,
 }
 
 /// The note of a mark is being written.
@@ -599,35 +610,52 @@ impl PictureViewer {
         self.was_pressed = true;
         let from = self.shown();
         self.go(from, cx);
+        let mut held = None;
         if self.is_noting {
-            self.over = None;
-            let hit = self.mark_at(down.position);
-            // While a note is written, the first click only ends that, or goes on to another.
-            if let Some(written) = self.field.as_ref().map(|field| field.mark) {
+            let hit = self.held_at(&self.shapes(), down.position).filter(|_| !self.is_putting());
+            self.over = hit.map(|(mark, grip)| Over { mark, at: At::Mark(grip) });
+            let written = self.field.as_ref().map(|field| field.mark);
+            // While a note is written, the first click only ends that, or goes on to another. Its own
+            // mark can be dragged without ending it.
+            if written.is_some() && hit.is_none_or(|(mark, _)| Some(mark) != written) {
                 self.close_field(cx);
-                if let Some(other) = hit.filter(|hit| *hit != written) {
-                    self.open_field(other, false, cx);
+                if hit.is_none() {
+                    return;
                 }
-                return;
             }
-            if !self.place(from).contains(&down.position) {
-                return;
+            held = hit.map(|(mark, grip)| {
+                let line = self.marks[mark].line.clone();
+                Held { mark, grip, at: self.in_picture(down.position), line }
+            });
+            if held.is_none() {
+                if !self.place(from).contains(&down.position) {
+                    return;
+                }
+                self.line = vec![self.within(down.position)];
             }
-            self.line = vec![self.within(down.position)];
         }
-        self.press = Some(Press { at: down.position, from, clicks: down.click_count, moved: false });
+        self.press = Some(Press { at: down.position, from, clicks: down.click_count, moved: false, held });
     }
 
     fn on_drag(&mut self, to: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let now = self.in_picture(to.position);
         let Some(press) = &mut self.press else { return };
         if to.pressed_button != Some(MouseButton::Left) {
             // It was let go where the window didn't hear of it.
-            self.press = None;
+            if let Some(Press { held: Some(held), moved: true, .. }) = self.press.take() {
+                self.let_go(held, cx);
+            }
             return cx.notify();
         }
         let by = (to.position - press.at).map(f32::from);
         press.moved |= by.x.hypot(by.y) > 3.0;
-        if self.is_noting {
+        if let Some(held) = &press.held {
+            if press.moved {
+                let whole = size(self.item.width as f32, self.item.height as f32);
+                self.marks[held.mark].line = held.grip.drag(&held.line, now - held.at, whole, self.view.scale);
+                cx.notify();
+            }
+        } else if self.is_noting {
             let at = self.within(to.position);
             let by = at - self.line.last().copied().unwrap_or(at);
             if by.x.hypot(by.y) * self.view.scale >= APART {
@@ -643,16 +671,23 @@ impl PictureViewer {
     fn on_release(&mut self, up: &MouseUpEvent, cx: &mut Context<Self>) {
         let Some(press) = self.press.take() else { return };
         cx.notify();
+        if let Some(held) = press.held {
+            if press.moved {
+                self.let_go(held, cx);
+                return self.hover_picture(up.position, cx);
+            }
+            self.over = None;
+            if !self.close_field(cx) {
+                self.open_field(held.mark, false, cx);
+            }
+            return;
+        }
         if self.is_noting {
             let mut line = std::mem::take(&mut self.line);
             if !press.moved {
                 line.truncate(1);
             }
-            match self.mark_at(up.position).filter(|_| line.len() == 1) {
-                Some(mark) => self.open_field(mark, false, cx),
-                None => self.add(line, cx),
-            }
-            return;
+            return self.add(line, cx);
         }
         if press.moved {
             return;
@@ -668,6 +703,21 @@ impl PictureViewer {
                 self.fit(cx);
             }
         }
+    }
+
+    /// The mark stays where it was dragged.
+    fn let_go(&mut self, held: Held, cx: &mut Context<Self>) {
+        let mut before = self.marks.clone();
+        before[held.mark].line = held.line;
+        if before != self.marks {
+            self.said = None;
+            self.take_step(before, cx);
+            self.keep(cx);
+        }
+    }
+
+    fn is_dragging(&self) -> bool {
+        self.press.as_ref().is_some_and(|press| press.held.is_some())
     }
 
     /// Two fingers pan. The wheel of a mouse zooms: a mouse has no pinch, and can drag to pan.
@@ -731,6 +781,14 @@ impl PictureViewer {
 
     /// Leaves the note that is written, or else the taking of notes. `false` if it does neither.
     pub fn step_back(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.is_dragging() {
+            // It goes back to where it was.
+            if let Some(held) = self.press.take().and_then(|press| press.held) {
+                self.marks[held.mark].line = held.line;
+            }
+            cx.notify();
+            return true;
+        }
         let had_field = self.field.is_some();
         let steps_back = self.close_field(cx) || self.is_noting;
         if steps_back && !had_field {
@@ -741,9 +799,13 @@ impl PictureViewer {
 
     /// The place in the picture that is nearest to one in the window.
     fn within(&self, at: Point<Pixels>) -> Point<f32> {
-        let along = |at: f32, start: f32, long: u32| ((at - start) / self.view.scale).clamp(0.0, long as f32);
-        let (at, view) = (at.map(f32::from), self.view);
-        point(along(at.x, view.at.x, self.item.width), along(at.y, view.at.y, self.item.height))
+        let at = self.in_picture(at);
+        point(at.x.clamp(0.0, self.item.width as f32), at.y.clamp(0.0, self.item.height as f32))
+    }
+
+    /// As [`Self::within`], but it may be beside the picture.
+    fn in_picture(&self, at: Point<Pixels>) -> Point<f32> {
+        (at.map(f32::from) - self.view.at).map(|along| along / self.view.scale)
     }
 
     /// The marks where they are in the window.
@@ -754,10 +816,6 @@ impl PictureViewer {
     fn shapes_in(&self, view: View) -> Vec<Shape> {
         let picture = self.place(view).map(f32::from);
         self.marks.iter().map(|mark| Shape::new(mark, view, picture, 1.0)).collect()
-    }
-
-    fn mark_at(&self, at: Point<Pixels>) -> Option<usize> {
-        self.shapes().iter().rposition(|shape| shape.is_at(at.map(f32::from)))
     }
 
     fn set_marks(&mut self, marks: Vec<Mark>, cx: &mut Context<Self>) {
@@ -811,6 +869,19 @@ impl PictureViewer {
         self.undone.clear();
     }
 
+    /// Something else than its words was changed, maybe while these are written: what was written
+    /// until then is undone after it, and what is written from now on before.
+    fn take_step(&mut self, before: Vec<Mark>, cx: &mut Context<Self>) {
+        if let Some(field) = &mut self.field {
+            let written = field.before.replace(self.marks.clone()).filter(|written| *written != before);
+            field.input.update(cx, |input, _| input.forget_undo());
+            if let Some(written) = written {
+                self.remember(written);
+            }
+        }
+        self.remember(before);
+    }
+
     /// They are on their way into the message and forgotten then, so none may change until that is
     /// done, or the change would be lost.
     fn is_putting(&self) -> bool {
@@ -839,7 +910,7 @@ impl PictureViewer {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
-        if self.is_putting() {
+        if self.is_putting() || self.is_dragging() {
             return;
         }
         self.close_field(cx);
@@ -850,7 +921,7 @@ impl PictureViewer {
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        if self.is_putting() {
+        if self.is_putting() || self.is_dragging() {
             return;
         }
         self.close_field(cx);
@@ -1023,6 +1094,15 @@ impl PictureViewer {
     }
 }
 
+/// What the pointer looks like on a mark, or while it drags one.
+fn cursor_of(grip: Grip, on_all: CursorStyle) -> CursorStyle {
+    match grip {
+        Grip::All => on_all,
+        Grip::Corner { right, bottom } if right == bottom => CursorStyle::ResizeUpLeftDownRight,
+        Grip::Corner { .. } => CursorStyle::ResizeUpRightDownLeft,
+    }
+}
+
 fn bare_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .key(id)
@@ -1096,7 +1176,11 @@ impl Render for PictureViewer {
         });
         let (whole, numbers) = (self.whole.clone(), Mark::numbers(&self.marks, self.first));
         let is_held = self.press.is_some();
-        let grabs = is_held && !self.is_fitted() && !self.is_noting;
+        let held = self.press.as_ref().and_then(|press| press.held.as_ref().filter(|_| press.moved));
+        let grabs = match held {
+            Some(held) => Some(cursor_of(held.grip, CursorStyle::ClosedHand)),
+            None => (is_held && !self.is_fitted() && !self.is_noting).then_some(CursorStyle::ClosedHand),
+        };
         let shapes = if self.is_noting { self.shapes() } else { Vec::new() };
         let field = self.field_view(&shapes, cx);
         let words = self.words_view(&shapes, window, cx);
@@ -1116,6 +1200,9 @@ impl Render for PictureViewer {
                 let marks = || shapes.iter().zip(&lit).zip(numbers.iter().copied());
                 for is_lit in [false, true] {
                     marks().filter(|((_, lit), _)| **lit == is_lit).for_each(|((shape, _), number)| {
+                        if is_lit {
+                            shape.paint_corners(window);
+                        }
                         shape.paint(number, is_lit, window, cx);
                     });
                 }
@@ -1123,8 +1210,8 @@ impl Render for PictureViewer {
                 if !is_held {
                     return;
                 }
-                if grabs {
-                    window.set_window_cursor_style(CursorStyle::ClosedHand);
+                if let Some(cursor) = grabs {
+                    window.set_window_cursor_style(cursor);
                 }
                 let that = this.clone();
                 window.on_mouse_event(move |to: &MouseMoveEvent, phase, _, cx| {
@@ -1150,11 +1237,16 @@ impl Render for PictureViewer {
             .when(self.item.drawing.is_none(), |d| d.border_1().border_color(with_alpha(th.fg, 0.10)))
             .when(!self.is_fitted(), |d| d.cursor(CursorStyle::OpenHand))
             .when(self.is_noting, |d| {
-                d.cursor(if self.over.is_some() { CursorStyle::PointingHand } else { CursorStyle::Crosshair })
+                d.cursor(match self.over.map(|over| over.at) {
+                    Some(At::Mark(grip)) => cursor_of(grip, CursorStyle::PointingHand),
+                    Some(At::Around) | None => CursorStyle::Crosshair,
+                    Some(_) => CursorStyle::PointingHand,
+                })
                     .on_mouse_move(cx.listener(|this, to: &MouseMoveEvent, _, cx| this.hover_picture(to.position, cx)))
                     .on_hover(cx.listener(|this, is_over: &bool, _, cx| {
                         // It may be on its words or a number at the right by now.
-                        if !is_over && this.over.is_some_and(|over| over.at == At::Mark) {
+                        let is_here = this.over.is_some_and(|over| matches!(over.at, At::Mark(_) | At::Around));
+                        if !is_over && is_here && !this.is_dragging() {
                             this.hover(None, cx);
                         }
                     }))

@@ -66,7 +66,14 @@
 //! 3. is taken back. It said: Why here?
 //! ```
 //!
-//! After `c:` is the number of each, and how many lines it had and has, or `-`.
+//! After `c:` is the number of each, and how many lines it had and has, or `-`. One whose mark is
+//! elsewhere on the picture begins with `m`, and has only one count if it says the same as before:
+//!
+//! ```text
+//! 1. was moved, see the picture. It says: Darker.
+//! 2. was moved and now says: Here.
+//! Before: There.
+//! ```
 
 use std::fmt::Write;
 use std::ops::RangeInclusive;
@@ -175,6 +182,16 @@ pub struct Change {
     pub number: usize,
     pub was: Option<String>,
     pub now: Option<String>,
+    /// Its mark is elsewhere, or of another size. It may say what it said before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
+}
+
+impl Change {
+    /// It says the same as before.
+    pub fn is_only_moved(&self) -> bool {
+        self.moved && self.was == self.now
+    }
 }
 
 /// What a review comes to.
@@ -238,7 +255,7 @@ const REMOVED: &str = " (removed)";
 
 static RE_TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"^<karas-review id="([0-9a-z-]+)"(?: follows="([0-9a-z-]+)")? verdict="([a-z]+)" shape="([0-9cdpwx,:;-]+)" sum="([0-9a-f]{8})">\s*$"#,
+        r#"^<karas-review id="([0-9a-z-]+)"(?: follows="([0-9a-z-]+)")? verdict="([a-z]+)" shape="([0-9cdmpwx,:;-]+)" sum="([0-9a-f]{8})">\s*$"#,
     )
     .expect("valid regex")
 });
@@ -253,6 +270,8 @@ const NOW: &str = "now says: ";
 const BEFORE: &str = "Before: ";
 const TAKEN_BACK: &str = "is taken back. It said: ";
 const NEW: &str = "is new: ";
+const MOVED: &str = "was moved, see the picture. It says: ";
+const MOVED_NOW: &str = "was moved and now says: ";
 
 /// What omp leaves in the text for a picture that was pasted before it.
 static RE_PASTED: LazyLock<Regex> =
@@ -402,16 +421,24 @@ impl Review {
             let sent = if sent.is_empty() { NONE_LEFT } else { sent };
             let _ = write!(body, "\n\nPicture {}: {name}\n{PICTURE_SENT}{sent}", at + 1);
             let mut lines = Vec::new();
-            for Change { number, was, now } in changes {
-                let [was, now] = [was, now].map(|words| words.as_deref().map(str::trim));
+            for change in changes {
+                let Change { number, moved, .. } = change;
+                let [was, now] = [&change.was, &change.now].map(|words| words.as_deref().map(str::trim));
                 let said = |words: &str| if words.is_empty() { NO_WORDS } else { words }.to_string();
+                let count = |words: Option<&str>| words.map_or("-".into(), |words| line_count(words).to_string());
+                if change.is_only_moved() {
+                    let _ = write!(body, "\n{number}. {MOVED}{}", now.map(said).unwrap_or_default());
+                    lines.push(format!("m{number}x{}", count(now)));
+                    continue;
+                }
+                let now_says = if *moved { MOVED_NOW } else { NOW };
                 let _ = match (was.map(said), now.map(said)) {
-                    (Some(was), Some(now)) => write!(body, "\n{number}. {NOW}{now}\n{BEFORE}{was}"),
+                    (Some(was), Some(now)) => write!(body, "\n{number}. {now_says}{now}\n{BEFORE}{was}"),
                     (Some(was), None) => write!(body, "\n{number}. {TAKEN_BACK}{was}"),
                     (None, now) => write!(body, "\n{number}. {NEW}{}", now.unwrap_or_default()),
                 };
-                let count = |words: Option<&str>| words.map_or("-".into(), |words| line_count(words).to_string());
-                lines.push(format!("{number}x{}x{}", count(was), count(now)));
+                let sign = if *moved { "m" } else { "" };
+                lines.push(format!("{sign}{number}x{}x{}", count(was), count(now)));
             }
             if self.follows.is_some() {
                 let _ = write!(shape, ";c:{}", lines.join(","));
@@ -572,35 +599,44 @@ fn is_file(line: &str) -> bool {
 impl Change {
     /// `shape` is what the tag has of it.
     fn parse<'a>(shape: &str, next: &mut impl FnMut() -> Option<&'a str>) -> Option<Self> {
-        let mut parts = shape.split('x');
+        let moved = shape.starts_with('m');
+        let mut parts = shape.strip_prefix('m').unwrap_or(shape).split('x');
         let number = parts.next()?.parse().ok()?;
+        let is_same = moved && parts.clone().count() == 1;
         let mut count = || match parts.next()? {
             "-" => Some(None),
             count => count.parse::<usize>().ok().map(Some),
         };
-        let (was, now) = (count()?, count()?);
+        let was = count()?;
+        let now = if is_same { was } else { count()? };
         let mut words = |count: usize, before: &str| {
             let words = take_lines(count.max(1), next)?.join("\n");
             let words = words.strip_prefix(before)?;
             Some(if count == 0 { String::new() } else { words.to_string() })
         };
         let (was, now) = match (was, now) {
+            (was, _) if is_same => {
+                let says = words(was?, &format!("{number}. {MOVED}"))?;
+                (Some(says.clone()), Some(says))
+            }
             (Some(was), Some(now)) => {
-                let now = words(now, &format!("{number}. {NOW}"))?;
+                let now_says = if moved { MOVED_NOW } else { NOW };
+                let now = words(now, &format!("{number}. {now_says}"))?;
                 (Some(words(was, BEFORE)?), Some(now))
             }
             (Some(was), None) => (Some(words(was, &format!("{number}. {TAKEN_BACK}"))?), None),
             (None, now) => (None, Some(words(now?, &format!("{number}. {NEW}"))?)),
         };
-        Some(Self { number, was, now })
+        Some(Self { number, was, now, moved })
     }
 }
 
-/// `1 changed · 1 taken back`
+/// `1 changed · 1 moved · 1 taken back`
 pub fn count_changes<'a>(changes: impl Iterator<Item = &'a Change>, lang: Lang) -> String {
-    let (mut changed, mut back, mut new) = (0, 0, 0);
+    let (mut changed, mut moved, mut back, mut new) = (0, 0, 0, 0);
     for change in changes {
         match (&change.was, &change.now) {
+            _ if change.is_only_moved() => moved += 1,
             (Some(_), Some(_)) => changed += 1,
             (Some(_), None) => back += 1,
             _ => new += 1,
@@ -610,7 +646,12 @@ pub fn count_changes<'a>(changes: impl Iterator<Item = &'a Change>, lang: Lang) 
         Lang::Zh => format!("{zh} {n} 条"),
         Lang::En => format!("{n} {en}"),
     };
-    let all = [(changed, "changed", "修改"), (back, "taken back", "撤回"), (new, "new", "新增")];
+    let all = [
+        (changed, "changed", "修改"),
+        (moved, "moved", "移动"),
+        (back, "taken back", "撤回"),
+        (new, "new", "新增"),
+    ];
     let all = all.into_iter().filter(|(n, ..)| *n > 0).map(|(n, en, zh)| count(n, en, zh));
     all.collect::<Vec<_>>().join(" · ")
 }
@@ -1020,6 +1061,7 @@ mod tests {
             number,
             was: was.map(str::to_string),
             now: now.map(str::to_string),
+            moved: false,
         };
         let mut notes = notes();
         notes.follows = Some("0f".into());
@@ -1038,8 +1080,27 @@ mod tests {
              4. is new: Before: x\n5. now says: (see the picture)\nBefore: a\nb"
         );
         let message = notes.message();
-        assert_eq!(Review::read(&message), Some(notes));
+        assert_eq!(Review::read(&message), Some(notes.clone()));
         assert_eq!(Review::read(&message.replacen("follows=\"0f\"", "follows=\"1f\"", 1)), None);
+
+        let moved = |change: Change| Change { moved: true, ..change };
+        notes.pictures[0].changes = vec![
+            moved(change(1, Some("Too pale.\n\nRed?"), Some("Too pale.\n\nRed?"))),
+            moved(change(2, Some(""), Some(""))),
+            moved(change(3, Some("There"), Some("Here"))),
+            moved(change(6, Some("There"), Some(""))),
+        ];
+        let plain = notes.plain();
+        assert!(plain.starts_with("Changes to my notes: 3 changed, 2 moved, 1 new. "), "{plain}");
+        let said = "\n1. was moved, see the picture. It says: Too pale.\n\nRed?\n2. was moved, see the \
+                    picture. It says: (see the picture)\n3. was moved and now says: Here\nBefore: There\n6. ";
+        assert!(plain.contains(said), "{plain}");
+        let message = notes.message();
+        assert_eq!(Review::read(&message), Some(notes));
+        for (what, with) in [("m1x3", "1x3"), ("m1x3", "m1x3x3"), ("m3x1x1", "3x1x1"), ("m2x0", "m2x-")] {
+            assert!(message.contains(what), "{what}");
+            assert_eq!(Review::read(&message.replacen(what, with, 1)), None, "{what} as {with}");
+        }
     }
 
     #[test]

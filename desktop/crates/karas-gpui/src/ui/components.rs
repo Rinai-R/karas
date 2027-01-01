@@ -474,6 +474,12 @@ impl KarasTextInput {
         cx.notify();
     }
 
+    /// What was typed until now is undone by whoever it belongs to.
+    pub fn forget_undo(&mut self) {
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+    }
+
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.content.clear();
         self.selected_range = 0..0;

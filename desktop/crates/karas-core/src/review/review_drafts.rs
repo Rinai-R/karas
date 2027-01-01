@@ -335,17 +335,26 @@ impl Base {
     }
 }
 
+impl NoteMark {
+    /// It marks the same, but for the rounding each time it is opened.
+    fn is_where(&self, other: &Self) -> bool {
+        let near = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5;
+        self.line.len() == other.line.len() && self.line.iter().zip(&other.line).all(near)
+    }
+}
+
 fn changes(was: &[NoteMark], now: &[NoteMark]) -> Vec<Change> {
-    let words = |marks: &[NoteMark], number: usize| {
-        marks.iter().find(|mark| mark.number == Some(number)).map(|mark| mark.text.trim().to_string())
-    };
+    let words = |mark: Option<&NoteMark>| mark.map(|mark| mark.text.trim().to_string());
     let mut numbers: Vec<usize> = was.iter().chain(now).filter_map(|mark| mark.number).collect();
     numbers.sort_unstable();
     numbers.dedup();
     let changes = numbers.into_iter().map(|number| {
-        Change { number, was: words(was, number), now: words(now, number) }
+        let of = |marks: &'_ [NoteMark]| marks.iter().position(|mark| mark.number == Some(number));
+        let (was, now) = (of(was).map(|at| &was[at]), of(now).map(|at| &now[at]));
+        let moved = was.zip(now).is_some_and(|(was, now)| !was.is_where(now));
+        Change { number, was: words(was), now: words(now), moved }
     });
-    changes.filter(|change| change.was != change.now).collect()
+    changes.filter(|change| change.moved || change.was != change.now).collect()
 }
 
 /// The numbers of marks, of which some have theirs already. `first` is the highest one before.
@@ -601,6 +610,20 @@ mod tests {
         let mut now = Base::of(&sent).pictures;
         now[0].marks.push(mark("last"));
         assert_eq!(Base::of(&sent).changed(&now)[0].1[0].number, 5);
+    }
+
+    #[test]
+    fn a_mark_that_was_moved_is_a_change_and_rounding_is_none() {
+        let mark = |x: f32| NoteMark { line: vec![[x, 0.5], [x + 0.1, 0.7]], text: "Here".into(), number: Some(1) };
+        // As the viewer has it in between.
+        let rounded = [1799.0_f32, 1213.0, 7.0].map(|wide| (0.123_456_7 * wide) / wide);
+        for x in rounded {
+            assert!(changes(&[mark(0.123_456_7)], &[mark(x)]).is_empty(), "{x}");
+        }
+        let moved = changes(&[mark(0.2)], &[mark(0.201)]);
+        assert!(moved.len() == 1 && moved[0].is_only_moved(), "{moved:?}");
+        let cut = NoteMark { line: vec![[0.2, 0.5]], ..mark(0.2) };
+        assert!(changes(&[mark(0.2)], &[cut])[0].moved);
     }
 
     #[test]

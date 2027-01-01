@@ -610,6 +610,41 @@ fn notes_that_were_sent_are_changed_with_another_message() {
 }
 
 #[test]
+fn a_mark_that_was_sent_is_moved_with_another_message() {
+    e2e(two_pictures, |t| {
+        note(t, 0, &[(0.3, 0.4, "Too pale"), (0.7, 0.6, "Why here?")]);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the message", |t| cards(t).len() == 1 && t.app(|app, _| app.reviews.history.len()) == 1);
+        t.core.reply("t1", "On it.");
+        t.until_text("On it.");
+        t.run(600);
+        change(t, 0);
+        t.bounds("viewer-picture");
+        t.run(500);
+        let place = t.bounds("viewer-picture");
+        let number = place.origin + point(place.size.width * 0.3, place.size.height * 0.4 - px(23.0));
+        t.drag(number, number + point(place.size.width * 0.2, px(0.0)));
+        done(t);
+        assert!(t.text().contains("1 moved. Only that is sent."), "{}", t.text());
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the change", |t| cards(t).len() == 2 && t.all("notes-card-").len() == 2);
+        let said = sent(t).remove(1);
+        assert!(said.contains("\n1. was moved, see the picture. It says: Too pale\n</karas-review>"), "{said}");
+        // It is drawn where it is now.
+        let (review, images) = cards(t).remove(1);
+        assert_eq!(images, 1);
+        let drawn = image::open(&review.pictures[0].sent).unwrap().to_rgb8();
+        let is_marked = |x: u32| drawn.enumerate_pixels().any(|(at, _, p)| at.abs_diff(x) < 8 && p.0 == [0x3e, 0x7b, 0xfa]);
+        assert_eq!([270, 450, 630].map(is_marked), [false, true, true]);
+        t.run(900);
+        t.shot("moved");
+        assert_eq!(t.text().matches("Moved").count(), 2, "{}", t.text());
+    });
+}
+
+#[test]
 fn notes_are_not_changed_again_while_a_change_is_on_its_way() {
     e2e(two_pictures, |t| {
         let history = |t: &mut E2e| t.app(|app, _| app.reviews.history.len());

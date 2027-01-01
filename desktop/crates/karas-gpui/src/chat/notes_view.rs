@@ -293,6 +293,7 @@ struct Said {
     colour: u32,
     words: Option<String>,
     was: Option<String>,
+    moved: bool,
     /// What became of it later.
     state: Option<&'static str>,
 }
@@ -389,7 +390,7 @@ impl NotesCard<'_> {
         // One more line would take as much room as saying so.
         let shown = if is_open || all.len() <= SHOWN + 1 { all.len() } else { SHOWN };
         let rest = all.len() - shown;
-        let lines = all.into_iter().take(shown).map(|Said { number, colour, words, was, state }| {
+        let lines = all.into_iter().take(shown).map(|Said { number, colour, words, was, moved, state }| {
             let line = small * 1.45;
             let text = |words: String, part: &str| {
                 if words.is_empty() {
@@ -407,7 +408,9 @@ impl NotesCard<'_> {
                 was.text_size(px(small - 0.5))
             });
             let words = div().children(words).children(was);
-            let tag = state.map(|label| {
+            let is_past = state.is_some();
+            let moved = moved.then(|| tr(self.lang, "Moved", "已移动"));
+            let tag = state.or(moved).map(|label| {
                 div()
                     .flex_shrink_0()
                     .px(px(6.0))
@@ -424,7 +427,7 @@ impl NotesCard<'_> {
                 .flex()
                 .items_start()
                 .gap(px(8.0))
-                .when(tag.is_some(), |d| d.opacity(0.62))
+                .when(is_past, |d| d.opacity(0.62))
                 .child(div().pt(px((line - 16.0) / 2.0)).child(disc(number, colour, 16.0)))
                 .child(words.flex_1().min_w_0().text_size(px(small)).line_height(px(line)))
                 .children(tag)
@@ -525,21 +528,26 @@ impl NotesCard<'_> {
             _ => PICKED,
         };
         let notes = (first + 1..).zip(&picture.notes).map(|(number, words)| {
-            let state = self.changed.and_then(|changed| changed.get(&number)).map(|change| match change.now {
+            let state = self.changed.and_then(|changed| changed.get(&number)).map(|change| match &change.now {
+                Some(now) if now == words => tr(self.lang, "Moved", "已移动"),
                 Some(_) => tr(self.lang, "Changed", "已修改"),
                 None => tr(self.lang, "Taken back", "已撤回"),
             });
-            Said { number, colour: colour(number), words: Some(words.clone()), was: None, state }
+            Said { number, colour: colour(number), words: Some(words.clone()), was: None, moved: false, state }
         });
-        let changes = picture.changes.iter().map(|Change { number, was, now }| {
+        let changes = picture.changes.iter().map(|change| {
+            let Change { number, was, now, moved } = change;
             // A later message may have changed it once more.
-            let is_last = self.changed.and_then(|changed| changed.get(number)).is_none_or(|last| last.now == *now);
+            let later = self.changed.and_then(|changed| changed.get(number)).filter(|last| *last != change);
             let state = match now {
-                Some(_) if is_last => None,
-                Some(_) => Some(tr(self.lang, "Changed", "已修改")),
+                Some(_) => later.map(|last| match last.now == *now {
+                    true => tr(self.lang, "Moved", "已移动"),
+                    false => tr(self.lang, "Changed", "已修改"),
+                }),
                 None => Some(tr(self.lang, "Taken back", "已撤回")),
             };
-            Said { number: *number, colour: colour(*number), words: now.clone(), was: was.clone(), state }
+            let was = was.clone().filter(|_| !change.is_only_moved());
+            Said { number: *number, colour: colour(*number), words: now.clone(), was, moved: *moved, state }
         });
         notes.chain(changes).collect()
     }

@@ -149,7 +149,11 @@ pub fn told(review: &Review, pictures: &[Value]) -> Value {
             json!({ "number": number, "text": text, "was": null, "drawn": picture.is_drawn(number - first) })
         });
         let changes = picture.changes.iter();
-        let changes = changes.map(|Change { number, was, now }| json!({ "number": number, "text": now, "was": was, "drawn": false }));
+        let changes = changes.map(|change| {
+            let Change { number, was, now, .. } = change;
+            let was = was.as_ref().filter(|_| !change.is_only_moved());
+            json!({ "number": number, "text": now, "was": was, "drawn": false })
+        });
         let lines: Vec<_> = notes.chain(changes).collect();
         *last += picture.notes.len();
         Some(json!({

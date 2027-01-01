@@ -33,13 +33,16 @@ impl EventEmitter<Unfolded> for PictureViewer {}
 /// The mark that the pointer is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Over {
-    mark: usize,
+    pub mark: usize,
     pub at: At,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum At {
-    Mark,
+    /// On what it is held by.
+    Mark(Grip),
+    /// Between its line and its corners, which would be gone before one gets there.
+    Around,
     Words,
     /// On its number at the right, this far down in the window.
     Row(f32),
@@ -259,8 +262,30 @@ impl PictureViewer {
     }
 
     pub(super) fn hover_picture(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let mark = self.mark_at(at).filter(|_| self.is_noting && self.press.is_none());
-        self.hover(mark.map(|mark| Over { mark, at: At::Mark }), cx);
+        if self.is_dragging() {
+            return;
+        }
+        if !self.is_noting || self.press.is_some() {
+            return self.hover(None, cx);
+        }
+        let shapes = self.shapes();
+        let held = self.held_at(&shapes, at).map(|(mark, grip)| Over { mark, at: At::Mark(grip) });
+        let over = held.or_else(|| {
+            let over = self.over.filter(|over| matches!(over.at, At::Mark(_) | At::Around))?;
+            let is_around = shapes.get(over.mark)?.is_around(at.map(f32::from));
+            is_around.then_some(Over { at: At::Around, ..over })
+        });
+        self.hover(over, cx);
+    }
+
+    /// The mark that is there, and what it is held by. Only one that stands out shows its corners.
+    pub(super) fn held_at(&self, shapes: &[Shape], at: Point<Pixels>) -> Option<(usize, Grip)> {
+        let at = at.map(f32::from);
+        let corner = || (0..shapes.len()).rev().find_map(|mark| {
+            let corner = shapes[mark].corner_at(at).filter(|_| self.is_lit(mark))?;
+            Some((mark, corner))
+        });
+        corner().or_else(|| Some((shapes.iter().rposition(|shape| shape.is_at(at))?, Grip::All)))
     }
 
     /// The mark that is written about or that the pointer is on stands out.
@@ -321,7 +346,16 @@ impl PictureViewer {
     }
 
     fn hint(&self) -> &'static str {
-        tr(self.lang, "Click or draw. Two fingers scroll.", "点选或直接画，双指滚动。")
+        let lang = self.lang;
+        let is_written = |mark| self.field.as_ref().is_some_and(|field| field.mark == mark);
+        match self.over.map(|over| over.at) {
+            Some(At::Mark(Grip::Corner { .. })) => tr(lang, "Drag to change its size.", "拖动可改大小。"),
+            Some(At::Mark(Grip::All)) if self.over.is_some_and(|over| is_written(over.mark)) => {
+                tr(lang, "Drag to move it.", "拖动可移走。")
+            }
+            Some(At::Mark(Grip::All)) => tr(lang, "Click to write, drag to move it.", "点一下写字，拖动可移走。"),
+            _ => tr(lang, "Click or draw. Two fingers scroll.", "点选或直接画，双指滚动。"),
+        }
     }
 
     fn is_ready(&self) -> bool {

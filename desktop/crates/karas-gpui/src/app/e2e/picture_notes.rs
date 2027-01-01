@@ -551,6 +551,145 @@ fn notes_go_to_the_session_the_picture_is_from() {
     });
 }
 
+/// Where each mark is in the window.
+fn lines(t: &mut E2e) -> Vec<Vec<Point<f32>>> {
+    let place = t.bounds("viewer-picture").map(f32::from);
+    let at = |&[x, y]: &[f32; 2]| place.origin + point(x * place.size.width, y * place.size.height);
+    t.app(|app, _| {
+        let marks = app.notes.here.iter().flat_map(|picture| &picture.marks);
+        marks.map(|mark| mark.line.iter().map(at).collect()).collect()
+    })
+}
+
+/// The left, top, right and bottom of a mark.
+#[track_caller]
+fn assert_around(t: &mut E2e, mark: usize, wanted: [f32; 4]) {
+    let line = lines(t).remove(mark);
+    let of = |along: fn(&Point<f32>) -> f32, pick: fn(f32, f32) -> f32| line.iter().map(along).reduce(pick).unwrap();
+    let is = [of(|at| at.x, f32::min), of(|at| at.y, f32::min), of(|at| at.x, f32::max), of(|at| at.y, f32::max)];
+    assert!(is.iter().zip(wanted).all(|(is, wanted)| (is - wanted).abs() < 1.5), "{is:?} and not {wanted:?}");
+}
+
+#[test]
+fn a_mark_is_dragged_and_a_click_on_it_still_writes() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        let at = point(px(500.0), px(330.0));
+        t.click_at(at);
+        note(t, "Too dark");
+        let number = |at: Point<Pixels>| at - point(px(0.0), px(23.0));
+        let to = at + point(px(140.0), px(100.0));
+        let wanted = part(t, to + point(px(0.0), px(6.0)));
+        t.drag(number(at), number(to));
+        assert!(!t.sees("viewer-note") && lines(t).len() == 1, "it drew something or asks for words");
+        assert_around(t, 0, [640.0, 430.0, 640.0, 430.0]);
+        t.move_to(point(px(900.0), px(800.0)), None);
+        assert_points_at(t, wanted);
+        words_near(t, 0, to);
+        t.keys("cmd-z");
+        assert_around(t, 0, [500.0, 330.0, 500.0, 330.0]);
+        t.keys("shift-cmd-z");
+        assert_around(t, 0, [640.0, 430.0, 640.0, 430.0]);
+
+        // A hand that isn't quite still clicks.
+        t.drag(number(to), number(to) + point(px(2.0), px(1.0)));
+        t.bounds("viewer-note");
+        t.type_text("!");
+        t.keys("enter");
+        assert_around(t, 0, [640.0, 430.0, 640.0, 430.0]);
+        assert_eq!(kept(t), ["Too dark!"]);
+
+        // It never leaves the picture, and the pointer may.
+        let place = t.bounds("viewer-picture").map(f32::from);
+        t.drag(number(to), point(px(5.0), px(899.0)));
+        assert_around(t, 0, [place.left(), place.bottom(), place.left(), place.bottom()]);
+        t.click("viewer-undo");
+
+        // Given up half way, it is where it was, and one still takes notes.
+        t.move_to(number(to), None);
+        t.press(MouseButton::Left, 1);
+        t.move_to(at, Some(MouseButton::Left));
+        t.keys("escape");
+        t.release(MouseButton::Left, 1);
+        assert!(t.sees("viewer-undo") && !t.sees("viewer-note"));
+        assert_around(t, 0, [640.0, 430.0, 640.0, 430.0]);
+        // Let go where the window doesn't hear of it, it stays.
+        t.move_to(number(to), None);
+        t.press(MouseButton::Left, 1);
+        t.move_to(number(at), Some(MouseButton::Left));
+        t.move_to(point(px(900.0), px(800.0)), None);
+        assert_around(t, 0, [500.0, 330.0, 500.0, 330.0]);
+        t.keys("cmd-z");
+        assert_around(t, 0, [640.0, 430.0, 640.0, 430.0]);
+
+        // Closer, it goes as far as the pointer there too.
+        for _ in 0..4 {
+            pinch(t, point(px(640.0), px(430.0)), 0.12);
+        }
+        t.run(400);
+        t.drag(number(to), number(to) + point(px(50.0), px(-40.0)));
+        assert_around(t, 0, [690.0, 390.0, 690.0, 390.0]);
+    });
+}
+
+#[test]
+fn what_was_drawn_is_moved_by_its_line_and_resized_by_its_corners() {
+    e2e(a_photo, |t| {
+        open(t);
+        t.click("viewer-notes");
+        t.drag(point(px(700.0), px(500.0)), point(px(900.0), px(640.0)));
+        t.type_text("abc");
+        // While it is written it goes on being written.
+        t.drag(point(px(800.0), px(570.0)), point(px(760.0), px(550.0)));
+        assert_around(t, 0, [660.0, 480.0, 860.0, 620.0]);
+        t.type_text("d");
+        assert_eq!(kept(t), ["abcd"]);
+        // Undone in the order it was done.
+        t.keys("cmd-z");
+        assert_eq!(kept(t), ["abc"]);
+        assert_around(t, 0, [660.0, 480.0, 860.0, 620.0]);
+        t.keys("cmd-z");
+        assert_eq!(kept(t), ["abc"]);
+        assert_around(t, 0, [700.0, 500.0, 900.0, 640.0]);
+
+        // The corners are there once the pointer is on the line, and on the way to them.
+        let away = point(px(1000.0), px(800.0));
+        t.move_to(away, None);
+        let corner = Bounds::centered_at(point(px(900.0), px(500.0)), size(px(12.0), px(12.0)));
+        let plain = t.picture_of(corner);
+        t.move_to(point(px(800.0), px(570.0)), None);
+        assert!(difference(&t.picture_of(corner), &plain) > 60);
+        t.move_to(point(px(850.0), px(535.0)), None);
+        t.shot("corners");
+        t.move_to(point(px(900.0), px(500.0)), None);
+        t.press(MouseButton::Left, 1);
+        t.move_to(point(px(1000.0), px(450.0)), Some(MouseButton::Left));
+        t.release(MouseButton::Left, 1);
+        assert!(!t.sees("viewer-note") && lines(t).len() == 1);
+        assert_around(t, 0, [700.0, 450.0, 1000.0, 640.0]);
+        // Right after it once more. It gets small, and doesn't turn over.
+        t.drag(point(px(1000.0), px(450.0)), point(px(400.0), px(800.0)));
+        assert_around(t, 0, [700.0, 624.0, 716.0, 640.0]);
+        t.keys("cmd-z cmd-z");
+        assert_around(t, 0, [700.0, 500.0, 900.0, 640.0]);
+
+        // Without the pointer on the mark there is no corner, and one draws there.
+        t.move_to(away, None);
+        t.drag(point(px(700.0), px(640.0)), point(px(640.0), px(700.0)));
+        assert!(t.sees("viewer-note") && lines(t).len() == 2);
+        t.keys("cmd-z");
+        assert_eq!(lines(t).len(), 1);
+
+        // A straight line gets longer, and stays one.
+        t.drag(point(px(200.0), px(300.0)), point(px(400.0), px(300.0)));
+        t.keys("enter");
+        t.move_to(point(px(300.0), px(300.0)), None);
+        t.drag(point(px(400.0), px(300.0)), point(px(500.0), px(380.0)));
+        assert_around(t, 1, [200.0, 300.0, 500.0, 300.0]);
+    });
+}
+
 /// As `E2e::input`, but nothing that was begun in the background gets on.
 fn while_it_draws(t: &mut E2e, event: PlatformInput) {
     t.window(|window, cx| {
