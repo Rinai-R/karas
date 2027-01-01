@@ -8,12 +8,12 @@ use karas_core::system::i18n::tr;
 
 use super::workspaces::WorkspaceTab;
 use super::{ActiveModal, KarasApp};
-use crate::components::{InputEvent, KarasTextInput, context_menu, menu_row, status_dot, svg_icon};
-use crate::mark::Key;
-use crate::motion::{come_and_go, render_overlay_scrollbar};
-use crate::status::{Status, status_mark, terracotta};
-use crate::theme::with_alpha;
-use crate::workspace_bar::{BarPlaces, Opener};
+use crate::sidebar::workspace_bar::{BarPlaces, Opener};
+use crate::ui::components::{InputEvent, KarasTextInput, context_menu, menu_row, status_dot, svg_icon};
+use crate::ui::mark::Key;
+use crate::ui::motion::{come_and_go, render_overlay_scrollbar};
+use crate::ui::status::{Status, status_mark, terracotta};
+use crate::ui::theme::with_alpha;
 
 /// With as many there is a field to search them.
 const SEARCHED_FROM: usize = 6;

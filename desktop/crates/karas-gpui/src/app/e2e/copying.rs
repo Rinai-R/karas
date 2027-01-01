@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::topics::{member_says, one_session, start_topic};
 use super::*;
-use crate::copy_button::{Copied, IS_STUCK};
+use crate::ui::copy_button::{Copied, IS_STUCK};
 
 const SHELL: &str = "pnpm bake --loaves 12";
 const FORMULA: &str = "e^{i\\pi} + 1 = 0";

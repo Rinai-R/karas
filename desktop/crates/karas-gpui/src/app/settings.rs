@@ -13,14 +13,14 @@ use karas_core::system::config::{
 use karas_core::system::i18n::{resolve_lang, tr};
 
 use super::{ActiveModal, KarasApp, defer_app, defer_win};
-use crate::background::{Background, Drag, Laid, Place, Source};
+use crate::chat::side_chat::side_font;
 use crate::command::menu_bar;
-use crate::mark::Key;
-use crate::motion::{REVEAL_CLOSE, come_and_go};
-use crate::settings_modal::SettingsPage;
-use crate::side_chat::side_font;
-use crate::theme::KarasTheme;
-use crate::trigger_icon;
+use crate::settings::settings_modal::SettingsPage;
+use crate::ui::background::{Background, Drag, Laid, Place, Source};
+use crate::ui::mark::Key;
+use crate::ui::motion::{REVEAL_CLOSE, come_and_go};
+use crate::ui::theme::KarasTheme;
+use crate::ui::trigger_icon;
 
 impl KarasApp {
     pub(super) fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
@@ -379,7 +379,7 @@ impl KarasApp {
                 .rounded(gpui::px(11.0))
                 .bg(th.popover)
                 .border_1()
-                .border_color(crate::theme::with_alpha(th.danger, 0.65))
+                .border_color(crate::ui::theme::with_alpha(th.danger, 0.65))
                 .shadow_lg()
                 .flex()
                 .flex_col()
@@ -389,7 +389,7 @@ impl KarasApp {
                         .flex()
                         .items_center()
                         .gap(gpui::px(7.0))
-                        .child(crate::components::svg_icon(
+                        .child(crate::ui::components::svg_icon(
                             "icons/shield-alert.svg",
                             14.5,
                             th.danger,
@@ -411,7 +411,7 @@ impl KarasApp {
                         .px(gpui::px(8.0))
                         .py(gpui::px(5.0))
                         .rounded(gpui::px(6.0))
-                        .bg(crate::theme::with_alpha(th.danger, 0.10))
+                        .bg(crate::ui::theme::with_alpha(th.danger, 0.10))
                         .font_family(th.fonts.mono)
                         .text_size(gpui::px(11.0))
                         .text_color(th.fg)

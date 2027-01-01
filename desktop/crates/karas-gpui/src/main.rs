@@ -1,53 +1,14 @@
 mod app;
-mod assets;
-mod backdrop;
-mod background;
-mod browser;
-mod chat_selection;
-mod chat_view;
-mod coloring;
-mod column;
+mod chat;
 mod command;
-mod components;
-mod composer_extras;
-mod copy_button;
-mod dialog;
-mod dictation;
-mod fade;
-mod files_panel;
-mod glide;
-mod image_cache;
-mod macos_chrome;
-mod mark;
-mod markdown;
-mod mascot;
-mod mermaid;
-mod motion;
-mod notes_view;
-mod notice_bar;
-mod opening;
-mod openui_view;
-mod phones_page;
-mod picture_viewer;
-mod reply;
-mod review_view;
-mod rich_media;
-mod selection_bar;
-mod settings_modal;
-mod side_chat;
+mod content;
+mod inspector;
+mod picture;
+mod platform;
+mod settings;
 mod sidebar;
-mod status;
-mod sketches;
-mod step_text;
-mod steps;
-mod terminal_links;
-mod terminal_view;
-mod theme;
-mod topic_view;
-mod trigger_card;
-mod trigger_icon;
-mod trigger_list;
-mod workspace_bar;
+mod terminal;
+mod ui;
 
 use futures::StreamExt;
 use gpui::{
@@ -57,12 +18,12 @@ use gpui::{
 use gpui_platform::application;
 
 use crate::app::{KarasApp, Quit};
-use crate::assets::{KarasAssets, bundled_fonts};
 use crate::command::Command;
-use crate::components::register_input_keybindings;
-use crate::macos_chrome::{
+use crate::platform::macos_chrome::{
     ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
 };
+use crate::ui::assets::{KarasAssets, bundled_fonts};
+use crate::ui::components::register_input_keybindings;
 
 const HELP: &str = "\
 Karas shows and starts sessions of coding agents. Without a command it opens its window.

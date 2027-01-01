@@ -8,7 +8,7 @@ use serde_json::json;
 use super::diff::{a_change, comment, open_panel, submit, turn};
 use super::viewer::scroll;
 use super::*;
-use crate::composer_extras::ComposerDraft;
+use crate::chat::composer_extras::ComposerDraft;
 
 /// Two pictures: one that has its notes beside it, and one that has them below.
 fn two_pictures(core: &FakeCore) {
@@ -650,7 +650,7 @@ fn notes_are_not_changed_again_while_a_change_is_on_its_way() {
             }
             assert_eq!(app.reviews.history.len(), 1);
             let first = app.reviews.history[0].review.id.clone();
-            app.act_on_notes(crate::notes_view::NotesAct::Change(first), cx);
+            app.act_on_notes(crate::chat::notes_view::NotesAct::Change(first), cx);
             assert!(app.notes.here.is_empty(), "it would start from before the change");
         });
 

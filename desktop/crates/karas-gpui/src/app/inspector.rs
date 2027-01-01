@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 use gpui::{Context, Focusable, Window, prelude::*};
 
 use super::KarasApp;
-use crate::browser::BrowserPane;
-use crate::chat_selection::clear_change_selection;
-use crate::chat_view::resolve_open;
-use crate::files_panel::{
+use crate::chat::chat_view::resolve_open;
+use crate::content::chat_selection::clear_change_selection;
+use crate::inspector::browser::BrowserPane;
+use crate::inspector::files_panel::{
     InspectorRequest, InspectorTab, PickedLines, change_key, code_key, load_diff,
     load_inspector_snapshot, same_lines, touched_files,
 };

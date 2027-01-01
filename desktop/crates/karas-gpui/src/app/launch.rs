@@ -8,8 +8,8 @@ use karas_core::system::i18n::{Trouble, tr};
 use super::telling::About;
 use super::topics::bot_key;
 use super::{ActiveModal, KarasApp};
-use crate::composer_extras::ComposerDraft;
-use crate::settings_modal::launchable_agents;
+use crate::chat::composer_extras::ComposerDraft;
+use crate::settings::settings_modal::launchable_agents;
 
 pub(super) const OFFLINE: Trouble = Trouble("herdr is offline", "herdr 未连接");
 const NOT_STARTED: Trouble = Trouble("The session didn't start", "会话没有启动");

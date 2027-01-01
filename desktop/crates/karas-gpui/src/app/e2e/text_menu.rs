@@ -6,10 +6,10 @@ use super::telling::notices;
 use super::terminal::{cell, print, show_terminal, with_screen};
 use super::topics::{member_says, one_session, start_topic};
 use super::*;
-use crate::chat_selection::selected_text;
-use crate::components::{InputCopy, KarasTextInput};
-use crate::copy_button::IS_STUCK;
-use crate::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
+use crate::content::chat_selection::selected_text;
+use crate::platform::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
+use crate::ui::components::{InputCopy, KarasTextInput};
+use crate::ui::copy_button::IS_STUCK;
 
 const MENU: &str = "text-menu";
 const COPY: &str = "text-menu-copy";
@@ -181,7 +181,7 @@ fn a_right_click_copies_in_the_side_chat_the_changes_and_a_review() {
         t.bounds("review-page-title");
         t.run(600);
         let panel = t.app(|app, _| app.reviews.scroll.bounds());
-        let runs = crate::chat_selection::painted();
+        let runs = crate::content::chat_selection::painted();
         let inside = |at: &Bounds<Pixels>| at.left() >= panel.left() && at.top() >= panel.top();
         let (_, at) = runs
             .into_iter()

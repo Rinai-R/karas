@@ -2,7 +2,7 @@
 
 use super::viewer::{a_photo, assert_part, drawing, open, part, pinch, scroll};
 use super::*;
-use crate::picture_viewer::noting::shortened;
+use crate::picture::noting::shortened;
 
 const PICKED: [u8; 3] = [0x3e, 0x7b, 0xfa];
 const DRAWN: [u8; 3] = [0xe5, 0x48, 0x4d];

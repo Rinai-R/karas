@@ -6,9 +6,9 @@ use karas_core::system::config::{TriggerConfig, load_state, save_state};
 use karas_core::system::i18n::{Lang, tr};
 
 use super::{KarasApp, app_callbacks};
-use crate::settings_modal::SettingsPage;
-use crate::topic_view::clock;
-use crate::trigger_list::{Row, render_triggers};
+use crate::settings::settings_modal::SettingsPage;
+use crate::settings::trigger_list::{Row, render_triggers};
+use crate::sidebar::topic_view::clock;
 
 const TOLD_FILE: &str = "schedules-told.json";
 

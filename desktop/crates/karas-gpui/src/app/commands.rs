@@ -9,12 +9,12 @@ use karas_core::system::logging::log_path;
 
 use super::notices::come_forward;
 use super::{ActiveModal, KarasApp};
-use crate::chat_selection::{clear_selection, copy_selection, selected_text};
-use crate::chat_view::ActiveSurface;
+use crate::chat::chat_view::ActiveSurface;
 use crate::command::{COMMANDS, Command};
-use crate::files_panel::InspectorTab;
-use crate::opening::{self, Kind};
-use crate::settings_modal::{
+use crate::content::chat_selection::{clear_selection, copy_selection, selected_text};
+use crate::inspector::files_panel::InspectorTab;
+use crate::platform::opening::{self, Kind};
+use crate::settings::settings_modal::{
     PaletteAction, PaletteItem, SettingsPage, filter_palette_items, palette_row,
 };
 use crate::sidebar::{ordered_quick_jump_panes, pane_needs_attention};

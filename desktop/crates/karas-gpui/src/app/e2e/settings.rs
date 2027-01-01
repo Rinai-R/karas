@@ -67,7 +67,7 @@ fn enter_in_the_command_palette_does_what_a_click_does() {
         t.type_text("done");
         let (find, composer) = t.app(|app, cx| {
             let text = |i: &gpui::Entity<_>| -> String {
-                let input: &crate::components::KarasTextInput = i.read(cx);
+                let input: &crate::ui::components::KarasTextInput = i.read(cx);
                 input.text().to_string()
             };
             (text(&app.chat_find_input), text(&app.composer_input))
@@ -450,7 +450,7 @@ fn a_background_image_lies_behind_the_whole_window_once() {
         t.until_text("Done.");
         let plain = t.picture();
         let fit = |t: &mut E2e| t.app(|app, _| app.background.picture.as_ref().map(|p| p.fit));
-        use crate::background::Fit;
+        use crate::ui::background::Fit;
         for (name, usual) in [
             ("wide.png", Fit::Cover),
             ("tall.png", Fit::Contain),

@@ -13,16 +13,16 @@ use karas_core::transcript::{ChatItemKind, SentBy};
 use super::telling::Place;
 use super::text_menu::TextMenu;
 use super::{ActiveModal, KarasApp};
-use crate::chat_selection::{SelectionEnd, Surface, selection_end};
-use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
+use crate::chat::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
 use crate::command::Def;
-use crate::files_panel::is_code_selected;
-use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
-use crate::notice_bar::Notice;
-use crate::picture_viewer::PictureViewer;
+use crate::content::chat_selection::{SelectionEnd, Surface, selection_end};
+use crate::inspector::files_panel::is_code_selected;
+use crate::picture::PictureViewer;
+use crate::settings::trigger_list::Row;
 use crate::sidebar::PaneMenu;
-use crate::trigger_list::Row;
-use crate::workspace_bar::Opener;
+use crate::sidebar::workspace_bar::Opener;
+use crate::ui::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
+use crate::ui::notice_bar::Notice;
 
 #[derive(Default)]
 pub struct Exits {

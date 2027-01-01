@@ -10,10 +10,10 @@ use karas_core::system::i18n::{Trouble, tr};
 
 use super::KarasApp;
 use super::telling::About;
-use crate::components::{context_menu, popover_menu_row};
-use crate::copy_button::Copied;
-use crate::macos_chrome::is_toolbar_copy;
-use crate::motion::{Inert, come_and_go};
+use crate::platform::macos_chrome::is_toolbar_copy;
+use crate::ui::components::{context_menu, popover_menu_row};
+use crate::ui::copy_button::Copied;
+use crate::ui::motion::{Inert, come_and_go};
 
 const NOT_TAKEN: Trouble = Trouble("the clipboard didn't take it", "剪贴板没有接受");
 

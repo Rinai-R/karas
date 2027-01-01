@@ -13,15 +13,15 @@ use karas_core::system::i18n::{Lang, Trouble, tr};
 use super::launch::OFFLINE;
 use super::telling::About;
 use super::{KarasApp, defer_win};
-use crate::chat_selection::clear_selection;
-use crate::components::KarasTextInput;
-use crate::composer_extras::ComposerDraft;
-use crate::opening::{self, Kind};
-use crate::picture_viewer::notes::Desk;
-use crate::settings_modal::launchable_agents;
-use crate::topic_view::{
+use crate::chat::composer_extras::ComposerDraft;
+use crate::content::chat_selection::clear_selection;
+use crate::picture::notes::Desk;
+use crate::platform::opening::{self, Kind};
+use crate::settings::settings_modal::launchable_agents;
+use crate::sidebar::topic_view::{
     Candidate, OnTopic, TopicAction, TopicPageProps, render_topic_header, render_topic_page,
 };
+use crate::ui::components::KarasTextInput;
 
 pub(super) struct TopicsState {
     pub(super) list: Vec<Topic>,

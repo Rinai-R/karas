@@ -12,7 +12,7 @@ use karas_core::sessions::prompt::{PendingPrompt, answer_prompt, parse_screen_pr
 use super::launch::OFFLINE;
 use super::telling::About;
 use super::{KarasApp, address_in};
-use crate::composer_extras::ComposerDraft;
+use crate::chat::composer_extras::ComposerDraft;
 use crate::sidebar::pane_needs_attention;
 
 const CHANGED: Trouble = Trouble("the question has changed", "问题已经变了");

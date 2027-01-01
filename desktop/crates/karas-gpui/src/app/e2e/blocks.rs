@@ -58,7 +58,7 @@ fn blocks_between_colons_show_as_blocks() {
 #[test]
 fn words_in_a_block_are_found() {
     let on_screen = || {
-        let mut runs = crate::chat_selection::painted().into_iter();
+        let mut runs = crate::content::chat_selection::painted().into_iter();
         runs.any(|(text, at)| text.contains("needle") && at.top() > px(0.0))
     };
     e2e(
@@ -150,7 +150,7 @@ fn what_is_nested_without_end_opens_and_shows_its_words() {
             t.until_text("at 99");
             assert_eq!(copied(t, "One.", "Two."), "One.\nTwo.");
             let on_screen = || {
-                let mut runs = crate::chat_selection::painted().into_iter();
+                let mut runs = crate::content::chat_selection::painted().into_iter();
                 runs.any(|(text, at)| text.contains("Deep 0.") && at.top() > px(0.0))
             };
             assert!(!on_screen());

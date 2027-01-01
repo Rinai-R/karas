@@ -16,8 +16,8 @@ use gpui::{
 use karas_core::herdr::live::Update;
 
 use super::KarasApp;
-use crate::assets::{KarasAssets, bundled_fonts};
-use crate::mark::PLACES;
+use crate::ui::assets::{KarasAssets, bundled_fonts};
+use crate::ui::mark::PLACES;
 use core::FakeCore;
 
 mod agent_messages;
@@ -201,9 +201,9 @@ impl E2e {
         cx.allow_parking();
         cx.update(|cx| {
             cx.text_system().add_fonts(bundled_fonts()).unwrap();
-            crate::components::register_input_keybindings(cx);
+            crate::ui::components::register_input_keybindings(cx);
             crate::command::bind_keys(cx);
-            crate::macos_chrome::ignore_toolbar_keys(cx);
+            crate::platform::macos_chrome::ignore_toolbar_keys(cx);
         });
         let window = cx
             .open_window(size(px(1440.0), px(900.0)), |window, cx| {
@@ -415,7 +415,7 @@ impl E2e {
         if !["composer-input", "topic-input", "ended-close"].iter().any(|id| open(id)) {
             return String::new();
         }
-        let runs = crate::chat_selection::painted();
+        let runs = crate::content::chat_selection::painted();
         runs.into_iter().map(|(text, _)| text).collect::<Vec<_>>().join("\n")
     }
 
@@ -428,7 +428,7 @@ impl E2e {
     #[track_caller]
     fn text_bounds(&mut self, text: &str) -> Bounds<Pixels> {
         self.until_text(text);
-        let mut runs = crate::chat_selection::painted().into_iter();
+        let mut runs = crate::content::chat_selection::painted().into_iter();
         runs.find(|(run, _)| run.contains(text)).unwrap().1
     }
 

@@ -13,8 +13,8 @@ use karas_core::system::i18n::tr;
 use super::telling::About;
 use super::topics::draft_key;
 use super::{DRAFTS_FILE, KarasApp, MAX_ATTACHMENTS};
-use crate::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
-use crate::dictation::{self, DictationEvent};
+use crate::chat::composer_extras::{ComposerDraft, extract_at_mention_query, matching_workspace_files};
+use crate::platform::dictation::{self, DictationEvent};
 
 fn to_png(picture: &[u8]) -> Option<Vec<u8>> {
     let mut png = std::io::Cursor::new(Vec::new());

@@ -6,7 +6,7 @@ use karas_core::transcript::ChatItemKind;
 use serde_json::json;
 
 use super::*;
-use crate::chat_selection::selected_text;
+use crate::content::chat_selection::selected_text;
 
 const OLD: &str = r#"import { readFile } from "node:fs/promises";
 
@@ -120,7 +120,7 @@ pub(super) fn number(t: &mut E2e, file: &str, code: &str) -> Bounds<Pixels> {
     let (path, i) = t.app(|app, _| {
         let mut diffs = app.inspector_snap.diffs.iter();
         let (path, rows) = diffs.find(|(path, _)| path.ends_with(file)).expect("its diff");
-        let row = |r: &crate::files_panel::CodeRow| r.number.is_some() && r.text.contains(code);
+        let row = |r: &crate::inspector::files_panel::CodeRow| r.number.is_some() && r.text.contains(code);
         (path.clone(), rows.iter().position(row).unwrap_or_else(|| panic!("no {code}")))
     });
     bring(t, &format!("chg-line-{}-{i}", path.display()))
@@ -758,7 +758,7 @@ fn comments_and_what_was_sent_are_there_after_a_restart_until_deleted() {
         start(t);
         t.bounds("review-comment-input");
         let (written, opinion) = t.app(|app, cx| {
-            let text = |input: &gpui::Entity<crate::components::KarasTextInput>| input.read(cx).text().to_string();
+            let text = |input: &gpui::Entity<crate::ui::components::KarasTextInput>| input.read(cx).text().to_string();
             (text(&app.reviews.comment_input), text(&app.reviews.opinion_input))
         });
         assert_eq!((written.as_str(), opinion.as_str()), ("Unfinished", "On the whole."));

@@ -13,12 +13,12 @@ use karas_core::system::i18n::{Lang, Trouble, tr};
 use super::sends::Origin;
 use super::telling::About;
 use super::{ActiveModal, KarasApp, address_in, defer_app};
-use crate::components::svg_icon;
-use crate::composer_extras::ComposerDraft;
-use crate::mark::Key;
-use crate::settings_modal::{PaletteAction, PaletteItem};
+use crate::chat::composer_extras::ComposerDraft;
+use crate::settings::settings_modal::{PaletteAction, PaletteItem};
 use crate::sidebar::format_relative_time;
-use crate::theme::with_alpha;
+use crate::ui::components::svg_icon;
+use crate::ui::mark::Key;
+use crate::ui::theme::with_alpha;
 
 /// How often is looked for workers that were quiet for long.
 const LOOK: Duration = Duration::from_secs(60);

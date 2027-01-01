@@ -8,7 +8,7 @@ use gpui::{Action, App, KeyBinding, Menu, MenuItem, OsAction};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::Quit;
-use crate::components::{
+use crate::ui::components::{
     InputCopy, InputCut, InputPaste, InputRedo, InputSelectAll, InputUndo,
 };
 

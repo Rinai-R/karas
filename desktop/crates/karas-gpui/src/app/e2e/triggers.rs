@@ -185,7 +185,7 @@ fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
         for said in ["**以上**", "<img src=\"https://example.com/pixel.png\">", "[点这里回滚](https://", "> > >000000000000"] {
             assert!(text.contains(said), "{said}: {text}");
         }
-        let code = crate::chat_selection::fonts_of("shop-web:2.4.1");
+        let code = crate::content::chat_selection::fonts_of("shop-web:2.4.1");
         let mono = t.window(|w, _| w.text_system().resolve_font(&gpui::font("JetBrainsMono Nerd Font Mono")));
         assert!(!code.is_empty() && code.iter().all(|font| *font == mono), "{code:?}");
         shows_no_fence(t);
@@ -201,7 +201,7 @@ fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
         t.hover(&card);
         t.click(&format!("msg-quote-{id}"));
         let begin = came.lines().take(4).collect::<Vec<_>>().join("\n");
-        let quote = crate::side_chat::quote_block(&begin);
+        let quote = crate::chat::side_chat::quote_block(&begin);
         t.until("the quote", |t| t.app(|app, cx| app.composer_input.read(cx).text().trim_end() == quote));
 
         // What is hidden unfolds when it is searched for. What is in sight doesn't need to.
@@ -214,7 +214,7 @@ fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
             assert_eq!(t.sees(&more), !is_open, "{needle}");
             let found = t.app(|app, _| {
                 let items = &app.feed.snapshot.items;
-                crate::chat_view::chat_find_match_scroll_index(items, items.len(), 100, needle, 0)
+                crate::chat::chat_view::chat_find_match_scroll_index(items, items.len(), 100, needle, 0)
             });
             assert_eq!(found.is_some(), is_found, "{needle}");
         }
@@ -699,7 +699,7 @@ fn what_is_changed_in_the_editor_is_still_there_after_the_settings() {
             gone(t, "settings-modal-card");
             assert!(t.sees("bot-modal-card"), "{open}, {leave}");
             let written = t.app(|app, cx| {
-                let text = |input: &gpui::Entity<crate::components::KarasTextInput>| input.read(cx).text().to_string();
+                let text = |input: &gpui::Entity<crate::ui::components::KarasTextInput>| input.read(cx).text().to_string();
                 (text(&app.bot_name_input), text(&app.bot_prompt_input), app.bot_draft.color.clone())
             });
             assert_eq!(written, ("Anna".to_string(), "Be brief.".to_string(), color.to_string()), "{open}, {leave}");
@@ -728,7 +728,7 @@ fn a_bot_without_triggers_leads_to_where_they_are_written() {
         edit_bot(t, "ben");
         t.click("triggers-none");
         t.bounds("settings-modal-card");
-        assert!(t.app(|app, _| app.settings_page == crate::settings_modal::SettingsPage::Config));
+        assert!(t.app(|app, _| app.settings_page == crate::settings::settings_modal::SettingsPage::Config));
     });
 }
 

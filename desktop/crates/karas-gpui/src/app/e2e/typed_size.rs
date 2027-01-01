@@ -27,7 +27,7 @@ fn same_size(t: &mut E2e, input: &str, said: Bounds<Pixels>) -> u32 {
 #[track_caller]
 fn said(t: &mut E2e) -> Bounds<Pixels> {
     t.until_text(WORDS);
-    let runs = crate::chat_selection::painted().into_iter().filter(|(run, _)| run == WORDS);
+    let runs = crate::content::chat_selection::painted().into_iter().filter(|(run, _)| run == WORDS);
     runs.map(|(_, at)| at).max_by(|a, b| a.left().partial_cmp(&b.left()).unwrap()).unwrap()
 }
 

@@ -8,7 +8,7 @@ use karas_core::system::i18n::{Lang, tr};
 use karas_core::system::updates::{Fetched, Installed, Release, newer};
 
 use super::KarasApp;
-use crate::opening::{self, Kind};
+use crate::platform::opening::{self, Kind};
 
 /// How long after it was opened Karas first looks, and how often after that.
 const FIRST_LOOK: Duration = Duration::from_secs(20);

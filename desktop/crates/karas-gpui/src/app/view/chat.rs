@@ -15,19 +15,19 @@ use karas_core::system::i18n::tr;
 use crate::app::sends::{Answer, Origin};
 use crate::app::telling::Place;
 use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
-use crate::chat_selection::selected_text;
-use crate::chat_view::{
+use crate::chat::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps,
     render_chat_body, render_chat_header,
 };
+use crate::chat::side_chat::quote_block;
 use crate::command::matching_slash_commands;
-use crate::copy_button::copied_message;
-use crate::mark::Key;
-use crate::motion::{FOLD, come_and_go};
-use crate::notice_bar::notice_bar;
-use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
-use crate::picture_viewer::notes::Desk;
-use crate::side_chat::quote_block;
+use crate::content::chat_selection::selected_text;
+use crate::content::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
+use crate::picture::notes::Desk;
+use crate::ui::copy_button::copied_message;
+use crate::ui::mark::Key;
+use crate::ui::motion::{FOLD, come_and_go};
+use crate::ui::notice_bar::notice_bar;
 
 impl KarasApp {
     pub(super) fn view_header(&self, wh: AnyWindowHandle, cx: &Context<Self>) -> Div {
@@ -557,7 +557,7 @@ impl KarasApp {
                                 .flex()
                                 .justify_center()
                                 .cursor(gpui::CursorStyle::ResizeLeftRight)
-                                .hover(move |s| s.bg(crate::theme::with_alpha(th.primary, 0.25)))
+                                .hover(move |s| s.bg(crate::ui::theme::with_alpha(th.primary, 0.25)))
                                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                     cx.stop_propagation();
                                     defer_app(&a_sp, &e_sp, |a, cx| {
@@ -569,7 +569,7 @@ impl KarasApp {
                                     div()
                                         .w(gpui::px(1.0))
                                         .h_full()
-                                        .bg(crate::theme::with_alpha(th.divider, 0.65)),
+                                        .bg(crate::ui::theme::with_alpha(th.divider, 0.65)),
                                 ),
                         )
                         .child(

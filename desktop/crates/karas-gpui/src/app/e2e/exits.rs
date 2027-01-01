@@ -546,7 +546,7 @@ fn earlier_settings_fold_away() {
     e2e(two_sessions, |t| {
         // A change, so that there is a version before it.
         t.keys("cmd-=");
-        t.app(|app, cx| app.open_settings(crate::settings_modal::SettingsPage::Config, cx));
+        t.app(|app, cx| app.open_settings(crate::settings::settings_modal::SettingsPage::Config, cx));
         t.click("set-cfg-hist");
         t.until("a version", |t| t.sees("set-ver-restore-0"));
         t.run(600);
@@ -576,7 +576,7 @@ fn a_dialog_that_makes_room_for_another_fades_out_below_it() {
         t.keys("cmd-shift-p");
         t.bounds("command-palette-card");
         t.run(500);
-        t.app(|app, cx| app.open_settings(crate::settings_modal::SettingsPage::Home, cx));
+        t.app(|app, cx| app.open_settings(crate::settings::settings_modal::SettingsPage::Home, cx));
         t.frame();
         assert!(!t.all("command-palette-card").is_empty(), "it is gone at once");
         t.run(600);

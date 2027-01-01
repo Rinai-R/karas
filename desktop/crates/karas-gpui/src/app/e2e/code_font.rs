@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::diff::{a_change, open_panel, turn};
 use super::*;
-use crate::chat_selection::fonts_of;
+use crate::content::chat_selection::fonts_of;
 
 const BUNDLED: &str = "JetBrainsMono Nerd Font Mono";
 const ANSWER: &str = "It is sorted by `sortTrip` now.\n\n```ts\nbyStart(a, b)\n```\n\nIn plain words.";
@@ -81,7 +81,7 @@ fn code_follows_the_font_of_the_terminal_at_once() {
         t.run(400);
         // The list comes with the built in one and goes on with those installed.
         let menlo = t.app(|app, _| {
-            app.fonts.iter().filter(|name| crate::settings_modal::looks_monospaced(name)).position(|name| name == "Menlo")
+            app.fonts.iter().filter(|name| crate::settings::settings_modal::looks_monospaced(name)).position(|name| name == "Menlo")
         });
         let row = format!("set-font-{}", menlo.expect("Menlo") + 1);
         let list = t.bounds("set-font-0");

@@ -16,11 +16,11 @@ use karas_core::remote::phones::{Phone, Phones};
 use karas_core::system::i18n::Lang;
 
 use super::{ActiveModal, KarasApp};
-use crate::components::{InputEvent, KarasTextInput};
-use crate::phones_page::QrImage;
-use crate::settings_modal::SettingsPage;
-use crate::sketches;
-use crate::theme::KarasTheme;
+use crate::content::sketches;
+use crate::settings::phones_page::QrImage;
+use crate::settings::settings_modal::SettingsPage;
+use crate::ui::components::{InputEvent, KarasTextInput};
+use crate::ui::theme::KarasTheme;
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 

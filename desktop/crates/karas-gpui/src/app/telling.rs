@@ -7,9 +7,9 @@ use gpui::{Context, Task};
 use karas_core::system::i18n::{Lang, Trouble, tr};
 
 use super::{ActiveModal, KarasApp};
-use crate::chat_view::ActiveSurface;
-use crate::notice_bar::Notice;
-use crate::opening::{Kind, Unopened};
+use crate::chat::chat_view::ActiveSurface;
+use crate::platform::opening::{Kind, Unopened};
+use crate::ui::notice_bar::Notice;
 
 /// How long something is said that needs no attention.
 const PASSING: Duration = Duration::from_millis(1600);

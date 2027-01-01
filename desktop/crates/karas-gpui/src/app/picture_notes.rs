@@ -19,13 +19,13 @@ use super::reviews::short_id;
 use super::telling::About;
 use super::topics::bot_key;
 use super::KarasApp;
-use crate::composer_extras::ComposerDraft;
-use crate::image_cache::forget_thumb;
-use crate::notes_view::{NotesAct, RemovedPart};
-use crate::picture_viewer::notes::{self, Desk, Mark, Marked, Notes as Words, Outgoing as Marks};
-use crate::picture_viewer::noting::Unfolded;
-use crate::picture_viewer::{Opened, PictureViewer};
-use crate::rich_media::LightboxItem;
+use crate::chat::composer_extras::ComposerDraft;
+use crate::chat::notes_view::{NotesAct, RemovedPart};
+use crate::content::image_cache::forget_thumb;
+use crate::content::rich_media::LightboxItem;
+use crate::picture::notes::{self, Desk, Mark, Marked, Notes as Words, Outgoing as Marks};
+use crate::picture::noting::Unfolded;
+use crate::picture::{Opened, PictureViewer};
 
 /// How long what was removed can be had back.
 const UNDO_FOR: Duration = Duration::from_secs(5);

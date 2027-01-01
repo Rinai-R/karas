@@ -37,7 +37,7 @@ fn the_conversation_is_widened_by_its_edges_and_stays_so() {
         assert!((t.text_bounds("Paragraph 39").size.width - text - px(200.0)).abs() < px(1.0));
         assert!((composer(t) - input - 200.0).abs() < 1.0);
         assert!(t.below().abs() < 1.0, "the end is {} away", t.below());
-        assert!(crate::chat_selection::selected_text().is_none());
+        assert!(crate::content::chat_selection::selected_text().is_none());
         let saved = |t: &E2e| std::fs::read_to_string(t.home.join("config/settings.jsonc")).unwrap();
         assert!(saved(t).contains("\"width\": 980"));
         t.shot("wide");
@@ -71,7 +71,7 @@ fn the_text_being_read_stays_in_place_while_the_width_changes() {
         t.wheel(1500.0);
         t.run(300);
         let at_top = |_: &mut E2e| {
-            let runs = crate::chat_selection::painted().into_iter();
+            let runs = crate::content::chat_selection::painted().into_iter();
             let mut runs = runs.filter(|(text, _)| text.starts_with("Paragraph"));
             let (text, at) = runs.find(|(_, at)| at.bottom() > feed.top()).unwrap();
             let read = (feed.top() - at.top()) / at.size.height;

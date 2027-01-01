@@ -3,9 +3,9 @@ use serde_json::json;
 
 use super::diff::{a_change, code, open_panel, turn};
 use super::*;
-use crate::chat_selection::selected_text;
-use crate::components::InputCopy;
-use crate::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
+use crate::content::chat_selection::selected_text;
+use crate::platform::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
+use crate::ui::components::InputCopy;
 
 const ANSWER: &str = "A short line.\n\nThe receiver stays simple and needs no buffer. The price is that two good frames were sent twice, which costs a lot on a line that loses many of them, and the longer the line is the more of them are under way when one is lost, so the more are sent again for nothing.\n\n- One point\n- Another point\n- The last point\n\nThe end of it.";
 

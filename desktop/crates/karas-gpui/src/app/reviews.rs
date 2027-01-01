@@ -25,21 +25,21 @@ use karas_core::transcript::ChatItemKind;
 
 use super::sends::{Origin, asks};
 use super::{ActiveModal, KarasApp, address_in, defer_app, defer_win};
-use crate::chat_selection::{clear_selection, selected_change};
-use crate::chat_view::OpenState;
-use crate::components::{InputEvent, KarasTextInput};
-use crate::composer_extras::ComposerDraft;
-use crate::files_panel::{
+use crate::chat::chat_view::OpenState;
+use crate::chat::composer_extras::ComposerDraft;
+use crate::content::chat_selection::{clear_selection, selected_change};
+use crate::inspector::files_panel::{
     CodeRow, InspectorSnapshot, InspectorTab, change_key, code_key, file_print, load_diff,
     same_lines, selected_rows,
 };
-use crate::motion::{LEAVE, REVEAL_CLOSE};
-use crate::picture_viewer::notes::Desk;
-use crate::review_view::{
+use crate::inspector::review_view::{
     ClosedForm, Field, Finish, Jump, Look, OnReview, ReviewAct, ReviewPage, ReviewProps, ReviewText,
     box_key, lines_of, said_key,
 };
-use crate::theme::KarasTheme;
+use crate::picture::notes::Desk;
+use crate::ui::components::{InputEvent, KarasTextInput};
+use crate::ui::motion::{LEAVE, REVEAL_CLOSE};
+use crate::ui::theme::KarasTheme;
 
 /// The form that sends the review, which fades out with what it had.
 enum Form {

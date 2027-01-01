@@ -8,11 +8,11 @@ use karas_core::bots::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 use karas_core::system::i18n::tr;
 
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
-use crate::chat_selection::clear_change_selection;
-use crate::composer_extras::ComposerDraft;
-use crate::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, render_files_panel};
-use crate::opening::{self, Kind};
-use crate::settings_modal::SettingsPage;
+use crate::chat::composer_extras::ComposerDraft;
+use crate::content::chat_selection::clear_change_selection;
+use crate::inspector::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, render_files_panel};
+use crate::platform::opening::{self, Kind};
+use crate::settings::settings_modal::SettingsPage;
 use crate::sidebar::{SidebarCallbacks, SidebarViewData, render_sidebar};
 
 impl KarasApp {

@@ -12,16 +12,16 @@ use karas_core::system::i18n::tr;
 use crate::app::core_host::CoreJob;
 use crate::app::telling::About;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
-use crate::dialog::{AROUND_BODY, dialog, form_footer, input_field};
-use crate::motion::leaving;
-use crate::opening::{self, Kind};
-use crate::settings_modal::{
+use crate::platform::opening::{self, Kind};
+use crate::settings::settings_modal::{
     BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
     SettingsModalCallbacks, SettingsModalProps, filter_palette_items, launchable_agents,
     render_bot_editor_modal, render_close_session_modal, render_command_palette_modal,
     render_new_chat_modal, render_settings_modal,
 };
 use crate::sidebar::pane_is_working;
+use crate::ui::dialog::{AROUND_BODY, dialog, form_footer, input_field};
+use crate::ui::motion::leaving;
 
 impl KarasApp {
     /// The open dialog, above those on their way out.

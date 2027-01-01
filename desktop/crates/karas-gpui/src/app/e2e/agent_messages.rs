@@ -403,7 +403,7 @@ fn an_unfolded_message_is_cut_between_its_lines() {
             };
             let card = t.bounds(id);
             assert!(card.size.height < px(260.0), "{n}: {card:?}");
-            for (text, at) in crate::chat_selection::painted() {
+            for (text, at) in crate::content::chat_selection::painted() {
                 let is_code = text.contains("bun install") || text.contains("+b");
                 if at.top() < card.top() || at.top() >= more.top() || at.size.height < px(1.0) || is_code {
                     continue;

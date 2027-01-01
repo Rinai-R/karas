@@ -24,14 +24,14 @@ use futures::StreamExt;
 use super::launch::OFFLINE;
 use super::telling::About;
 use super::{KarasApp, Origin, defer_app, defer_win};
-use crate::chat_selection::{clear_selection, selected_text};
-use crate::chat_view::is_model_selected;
-use crate::motion::{HDS_SPRING, Inert, REVEAL_CLOSE};
-use crate::picture_viewer::notes::Desk;
-use crate::side_chat::{
+use crate::chat::chat_view::is_model_selected;
+use crate::chat::side_chat::{
     SIDE_CHAT_W, SideChatCallbacks, SideChatProps, compose_question, first_message, quote_block,
     render_side_chat,
 };
+use crate::content::chat_selection::{clear_selection, selected_text};
+use crate::picture::notes::Desk;
+use crate::ui::motion::{HDS_SPRING, Inert, REVEAL_CLOSE};
 
 const MAX_CACHED_FEEDS: usize = 8;
 const SIDE_FEED_ITEMS: usize = 200;
