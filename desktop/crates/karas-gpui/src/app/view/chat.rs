@@ -142,7 +142,7 @@ impl KarasApp {
                     .flex()
                     .flex_col()
                     .children(dock)
-                    .child(div().flex_1().min_h_0().w_full().child(self.terminal_view.clone()))
+                    .child(self.view_terminal(wh, cx).flex_1().min_h_0().w_full())
                     .into_any_element()
             }
             ActiveSurface::Chat | ActiveSurface::Split => {
@@ -573,11 +573,7 @@ impl KarasApp {
                                 ),
                         )
                         .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .child(self.terminal_view.clone()),
+                            self.view_terminal(wh, cx).flex_1().min_w_0().h_full(),
                         )
                         .into_any_element()
                 } else {

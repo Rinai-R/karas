@@ -10,6 +10,7 @@ use karas_core::system::i18n::{Trouble, tr};
 
 use super::KarasApp;
 use super::telling::About;
+use crate::command::Command;
 use crate::platform::macos_chrome::is_toolbar_copy;
 use crate::ui::components::{context_menu, popover_menu_row};
 use crate::ui::copy_button::Copied;
@@ -23,6 +24,10 @@ pub enum Edit {
     Cut,
     Paste,
     SelectAll,
+    Quote,
+    /// Without a selection.
+    QuoteScreen,
+    SideChat,
 }
 
 type Run = Box<dyn Fn(Edit, &mut Window, &mut App) -> Option<Copied>>;
@@ -44,12 +49,15 @@ impl TextMenu {
         window: &Window,
         cx: &mut App,
     ) {
-        let menu = Rc::new(Self { at, edits, run: Box::new(run) });
+        let run = Box::new(run);
         window.defer(cx, move |window, cx| {
             let Some(app) = window.root::<KarasApp>().flatten() else { return };
             app.update(cx, |app, cx| {
+                let writes = app.can_quote_terminal();
+                let can = |edit: &Edit| writes || !matches!(edit, Edit::Quote | Edit::QuoteScreen);
+                let edits = edits.into_iter().filter(|(edit, _)| can(edit)).collect();
                 app.sidebar_context_menu = None;
-                app.text_menu = Some(menu);
+                app.text_menu = Some(Rc::new(Self { at, edits, run }));
                 cx.notify();
             });
         });
@@ -85,6 +93,11 @@ impl KarasApp {
     fn choose_edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.text_menu.take() else { return };
         cx.notify();
+        match edit {
+            Edit::Quote | Edit::QuoteScreen => return self.quote_terminal(window, cx),
+            Edit::SideChat => return self.ask_about_terminal(window, cx),
+            _ => {}
+        }
         match (menu.run)(edit, window, cx) {
             Some(Copied::Yes) => {
                 self.settle(&About::Copying, cx);
@@ -113,6 +126,24 @@ impl KarasApp {
                     "icons/text-select.svg",
                     tr(lang, "Select All", "全选"),
                     "⌘A",
+                ),
+                Edit::Quote => (
+                    "text-menu-quote",
+                    "icons/quote.svg",
+                    tr(lang, "Quote", "引用"),
+                    Command::Quote.shortcut(),
+                ),
+                Edit::QuoteScreen => (
+                    "text-menu-quote",
+                    "icons/quote.svg",
+                    tr(lang, "Quote Screen", "引用屏幕"),
+                    Command::Quote.shortcut(),
+                ),
+                Edit::SideChat => (
+                    "text-menu-side-chat",
+                    "icons/columns-2.svg",
+                    tr(lang, "Side Chat", "侧聊"),
+                    Command::SideChat.shortcut(),
                 ),
             };
             let row = popover_menu_row(id, icon, label, false, th)

@@ -50,6 +50,7 @@ mod sends;
 mod settings;
 mod space_menu;
 mod telling;
+mod terminal_quote;
 pub mod text_menu;
 mod topics;
 mod triggers;

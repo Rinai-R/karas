@@ -18,11 +18,11 @@ use crate::ui::motion::come_and_go;
 use crate::ui::theme::{KarasTheme, with_alpha};
 
 /// Little more than a line of text, to fit beside one without touching those around it.
-const BAR_H: f32 = 28.0;
+pub const BAR_H: f32 = 28.0;
 /// Between the bar and the line the mouse was let go on.
-const GAP: f32 = 6.0;
+pub const GAP: f32 = 6.0;
 /// Between the bar and the edges of the view.
-const MARGIN: f32 = 8.0;
+pub const MARGIN: f32 = 8.0;
 
 /// Of the line the mouse was let go on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +67,23 @@ pub fn render_selection_bar(
     th: KarasTheme,
 ) -> Option<AnyElement> {
     let (end, gone) = shown?;
+    let (end, scroll) = (end.clone(), scroll.clone());
+    let place = move |width| {
+        let view = scroll.bounds();
+        let content = view.origin + point(px(0.0), scroll.offset().y);
+        let seen = Bounds::new(view.origin - content, view.size);
+        Some(content + place(&end, seen, size(width, px(BAR_H))))
+    };
+    Some(selection_bar(gone, place, actions, th))
+}
+
+/// The bar itself. `place` tells where in the window one this wide goes, or that it doesn't show.
+pub fn selection_bar(
+    gone: bool,
+    place: impl Fn(Pixels) -> Option<Point<Pixels>> + 'static,
+    actions: Vec<SelectionAction>,
+    th: KarasTheme,
+) -> AnyElement {
     let actions = actions.into_iter().map(|action| {
         let run = action.run;
         div()
@@ -98,7 +115,8 @@ pub fn render_selection_bar(
         .border_color(with_alpha(th.fg, if th.dark { 0.16 } else { 0.13 }))
         .shadow(vec![shade])
         .key("selection-bar")
-        .occlude()
+        // The text scrolls on when it comes to lie under the mouse.
+        .block_mouse_except_scroll()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .h(px(BAR_H))
         .p(px(2.0))
@@ -107,14 +125,11 @@ pub fn render_selection_bar(
         .gap(px(2.0))
         .children(actions);
     let bar = come_and_go("selection-bar-anim", gone, 4.0, bar);
-    Some(
-        Beside {
-            end: end.clone(),
-            scroll: scroll.clone(),
-            bar: div().absolute().top_0().left_0().child(bar).into_any_element(),
-        }
-        .into_any_element(),
-    )
+    Beside {
+        place: Box::new(place),
+        bar: div().absolute().top_0().left_0().child(bar).into_any_element(),
+    }
+    .into_any_element()
 }
 
 /// What floats has to stand out from the pane, and some themes have menus darker than that.
@@ -124,14 +139,14 @@ fn ground(th: KarasTheme) -> Hsla {
 
 /// Puts the bar where the mouse was let go, once it is known how wide it is.
 struct Beside {
-    end: Rc<SelectionEnd>,
-    scroll: ScrollHandle,
+    place: Box<dyn Fn(Pixels) -> Option<Point<Pixels>>>,
     bar: AnyElement,
 }
 
 impl Element for Beside {
     type RequestLayoutState = ();
-    type PrepaintState = ();
+    /// Whether it shows.
+    type PrepaintState = bool;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -159,15 +174,13 @@ impl Element for Beside {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) {
-        let view = self.scroll.bounds();
-        let content = view.origin + point(px(0.0), self.scroll.offset().y);
-        let seen = Bounds::new(view.origin - content, view.size);
-        // It is measured higher while it comes and goes.
-        let place = content + place(&self.end, seen, size(bounds.size.width, px(BAR_H)));
+    ) -> bool {
+        // Not its height, which is measured higher while it comes and goes.
+        let Some(place) = (self.place)(bounds.size.width) else { return false };
         let shift = place - bounds.origin;
         let shift = point(shift.x.round(), shift.y.round());
         window.with_element_offset(shift, |window| self.bar.prepaint(window, cx));
+        true
     }
 
     fn paint(
@@ -176,11 +189,13 @@ impl Element for Beside {
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
         _: &mut (),
-        _: &mut (),
+        shows: &mut bool,
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.bar.paint(window, cx);
+        if *shows {
+            self.bar.paint(window, cx);
+        }
     }
 }
 

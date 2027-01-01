@@ -15,6 +15,9 @@ const MENU: &str = "text-menu";
 const COPY: &str = "text-menu-copy";
 const FIELD: [&str; 4] =
     ["text-menu-copy", "text-menu-cut", "text-menu-paste", "text-menu-select-all"];
+/// Those of the terminal with a selection, and without one, where `rows` puts what is dimmed first.
+const SELECTED: [&str; 4] = [COPY, "text-menu-paste", "text-menu-quote", "text-menu-side-chat"];
+const UNSELECTED: [&str; 4] = [COPY, "text-menu-side-chat", "text-menu-paste", "text-menu-quote"];
 
 /// Everything a selection toolbar does: no key of a keyboard, and no menu in the menu bar.
 const TOOL: CopySigns = CopySigns { key_is_posted: None, menu_in_use: false };
@@ -300,7 +303,7 @@ fn a_right_click_copies_and_pastes_in_the_terminal() {
         print(t, "some words");
         let (from, to, away) = (cell(t, 0, 0), cell(t, 10, 0), cell(t, 30, 5));
         right_click(t, away);
-        assert_eq!(rows(t), [COPY, "text-menu-paste"]);
+        assert_eq!(rows(t), UNSELECTED);
         t.shot("nothing-selected");
         // Nothing is selected, so Copy does nothing.
         set_clipboard(t, "ls");
@@ -314,7 +317,7 @@ fn a_right_click_copies_and_pastes_in_the_terminal() {
         t.run(100);
         assert_eq!(t.clipboard(), "ls", "selecting alone copied");
         right_click(t, away);
-        assert_eq!(rows(t), [COPY, "text-menu-paste"]);
+        assert_eq!(rows(t), SELECTED);
         t.shot("selected");
         assert_eq!(copies(t), "some words");
         assert_eq!(notices(t), ["hdr-notice"]);
@@ -374,7 +377,7 @@ fn a_program_that_takes_the_mouse_gets_the_right_click_unless_something_is_selec
         let before = t.core.typed("t1");
         let on_it = cell(t, 4, 0);
         right_click(t, on_it);
-        assert_eq!(rows(t), [COPY, "text-menu-paste"]);
+        assert_eq!(rows(t), SELECTED);
         assert_eq!(copies(t), "some words");
         assert!(!t.core.typed("t1")[before.len()..].contains("\x1b[<2"), "the program heard of it");
     });
@@ -456,7 +459,7 @@ fn the_menu_is_whole_at_the_edges_of_the_window() {
             point(pane.right() - px(4.0), pane.top() + px(4.0)),
         ] {
             right_click(t, at);
-            assert_eq!(rows(t), [COPY, "text-menu-paste"]);
+            assert_eq!(rows(t), UNSELECTED);
             let menu = t.bounds(MENU);
             assert!(menu.dilate(px(2.0)).contains(&at), "{menu:?} isn't at {at:?}");
             t.keys("escape");
