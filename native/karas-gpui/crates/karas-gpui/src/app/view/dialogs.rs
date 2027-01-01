@@ -32,7 +32,13 @@ impl KarasApp {
     ) -> Vec<AnyElement> {
         let mut layers: Vec<_> =
             self.exits.modals.iter().map(|(modal, exit)| (*modal, exit.is_leaving())).collect();
-        layers.sort_by_key(|(_, gone)| !gone);
+        // Settings that give way to the editor they were opened from leave above it.
+        let back = self.active_modal == ActiveModal::BotEditor;
+        layers.sort_by_key(|(modal, gone)| match gone {
+            true if back && *modal == ActiveModal::Settings => 2,
+            true => 0,
+            false => 1,
+        });
         let layer = |(modal, gone)| {
             let dialog = self.view_dialog(modal, wh, height, cx)?;
             Some(leaving(("modal-leaving", modal as usize), gone, dialog))
@@ -55,7 +61,7 @@ impl KarasApp {
             ActiveModal::Settings => {
                 let cb = SettingsModalCallbacks {
                     on_close: cb_app(|a, cx| {
-                        a.active_modal = ActiveModal::None;
+                        a.close_modal();
                         cx.notify();
                     }),
                     on_navigate: {

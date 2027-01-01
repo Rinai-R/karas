@@ -223,6 +223,14 @@ pub fn letter_start(text: &str, cwd: &str, th: KarasTheme) -> LetterStart {
     LetterStart { more: start.more || line.len() < whole.len(), line, pictures }
 }
 
+/// The same for text that isn't Markdown. `more` tells whether something else is unfolded with it.
+pub fn plain_start(text: &str, more: bool) -> LetterStart {
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    let first = lines.next().unwrap_or_default();
+    let line: String = first.chars().take(LETTER_START_CHARS).collect();
+    LetterStart { more: more || lines.next().is_some() || line.len() < first.len(), line, pictures: 0 }
+}
+
 #[derive(Default)]
 struct Start<'a> {
     title: Option<&'a str>,

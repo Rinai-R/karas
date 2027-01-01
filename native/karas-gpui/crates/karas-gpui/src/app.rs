@@ -226,6 +226,8 @@ pub struct KarasApp {
     notes: Notes,
     status_banner: Option<String>,
     active_modal: ActiveModal,
+    /// The settings were opened from the editor of a bot, which is there again after them.
+    editor_waits: bool,
     /// What the last frame showed, to notice when it goes.
     modal_shown: ActiveModal,
     exits: Exits,
@@ -666,6 +668,7 @@ impl KarasApp {
             notes: Notes::default(),
             status_banner: None,
             active_modal: ActiveModal::None,
+            editor_waits: false,
             modal_shown: ActiveModal::None,
             exits: Exits::default(),
             viewer: None,
@@ -1301,6 +1304,10 @@ impl KarasApp {
                 ActiveModal::NewChat => Some(self.focus_handle.clone()),
                 ActiveModal::BotEditor if self.bot_is_new => {
                     Some(self.bot_name_input.read(cx).focus_handle(cx))
+                }
+                // A field of the other one may have had it, and is gone.
+                ActiveModal::BotEditor | ActiveModal::Settings if self.editor_waits => {
+                    Some(self.focus_handle.clone())
                 }
                 ActiveModal::RenameSession => {
                     Some(self.session_name_input.read(cx).focus_handle(cx))

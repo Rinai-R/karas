@@ -26,28 +26,32 @@ pub fn render_triggers(rows: &[Row], on_open: Arc<dyn Fn()>, th: KarasTheme, lan
         "Scripts can wake this bot once “triggers” in settings.jsonc has it.",
         "在 settings.jsonc 的 triggers 里写上它，脚本就能叫醒这个机器人。",
     );
-    let each = rows.iter().enumerate().map(|(at, row)| {
+    let line = |id: SharedString| {
         let on_open = on_open.clone();
-        let (Ok(text) | Err(text)) = &row.state;
         div()
-            .key(SharedString::from(format!("trigger-{}", row.name)))
+            .key(id)
             .px(px(10.0))
             .py(px(7.0))
-            .when(at > 0, |d| d.border_t_1().border_color(with_alpha(th.border, 0.55)))
             .cursor(CursorStyle::PointingHand)
             .hover(move |s| s.bg(th.hover))
             .on_click(move |_, _, _| on_open())
+    };
+    let each = rows.iter().enumerate().map(|(at, row)| {
+        let (Ok(text) | Err(text)) = &row.state;
+        line(format!("trigger-{}", row.name).into())
+            .when(at > 0, |d| d.border_t_1().border_color(with_alpha(th.border, 0.55)))
             .child(div().truncate().text_size(px(12.5)).text_color(th.fg).child(row.name.clone()))
             .child(small(text.clone().into()).when(row.state.is_err(), |d| d.text_color(th.danger)))
     });
+    let card = div().overflow_hidden().rounded(px(8.0)).bg(th.muted);
     div()
         .flex()
         .flex_col()
         .gap(px(6.0))
         .child(label(tr(lang, "Triggers", "触发器"), th))
         .child(match rows {
-            [] => small(none.into()).whitespace_normal(),
-            _ => div().overflow_hidden().rounded(px(8.0)).bg(th.muted).children(each),
+            [] => card.child(line("triggers-none".into()).child(small(none.into()).whitespace_normal())),
+            _ => card.children(each),
         })
         .into_any_element()
 }

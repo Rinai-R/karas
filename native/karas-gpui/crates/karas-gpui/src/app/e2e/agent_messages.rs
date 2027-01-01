@@ -40,7 +40,7 @@ pub(super) fn a_busy_session(core: &FakeCore) {
     core.reply("t1", "好的，马上用上。");
 }
 
-fn use_settings(t: &mut E2e, appearance: &str) {
+pub(super) fn use_settings(t: &mut E2e, appearance: &str) {
     let settings = json!({ "language": "zh", "appearance": appearance }).to_string();
     std::fs::write(t.home.join("config/settings.jsonc"), settings).unwrap();
     let dark = appearance == "dark";
@@ -57,7 +57,7 @@ pub(super) fn cards(t: &E2e) -> Vec<(String, Bounds<Pixels>)> {
 }
 
 /// Unfolds or folds the message on a card by its line.
-fn toggle(t: &mut E2e, card: &str) {
+pub(super) fn toggle(t: &mut E2e, card: &str) {
     t.click(&card.replace("hc-card-", "hc-row-"));
     t.run(800);
 }

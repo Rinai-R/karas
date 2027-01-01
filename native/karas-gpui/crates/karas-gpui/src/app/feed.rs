@@ -375,7 +375,8 @@ impl KarasApp {
                     self.feed_seq = next_seq;
                 }
                 for item in &self.feed_mut(slot).snapshot.items {
-                    if let ChatItemKind::User { text, .. } = &item.kind
+                    // Only the user fills in a form.
+                    if let ChatItemKind::User { text, sender: None, .. } = &item.kind
                         && let Some(echo) = parse_openui_echo(text)
                     {
                         submitted.push((

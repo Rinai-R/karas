@@ -23,6 +23,9 @@ use crate::theme::KarasTheme;
 
 impl KarasApp {
     pub(super) fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        if self.active_modal != ActiveModal::Settings {
+            self.editor_waits = self.active_modal == ActiveModal::BotEditor;
+        }
         self.active_modal = ActiveModal::Settings;
         self.settings_page = page;
         self.settings_page_seq = self.settings_page_seq.wrapping_add(1);
@@ -33,6 +36,14 @@ impl KarasApp {
         let raw = self.cfg_raw.clone();
         self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
         cx.notify();
+    }
+
+    /// Closes the open dialog. What is changed in the editor of a bot isn't lost to the settings.
+    pub(super) fn close_modal(&mut self) {
+        self.active_modal = match self.active_modal {
+            ActiveModal::Settings if self.editor_waits => ActiveModal::BotEditor,
+            _ => ActiveModal::None,
+        };
     }
 
     pub(super) fn navigate_settings(&mut self, page: SettingsPage, dir: f32, cx: &mut Context<Self>) {

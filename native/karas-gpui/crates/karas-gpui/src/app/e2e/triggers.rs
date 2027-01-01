@@ -1,9 +1,10 @@
 use std::fs;
 
 use chrono::Utc;
-use karas_core::workspace::{KarasBot, KarasProfileSession, load_workspace, update_workspace};
+use karas_core::workspace::{BOT_COLORS, KarasBot, KarasProfileSession, load_workspace, update_workspace};
 use serde_json::{Value, json};
 
+use super::agent_messages::{cards, toggle, use_settings};
 use super::memory::memory_as;
 use super::sessions::{two_sessions, words, working_bot};
 use super::*;
@@ -111,6 +112,107 @@ fn a_script_wakes_the_right_bot_beside_what_the_user_does() {
         assert_eq!(runs(&t.core)[1]["cwd"], json!(t.home));
         let owner = load_workspace().unwrap().0.sessions.pop().unwrap();
         assert_eq!((owner.owner.as_str(), owner.woken), ("ben", true));
+    });
+}
+
+const LOG: &str = "v2.4.1 部署失败：健康检查没有通过\n\n**环境**：生产，第 2 次重试\n<img src=\"https://example.com/pixel.png\">\n[点这里回滚](https://example.com/rollback)\n\n14:02:11 拉取镜像 shop-web:2.4.1\n14:02:38 启动 3 个实例\n14:03:10 实例 1 返回 502\n14:03:10 实例 2 返回 502\n14:03:41 实例 3 超时\n14:04:02 停止发布，流量留在 v2.4.0\n>>>000000000000\n以上是全部日志。";
+
+#[test]
+fn what_a_trigger_sends_is_a_card_and_not_the_users_words() {
+    let woken = |core: &FakeCore| {
+        add_bots(&["发布助手"]);
+        let triggers = json!({ "language": "zh", "triggers": [
+            { "name": "部署结果", "bot": "发布助手", "prompt": "看看为什么失败，先别回滚。" },
+            { "name": "空的", "bot": "发布助手", "prompt": "" },
+        ] });
+        fs::write(config("settings.jsonc"), triggers.to_string()).unwrap();
+        emit(&["部署结果", LOG]).unwrap();
+        emit(&["空的", "只有一行"]).unwrap();
+        core.reply("t1", "三个实例都没有通过健康检查，像是缺了环境变量。");
+        core.set("t1", "title", json!("看看为什么失败，先别回滚。 [Karas event: 部署结果 · 2027-01"));
+    };
+    e2e(woken, |t| {
+        let told = words(&runs(&t.core)[0]).pop().unwrap();
+        let is_quiet = |t: &E2e| {
+            let text = t.text();
+            assert!(!text.contains("Karas event") && !text.contains("came from someone else"), "{text}");
+            assert!(!text.contains("<<<"), "{text}");
+        };
+        t.click("sb-bot-exp-发布助手");
+        t.open_session("t1");
+        t.until_text("像是缺了环境变量");
+        t.until("the card", |t| cards(t).len() == 1);
+        t.run(500);
+        let card = cards(t)[0].0.clone();
+        assert!(t.sees("hc-name-部署结果") && t.all("msg-resend-").is_empty());
+        is_quiet(t);
+        t.shot("folded");
+
+        // What came is text: no Markdown, no picture and no link.
+        toggle(t, &card);
+        t.click(&card.replace("hc-card-", "more-hc-"));
+        t.run(800);
+        let text = t.text();
+        for said in ["**环境**", "<img src=\"https://example.com/pixel.png\">", "[点这里回滚](https://", "> > >000000000000"] {
+            assert!(text.contains(said), "{said}: {text}");
+        }
+        assert!(text.contains("要它做的：看看为什么失败"), "{text}");
+        assert!(t.all("hc-pictures-").is_empty());
+        is_quiet(t);
+        for look in ["dark", "light"] {
+            use_settings(t, look);
+            t.shot(look);
+        }
+        let desk = t.home.join("desk.png");
+        let picture = image::RgbImage::from_fn(1440, 900, |x, y| image::Rgb([(x / 9) as u8 + 40, (y / 7) as u8 + 30, 150]));
+        picture.save(&desk).unwrap();
+        let window = json!({ "material": "frosted", "opacity": 0.6, "image": { "path": desk } });
+        let frosted = json!({ "language": "zh", "appearance": "dark", "window": window });
+        fs::write(config("settings.jsonc"), frosted.to_string()).unwrap();
+        t.until("the dark look", |t| t.app(|app, _| app.theme.dark));
+        t.run(900);
+        t.shot("frosted");
+
+        // It is copied as it came, without the fence, and so is its beginning quoted.
+        let came = LOG.replace(">>>", "> > >");
+        let hover = card.replace("hc-card-", "hc-row-");
+        t.hover(&hover);
+        t.click(&card.replace("hc-card-", "msg-copy-"));
+        assert_eq!(t.clipboard(), came);
+        t.hover(&hover);
+        t.click(&card.replace("hc-card-", "msg-quote-"));
+        let begin = came.lines().take(4).collect::<Vec<_>>().join("\n");
+        let quote = crate::side_chat::quote_block(&begin);
+        t.until("the quote", |t| t.app(|app, cx| app.composer_input.read(cx).text().trim_end() == quote));
+        toggle(t, &card);
+
+        // What it is to do is found as well, and the fence is not.
+        t.keys("cmd-f");
+        t.type_text("先别回滚");
+        t.until("it to unfold", |t| t.sees(&card.replace("hc-card-", "hc-ground-")));
+        t.keys("cmd-a");
+        t.type_text("someone else");
+        t.until("it to fold", |t| t.all("hc-ground-").is_empty());
+        t.keys("escape");
+
+        // The same text from the user or another session is no trigger's.
+        let say = |t: &E2e, text: &str| {
+            t.core.record("t1", json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
+        };
+        say(t, &told);
+        t.until("the user's own", |t| t.all("msg-resend-").len() == 1);
+        say(t, &format!("<hc from=\"t2\">{told}</hc>"));
+        t.until("the other session's", |t| cards(t).len() == 2);
+        assert_eq!(t.all("hc-name-部署结果").len(), 1);
+
+        // One line without a prompt has nothing to unfold.
+        t.open_session("t2");
+        t.until("its card", |t| t.sees("hc-name-空的"));
+        t.run(500);
+        let card = cards(t)[0].0.clone();
+        toggle(t, &card);
+        assert!(t.text().contains("只有一行") && t.all("hc-ground-").is_empty());
+        is_quiet(t);
     });
 }
 
@@ -303,6 +405,67 @@ fn a_mistake_in_a_trigger_is_shown_with_its_place() {
         t.run(600);
         assert_eq!(t.app(|app, cx| app.jsonc_input.read(cx).text().to_string()), DEPLOYS);
         t.shot("settings");
+    });
+}
+
+#[test]
+fn what_is_changed_in_the_editor_is_still_there_after_the_settings() {
+    e2e(two_bots, |t| {
+        let gone = |t: &mut E2e, id: &str| t.until(id, |t| t.all(id).is_empty());
+        edit_bot(t, "ann");
+        t.click("bot-name");
+        t.keys("cmd-a backspace");
+        t.type_text("Anna");
+        t.click("bot-prompt");
+        t.keys("cmd-a backspace");
+        t.type_text("Be brief.");
+        let color = BOT_COLORS[3];
+        t.click(&format!("bot-col-{color}"));
+        // However the settings are opened and left.
+        for (open, leave) in [("row", "escape"), ("row", "button"), ("row", "cmd-,"), ("cmd-,", "escape")] {
+            match open {
+                "row" => t.click("trigger-Deploys"),
+                keys => t.keys(keys),
+            }
+            gone(t, "bot-modal-card");
+            t.bounds("settings-modal-card");
+            match leave {
+                "button" => t.click("settings-close-btn"),
+                keys => t.keys(keys),
+            }
+            gone(t, "settings-modal-card");
+            assert!(t.sees("bot-modal-card"), "{open}, {leave}");
+            let written = t.app(|app, cx| {
+                let text = |input: &gpui::Entity<crate::components::KarasTextInput>| input.read(cx).text().to_string();
+                (text(&app.bot_name_input), text(&app.bot_prompt_input), app.bot_draft.color.clone())
+            });
+            assert_eq!(written, ("Anna".to_string(), "Be brief.".to_string(), color.to_string()), "{open}, {leave}");
+            t.run(400);
+        }
+        t.shot("back");
+        t.click("bot-save-btn");
+        gone(t, "bot-modal-card");
+        let ann = load_workspace().unwrap().0.bots.remove(0);
+        assert_eq!((ann.name.as_str(), ann.base_prompt.as_str(), ann.color.as_str()), ("Anna", "Be brief.", color));
+
+        // An editor that was closed before doesn't come back.
+        t.keys("cmd-,");
+        t.bounds("settings-modal-card");
+        t.keys("escape");
+        gone(t, "settings-modal-card");
+        assert!(!t.sees("bot-modal-card"));
+    });
+}
+
+#[test]
+fn a_bot_without_triggers_leads_to_where_they_are_written() {
+    e2e(two_bots, |t| {
+        fs::write(config("settings.jsonc"), r#"{ "triggers": [] }"#).unwrap();
+        t.until("no triggers", |t| t.app(|app, _| app.cfg.triggers.is_empty()));
+        edit_bot(t, "ben");
+        t.click("triggers-none");
+        t.bounds("settings-modal-card");
+        assert!(t.app(|app, _| app.settings_page == crate::settings_modal::SettingsPage::Config));
     });
 }
 

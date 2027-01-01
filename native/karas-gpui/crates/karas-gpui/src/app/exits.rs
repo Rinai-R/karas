@@ -13,7 +13,7 @@ use karas_core::transcript::ChatItemKind;
 use super::text_menu::TextMenu;
 use super::{ActiveModal, KarasApp};
 use crate::chat_selection::{SelectionEnd, Surface, selection_end};
-use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end};
+use crate::chat_view::{ActiveSurface, active_effort, active_model, is_away_from_end, letter_has};
 use crate::command::Def;
 use crate::files_panel::is_code_selected;
 use crate::motion::{Exit, FOLD, LEAVE, REVEAL_CLOSE};
@@ -173,7 +173,7 @@ impl KarasApp {
             return HashSet::new();
         }
         let has_it = |kind: &ChatItemKind| match kind {
-            ChatItemKind::User { text, sender: Some(_), .. } => text.to_lowercase().contains(&needle),
+            ChatItemKind::User { text, sender: Some(by), .. } => letter_has(text, by, &needle),
             _ => false,
         };
         let items = self.feed.snapshot.items.iter();
