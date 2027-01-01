@@ -71,12 +71,12 @@ use picture_notes::Notes;
 use topics::{TopicsState, bot_key};
 
 use crate::chat::blocks::chat_find_match_scroll_index;
-use crate::chat::chat_view::todos_key;
 use crate::chat::column::ColumnDrag;
 use crate::chat::composer_extras::{ComposerDraft, ComposerMemory};
 use crate::chat::header::ActiveSurface;
 use crate::chat::open_state::{OpenState, resolve_open};
 use crate::chat::side_chat::side_font;
+use crate::chat::todos::todos_key;
 use crate::command::matching_slash_commands;
 use crate::content::chat_selection::clear_selection;
 use crate::content::markdown::openui_cards;
