@@ -26,7 +26,6 @@ use crate::copy_button::CopyButton;
 use crate::image_cache::CachedImage;
 use crate::mermaid::diagram_now;
 use crate::theme::{KarasTheme, with_alpha};
-const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SVG_CACHE: usize = 256;
 
 static SVG_CACHE: LazyLock<Mutex<HashMap<(u64, &'static str, bool), Option<CachedImage>>>> =
@@ -571,7 +570,7 @@ pub fn render_display_math_card(
             .mx_auto()
             .into_any_element(),
         None => div()
-            .font_family(MONO_FONT)
+            .font_family(th.fonts.mono)
             .text_size(px(font_size - 1.0))
             .text_color(th.muted_fg)
             .child(source.clone())
@@ -601,7 +600,7 @@ pub fn render_display_math_card(
                     div()
                         .text_size(px(10.5))
                         .font_weight(FontWeight::MEDIUM)
-                        .font_family(MONO_FONT)
+                        .font_family(th.fonts.mono)
                         .text_color(th.muted_fg)
                         .child("LaTeX"),
                 )
@@ -764,7 +763,7 @@ pub fn render_vector_diagram_card(
                                 div()
                                     .text_size(px(11.0))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .font_family(MONO_FONT)
+                                    .font_family(th.fonts.mono)
                                     .text_color(th.muted_fg)
                                     .child(kind_label.to_string()),
                             ),
@@ -866,7 +865,7 @@ pub fn render_unified_diff_block(
             .py(px(1.5))
             .border_l_2()
             .border_color(bar)
-            .font_family(MONO_FONT)
+            .font_family(th.fonts.mono)
             .text_size(px(mono_sz))
             .line_height(relative(1.45))
             .text_color(fg)
@@ -910,7 +909,7 @@ pub fn render_unified_diff_block(
                             div()
                                 .text_size(px(11.0))
                                 .font_weight(FontWeight::MEDIUM)
-                                .font_family(MONO_FONT)
+                                .font_family(th.fonts.mono)
                                 .text_color(th.muted_fg)
                                 .child("diff"),
                         )
@@ -918,7 +917,7 @@ pub fn render_unified_diff_block(
                             d.child(
                                 div()
                                     .text_size(px(11.0))
-                                    .font_family(MONO_FONT)
+                                    .font_family(th.fonts.mono)
                                     .text_color(th.success)
                                     .child(format!("+{added}")),
                             )
@@ -927,7 +926,7 @@ pub fn render_unified_diff_block(
                             d.child(
                                 div()
                                     .text_size(px(11.0))
-                                    .font_family(MONO_FONT)
+                                    .font_family(th.fonts.mono)
                                     .text_color(th.danger)
                                     .child(format!("-{removed}")),
                             )

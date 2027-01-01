@@ -1,5 +1,10 @@
-use gpui::{Hsla, SharedString, WindowAppearance, WindowBackgroundAppearance, rgb};
+use std::collections::BTreeSet;
+
+use gpui::{
+    Hsla, SharedString, TextSystem, WindowAppearance, WindowBackgroundAppearance, font, px, rgb,
+};
 use karas_core::config::KarasConfig;
+use parking_lot::Mutex;
 
 /// Complete design-token palette matching Karas's 7 authentic themes.
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +43,8 @@ pub struct KarasTheme {
     pub warning: Hsla,
     pub danger: Hsla,
     pub amber: Hsla,
+
+    pub fonts: Fonts,
 }
 
 fn hex(v: u32) -> Hsla {
@@ -58,6 +65,73 @@ pub fn font_family(setting: &str) -> SharedString {
     } else {
         name.to_string().into()
     }
+}
+
+const BUNDLED_MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
+
+/// The same for the font of the terminal, which has to be of fixed width.
+pub fn resolve_terminal_font(raw: &str) -> SharedString {
+    let first = raw
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .trim_matches(|c| c == '"' || c == '\'');
+    let lower = first.to_ascii_lowercase();
+    if lower.is_empty()
+        || lower == "jetbrains mono"
+        || lower == "jetbrainsmono"
+        || lower == "jetbrains mono nerd font"
+        || lower == "jetbrainsmono nerd font"
+        || lower == "monospace"
+        || lower == "ui-monospace"
+    {
+        BUNDLED_MONO_FONT.into()
+    } else {
+        SharedString::from(first.to_string())
+    }
+}
+
+/// The families of what isn't in the font of the conversation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fonts {
+    pub ui: &'static str,
+    /// Of the terminal, of code, and of the small times, counts, paths and keys beside other text.
+    pub mono: &'static str,
+    /// How wide a digit is in `mono`, for a size of one.
+    digit: f32,
+}
+
+impl Fonts {
+    const BUNDLED: Self = Self { ui: ".SystemUIFont", mono: BUNDLED_MONO_FONT, digit: 0.6 };
+
+    fn of(cfg: &KarasConfig, system: &TextSystem) -> Self {
+        let ui = keep(font_family(&cfg.ui.font));
+        let mono = resolve_terminal_font(&cfg.terminal.font);
+        let id = system.resolve_font(&font(mono.clone()));
+        let width = |ch| system.advance(id, px(100.0), ch).map_or(0.0, |it| f32::from(it.width));
+        // A font that isn't there is replaced by one that isn't of fixed width either.
+        if width('0') == 0.0 || (width('M') - width('i')).abs() > 1.0 {
+            return Self { ui, ..Self::BUNDLED };
+        }
+        Self { ui, mono: keep(mono), digit: width('0') / 100.0 }
+    }
+
+    pub fn digit_width(self, size: f32) -> f32 {
+        size * self.digit
+    }
+}
+
+/// Keeps a name for good, so that a theme can be copied. There are as many as fonts were chosen.
+fn keep(name: SharedString) -> &'static str {
+    static NAMES: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let mut names = NAMES.lock();
+    if let Some(kept) = names.get(name.as_ref()) {
+        return kept;
+    }
+    let kept: &'static str = Box::leak(name.as_ref().into());
+    names.insert(kept);
+    kept
 }
 
 pub fn hex_to_hsla(raw: &str) -> Hsla {
@@ -84,10 +158,15 @@ impl KarasTheme {
         theme
     }
 
+    /// With the fonts of the settings rather than the usual ones.
+    pub fn with_fonts(self, cfg: &KarasConfig, system: &TextSystem) -> Self {
+        Self { fonts: Fonts::of(cfg, system), ..self }
+    }
+
     /// The same without the colors of one's own, for what lies over both panes.
     pub fn plain(&self, cfg: &KarasConfig) -> Self {
         let appearance = if self.dark { WindowAppearance::Dark } else { WindowAppearance::Light };
-        Self::preset(cfg, appearance)
+        Self { fonts: self.fonts, ..Self::preset(cfg, appearance) }
     }
 
     fn preset(cfg: &KarasConfig, os_appearance: WindowAppearance) -> Self {
@@ -320,6 +399,7 @@ impl KarasTheme {
             warning: hex(0xc18401),
             danger: hex(0xd64545),
             amber: hex(0xc48b2d),
+            fonts: Fonts::BUNDLED,
         }
     }
 
@@ -374,6 +454,7 @@ impl KarasTheme {
             warning: hex(0xe5b567),
             danger: hex(0xf07178),
             amber: hex(0xc79f62),
+            fonts: Fonts::BUNDLED,
         }
     }
 
@@ -515,6 +596,18 @@ impl KarasTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolve_terminal_font_maps_jetbrains_and_css_stacks_to_bundled_mono() {
+        assert_eq!(resolve_terminal_font("").as_ref(), BUNDLED_MONO_FONT);
+        assert_eq!(resolve_terminal_font("JetBrains Mono").as_ref(), BUNDLED_MONO_FONT);
+        assert_eq!(
+            resolve_terminal_font("\"JetBrains Mono\", Menlo, monospace").as_ref(),
+            BUNDLED_MONO_FONT
+        );
+        assert_eq!(resolve_terminal_font("monospace").as_ref(), BUNDLED_MONO_FONT);
+        assert_eq!(resolve_terminal_font("Menlo").as_ref(), "Menlo");
+    }
 
     #[test]
     fn each_pane_takes_a_color_that_its_text_can_be_read_on() {

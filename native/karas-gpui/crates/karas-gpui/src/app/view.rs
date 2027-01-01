@@ -240,10 +240,7 @@ impl Render for KarasApp {
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, window, cx| this.stop_resizing(window, cx)),
             );
-        let ui_font = self.cfg.ui.font.trim();
-        if !ui_font.is_empty() {
-            root = root.font_family(crate::theme::font_family(ui_font));
-        }
+        root = root.font_family(th.fonts.ui);
         if pane_gap > 0.0 {
             root = root.p(gpui::px(pane_gap));
         }

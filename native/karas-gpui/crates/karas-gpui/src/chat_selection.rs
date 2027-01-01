@@ -132,11 +132,6 @@ const NEAR: f32 = 24.0;
 /// Of a line around the mouse where there is no text.
 const HALF_LINE: f32 = 10.0;
 
-/// How wide a digit is in the monospaced font.
-pub fn digit_width(font_size: f32) -> f32 {
-    font_size * 0.6
-}
-
 impl Part {
     /// The line that shows what is at `at` in the run's text, or else the next one.
     fn line_at(&self, at: usize) -> Option<&PartLine> {
@@ -559,6 +554,27 @@ pub fn painted() -> Vec<(String, Bounds<Pixels>)> {
     with_selection(|s| s.runs.iter().map(|r| (r.text.to_string(), r.shown)).collect())
 }
 
+/// The fonts `words` were drawn in last, wherever a run has them.
+#[cfg(test)]
+pub fn fonts_of(words: &str) -> Vec<gpui::FontId> {
+    let font_at = |part: &Part, at: usize| {
+        let line = part.line_at(at).filter(|line| line.shows.start <= at)?;
+        let mut at = line.from + at - line.shows.start;
+        for line in part.layout.line_layouts() {
+            if at < line.len() {
+                let begins = |run: &&gpui::ShapedRun| run.glyphs.iter().any(|glyph| glyph.index <= at);
+                return line.runs().iter().rev().find(begins).map(|run| run.font_id);
+            }
+            at -= line.len() + 1;
+        }
+        None
+    };
+    with_selection(|s| {
+        let bodies = s.runs.iter().filter_map(|run| Some((run.text.find(words)?, run.body.as_ref()?)));
+        bodies.filter_map(|(at, body)| body.parts.iter().find_map(|part| font_at(part, at))).collect()
+    })
+}
+
 /// Drops the selection.
 pub fn clear_selection() {
     with_selection(|s| {
@@ -919,7 +935,7 @@ pub fn selectable_parts(
     block: impl IntoElement,
 ) -> AnyElement {
     let (key, text) = (key.into(), text.into());
-    let digit = px(digit_width(number_size));
+    let digit = px(th.fonts.digit_width(number_size));
     let ground = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {

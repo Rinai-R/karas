@@ -45,7 +45,6 @@ use crate::rich_media::{
     render_display_math_card, render_unified_diff_block, render_vector_diagram_card,
 };
 use crate::theme::{KarasTheme, with_alpha};
-pub(crate) const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SYNTECT_BYTES: usize = 64 * 1024;
 const MAX_DOC_CACHE_ENTRIES: usize = 512;
 const MAX_SYNTECT_CACHE_ENTRIES: usize = 1024;
@@ -575,7 +574,8 @@ fn shown_size(image: &InlineImage, (width, height): (f32, f32), font_size: f32) 
 struct InlineBuf {
     text: String,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
-    font_overrides: Vec<(Range<usize>, SharedString)>,
+    /// What is code. Its font isn't kept here, as it can change.
+    mono: Vec<Range<usize>>,
     links: Vec<(Range<usize>, String)>,
     images: Vec<InlineImage>,
 }
@@ -601,7 +601,7 @@ impl InlineBuf {
 
         if let Some(hl) = style {
             // A font only applies to runs that are all within it.
-            let after_mono = self.font_overrides.last().is_some_and(|last| last.0.end == start);
+            let after_mono = self.mono.last().is_some_and(|last| last.end == start);
             if let Some(last) = self.highlights.last_mut()
                 && last.0.end == start
                 && last.1 == hl
@@ -614,13 +614,12 @@ impl InlineBuf {
         }
 
         if mono {
-            let font = SharedString::new_static(MONO_FONT);
-            if let Some(last) = self.font_overrides.last_mut()
-                && last.0.end == start
+            if let Some(last) = self.mono.last_mut()
+                && last.end == start
             {
-                last.0.end = end;
+                last.end = end;
             } else {
-                self.font_overrides.push((start..end, font));
+                self.mono.push(start..end);
             }
         }
 
@@ -1485,8 +1484,9 @@ fn render_inline(
         if !buf.highlights.is_empty() {
             st = st.with_highlights(buf.highlights.clone());
         }
-        if !buf.font_overrides.is_empty() {
-            st = st.with_font_family_overrides(buf.font_overrides.clone());
+        if !buf.mono.is_empty() {
+            let mono = SharedString::new_static(mctx.theme.fonts.mono);
+            st = st.with_font_family_overrides(buf.mono.iter().map(|code| (code.clone(), mono.clone())));
         }
         let key = format!("md-sel-{}-{}", mctx.message_id, idx);
         parts.push(
@@ -2104,7 +2104,7 @@ fn render_code_block(
         .border_color(th.code_border)
         .child(
             div()
-                .font_family(MONO_FONT)
+                .font_family(th.fonts.mono)
                 .text_size(px(11.0))
                 .text_color(th.muted_fg)
                 .child(lang_label),
@@ -2132,7 +2132,7 @@ fn render_code_block(
                 .w_full()
                 .min_w_0()
                 .p(px(12.0))
-                .font_family(MONO_FONT)
+                .font_family(th.fonts.mono)
                 .text_size(px((mctx.font_size - 1.0).max(11.5)))
                 .line_height(relative(1.625))
                 .text_color(th.fg)
@@ -2206,7 +2206,7 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
                         .bg(with_alpha(badge_col, 0.16))
                         .border_1()
                         .border_color(with_alpha(badge_col, 0.35))
-                        .font_family(MONO_FONT)
+                        .font_family(th.fonts.mono)
                         .text_size(px(10.0))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(badge_col)
@@ -2408,7 +2408,7 @@ mod tests {
     #[test]
     fn code_within_a_line_keeps_its_font_beside_the_room_around_it() {
         let line = first_paragraph("Run `bun test` now.");
-        let (font, _) = &line.font_overrides[0];
+        let font = &line.mono[0];
         assert_eq!(&line.text[font.clone()], "bun test");
         assert!(line.highlights.iter().any(|(run, _)| run == font), "{:?}", line.highlights);
     }

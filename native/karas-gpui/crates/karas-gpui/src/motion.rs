@@ -621,7 +621,9 @@ pub struct KarasTooltip {
 impl Render for KarasTooltip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let th = self.theme;
+        // It isn't within what the window gives its font.
         div()
+            .font_family(th.fonts.ui)
             .px(px(8.5))
             .py(px(4.5))
             .rounded(px(7.0))
@@ -657,7 +659,7 @@ impl Render for KarasTooltip {
                         .rounded(px(4.0))
                         .bg(with_alpha(th.fg, if th.dark { 0.10 } else { 0.07 }))
                         .text_size(px(10.0))
-                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .font_family(th.fonts.mono)
                         .text_color(with_alpha(th.muted_fg, 0.95))
                         .whitespace_nowrap()
                         .child(kb),

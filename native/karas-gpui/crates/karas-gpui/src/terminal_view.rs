@@ -408,7 +408,6 @@ pub struct GhosttyTerminalView {
     min_contrast: f32,
     line_height: f32,
     font_weight: f32,
-    font_family: SharedString,
     /// The grid the program draws for, as the core last announced it.
     cols: u16,
     rows: u16,
@@ -560,7 +559,6 @@ impl GhosttyTerminalView {
             min_contrast: min_contrast(cfg),
             line_height: (cfg.terminal.line_height as f32).clamp(1.0, 2.0),
             font_weight: (cfg.terminal.font_weight as f32).clamp(200.0, 700.0),
-            font_family: resolve_terminal_font(&cfg.terminal.font),
             cols,
             rows,
             asked: (cols, rows),
@@ -775,7 +773,6 @@ impl GhosttyTerminalView {
             i.apply_theme(&theme);
             i.placeholder = placeholder.into();
         });
-        self.font_family = resolve_terminal_font(&cfg.terminal.font);
         Self::apply_terminal_palette(&mut self.terminal, theme);
         cx.notify();
     }
@@ -1853,22 +1850,21 @@ impl gpui::Element for GhosttyCanvasElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let (base_size, line_h_mult, font_weight, font_family, theme, ime_preedit) = {
+        let (base_size, line_h_mult, font_weight, theme, ime_preedit) = {
             let v = self.view.read(cx);
             (
                 v.font_size,
                 v.line_height,
                 v.font_weight,
-                v.font_family.clone(),
                 v.theme,
                 v.ime_preedit.clone(),
             )
         };
 
         let mut base_style = window.text_style();
-        base_style.font_family = font_family.clone();
+        base_style.font_family = theme.fonts.mono.into();
         base_style.font_weight = FontWeight(font_weight);
-        let mut base_font = base_style.font();
+        let base_font = base_style.font();
         let measure_char = |ch: &'static str, font: &gpui::Font, font_size: f32, window: &mut Window| -> f32 {
             let run = TextRun {
                 len: ch.len(),
@@ -1885,14 +1881,7 @@ impl gpui::Element for GhosttyCanvasElement {
                     .width,
             )
         };
-        let mut m_w = measure_char("M", &base_font, base_size, window);
-        let i_w = measure_char("i", &base_font, base_size, window);
-        // Never allow missing custom font names to silently fall back to proportional SF Pro.
-        if (m_w - i_w).abs() > 0.5 && font_family.as_ref() != BUNDLED_MONO_FONT {
-            base_style.font_family = BUNDLED_MONO_FONT.into();
-            base_font = base_style.font();
-            m_w = measure_char("M", &base_font, base_size, window);
-        }
+        let m_w = measure_char("M", &base_font, base_size, window);
         let mut font_size = base_size;
         let mut cell_w = m_w.max(font_size * 0.56);
         let mut cell_h = (font_size * line_h_mult).round().max(12.0);
@@ -2784,7 +2773,7 @@ impl Render for GhosttyTerminalView {
                         .shadow_sm()
                         .cursor(CursorStyle::PointingHand)
                         .text_size(px(11.0))
-                        .font_family(BUNDLED_MONO_FONT)
+                        .font_family(th.fonts.mono)
                         .text_color(th.muted_fg)
                         .hover(move |s| s.bg(th.hover).text_color(th.fg))
                         .on_click(cx.listener(|this, _, _, cx| this.scroll_to_bottom(cx)))
@@ -2817,7 +2806,7 @@ impl Render for GhosttyTerminalView {
                                 .rounded(px(5.0))
                                 .bg(th.muted)
                                 .text_size(px(10.5))
-                                .font_family(BUNDLED_MONO_FONT)
+                                .font_family(th.fonts.mono)
                                 .text_color(if total == 0 { th.danger } else { th.fg })
                                 .child(format!("{current} / {total}")),
                         )
@@ -2983,30 +2972,6 @@ pub(crate) fn compute_scrollbar_thumb(
     Some((thumb_y, thumb_h))
 }
 
-const BUNDLED_MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
-
-pub fn resolve_terminal_font(raw: &str) -> SharedString {
-    let first = raw
-        .split(',')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .trim_matches(|c| c == '"' || c == '\'');
-    let lower = first.to_ascii_lowercase();
-    if lower.is_empty()
-        || lower == "jetbrains mono"
-        || lower == "jetbrainsmono"
-        || lower == "jetbrains mono nerd font"
-        || lower == "jetbrainsmono nerd font"
-        || lower == "monospace"
-        || lower == "ui-monospace"
-    {
-        BUNDLED_MONO_FONT.into()
-    } else {
-        SharedString::from(first.to_string())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3026,18 +2991,6 @@ mod tests {
         assert!(!answer(&mut asked, (60, 20)) && answer(&mut asked, b) && !answer(&mut asked, a));
         // Never announced, and long ago.
         assert!(!answer(&mut vec![(ago(31), a)], a));
-    }
-
-    #[test]
-    fn resolve_terminal_font_maps_jetbrains_and_css_stacks_to_bundled_mono() {
-        assert_eq!(resolve_terminal_font("").as_ref(), BUNDLED_MONO_FONT);
-        assert_eq!(resolve_terminal_font("JetBrains Mono").as_ref(), BUNDLED_MONO_FONT);
-        assert_eq!(
-            resolve_terminal_font("\"JetBrains Mono\", Menlo, monospace").as_ref(),
-            BUNDLED_MONO_FONT
-        );
-        assert_eq!(resolve_terminal_font("monospace").as_ref(), BUNDLED_MONO_FONT);
-        assert_eq!(resolve_terminal_font("Menlo").as_ref(), "Menlo");
     }
 
     #[test]

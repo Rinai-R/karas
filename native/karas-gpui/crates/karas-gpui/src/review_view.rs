@@ -27,7 +27,7 @@ use crate::files_panel::{
     CodeRow, FILE_HEAD_H, Gutter, RowKind, highlight_rows, icon_btn, selectable_rows,
 };
 use crate::mark::Key;
-use crate::markdown::{MONO_FONT, MarkdownRenderCtx, render_markdown_message};
+use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{Reveal, come_and_go, rotating_chevron, slide_page_entrance, tooltip_view};
 use crate::rich_media::LightboxItem;
 use crate::theme::{KarasTheme, with_alpha};
@@ -264,7 +264,7 @@ fn code_box(key: &str, lines: &[Line], file: &Path, th: KarasTheme) -> Div {
     let code = code_of(key, lines, file, th.dark);
     let coloured = code.coloured.get();
     let rows = coloured.unwrap_or(&code.plain);
-    let gutter = Gutter::of(rows, None);
+    let gutter = Gutter::of(rows, None, th);
     let rows = selectable_rows(format!("review-code-{key}"), rows, 11.0, gutter, th, |_, _, row| {
         row.into_any_element()
     });
@@ -585,7 +585,7 @@ impl<'a> ReviewProps<'a> {
             // The code goes on underneath as something that can be selected.
             .block_mouse_except_scroll()
             .cursor(CursorStyle::Arrow)
-            .font_family(crate::theme::font_family(""))
+            .font_family(th.fonts.ui)
             .child(Reveal::new(
                 SharedString::from(box_key(id)),
                 box_open,
@@ -1339,7 +1339,7 @@ fn about(key: &str, comment: &Comment, font: f32, go: Option<OnReviewClick>, tex
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .font_family(MONO_FONT)
+                .font_family(th.fonts.mono)
                 .text_size(px(11.0))
                 .child(comment.place()),
         )
