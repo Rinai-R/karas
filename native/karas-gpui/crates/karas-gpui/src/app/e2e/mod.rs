@@ -46,6 +46,7 @@ mod steps;
 mod terminal;
 mod terminal_pictures;
 mod terminal_size;
+mod text_menu;
 mod topics;
 mod triggers;
 mod typed_size;

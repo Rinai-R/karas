@@ -48,6 +48,7 @@ mod queue_edit;
 mod reviews;
 mod sends;
 mod settings;
+pub mod text_menu;
 mod topics;
 mod triggers;
 pub mod updates;
@@ -163,6 +164,7 @@ pub struct KarasApp {
     sidebar_open: bool,
     search_open: bool,
     sidebar_context_menu: Option<(String, f32, f32)>,
+    text_menu: Option<Rc<text_menu::TextMenu>>,
     /// The session the close confirmation is about.
     closing_pane: Option<HerdrPane>,
     /// The address of the session that is being given a name.
@@ -567,6 +569,7 @@ impl KarasApp {
             }
         })
         .detach();
+        Self::close_text_menu_on_keys(cx);
         let phones = PhonesState::new(&theme, window, cx);
         let triggers = TriggersState::new(&theme, cx);
         let archive = ArchiveState::default();
@@ -617,6 +620,7 @@ impl KarasApp {
             sidebar_open: true,
             search_open: false,
             sidebar_context_menu: None,
+            text_menu: None,
             closing_pane: None,
             renaming: None,
             session_name_input,
