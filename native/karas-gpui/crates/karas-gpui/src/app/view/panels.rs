@@ -45,6 +45,12 @@ impl KarasApp {
                     defer_app(&acx, &e, move |a, cx| a.pick_workspace(ws, cx));
                 })
             },
+            on_space_menu: {
+                let (e, acx) = (e.clone(), acx.clone());
+                Arc::new(move |opener| {
+                    defer_win(&acx, wh, &e, move |a, win, cx| a.toggle_space_menu(opener, win, cx));
+                })
+            },
             on_toggle_bots_section: cb_app(|a, cx| {
                 a.bots_collapsed = !a.bots_collapsed;
                 cx.notify();
@@ -269,7 +275,8 @@ impl KarasApp {
             expanded_bots: &self.expanded_bots,
             scroll_handle: self.sidebar_scroll_handle.clone(),
             active_row: self.sidebar_active_row.clone(),
-            active_chip: self.sidebar_active_chip.clone(),
+            places: &self.spaces.places,
+            space_menu: self.spaces.open,
             cb,
         })
     }

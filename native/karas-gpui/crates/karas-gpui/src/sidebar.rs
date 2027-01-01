@@ -14,7 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{Local, TimeZone};
 use gpui::{
-    AnimationExt, AnyElement, Bounds, Context, CursorStyle, Div, Entity, FontWeight,
+    AnimationExt, AnyElement, Context, CursorStyle, Div, Entity, FontWeight,
     Hsla, ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
     canvas, div, hsla, img, prelude::*, px,
 };
@@ -42,17 +42,18 @@ use crate::motion::{
 };
 use crate::theme::{KarasTheme, hex_to_hsla, with_alpha};
 use crate::topic_view::{OnTopic, TopicAction};
+use crate::workspace_bar::{BarPlaces, Opener, WorkspaceBar, header_name};
 
 const BOT_ROW_H: f32 = 34.0;
 const PANE_ROW_H: f32 = 32.0;
 
 /// A session dragged by its row, and what follows the pointer meanwhile.
 #[derive(Clone)]
-struct DraggedSession {
-    pane_id: String,
+pub struct DraggedSession {
+    pub pane_id: String,
     agent: String,
     title: SharedString,
-    owned: bool,
+    pub owned: bool,
     theme: KarasTheme,
 }
 
@@ -89,6 +90,7 @@ impl Render for DraggedSession {
 pub struct SidebarCallbacks {
     pub on_toggle_search: Arc<dyn Fn() + 'static>,
     pub on_select_workspace: Arc<dyn Fn(Option<String>) + 'static>,
+    pub on_space_menu: Arc<dyn Fn(Opener) + 'static>,
     pub on_toggle_bots_section: Arc<dyn Fn() + 'static>,
     pub on_toggle_bot_expand: Arc<dyn Fn(String) + 'static>,
     pub on_select_bot: Arc<dyn Fn(String) + 'static>,
@@ -171,8 +173,9 @@ pub struct SidebarViewData<'a> {
     pub scroll_handle: gpui::ScrollHandle,
     /// Where the active row was last laid out within the list, `None` when it isn't shown.
     pub active_row: Rc<Cell<Option<(Pixels, Pixels)>>>,
-    /// The same for the selected workspace, within the strip of workspaces.
-    pub active_chip: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub places: &'a BarPlaces,
+    /// What opened the menu of workspaces, while it is open.
+    pub space_menu: Option<Opener>,
     pub cb: SidebarCallbacks,
 }
 
@@ -237,7 +240,7 @@ pub fn ordered_quick_jump_panes<'a>(
     needs
 }
 
-fn terracotta_dot(th: KarasTheme) -> Hsla {
+pub fn terracotta_dot(th: KarasTheme) -> Hsla {
     if th.dark {
         gpui::rgb(0xC88D6E).into()
     } else {
@@ -316,6 +319,18 @@ fn section_title(title: &'static str, th: KarasTheme) -> Div {
         .child(title)
 }
 
+fn section_row(title: impl IntoElement, top_pad: f32) -> Div {
+    div()
+        .pl(px(16.0))
+        .pr(px(10.25))
+        .pt(px(top_pad))
+        .pb(px(4.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(title)
+}
+
 /// Heads a section of the sidebar. The button at its end, given by its id, tooltip and shortcut,
 /// makes a new one of what the section lists.
 fn section_head(
@@ -326,15 +341,7 @@ fn section_head(
     th: KarasTheme,
     on_new: impl Fn() + 'static,
 ) -> Div {
-    div()
-        .pl(px(16.0))
-        .pr(px(10.25))
-        .pt(px(top_pad))
-        .pb(px(4.0))
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(title)
+    section_row(title, top_pad)
         .child(
             div()
                 .key(id)
@@ -539,118 +546,6 @@ pub fn render_agent_mark(agent: &str, active: bool, size_px: f32, th: KarasTheme
     agent_mark(agent, size_px, active, color).into_any_element()
 }
 
-/// The workspaces to choose from, as in Alma. A session from outside the bots can be dropped on one.
-fn workspace_strip(data: &SidebarViewData<'_>) -> AnyElement {
-    let th = data.theme;
-    let strip_origin = ListOrigin::default();
-    let chip = |label: &str, target: Option<&str>, waits: bool| {
-        let selected = data.selected_workspace == target;
-        let (on_select, on_put) =
-            (data.cb.on_select_workspace.clone(), data.cb.on_put_in_workspace.clone());
-        let select = target.map(str::to_string);
-        let (put, key) = (select.clone(), target.unwrap_or_default());
-        let place = selected.then(|| {
-            let (origin, cell) = (strip_origin.clone(), data.active_chip.clone());
-            canvas(
-                move |bounds, window, _| {
-                    let at = Bounds::new(bounds.origin - origin.get(), bounds.size);
-                    if cell.replace(Some(at)) != Some(at) {
-                        window.request_animation_frame();
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-        });
-        div()
-            .key(SharedString::from(format!("sb-ws-chip-{key}")))
-            .relative()
-            .h(px(26.0))
-            .max_w_full()
-            .px(px(9.0))
-            .rounded(px(7.0))
-            .flex()
-            .items_center()
-            .gap(px(5.0))
-            .cursor(CursorStyle::PointingHand)
-            .when(!selected, |d| {
-                d.child(HoverFade::new(
-                    SharedString::from(format!("sb-ws-hover-{key}")),
-                    th.hover,
-                    7.0,
-                ))
-            })
-            .children(place)
-            .active(|s| s.opacity(0.74))
-            .can_drop(|d, _, _| d.downcast_ref::<DraggedSession>().is_some_and(|d| !d.owned))
-            .drag_over::<DraggedSession>(move |s, _, _, _| {
-                s.bg(with_alpha(th.primary, 0.20))
-            })
-            .on_drop(move |d: &DraggedSession, _, _| on_put(d.pane_id.clone(), put.clone()))
-            .on_click(move |_, _, _| on_select(select.clone()))
-            .when(waits, |d| {
-                let dot = div().key(SharedString::from(format!("sb-ws-waits-{key}"))).flex_shrink_0();
-                d.child(dot.child(status_dot(terracotta_dot(th), 5.0)))
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(12.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(if selected { th.fg } else { th.muted_fg })
-                    .child(label.to_string()),
-            )
-    };
-    let chips: Vec<_> = std::iter::once(chip(tr(data.lang, "All", "全部"), None, false))
-        .chain(data.workspaces.iter().map(|tab| chip(&tab.name, Some(&tab.name), tab.waits)))
-        .collect();
-    // One pill behind them all glides to the selected one.
-    let pill = data.active_chip.get().map(|at| {
-        let spring =
-            |to: Pixels| SpringAnimation::new(TAB_SPRING).to(f32::from(to)).with_epsilon(0.25);
-        div()
-            .absolute()
-            .left_0()
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .child(
-                        div()
-                            .h(at.size.height)
-                            .rounded(px(7.0))
-                            .bg(th.selected)
-                            .with_spring("width", spring(at.size.width), |el, w| {
-                                el.w(px(w.max(0.0)))
-                            }),
-                    )
-                    .with_spring("left", spring(at.origin.x), |el, x| el.left(px(x))),
-            )
-            .with_spring("sb-ws-pill", spring(at.origin.y), |el, y| el.top(px(y)))
-    });
-    let strip_probe = canvas(
-        move |bounds, _, _| strip_origin.set(bounds.origin),
-        |_, _, _, _| {},
-    );
-    div()
-        .relative()
-        .px(px(8.0))
-        .pt(px(2.0))
-        .pb(px(4.0))
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(px(2.0))
-        .child(strip_probe.absolute().top_0().left_0().size_full())
-        .children(pill)
-        .children(chips)
-        .into_any_element()
-}
-
 pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let th = data.theme;
     let lang = data.lang;
@@ -697,6 +592,15 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let pane_anchor =
         |pane: &HerdrPane| row_anchor(data.active_pane_id == Some(pane.id.as_str()));
 
+    // Its room is between the button that folds the sidebar and those at the end.
+    let space_name = data.exits.space_name.shown().map(|(_, gone)| {
+        let all = || tr(lang, "All", "全部").to_string();
+        let name = data.selected_workspace.map_or_else(all, str::to_string);
+        let is_open = data.space_menu == Some(Opener::Header);
+        let on_menu = data.cb.on_space_menu.clone();
+        header_name(name.into(), width - 179.0, gone, is_open, data.places, on_menu, th)
+    });
+
     // ---- 1. FRAMELESS TOP CHROME (traffic lights on left, 3 uniform ghost icons on right) ----
     let header = div()
         .h(px(44.0))
@@ -711,6 +615,7 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 window.titlebar_double_click();
             }
         })
+        .child(div().flex_1().min_w_0().ml(px(31.0)).mr(px(1.0)).flex().children(space_name))
         .child(
             div()
                 .flex()
@@ -766,9 +671,23 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
 
     // With one there is nothing to choose from.
     if data.workspaces.len() > 1 {
-        scroll_children.push("workspaces", workspace_strip(&data));
+        let title = section_title(tr(lang, "Workspaces", "工作区"), th).key("sb-ws-head");
+        scroll_children.push("workspaces-head", section_row(title, 6.0).into_any_element());
+        let bar = WorkspaceBar {
+            workspaces: data.workspaces.to_vec(),
+            picked: data.selected_workspace.map(str::to_string),
+            is_menu_open: data.space_menu == Some(Opener::More),
+            places: data.places.clone(),
+            scroll: data.scroll_handle.clone(),
+            on_pick: data.cb.on_select_workspace.clone(),
+            on_put: data.cb.on_put_in_workspace.clone(),
+            on_menu: data.cb.on_space_menu.clone(),
+            lang,
+            th,
+        };
+        scroll_children.push("workspaces", bar.into_any_element());
     } else {
-        data.active_chip.set(None);
+        data.places.forget();
     }
 
     // =========================================================================

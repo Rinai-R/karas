@@ -48,6 +48,7 @@ mod queue_edit;
 mod reviews;
 mod sends;
 mod settings;
+mod space_menu;
 mod telling;
 pub mod text_menu;
 mod topics;
@@ -57,6 +58,7 @@ mod view;
 pub mod workspaces;
 
 use archive::ArchiveState;
+use space_menu::SpaceMenu;
 use composer::DictationRun;
 use core_host::CoreHost;
 use exits::Exits;
@@ -134,7 +136,7 @@ pub struct KarasApp {
     feed_cache: HashMap<String, Feed>,
     feed_seq: u64,
     sidebar_active_row: Rc<Cell<Option<(gpui::Pixels, gpui::Pixels)>>>,
-    sidebar_active_chip: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    spaces: SpaceMenu,
     chat_scroll_handle: gpui::ScrollHandle,
     sidebar_scroll_handle: gpui::ScrollHandle,
     model_list_scroll: gpui::ScrollHandle,
@@ -346,6 +348,13 @@ impl KarasApp {
             inp.apply_theme(&theme);
             inp
         });
+        let space_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "", false, true);
+            inp.font_size = 12.5;
+            inp.apply_theme(&theme);
+            inp
+        });
+        cx.subscribe(&space_input, |this, _, ev, cx| this.on_space_search(ev, cx)).detach();
         let font_search_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", false, false);
             inp.font_size = 12.5;
@@ -600,7 +609,7 @@ impl KarasApp {
             feed_cache: HashMap::new(),
             feed_seq: 0,
             sidebar_active_row: Rc::default(),
-            sidebar_active_chip: Rc::default(),
+            spaces: SpaceMenu::new(space_input),
             chat_scroll_handle: gpui::ScrollHandle::new(),
             sidebar_scroll_handle: gpui::ScrollHandle::new(),
             model_list_scroll: gpui::ScrollHandle::new(),
@@ -1346,7 +1355,9 @@ impl KarasApp {
                 // A click on anything else gives it to the window, where typing goes nowhere.
                 ActiveSurface::Terminal => {
                     composer.is_focused(window)
-                        || self.focus_handle.is_focused(window) && self.sidebar_context_menu.is_none()
+                        || self.focus_handle.is_focused(window)
+                            && self.sidebar_context_menu.is_none()
+                            && self.spaces.open.is_none()
                 }
                 ActiveSurface::Chat => terminal.is_focused(window),
                 ActiveSurface::Split => false,
@@ -1361,10 +1372,13 @@ impl KarasApp {
             (self.chat_find_open, &self.chat_find_input),
             (self.model_menu_open, &self.model_search_input),
             (self.side_open, &self.side_input),
+            (self.spaces.open.is_some(), &self.spaces.input),
         ]
         .iter()
         .any(|(open, input)| !open && input.read(cx).focus_handle(cx).is_focused(window));
+        let menu_closed = self.spaces.open.is_none() && std::mem::take(&mut self.spaces.has_keys);
         let stranded = misplaced
+            || menu_closed && self.focus_handle.is_focused(window)
             || in_closed_field
             || hidden_phone_field
             || hidden_composer

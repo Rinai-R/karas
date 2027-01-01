@@ -45,6 +45,7 @@ mod theme;
 mod topic_view;
 mod trigger_card;
 mod trigger_list;
+mod workspace_bar;
 
 use futures::StreamExt;
 use gpui::{

@@ -23,6 +23,9 @@ pub const HDS_SPRING: SpringConfig = SpringConfig::new(280.0, 33.4, 1.0);
 /// Snappy ~240ms critically damped spring matching Alma's `artTabSpring` / `hdcSegments` thumb glide.
 pub const TAB_SPRING: SpringConfig = SpringConfig::new(420.0, 41.0, 1.0);
 
+/// For what answers the mouse, such as a color: about 150ms.
+pub const QUICK_SPRING: SpringConfig = SpringConfig::new(1500.0, 77.5, 1.0);
+
 /// What comes up over other things, and what goes: out is a bit faster than in.
 const COME_SPRING: SpringConfig = SpringConfig::new(700.0, 52.9, 1.0);
 const LEAVE_SPRING: SpringConfig = SpringConfig::new(1200.0, 69.3, 1.0);

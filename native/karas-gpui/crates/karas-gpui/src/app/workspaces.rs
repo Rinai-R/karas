@@ -1,38 +1,55 @@
 //! Which workspace the sidebar shows, and what is in it.
 
 use gpui::Context;
+use karas_core::herdr::HerdrPane;
 use karas_core::topic::Topic;
 use karas_core::workspace::KarasProfileSession;
 
 use super::KarasApp;
-use crate::sidebar::{is_in_view, is_main_session, pane_needs_attention, workspace_label_for_pane};
+use crate::sidebar::{
+    is_in_view, is_main_session, pane_is_working, pane_needs_attention, workspace_label_for_pane,
+};
 
 /// A workspace as the sidebar offers it.
+#[derive(Clone, Default)]
 pub struct WorkspaceTab {
     pub name: String,
-    /// A session in it waits for the user.
+    /// Where it is, if that is known.
+    pub folder: String,
+    pub sessions: usize,
+    /// A session in it waits for the user, or is at work.
     pub waits: bool,
+    pub works: bool,
 }
 
 impl KarasApp {
     /// The workspaces there are: the user's own, and those that sessions and topics are in.
     pub(super) fn workspace_tabs(&self) -> Vec<WorkspaceTab> {
         let mut tabs: Vec<WorkspaceTab> = Vec::new();
-        let mut add = |name: String, waits: bool| match tabs.iter_mut().find(|tab| tab.name == name) {
-            _ if name.is_empty() => {}
-            Some(tab) => tab.waits |= waits,
-            None => tabs.push(WorkspaceTab { name, waits }),
+        let mut add = |name: String, folder: &str, session: Option<&HerdrPane>| {
+            if name.is_empty() {
+                return;
+            }
+            let at = tabs.iter().position(|tab| tab.name == name).unwrap_or_else(|| {
+                tabs.push(WorkspaceTab { name, folder: folder.to_string(), ..Default::default() });
+                tabs.len() - 1
+            });
+            if let Some(pane) = session {
+                tabs[at].sessions += 1;
+                tabs[at].waits |= pane_needs_attention(pane);
+                tabs[at].works |= pane_is_working(pane);
+            }
         };
         for own in &self.workspace.workspaces {
-            add(own.name.clone(), false);
+            add(own.name.clone(), &own.path, None);
         }
         for pane in &self.sessions.snapshot().panes {
             if !is_main_session(pane, &self.partition) {
-                add(workspace_label_for_pane(pane), pane_needs_attention(pane));
+                add(workspace_label_for_pane(pane), &pane.cwd, Some(pane));
             }
         }
         for topic in self.topics.list.iter().filter(|topic| !topic.archived) {
-            add(self.workspace_of_topic(topic), false);
+            add(self.workspace_of_topic(topic), &topic.folder, None);
         }
         tabs
     }

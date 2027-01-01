@@ -179,6 +179,19 @@ impl KarasApp {
             cx.stop_propagation();
             return;
         }
+        if self.spaces.open.is_some()
+            && !ks.modifiers.modified()
+            && ks.key != "escape"
+            && !self.any_text_surface_focused(window, cx)
+        {
+            if self.on_space_menu_key(&ks.key, cx) {
+                cx.stop_propagation();
+                return;
+            }
+            // Without a field to search, what is typed goes to the composer.
+            self.spaces.open = None;
+            cx.notify();
+        }
         if ks.key == "escape" && self.close_topmost(window, cx) {
             cx.notify();
             cx.stop_propagation();
@@ -243,6 +256,8 @@ impl KarasApp {
             }
         } else if self.active_modal != ActiveModal::None {
             self.close_modal();
+        } else if self.spaces.open.is_some() {
+            self.step_back_in_space_menu(cx);
         } else if self.terminal_view.read(cx).is_find_open() {
             self.terminal_view.update(cx, |tv, cx| tv.close_find(window, cx));
         } else if self.chat_find_open {
