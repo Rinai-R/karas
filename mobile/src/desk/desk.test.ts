@@ -3,6 +3,7 @@ import { encodeBase64Url } from '../link/pairing-encoding'
 import { firstLines, inlineOf, isPlain, letterStart, linesOf, picturesOf, readLetter, type Node } from '../ui/marks'
 import { readInvite } from './invite'
 import { blocks, called, merge, quotation, rows, turns, voice, written } from './items'
+import { held, onward } from './reading'
 import type { Item, Sender } from './types'
 
 const say = (id: string, text = id): Item => ({ id, time: '', kind: 'assistant', text })
@@ -25,17 +26,42 @@ const step = (id: string, agents = 0): Item => ({
 
 it('takes news of a conversation as the computer tells them', () => {
   let had = merge(undefined, { start: 4, from: 4, items: [say('e'), say('f')] })
-  // The last one goes on and another follows, while the first leaves the window.
+  // The last one goes on and another follows. The computer doesn't tell of the first anymore.
   had = merge(had, { start: 5, from: 5, items: [say('f'), say('g')] })
-  expect([had.start, ids(had.items)]).toEqual([5, 'fg'])
+  expect([had.start, ids(had.items)]).toEqual([4, 'efg'])
   had = merge(had, { start: 6, from: 7, items: [say('h')] })
-  expect([had.start, ids(had.items)]).toEqual([6, 'gh'])
+  expect([had.start, ids(had.items)]).toEqual([4, 'efgh'])
   // More of the past.
   had = merge(had, { start: 2, from: 2, items: ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => say(id)) })
   expect([had.start, ids(had.items)]).toEqual([2, 'cdefgh'])
+  // All of it again, as with a new connection.
+  const [, was] = had.items
+  had = merge(had, { start: 3, from: 3, items: [say('d'), { ...say('e'), text: 'more' } as Item] })
+  expect([had.start, ids(had.items), had.items[1] === was]).toEqual([2, 'cde', true])
+  had = merge(had, { start: 2, from: 2, items: ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => say(id)) })
+  expect(had.items[1]).toBe(was)
   // Taken back.
   had = merge(had, { start: 2, from: 4, items: [] })
   expect(ids(had.items)).toBe('cd')
+  // Another conversation, or one that went on for too long meanwhile.
+  expect(merge(had, { start: 3, from: 3, items: [say('x'), say('y')] })).toEqual({ start: 3, items: [say('x'), say('y')] })
+  expect(merge(had, { start: 9, from: 9, items: [say('j')] })).toEqual({ start: 9, items: [say('j')] })
+})
+
+it('leaves a list as it is for someone who reads further up', () => {
+  const key = (letter: string): string => letter.toLowerCase()
+  const of = (was: string, now: string): string => held([...was], [...now], key).join('')
+  expect(of('cdef', 'cdefgh')).toBe('cdef')
+  // What changed or was folded below isn't what one reads, but the past comes in.
+  expect(of('cdEf', 'abcde')).toBe('abcdEf')
+  // The oldest became part of another line.
+  expect(of('cde', 'xdefg')).toBe('xde')
+  expect(of('ab', 'xyz')).toBe('xyz')
+  const on = (was: string, now: string): string | undefined => onward([...was], [...now], key)?.join('')
+  expect(on('ab', 'ABcdefghijklmnop')).toBe('ABcdefghijkl')
+  expect(on('ab', 'abcd')).toBeUndefined()
+  // The turn at its end was folded.
+  expect(on('abXY', 'abcdefghijklmnop')).toBe('abcdefghijkl')
 })
 
 it('folds steps and thoughts together, but not those with subagents', () => {

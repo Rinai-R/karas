@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard'
-import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, memo, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Image,
   Linking,
@@ -10,6 +10,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
   type ViewStyle
@@ -218,6 +219,43 @@ function Flow({ nodes, s, style, most }: { nodes: Node[]; s: Styles; style: Styl
   })
 }
 
+/** Scrolls sideways if it is wide, and fades where there is more, on whatever it stands. Only Android
+ * does, and at both ends wherever it is, so this tells it where. */
+function Sideways({ style, contentContainerStyle, onLayout, children }: {
+  style?: StyleProp<ViewStyle>
+  contentContainerStyle?: StyleProp<ViewStyle>
+  onLayout?: (event: LayoutChangeEvent) => void
+  children: ReactNode
+}) {
+  const at = useRef({ room: 0, wide: 0, by: 0 })
+  const [hides, setHides] = useState({ start: false, end: false })
+  const look = (now: Partial<typeof at.current>): void => {
+    Object.assign(at.current, now)
+    const { room, wide, by } = at.current
+    const next = { start: by > 1, end: room > 0 && by < wide - room - 1 }
+    setHides((was) => (was.start === next.start && was.end === next.end ? was : next))
+  }
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      fadingEdgeLength={{ start: hides.start ? 32 : 0, end: hides.end ? 32 : 0 }}
+      style={style}
+      contentContainerStyle={contentContainerStyle}
+      onLayout={(event) => {
+        look({ room: event.nativeEvent.layout.width })
+        onLayout?.(event)
+      }}
+      onContentSizeChange={(wide) => look({ wide })}
+      onScroll={(event) => look({ by: event.nativeEvent.contentOffset.x })}
+      // Android drops those in between, also the one where it comes to rest.
+      scrollEventThrottle={16}
+    >
+      {children}
+    </ScrollView>
+  )
+}
+
 /** Code that can be copied, and scrolls sideways if it is wide. `most` is how high it gets, and
  * `lines` how many of its lines show. */
 export function Code({ text, language, most, lines }: {
@@ -233,11 +271,7 @@ export function Code({ text, language, most, lines }: {
   return (
     <View style={s.block}>
       {!!language && !diff && <Text style={s.language}>{language}</Text>}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[s.blockText, !!language && !diff && s.under]}
-      >
+      <Sideways contentContainerStyle={[s.blockText, !!language && !diff && s.under]}>
         <ScrollView style={!!most && { maxHeight: most }} nestedScrollEnabled scrollEnabled={!!most}>
           <Text style={s.mono} selectable>
             {diff
@@ -258,7 +292,7 @@ export function Code({ text, language, most, lines }: {
               : shown.join('\n')}
           </Text>
         </ScrollView>
-      </ScrollView>
+      </Sideways>
       <CopyCode text={text} style={s.copy} />
     </View>
   )
@@ -303,12 +337,7 @@ function Fetched({ album, picture, ratio, without }: {
   return (
     <View style={[s.block, kind === 'math' && s.formulaBlock]}>
       {kind !== 'math' && <Text style={s.language}>{kind}</Text>}
-      <ScrollView
-        horizontal
-        style={kind === 'math' && s.grow}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.drawn}
-      >
+      <Sideways style={kind === 'math' && s.grow} contentContainerStyle={s.drawn}>
         <Press
           onPress={() => openPicture(album, { ...picture, ...size }, name)}
           accessibilityRole="imagebutton"
@@ -316,7 +345,7 @@ function Fetched({ album, picture, ratio, without }: {
         >
           <Image source={{ uri: got.uri }} style={size} />
         </Press>
-      </ScrollView>
+      </Sideways>
       <CopyCode text={source} style={kind === 'math' ? s.copyBeside : s.copy} />
     </View>
   )
@@ -407,7 +436,6 @@ function Table({ node, s }: { node: Node; s: Styles }) {
   const { width, fontScale } = useWindowDimensions()
   // Nearly right until it is laid out, so that nothing jumps.
   const [room, setRoom] = useState(width - 36)
-  const [hides, setHides] = useState({ start: false, end: true })
   const rows = node.children.flatMap((part) => part.children)
   const letter = CELL * theme.text * fontScale
   const asks: number[] = []
@@ -422,22 +450,8 @@ function Table({ node, s }: { node: Node; s: Styles }) {
     })
   }
   const widths = columnsIn(room, asks, least)
-  const over = widths.reduce((sum, width) => sum + width, 0) - room
-  const moved = (by: number): void => {
-    const now = { start: by > 1, end: by < over - 1 }
-    setHides((was) => (was.start === now.start && was.end === now.end ? was : now))
-  }
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      // Shows where there is more, on whatever it stands. Android fades both ends wherever it is.
-      fadingEdgeLength={over > 1 ? { start: hides.start ? 32 : 0, end: hides.end ? 32 : 0 } : 0}
-      onScroll={(event) => moved(event.nativeEvent.contentOffset.x)}
-      scrollEventThrottle={32}
-      style={s.table}
-      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
-    >
+    <Sideways style={s.table} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
       <View>
         {rows.slice(0, node.most).map((row, at) => (
           <View key={at} style={[s.tableRow, at > 0 && s.tableLine]}>
@@ -457,7 +471,7 @@ function Table({ node, s }: { node: Node; s: Styles }) {
           </View>
         ))}
       </View>
-    </ScrollView>
+    </Sideways>
   )
 }
 
