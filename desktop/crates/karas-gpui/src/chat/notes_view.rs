@@ -20,10 +20,10 @@ use crate::content::image_cache::{Thumb, load_any_image_ref, thumb};
 use crate::content::rich_media::LightboxItem;
 use crate::inspector::review_view::card_group;
 use crate::picture::notes::{self, Mark, PICKED, Shape};
-use crate::picture::noting::disc;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
 use crate::ui::motion::tooltip_view;
+use crate::ui::note_field::disc;
 use crate::ui::theme::{KarasTheme, with_alpha};
 
 pub enum NotesAct {
