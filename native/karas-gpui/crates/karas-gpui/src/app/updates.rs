@@ -8,7 +8,7 @@ use karas_core::i18n::{Lang, tr};
 use karas_core::updates::{Fetched, Installed, Release, newer};
 
 use super::KarasApp;
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 
 /// How long after it was opened Karas first looks, and how often after that.
 const FIRST_LOOK: Duration = Duration::from_secs(20);
@@ -81,7 +81,7 @@ impl KarasApp {
     pub(super) fn act_on_update(&mut self, cx: &mut Context<Self>) {
         match &self.update {
             Update::Ready(_) => cx.restart(),
-            Update::Out(release) => open_external_path(&release.page),
+            Update::Out(release) => opening::open(Kind::Link, &release.page),
             _ => self.look_for_update(true, cx),
         }
     }

@@ -23,7 +23,7 @@ bun run typecheck && bun run test
 
 ## Releases
 
-A tag such as `v0.3.2` releases the Android app together with the Mac app. The version in `app.json` has to be the same. It is signed with the key in the repository's secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_CERTIFICATE_SHA256`. Android only installs an update that is signed with the same key, so it must not get lost.
+A tag such as `v0.3.3` releases the Android app together with the Mac app. The version in `app.json` has to be the same. It is signed with the key in the repository's secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_CERTIFICATE_SHA256`. Android only installs an update that is signed with the same key, so it must not get lost.
 
 The Android app looks for the latest release by itself and updates to it from Settings > About Karas. For that the release needs `Karas-Android.apk` with a `digest`, which GitHub adds.
 

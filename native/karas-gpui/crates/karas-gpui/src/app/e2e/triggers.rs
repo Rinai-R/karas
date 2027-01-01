@@ -369,7 +369,7 @@ fn a_trigger_that_can_not_be_sent_is_told_once_and_leaves_what_the_user_writes_a
         t.run(2500);
         assert_eq!((sent(t).len(), stages(t, &id)), (1, vec![Stage::Failed]));
         assert_eq!(t.app(|app, cx| app.composer_input.read(cx).text().to_string()), "a draft");
-        assert!(t.app(|app, _| app.queue_view().waiting.is_empty() && app.status_banner.is_none()));
+        assert!(t.app(|app, _| app.queue_view().waiting.is_empty() && app.said().is_none()));
         assert!(!t.text().contains("Do your scheduled work now."));
     });
 }

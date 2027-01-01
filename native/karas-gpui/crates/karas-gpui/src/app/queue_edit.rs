@@ -69,7 +69,7 @@ impl KarasApp {
                 Ok(queued) => self.take_for_edit(pane_id, queued, cx),
                 Err(err) => {
                     let failed = tr(self.lang, "It can't be edited now", "现在不能编辑这条消息");
-                    self.show_error(failed, &err, cx);
+                    self.show_error(self.about_open(), failed, &err, cx);
                 }
             }
         }
@@ -157,7 +157,7 @@ impl KarasApp {
         if let Err(err) = self.outbox.save(address, Editor::Window, changed) {
             // It is in the composer still.
             let failed = tr(self.lang, "The change isn't saved", "修改没有保存");
-            self.show_error(failed, &err, cx);
+            self.show_error(self.about_open(), failed, &err, cx);
             return false;
         }
         self.leave_edit(cx);

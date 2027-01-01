@@ -137,7 +137,7 @@ fn notes_from_the_phone_wait_without_an_edit_and_are_not_lost_with_their_session
         t.until("only the notes", |t| waiting(t).len() == 1);
         t.click("composer-input");
         t.keys("cmd-shift-e");
-        let told = |app: &KarasApp| app.status_banner.as_ref().is_some_and(|b| b.contains("can't be edited here"));
+        let told = |app: &KarasApp| app.said().is_some_and(|b| b.contains("can't be edited here"));
         t.until("why not", |t| t.app(|app, _| told(app)));
         assert_eq!((composed(t).as_str(), waiting(t)[0].id.as_str()), ("", id.as_str()));
 

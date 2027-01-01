@@ -24,6 +24,8 @@ mod mascot;
 mod mermaid;
 mod motion;
 mod notes_view;
+mod notice_bar;
+mod opening;
 mod openui_view;
 mod phones_page;
 mod picture_viewer;
