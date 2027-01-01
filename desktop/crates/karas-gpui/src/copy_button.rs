@@ -6,7 +6,7 @@ use gpui::{
     App, ClipboardItem, CursorStyle, Div, ElementId, EntityId, FontWeight, Global, GlobalElementId,
     Hsla, SharedString, Task, Window, div, prelude::*, px,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::NSString;
 

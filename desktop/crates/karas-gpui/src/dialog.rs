@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, App, ClickEvent, CursorStyle, Div, Entity, FontWeight, MouseButton, Pixels, SharedString,
     Stateful, Window, div, hsla, prelude::*, px,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::components::{KarasTextInput, floating, svg_icon};
 use crate::mark::Key;

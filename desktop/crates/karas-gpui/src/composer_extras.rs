@@ -10,15 +10,15 @@ use gpui::{
     AnyElement, CursorStyle, FontWeight, ImageSource, ObjectFit, SharedString, div,
     prelude::*, px,
 };
-use karas_core::i18n::{Lang, tr};
-use karas_core::outbox::{Attachment, Queued, View};
 use karas_core::review::Review;
-use karas_core::review_drafts::{Base, NotedPicture, Outgoing};
+use karas_core::review::review_drafts::{Base, NotedPicture, Outgoing};
+use karas_core::sessions::outbox::{Attachment, Queued, View};
+use karas_core::system::i18n::{Lang, tr};
 
-use crate::mark::Key;
 use crate::command::{Command, Def};
 use crate::components::{floating, menu_row, svg_icon};
 use crate::image_cache::load_local_file_image;
+use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};
 
 const MAX_HISTORY_PER_PANE: usize = 50;

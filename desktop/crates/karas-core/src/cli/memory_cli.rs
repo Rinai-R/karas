@@ -1,15 +1,15 @@
 //! `Karas memory …`: how a bot reads and writes what it keeps between its sessions, see
-//! [`crate::memory`].
+//! [`crate::bots::memory`].
 
 use anyhow::{Context, Result, bail, ensure};
 use chrono::NaiveDate;
 
-use crate::briefing::news;
-use crate::memory::{Item, LONG_NOTE_CHARS, Lesson, Memory, Outcome, Why, clip, domain_name, key_of};
+use crate::bots::briefing::news;
+use crate::bots::memory::{Item, LONG_NOTE_CHARS, Lesson, Memory, Outcome, Why, clip, domain_name, key_of};
+use crate::bots::triggers::EVENT_MARK;
+use crate::bots::workspace::{KarasBot, load_workspace};
+use crate::cli::workspace_cli::{current, live, own_terminal, workers_on};
 use crate::transcript::{ChatItemKind, TranscriptLoad, TranscriptStore};
-use crate::triggers::EVENT_MARK;
-use crate::workspace::{KarasBot, load_workspace};
-use crate::workspace_cli::{current, live, own_terminal, workers_on};
 
 pub(crate) const HELP: &str = "\
 What a bot keeps between its sessions: rules, lessons from its mistakes, and a note on each domain

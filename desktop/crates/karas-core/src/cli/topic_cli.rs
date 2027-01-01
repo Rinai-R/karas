@@ -7,15 +7,15 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
-use crate::herdr::{AgentStart, HerdrClient, KNOWN_AGENT_CLIS, RpcError, runs_agent};
-use crate::memory::repository_of;
-use crate::memory_cli::from_memory;
-use crate::topic::{
+use crate::bots::memory::repository_of;
+use crate::bots::topic::{
     Call, Caller, Docs, Draft, Member, Post, PostKind, Sessions, Topic, Topics, open_questions,
 };
-use crate::workspace::{
+use crate::bots::workspace::{
     KarasBot, KarasProfileSession, KarasWorkspaceFile, load_workspace, update_workspace,
 };
+use crate::cli::memory_cli::from_memory;
+use crate::herdr::{AgentStart, HerdrClient, KNOWN_AGENT_CLIS, RpcError, runs_agent};
 
 pub(crate) const HELP: &str = "\
 Group chats for the few jobs in which several agents have to know what the others found. A bot

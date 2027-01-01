@@ -8,11 +8,11 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Entity, Pixels, Point, Task};
 use karas_core::herdr::{HerdrClient, HerdrPane};
-use karas_core::i18n::{Trouble, tr};
-use karas_core::outbox::{Attachment, Queued};
-use karas_core::review_drafts::{
+use karas_core::review::review_drafts::{
     Base, NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
 };
+use karas_core::sessions::outbox::{Attachment, Queued};
+use karas_core::system::i18n::{Trouble, tr};
 
 use super::launch::OFFLINE;
 use super::reviews::short_id;

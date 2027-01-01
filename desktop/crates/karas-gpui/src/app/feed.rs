@@ -10,15 +10,15 @@ use gpui::{
     AnimationExt, AnyElement, AnyWindowHandle, Context, Focusable, SpringAnimation,
     Window, div, prelude::*, px,
 };
+use karas_core::agents::openui::{build_openui_submit_payload, parse_openui_echo};
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::tr;
-use karas_core::openui::{build_openui_submit_payload, parse_openui_echo};
+use karas_core::herdr::watch::{Watch, watch};
 use karas_core::sessions::Field;
+use karas_core::system::i18n::tr;
 use karas_core::transcript::{
     ChatItemKind, Commands, ToolCall, ToolKind, TranscriptLoad, TranscriptSnapshot, TranscriptStore,
     running_commands,
 };
-use karas_core::watch::{Watch, watch};
 use futures::StreamExt;
 
 use super::launch::OFFLINE;

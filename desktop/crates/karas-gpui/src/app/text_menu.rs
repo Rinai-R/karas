@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, App, Context, DispatchPhase, Pixels, Point, ScrollEvent, Window, anchored, canvas,
     div, prelude::*, px,
 };
-use karas_core::i18n::{Trouble, tr};
+use karas_core::system::i18n::{Trouble, tr};
 
 use super::KarasApp;
 use super::telling::About;

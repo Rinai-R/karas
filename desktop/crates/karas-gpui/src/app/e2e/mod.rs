@@ -13,7 +13,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
     ScrollEvent, TouchPhase, Window, WindowHandle, point, px, size,
 };
-use karas_core::live::Update;
+use karas_core::herdr::live::Update;
 
 use super::KarasApp;
 use crate::assets::{KarasAssets, bundled_fonts};

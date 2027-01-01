@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use log::{Level, LevelFilter, Log, Metadata, Record};
 use parking_lot::Mutex;
 
-use crate::config::karas_config_dir;
+use crate::system::config::karas_config_dir;
 
 /// At this size the file becomes `karas.old.log`, in place of the one before.
 const MAX_BYTES: u64 = 1024 * 1024;

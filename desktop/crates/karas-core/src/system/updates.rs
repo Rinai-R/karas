@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::core_setup::{has_ended, run};
+use crate::herdr::core_setup::{has_ended, run};
 
 const RELEASES: &str = "https://api.github.com/repos/Rinai-R/karas/releases";
 const ASK_LIMIT: Duration = Duration::from_secs(20);

@@ -10,10 +10,10 @@ use anyhow::Result;
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{Context, Entity, Focusable, Window, prelude::*};
-use karas_core::i18n::Lang;
 use karas_core::remote::desk::{Desk, phones_dir};
 use karas_core::remote::pairing::{Binding, EXPIRED, Offer, SignIn, explain};
 use karas_core::remote::phones::{Phone, Phones};
+use karas_core::system::i18n::Lang;
 
 use super::{ActiveModal, KarasApp};
 use crate::components::{InputEvent, KarasTextInput};

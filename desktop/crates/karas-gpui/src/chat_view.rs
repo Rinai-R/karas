@@ -14,34 +14,34 @@ use gpui::{
     FontWeight, ImageSource, MouseButton, ObjectFit, RenderImage, ScrollDelta, ScrollHandle,
     SharedString, Window, canvas, div, hsla, img, prelude::*, px, relative,
 };
-use karas_core::briefing::{MISSING, MISSING_ZH, STALE, STALE_ZH};
-use karas_core::config::KarasConfig;
+use karas_core::agents::models::{AgentLaunch, compact_tokens};
+use karas_core::agents::openui::parse_openui_echo;
+use karas_core::bots::briefing::{MISSING, MISSING_ZH, STALE, STALE_ZH};
+use karas_core::bots::workspace::{KarasBot, KarasWorkspaceFile};
 use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
-use karas_core::i18n::{Lang, tr};
-use karas_core::models::{AgentLaunch, compact_tokens};
-use karas_core::openui::parse_openui_echo;
-use karas_core::outbox::{Attachment, View};
-use karas_core::prompt::PendingPrompt;
 use karas_core::review::Review;
-use karas_core::review_drafts::{Base, NotedPicture};
-use karas_core::sender::Sender;
+use karas_core::review::review_drafts::{Base, NotedPicture};
+use karas_core::sessions::outbox::{Attachment, View};
+use karas_core::sessions::prompt::PendingPrompt;
+use karas_core::sessions::sender::Sender;
+use karas_core::system::config::KarasConfig;
+use karas_core::system::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, SentBy, TranscriptSnapshot};
-use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
 use crate::app::core_host::CoreNotice;
 use crate::app::exits::Exits;
+use crate::chat_selection::{
+    Surface, selectable_cover, selectable_message, selectable_plain_text, selection_surface,
+};
 use crate::column::{COLUMN_PAD, Place, column_edges, keep_place};
-use crate::mark::Key;
 use crate::command::Command;
-use crate::copy_button::{Copied, CopyButton};
 use crate::components::{KarasTextInput, floating, menu_row, status_dot, svg_icon};
 use crate::composer_extras::{
     ComposerDraft, render_attachment_strip, render_file_mention_popover,
     render_prompt_queue_strip, render_slash_popover,
 };
+use crate::copy_button::{Copied, CopyButton};
 use crate::image_cache::load_any_image_ref;
-use crate::chat_selection::{
-    Surface, selectable_cover, selectable_message, selectable_plain_text, selection_surface,
-};
+use crate::mark::Key;
 use crate::markdown::{
     LETTER_LINE, MarkdownRenderCtx, letter_start, render_markdown_message,
 };
@@ -50,10 +50,10 @@ use crate::motion::{
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, tooltip_view,
     with_fold,
 };
-use crate::notice_bar::notice_bar;
 use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images, removed_notes};
-use crate::rich_media::LightboxItem;
+use crate::notice_bar::notice_bar;
 use crate::review_view::{OnReview, ReviewCard, ReviewText, card_group};
+use crate::rich_media::LightboxItem;
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
 use crate::status::{Status, status_mark};
@@ -1504,7 +1504,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let model_popover = p.exits.here.models.shown().map(|(active_model_id, gone)| {
         let mq = p.model_search_query.trim().to_lowercase();
-        let mut matched: Vec<&karas_core::models::AgentModelOption> = p
+        let mut matched: Vec<&karas_core::agents::models::AgentModelOption> = p
             .launch
             .models
             .iter()
@@ -2576,7 +2576,7 @@ pub(crate) fn is_away_from_end(scroll: &ScrollHandle) -> bool {
 
 /// Whether `m` is the model a session reports, with or without its provider prefix.
 pub(crate) fn is_model_selected(
-    m: &karas_core::models::AgentModelOption,
+    m: &karas_core::agents::models::AgentModelOption,
     active_model_id: &str,
 ) -> bool {
     let is_suffix = |long: &str, short: &str| {
@@ -2589,7 +2589,7 @@ pub(crate) fn is_model_selected(
 /// Derives a clean section header from the model's real selector (`id`) and `group`
 /// (e.g. `magpie/glm-gateway/gemini-4-neon` -> `"magpie / glm-gateway"`,
 /// `magpie/auto/glm-5.3-flash` -> `"magpie / auto"`, `glm-gateway/claude-opus-5-5` -> `"glm-gateway"`).
-pub(crate) fn model_picker_group_key(m: &karas_core::models::AgentModelOption) -> String {
+pub(crate) fn model_picker_group_key(m: &karas_core::agents::models::AgentModelOption) -> String {
     let parts: Vec<&str> = m.id.split('/').filter(|s| !s.is_empty()).collect();
     if parts.len() >= 3 {
         format!("{} / {}", parts[0], parts[1])
@@ -2614,7 +2614,7 @@ fn model_group_sort_rank(group_key: &str) -> u8 {
 
 /// Strips Magpie's synthetic `" · routing group"` / `" · GLM Gateway"` suffix from the primary
 /// model title because the section header and exact monospace selector already show the provider/route.
-pub(crate) fn format_model_picker_title(m: &karas_core::models::AgentModelOption) -> (String, bool) {
+pub(crate) fn format_model_picker_title(m: &karas_core::agents::models::AgentModelOption) -> (String, bool) {
     let is_auto = m.id.contains("/auto/")
         || m.label.to_ascii_lowercase().contains("routing group");
     let raw = m.display_name().trim();
@@ -3944,7 +3944,7 @@ mod tests {
 
     #[test]
     fn model_picker_derives_subprovider_group_and_strips_routing_group_suffix() {
-        let m_auto = karas_core::models::AgentModelOption {
+        let m_auto = karas_core::agents::models::AgentModelOption {
             id: "magpie/auto/glm-5.3-flash".into(),
             label: "GLM-5.3-Flash · routing group".into(),
             group: "magpie".into(),
@@ -3960,7 +3960,7 @@ mod tests {
             ("GLM-5.3-Flash".to_string(), true)
         );
 
-        let m_gw = karas_core::models::AgentModelOption {
+        let m_gw = karas_core::agents::models::AgentModelOption {
             id: "magpie/glm-gateway/gemini-4-neon".into(),
             label: "Gemini 4 Neon · GLM Gateway".into(),
             group: "magpie".into(),

@@ -11,8 +11,8 @@ use gpui::{
     TextRun, Window, fill, point, px, size,
 };
 use image::{ImageEncoder, Rgb, RgbImage, codecs};
-use karas_core::i18n::{Lang, tr};
-use karas_core::review_drafts::{self, DrawnFrom, NoteMark, NotedPicture};
+use karas_core::review::review_drafts::{self, DrawnFrom, NoteMark, NotedPicture};
+use karas_core::system::i18n::{Lang, tr};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 

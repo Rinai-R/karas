@@ -4,11 +4,11 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
-use karas_core::archive::{Archive, QUEUED, Steady, bring_back, is_quiet, stays};
-use karas_core::config::{load_state, save_state};
+use karas_core::bots::workspace::{KarasProfileSession, load_workspace, update_workspace};
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::{Lang, Trouble, tr};
-use karas_core::workspace::{KarasProfileSession, load_workspace, update_workspace};
+use karas_core::sessions::archive::{Archive, QUEUED, Steady, bring_back, is_quiet, stays};
+use karas_core::system::config::{load_state, save_state};
+use karas_core::system::i18n::{Lang, Trouble, tr};
 
 use super::sends::Origin;
 use super::telling::About;
@@ -264,7 +264,7 @@ impl KarasApp {
                 };
                 let answered = cx.background_executor().spawn(async move {
                     update_workspace(|file| {
-                        let is_it = |other: &karas_core::archive::Ask| {
+                        let is_it = |other: &karas_core::sessions::archive::Ask| {
                             other.address == ask.address && other.at == ask.at
                         };
                         match &done {

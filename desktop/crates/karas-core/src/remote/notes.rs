@@ -13,9 +13,9 @@ use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::i18n::Lang;
-use crate::outbox::{Attachment, Extra, Queued};
 use crate::review::{Change, DRAWN_OVER, Picture, Review};
+use crate::sessions::outbox::{Attachment, Extra, Queued};
+use crate::system::i18n::Lang;
 
 const MOST_NOTES: usize = 200;
 /// The phone takes a tenth of it. More isn't cut, as these are the user's words.

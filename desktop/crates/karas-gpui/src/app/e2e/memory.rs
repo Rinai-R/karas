@@ -1,6 +1,6 @@
 //! What a bot keeps between its sessions.
 
-use karas_core::briefing::{MISSING, STALE};
+use karas_core::bots::briefing::{MISSING, STALE};
 use karas_core::transcript::ChatItemKind;
 use serde_json::json;
 
@@ -13,8 +13,8 @@ pub(super) fn memory_as(terminal: &str, args: &[&str]) -> Result<String, String>
     unsafe { std::env::set_var("HC_TERMINAL_ID", terminal) };
     let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
     let done = match args[0].as_str() {
-        "run" => karas_core::workspace_cli::run(&args),
-        _ => karas_core::memory_cli::run(&args),
+        "run" => karas_core::cli::workspace_cli::run(&args),
+        _ => karas_core::cli::memory_cli::run(&args),
     };
     done.map_err(|err| format!("{err:#}"))
 }

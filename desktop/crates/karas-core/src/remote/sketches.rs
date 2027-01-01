@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::i18n::Trouble;
+use crate::system::i18n::Trouble;
 
 const CANT: Trouble = Trouble("this can't be drawn", "这个画不出来");
 

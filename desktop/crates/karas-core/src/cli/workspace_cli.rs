@@ -8,16 +8,16 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
 
-use crate::archive::{ask_to_put_away, bring_back};
-use crate::config::karas_config_dir;
-use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
-use crate::memory::{domain_name, repository_of};
-use crate::memory_cli::from_memory;
-use crate::transcript::{TranscriptLoad, TranscriptStore};
-use crate::workspace::{
+use crate::bots::memory::{domain_name, repository_of};
+use crate::bots::workspace::{
     KarasBot, KarasProfileSession, KarasWorkspace, KarasWorkspaceFile, arrange_workspaces,
     load_workspace, partition_bot_panes, update_workspace,
 };
+use crate::cli::memory_cli::from_memory;
+use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::sessions::archive::{ask_to_put_away, bring_back};
+use crate::system::config::karas_config_dir;
+use crate::transcript::{TranscriptLoad, TranscriptStore};
 
 pub(crate) const HELP: &str = "\
 Create and arrange the workspaces in the Karas sidebar.

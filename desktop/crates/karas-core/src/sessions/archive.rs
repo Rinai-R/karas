@@ -9,15 +9,15 @@ use anyhow::{Context, Result, bail, ensure};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::config::karas_config_dir;
-use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, can_resume, seconds_of};
-use crate::i18n::Trouble;
-use crate::outbox::{Outbox, Ride};
-use crate::topic::{Topic, Topics};
-use crate::transcript::{TranscriptLoad, TranscriptStore, find_transcript_for_pane};
-use crate::workspace::{
+use crate::bots::topic::{Topic, Topics};
+use crate::bots::workspace::{
     KarasProfileSession, KarasWorkspaceFile, load_workspace, partition_bot_panes, update_workspace,
 };
+use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, can_resume, seconds_of};
+use crate::sessions::outbox::{Outbox, Ride};
+use crate::system::config::karas_config_dir;
+use crate::system::i18n::Trouble;
+use crate::transcript::{TranscriptLoad, TranscriptStore, find_transcript_for_pane};
 
 const NO_WORKER: Trouble = Trouble("only a worker of a bot can be archived", "只有机器人下面的会话可以归档");
 const FAR: Trouble = Trouble("a session on another machine can't be archived", "其他机器上的会话不能归档");
@@ -490,8 +490,8 @@ pub fn bring_back(client: &HerdrClient, id: &str, parent: &str) -> Result<HerdrP
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::topic::Member;
-    use crate::workspace::KarasBot;
+    use crate::bots::topic::Member;
+    use crate::bots::workspace::KarasBot;
 
     fn worker(address: &str) -> HerdrPane {
         HerdrPane {

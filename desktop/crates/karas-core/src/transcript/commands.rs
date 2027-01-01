@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use super::{ToolKind, clip_result, strip_ansi};
-use crate::config::karas_config_dir;
+use crate::system::config::karas_config_dir;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandState {

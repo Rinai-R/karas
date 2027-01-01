@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::herdr::expand_tilde;
-use crate::i18n::{Lang, tr};
+use crate::system::i18n::{Lang, tr};
 use crate::transcript::ToolKind;
 
 const ALLOWED_TOP_KEYS: &[&str] = &[

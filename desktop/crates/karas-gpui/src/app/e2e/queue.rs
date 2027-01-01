@@ -1,6 +1,6 @@
 //! Messages that wait for their turn, and taking them back to write on.
 
-use karas_core::outbox::{Attachment, Editor, Queued};
+use karas_core::sessions::outbox::{Attachment, Editor, Queued};
 use serde_json::json;
 
 use super::*;
@@ -301,7 +301,7 @@ fn what_waits_goes_with_a_session_that_is_closed() {
         }
         // As the next start finds it. This process still has the lock.
         std::fs::remove_file(home.join("config/queue.lock")).unwrap();
-        let (outbox, _events) = karas_core::outbox::Outbox::open();
+        let (outbox, _events) = karas_core::sessions::outbox::Outbox::open();
         assert_eq!((outbox.trouble(), outbox.waiting()), (None, Vec::new()));
     };
     e2e_and_after(two_sessions, |t| {
@@ -344,7 +344,7 @@ fn what_waits_goes_with_a_session_that_is_closed() {
 
 /// Has the app find this queue when it starts.
 fn left(queue: serde_json::Value) {
-    let dir = karas_core::config::karas_config_dir();
+    let dir = karas_core::system::config::karas_config_dir();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("queue.json"), queue.to_string()).unwrap();
 }

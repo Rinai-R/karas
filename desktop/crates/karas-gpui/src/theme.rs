@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use gpui::{
     Hsla, SharedString, TextSystem, WindowAppearance, WindowBackgroundAppearance, font, px, rgb,
 };
-use karas_core::config::KarasConfig;
+use karas_core::system::config::KarasConfig;
 use parking_lot::Mutex;
 
 /// Complete design-token palette matching Karas's 7 authentic themes.

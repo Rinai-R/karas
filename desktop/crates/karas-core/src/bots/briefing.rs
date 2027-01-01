@@ -20,12 +20,12 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::config::write_file_atomic;
+use crate::bots::memory::{Brief, Memory};
+use crate::bots::workspace::load_workspace;
+use crate::cli::workspace_cli::own_command;
 use crate::herdr::HerdrPane;
-use crate::memory::{Brief, Memory};
+use crate::system::config::write_file_atomic;
 use crate::transcript::{find_transcript_for_pane, pi_text};
-use crate::workspace::load_workspace;
-use crate::workspace_cli::own_command;
 
 /// The kind of message the extension adds.
 pub(crate) const KIND: &str = "karas-memory";
@@ -347,7 +347,7 @@ fn version_in(log: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::memory::{Lesson, Why};
+    use crate::bots::memory::{Lesson, Why};
 
     const QUICK: Duration = Duration::from_secs(10);
 

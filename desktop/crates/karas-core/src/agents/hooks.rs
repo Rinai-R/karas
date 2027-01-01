@@ -2,7 +2,7 @@
 //! own settings: a hook that asks `Karas topic news` before each of an agent's steps, and an
 //! extension for omp and pi that tells which session they are in, what there is of a message they
 //! write and how far omp's running commands are. Agents without the hook hear of news from the topic
-//! commands they run. A bot's omp also gets one that tells it its memory, see [`crate::briefing`].
+//! commands they run. A bot's omp also gets one that tells it its memory, see [`crate::bots::briefing`].
 
 use std::fs;
 
@@ -10,15 +10,15 @@ use anyhow::{Context, Result};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::briefing;
-use crate::config::{karas_config_dir, load_config, write_file_atomic};
-use crate::i18n::{resolve_lang, tr};
+use crate::bots::briefing;
+use crate::cli::workspace_cli::own_command;
+use crate::system::config::{karas_config_dir, load_config, write_file_atomic};
+use crate::system::i18n::{resolve_lang, tr};
 use crate::transcript::live_dir;
-use crate::workspace_cli::own_command;
 
-const OMP_TOPICS: &str = include_str!("../hooks/omp-topics.js");
-const LIVE: &str = include_str!("../hooks/live.js");
-const MEMORY: &str = include_str!("../hooks/omp-memory.js");
+const OMP_TOPICS: &str = include_str!("../../hooks/omp-topics.js");
+const LIVE: &str = include_str!("../../hooks/live.js");
+const MEMORY: &str = include_str!("../../hooks/omp-memory.js");
 
 /// The arguments that have `agent` tell what it is doing while it does it. pi loads the same
 /// extensions as omp.

@@ -7,11 +7,10 @@ use gpui::{
     AnyElement, Context, ExternalPaths, ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent,
     PlatformInput, Window, div, prelude::*,
 };
-use karas_core::config::ChatConfig;
-use karas_core::i18n::tr;
+use karas_core::system::config::ChatConfig;
+use karas_core::system::i18n::tr;
 
 use super::{KarasApp, app_callbacks};
-use crate::theme::KarasTheme;
 use crate::backdrop::Panes;
 use crate::chat_selection::copy_selection;
 use crate::chat_view::header_icon_btn;
@@ -24,6 +23,7 @@ use crate::motion::{REVEAL_CLOSE, come_and_go, tooltip_view, with_fold};
 use crate::notice_bar::notice_bar;
 use crate::side_chat::SIDE_CHAT_W;
 use crate::sidebar::sidebar_icon_btn;
+use crate::theme::KarasTheme;
 
 mod chat;
 mod dialogs;

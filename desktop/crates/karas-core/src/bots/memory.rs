@@ -15,7 +15,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::config::{karas_config_dir, write_file_atomic};
+use crate::system::config::{karas_config_dir, write_file_atomic};
 
 /// Seen on this many dates, a lesson becomes a rule.
 const DATES_TO_RULE: usize = 3;

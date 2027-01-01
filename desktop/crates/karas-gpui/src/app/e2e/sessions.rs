@@ -1,4 +1,4 @@
-use karas_core::outbox::Queued;
+use karas_core::sessions::outbox::Queued;
 use serde_json::json;
 
 use super::exits::{assert_glides, step};
@@ -288,7 +288,7 @@ fn what_a_bot_starts_is_listed_under_it_until_it_is_moved_to_the_chats() {
         t.until("the workers to fold away", |t| t.row(&workers[1]).is_none() && t.row(&next).is_none());
         assert!(in_chats(t));
         // It is written down, so a Karas that starts later leaves it there, too.
-        let file = karas_core::workspace::load_workspace().unwrap().0;
+        let file = karas_core::bots::workspace::load_workspace().unwrap().0;
         let record = file.sessions.iter().find(|s| s.address == workers[0]).unwrap();
         assert_eq!(record.owner, "");
     });
@@ -364,7 +364,7 @@ fn a_worker_joins_its_bot_in_herdr_and_keeps_its_model() {
         unsafe { std::env::set_var("HC_TERMINAL_ID", "t3") };
         let start = |args: &[&str]| {
             let args = ["run", "alpha"].iter().chain(args).map(|a| a.to_string()).collect::<Vec<_>>();
-            karas_core::workspace_cli::run(&args)
+            karas_core::cli::workspace_cli::run(&args)
         };
         let said = start(&["Fix the roof."]).unwrap();
         assert!(said.contains("t4") && said.contains("fake/large"), "{said}");
@@ -432,7 +432,7 @@ fn a_worker_gets_the_model_of_the_conversation_its_bot_is_in_not_of_an_earlier_o
         t.core.set(&bot, "foreground", json!({ "name": "omp", "argv": ["omp"], "pid": omp.0.id() }));
         // This process is the test's own.
         unsafe { std::env::set_var("HC_TERMINAL_ID", &bot) };
-        let said = karas_core::workspace_cli::run(&["run", "alpha", "Go."].map(String::from)).unwrap();
+        let said = karas_core::cli::workspace_cli::run(&["run", "alpha", "Go."].map(String::from)).unwrap();
         assert!(said.contains("fake/large"), "{said}");
     });
 }
@@ -671,7 +671,7 @@ fn workspaces_filter_the_chats_and_take_sessions_from_outside() {
         // What a bot or a session does with `Karas workspace`.
         let karas = |args: &[&str]| {
             let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-            karas_core::workspace_cli::run(&args).unwrap();
+            karas_core::cli::workspace_cli::run(&args).unwrap();
         };
         karas(&["add", "alpha", "t2"]);
         t.until("the session put in it", |t| t.row("t2").is_some());
@@ -979,7 +979,7 @@ fn a_failed_turn_needs_attention_and_a_working_one_is_shown_working() {
 
 #[test]
 fn what_a_bot_is_doing_shows_at_the_end_of_its_row_as_for_a_session() {
-    use karas_core::workspace::{KarasBot, KarasProfileSession};
+    use karas_core::bots::workspace::{KarasBot, KarasProfileSession};
 
     const LONG: &str = "A name much longer than the sidebar is wide";
     // The first four are the bots' own. The next two work for the last two bots.

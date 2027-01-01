@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use anyhow::{Context as _, Result, ensure};
 use gpui::{Action, App, KeyBinding, Menu, MenuItem, OsAction};
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::Quit;
 use crate::components::{

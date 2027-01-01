@@ -17,14 +17,20 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::asks::{ASKS, is_silent, title_asks};
-use crate::config::load_config;
-use crate::core_setup::CoreFit;
-use crate::skills::{agent_note, bot_note};
-use crate::i18n::Trouble;
-use crate::triggers::plain_title;
-use crate::{hooks, open_session};
-use crate::workspace::load_workspace;
+use crate::agents::hooks;
+use crate::agents::skills::{agent_note, bot_note};
+use crate::bots::triggers::plain_title;
+use crate::bots::workspace::load_workspace;
+use crate::herdr::core_setup::CoreFit;
+use crate::sessions::asks::{ASKS, is_silent, title_asks};
+use crate::sessions::open_session;
+use crate::system::config::load_config;
+use crate::system::i18n::Trouble;
+
+pub mod core_setup;
+pub mod far;
+pub mod live;
+pub mod watch;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
 pub const FRAME_DATA: u8 = 0;

@@ -8,14 +8,14 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use chrono::{Local, SecondsFormat, TimeZone, Utc};
 
-use crate::config::{TriggerConfig, karas_config_dir, load_config_checked, load_state, save_state};
+use crate::bots::workspace::{KarasBot, KarasProfileSession, load_workspace, update_workspace};
+use crate::cli::workspace_cli::current;
 use crate::herdr::{AgentStart, RpcError};
-use crate::i18n::Lang;
-use crate::workspace::{KarasBot, KarasProfileSession, load_workspace, update_workspace};
-use crate::workspace_cli::current;
+use crate::system::config::{TriggerConfig, karas_config_dir, load_config_checked, load_state, save_state};
+use crate::system::i18n::Lang;
 
 /// What agents read, and `Karas trigger help` prints.
-pub(crate) const HELP: &str = include_str!("../../../../docs/triggers.md");
+pub(crate) const HELP: &str = include_str!("../../../../../docs/triggers.md");
 /// When each trigger last woke its bot, which is as often as it may within an hour.
 const TIMES_FILE: &str = "trigger-times.json";
 const MOST_PER_HOUR: usize = 12;

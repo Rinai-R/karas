@@ -13,8 +13,8 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::herdr::HerdrClient;
-use crate::i18n::Trouble;
-use crate::prompt::{blank_hc_notes, strip_ansi};
+use crate::sessions::prompt::{blank_hc_notes, strip_ansi};
+use crate::system::i18n::Trouble;
 
 /// Why a message wasn't sent.
 pub const ASKS: Trouble = Trouble(

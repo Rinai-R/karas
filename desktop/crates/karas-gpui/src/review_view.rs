@@ -15,9 +15,9 @@ use gpui::{
     MouseButton, PathBuilder, ScrollHandle, SharedString, Stateful, SvgRenderer, canvas, div, point,
     prelude::*, px,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::review::review_drafts::{DraftComment, OpenComment, ReviewDraft, SentReview};
 use karas_core::review::{Comment, Line, LineKind, LineRef, Review, Verdict, outdated_note};
-use karas_core::review_drafts::{DraftComment, OpenComment, ReviewDraft, SentReview};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::chat_selection::{Surface, selection_surface};
 use crate::chat_view::{OpenState, resolve_open};

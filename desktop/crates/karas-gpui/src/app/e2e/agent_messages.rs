@@ -1,6 +1,6 @@
 //! What other sessions and bots send with `hc send`.
 
-use karas_core::i18n::Lang;
+use karas_core::system::i18n::Lang;
 use serde_json::json;
 
 use super::*;

@@ -14,13 +14,13 @@ use gpui::{
     SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle, div, img,
     prelude::*, px, relative,
 };
-use karas_core::embed::{
+use karas_core::agents::openui::{
+    FileCardRef, OpenUiNode, extract_file_cards, parse_openui, resolve_image_path,
+};
+use karas_core::system::i18n::{Lang, tr};
+use karas_core::transcript::embed::{
     Embed, Extent, HtmlPart, HtmlTag, TagRead, after_list_marks, embeds_alone, is_line_break_tag,
     is_unfinished_tag, is_web, read_embed, read_html_block, read_tag,
-};
-use karas_core::i18n::{Lang, tr};
-use karas_core::openui::{
-    FileCardRef, OpenUiNode, extract_file_cards, parse_openui, resolve_image_path,
 };
 use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
@@ -32,15 +32,15 @@ use syntect::highlighting::{
 use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 
-use crate::mark::Key;
 use crate::chat_selection::{SelectableText, selectable_block, selectable_plain_text};
 use crate::coloring::{colors_of, look_again};
 use crate::components::svg_icon;
 use crate::copy_button::CopyButton;
 use crate::fade::FadingText;
 use crate::image_cache::{load_data_url_image, load_local_file_image};
-use crate::opening::{self, Kind};
+use crate::mark::Key;
 use crate::mermaid::{Diagram, diagram};
+use crate::opening::{self, Kind};
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
 use crate::reply::{Callout, MARK, Piece, Reply, What, fence_prefix, is_closing_fence};
 use crate::rich_media::{
@@ -2440,7 +2440,7 @@ pub(crate) fn highlight_code_syntect_cached(
 mod tests {
     use super::*;
     use gpui::WindowAppearance;
-    use karas_core::config::KarasConfig;
+    use karas_core::system::config::KarasConfig;
 
     #[test]
     fn syntect_cache_reuses_arc_and_separates_dark_vs_light() {

@@ -12,8 +12,8 @@ use gpui::{
     AnimationExt, AnyElement, CursorStyle, Div, HighlightStyle, Hsla, ObjectFit, SharedString,
     SpringAnimation, StyledText, canvas, div, prelude::*, px, relative,
 };
-use karas_core::config::ExpandConfig;
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::config::ExpandConfig;
+use karas_core::system::i18n::{Lang, tr};
 use karas_core::transcript::{
     ChatItem, ChatItemKind, Command, CommandState, Commands, Subagent, SubagentState, ToolCall, ToolKind,
 };
@@ -34,8 +34,8 @@ use crate::image_cache::{
 };
 use crate::mark::Key;
 use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron};
-use crate::status::{Status, status_mark};
 use crate::rich_media::LightboxItem;
+use crate::status::{Status, status_mark};
 use crate::step_text::{
     Excerpt, Printed, Shown, calm, excerpt, printed_by, printed_by_command, shown,
 };

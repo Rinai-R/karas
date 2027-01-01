@@ -1,6 +1,6 @@
+use karas_core::bots::topic::{Draft, Member, Topic, Topics};
+use karas_core::cli::topic_cli::find_member;
 use karas_core::herdr::HerdrClient;
-use karas_core::topic::{Draft, Member, Topic, Topics};
-use karas_core::topic_cli::find_member;
 use serde_json::{Value, json};
 
 use super::*;

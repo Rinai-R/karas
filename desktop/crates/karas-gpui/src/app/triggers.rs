@@ -1,9 +1,9 @@
 //! What the app says of the triggers in the settings.
 
 use gpui::{AnyElement, Context};
-use karas_core::config::{TriggerConfig, load_state, save_state};
-use karas_core::i18n::{Lang, tr};
-use karas_core::triggers::{find_bot, old_schedules, times};
+use karas_core::bots::triggers::{find_bot, old_schedules, times};
+use karas_core::system::config::{TriggerConfig, load_state, save_state};
+use karas_core::system::i18n::{Lang, tr};
 
 use super::{KarasApp, app_callbacks};
 use crate::settings_modal::SettingsPage;

@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, AnyWindowHandle, Context, Pixels, div, prelude::*, px};
-use karas_core::config::{
+use karas_core::bots::workspace::encode_avatar_file;
+use karas_core::system::config::{
     KarasConfig, inspect_config, load_version_history, save_config_struct, save_config_text,
 };
-use karas_core::i18n::tr;
-use karas_core::workspace::encode_avatar_file;
+use karas_core::system::i18n::tr;
 
 use crate::app::core_host::CoreJob;
 use crate::app::telling::About;

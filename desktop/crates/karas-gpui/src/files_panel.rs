@@ -16,10 +16,9 @@ use gpui::{
     Pixels, Position, ScrollHandle, SharedString, Style, StyledText, TextLayout, Window, div, fill,
     img, point, prelude::*, px, relative, uniform_list,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind};
 
-use crate::mark::Key;
 use crate::browser::BrowserPane;
 use crate::chat_selection::{
     NUMBER_GAP, Part, PartLine, SelectionEnd, Surface, selectable_parts,
@@ -27,12 +26,13 @@ use crate::chat_selection::{
 };
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
+use crate::mark::Key;
 use crate::markdown::highlight_code_syntect_cached;
-use crate::opening::{self, Kind};
 use crate::motion::{
     Reveal, SegmentedItem, rotating_chevron, segmented_pill_control, slide_page_entrance,
     tooltip_view,
 };
+use crate::opening::{self, Kind};
 use crate::review_view::{Placed, ReviewAct, ReviewProps, framed, head_ground};
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::theme::{KarasTheme, with_alpha};

@@ -10,8 +10,8 @@ use gpui::{
 };
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, Frame, ImageDecoder, ImageReader, RgbaImage};
-use karas_core::config::{BackgroundImage, karas_config_dir};
-use karas_core::openui::resolve_image_path;
+use karas_core::agents::openui::resolve_image_path;
+use karas_core::system::config::{BackgroundImage, karas_config_dir};
 use smallvec::SmallVec;
 
 /// As large as a picture is kept, for its longer side.

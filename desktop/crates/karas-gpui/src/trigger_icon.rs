@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, Hsla, ImageSource, ObjectFit, div, img, prelude::*, px};
-use karas_core::config::karas_config_dir;
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::config::karas_config_dir;
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::components::svg_icon;
 use crate::image_cache::{Thumb, forget_thumb, thumb};

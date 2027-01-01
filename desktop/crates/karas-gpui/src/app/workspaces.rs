@@ -1,9 +1,9 @@
 //! Which workspace the sidebar shows, and what is in it.
 
 use gpui::Context;
+use karas_core::bots::topic::Topic;
+use karas_core::bots::workspace::KarasProfileSession;
 use karas_core::herdr::HerdrPane;
-use karas_core::topic::Topic;
-use karas_core::workspace::KarasProfileSession;
 
 use super::KarasApp;
 use crate::sidebar::{

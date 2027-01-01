@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::herdr::LEFT_IN_INPUT;
-use crate::i18n::Trouble;
+use crate::system::i18n::Trouble;
 
 const INDEX: &str = "karas.topics";
 const PART_BYTES: usize = 512 * 1024;
@@ -549,7 +549,7 @@ impl<D: Docs> Topics<D> {
             }
             parts.push(part);
         }
-        let karas = crate::workspace_cli::own_command().unwrap_or_else(|| "Karas".to_string());
+        let karas = crate::cli::workspace_cli::own_command().unwrap_or_else(|| "Karas".to_string());
         Ok((!parts.is_empty()).then(|| {
             format!(
                 "[Karas topics] New since you last heard:\n{}\n\
@@ -799,7 +799,7 @@ fn message(topic: &Topic, member: &Member, news: &[Post], first: bool) -> String
             out += &format!("\n- #{} {}{}: {}", post.number, author(post), tag(post), post.headline());
         }
     }
-    let karas = crate::workspace_cli::own_command().unwrap_or_else(|| "Karas".to_string());
+    let karas = crate::cli::workspace_cli::own_command().unwrap_or_else(|| "Karas".to_string());
     let id = &topic.id;
     out += &format!(
         "\n\nNobody in the topic sees this session. Do the work here, then post what the others \

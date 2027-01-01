@@ -2,12 +2,12 @@
 
 use gpui::Context;
 use karas_core::herdr::{HerdrClient, HerdrPane};
-use karas_core::asks::{ASKS, screen_asks};
-use karas_core::i18n::{Trouble, tr};
-pub(super) use karas_core::prompt::Answer;
-use karas_core::message::{Message, is_media};
-use karas_core::outbox::{Attachment, Editor, Event, Queued, View, is_certain};
-use karas_core::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
+use karas_core::sessions::asks::{ASKS, screen_asks};
+use karas_core::system::i18n::{Trouble, tr};
+pub(super) use karas_core::sessions::prompt::Answer;
+use karas_core::sessions::message::{Message, is_media};
+use karas_core::sessions::outbox::{Attachment, Editor, Event, Queued, View, is_certain};
+use karas_core::sessions::prompt::{PendingPrompt, answer_prompt, parse_screen_prompt};
 
 use super::launch::OFFLINE;
 use super::telling::About;

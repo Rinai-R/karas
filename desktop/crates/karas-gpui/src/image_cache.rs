@@ -10,8 +10,8 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 use gpui::RenderImage;
 use image::Frame;
-use karas_core::blobs::resolve_blob_path;
-use karas_core::workspace::decode_data_url;
+use karas_core::bots::workspace::decode_data_url;
+use karas_core::transcript::blobs::resolve_blob_path;
 use parking_lot::Mutex;
 use smallvec::SmallVec;
 

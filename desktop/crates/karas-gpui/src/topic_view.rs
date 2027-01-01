@@ -7,22 +7,22 @@ use gpui::{
     AnyElement, CursorStyle, Entity, FontWeight, MouseButton, ScrollHandle, SharedString,
     SvgRenderer, div, prelude::*, px, relative,
 };
-use karas_core::config::ChatConfig;
+use karas_core::bots::topic::{Member, Post, PostKind, Topic, open_questions};
+use karas_core::bots::workspace::KarasBot;
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::{Lang, tr};
-use karas_core::topic::{Member, Post, PostKind, Topic, open_questions};
-use karas_core::workspace::KarasBot;
+use karas_core::system::config::ChatConfig;
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::exits::Exits;
-use crate::mark::Key;
 use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::components::{KarasTextInput, svg_icon};
+use crate::mark::Key;
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
-use crate::notice_bar::notice_bar;
 use crate::mascot::corner;
 use crate::motion::{
     Inert, come_and_go, render_overlay_scrollbar, tooltip_view, with_fold,
 };
+use crate::notice_bar::notice_bar;
 use crate::rich_media::LightboxItem;
 use crate::sidebar::{pane_is_working, pane_needs_attention, render_agent_mark, render_bot_avatar};
 use crate::status::{Status, status_mark};

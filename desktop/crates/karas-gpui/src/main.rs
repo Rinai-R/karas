@@ -81,11 +81,11 @@ Usage: Karas <command>
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = match args.first().map(String::as_str) {
-        Some("workspace") => Some(karas_core::workspace_cli::run(&args[1..])),
-        Some("topic") => Some(karas_core::topic_cli::run(&args[1..])),
-        Some("memory") => Some(karas_core::memory_cli::run(&args[1..])),
-        Some("trigger") => Some(karas_core::triggers::run(&args[1..])),
-        Some("skill") => Some(karas_core::skills::run(&args[1..])),
+        Some("workspace") => Some(karas_core::cli::workspace_cli::run(&args[1..])),
+        Some("topic") => Some(karas_core::cli::topic_cli::run(&args[1..])),
+        Some("memory") => Some(karas_core::cli::memory_cli::run(&args[1..])),
+        Some("trigger") => Some(karas_core::bots::triggers::run(&args[1..])),
+        Some("skill") => Some(karas_core::agents::skills::run(&args[1..])),
         Some("app") => Some(command::run_for_agent(&args[1..])),
         Some("help" | "--help" | "-h") => Some(Ok(HELP.to_string())),
         // macOS has arguments of its own for apps, with one dash.
@@ -98,12 +98,12 @@ fn main() {
         Some(Ok(text)) => return println!("{text}"),
         Some(Err(err)) => {
             eprintln!("{err:#}");
-            std::process::exit(karas_core::triggers::exit_code(&err));
+            std::process::exit(karas_core::bots::triggers::exit_code(&err));
         }
         None => {}
     }
-    karas_core::logging::init();
-    std::thread::spawn(karas_core::far::remove_left_behind);
+    karas_core::system::logging::init();
+    std::thread::spawn(karas_core::herdr::far::remove_left_behind);
     let app = application().with_assets(KarasAssets);
     let (tell, mut links) = futures::channel::mpsc::unbounded();
     app.on_open_urls(move |urls| {
@@ -125,7 +125,7 @@ fn main() {
         ignore_toolbar_keys(cx);
         cx.set_reduce_motion(wants_less_motion());
 
-        let (init_cfg, _, _) = karas_core::config::load_config_checked(karas_core::i18n::detect_lang());
+        let (init_cfg, _, _) = karas_core::system::config::load_config_checked(karas_core::system::i18n::detect_lang());
         let init_gap = (init_cfg.map(|c| c.pane_gap).unwrap_or(0) as f32).min(16.0);
         let init_border = if init_gap > 0.0 { 1.0 } else { 0.0 };
         let tl_pos = Point::new(

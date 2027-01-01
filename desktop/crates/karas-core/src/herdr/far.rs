@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use parking_lot::Mutex;
 
-use crate::core_setup::has_ended;
+use crate::herdr::core_setup::has_ended;
 use crate::herdr::HerdrPane;
 use crate::transcript::{Found, Places, pick_transcript};
 

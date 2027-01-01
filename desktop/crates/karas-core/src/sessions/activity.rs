@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{karas_config_dir, write_file_atomic};
 use crate::herdr::{HerdrPane, HerdrSnapshot};
+use crate::system::config::{karas_config_dir, write_file_atomic};
 
 /// Persisted UI preferences for pane organization and notification muting.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

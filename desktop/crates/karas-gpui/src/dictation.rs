@@ -5,7 +5,7 @@
 
 use std::sync::mpsc::Sender;
 
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 
 #[derive(Debug)]
 pub enum DictationEvent {

@@ -2,8 +2,8 @@
 //! lines of `:::`. Each leaves a mark behind, so that it stays in the list or the quote it is in.
 
 use gpui::{Hsla, rgb};
-use karas_core::embed::after_list_marks;
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
+use karas_core::transcript::embed::after_list_marks;
 
 use crate::theme::KarasTheme;
 

@@ -743,7 +743,7 @@ fn show(
 #[cfg(test)]
 mod tests {
     use gpui::WindowAppearance;
-    use karas_core::config::KarasConfig;
+    use karas_core::system::config::KarasConfig;
     use serde_json::{Value, json};
 
     use super::*;

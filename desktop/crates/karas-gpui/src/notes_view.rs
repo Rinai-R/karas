@@ -9,9 +9,9 @@ use gpui::{
     AnyElement, App, CursorStyle, Div, FontWeight, Hsla, ImageSource, ObjectFit, Pixels, Point,
     SharedString, Stateful, Window, canvas, div, img, prelude::*, px, relative,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::review::review_drafts::{Base, NotedPicture, count_marks};
 use karas_core::review::{Change, Picture, Review, count_changes, count_notes};
-use karas_core::review_drafts::{Base, NotedPicture, count_marks};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::chat_selection::selectable_plain_text;
 use crate::chat_view::{OpenState, resolve_open};

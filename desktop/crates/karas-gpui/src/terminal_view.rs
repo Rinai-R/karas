@@ -53,19 +53,19 @@ use gpui::{
     relative, rgba, size,
 };
 use image::{Frame, RgbaImage};
-use karas_core::config::KarasConfig;
 use karas_core::herdr::{AttachEvent, AttachSession, HerdrClient};
-use karas_core::i18n::{Lang, resolve_lang, tr};
-use karas_core::message::quote_path;
+use karas_core::sessions::message::quote_path;
+use karas_core::system::config::KarasConfig;
+use karas_core::system::i18n::{Lang, resolve_lang, tr};
 use smallvec::SmallVec;
 
 use crate::app::text_menu::{Edit, TextMenu};
-use crate::mark::Key;
 use crate::command::{Command, Run};
 use crate::components::{
     InputCopy, InputEvent, InputPaste, InputSelectAll, KarasTextInput, svg_icon,
 };
 use crate::copy_button::{Copied, write_text};
+use crate::mark::Key;
 use crate::motion::{Exit, LEAVE, come_and_go, tooltip_view};
 use crate::terminal_links::{TerminalLink, link_at};
 use crate::theme::{KarasTheme, with_alpha};
@@ -2976,7 +2976,7 @@ pub(crate) fn compute_scrollbar_thumb(
 mod tests {
     use super::*;
     use gpui::{Keystroke, Modifiers, WindowAppearance};
-    use karas_core::config::{KarasConfig, THEME_PRESETS};
+    use karas_core::system::config::{KarasConfig, THEME_PRESETS};
 
     #[test]
     fn a_size_asked_for_is_ours_once_and_not_for_ever() {

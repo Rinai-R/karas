@@ -12,9 +12,9 @@ use image::{GenericImageView, ImageFormat};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
-use crate::archive::{Ask, Kept};
-use crate::config::{karas_config_dir, read_dated, write_file_atomic};
 use crate::herdr::{HerdrPane, HerdrSnapshot, HerdrWorkspace};
+use crate::sessions::archive::{Ask, Kept};
+use crate::system::config::{karas_config_dir, read_dated, write_file_atomic};
 
 /// The colors to choose from for the tile behind a bot's animal, the default first.
 pub const BOT_COLORS: &[&str] = &[

@@ -1,7 +1,7 @@
 //! Selecting in the diff of a change, and writing about what was selected.
 
-use karas_core::outbox::Editor;
 use karas_core::review::{Comment, Line, LineKind, Review, Verdict};
+use karas_core::sessions::outbox::Editor;
 use karas_core::transcript::ChatItemKind;
 use serde_json::json;
 

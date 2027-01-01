@@ -8,8 +8,8 @@ use gpui::{
     AnyElement, CursorStyle, FontWeight, HighlightStyle, Hsla, SharedString, StyledText, div, prelude::*, px,
     relative,
 };
-use karas_core::i18n::{Lang, tr};
-use karas_core::triggers::Event;
+use karas_core::bots::triggers::Event;
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::chat_selection::{SelectableText, selectable_message, selectable_plain_text};
 use crate::chat_view::{OpenState, resolve_open};

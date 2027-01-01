@@ -1,7 +1,7 @@
 //! Who is behind a message that came with `hc send`.
 
+use crate::bots::workspace::{KarasBot, KarasProfileSession, KarasWorkspaceFile};
 use crate::herdr::{HerdrPane, HerdrSnapshot};
-use crate::workspace::{KarasBot, KarasProfileSession, KarasWorkspaceFile};
 
 /// Another session or a bot that sent a message.
 #[derive(Debug, Clone, PartialEq)]

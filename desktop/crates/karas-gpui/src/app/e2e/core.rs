@@ -725,7 +725,7 @@ impl FakeCore {
                 "core": { "id": "fake", "name": "test-mac" },
                 "version": "0.1.23",
                 "generation": 1,
-                "methods": karas_core::core_setup::METHODS,
+                "methods": karas_core::herdr::core_setup::METHODS,
             }),
             "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
             "machine.list" => json!({ "machines": [{ "name": "win" }, { "name": "linux" }] }),

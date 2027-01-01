@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use karas_core::openui::resolve_image_path;
+use karas_core::agents::openui::resolve_image_path;
 use parking_lot::Mutex;
 
 /// What macOS runs, installs or mounts when it is opened, though it may have no permission to run.

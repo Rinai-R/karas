@@ -11,11 +11,11 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
 
-use crate::briefing;
-use crate::far::{Mirrors, Run};
+use crate::bots::briefing;
+use crate::bots::triggers::Event;
+use crate::herdr::far::{Mirrors, Run};
 use crate::herdr::{HerdrPane, strip_title_lead};
 use crate::review::Review;
-use crate::triggers::Event;
 
 mod commands;
 mod opencode;
@@ -24,6 +24,9 @@ mod writing;
 pub(crate) use commands::live_dir;
 pub use commands::{Command, CommandState, Commands, running_commands};
 pub use writing::{Writing, writing, writing_file};
+
+pub mod blobs;
+pub mod embed;
 
 #[derive(Debug, Clone, Default)]
 pub struct ToolCall {

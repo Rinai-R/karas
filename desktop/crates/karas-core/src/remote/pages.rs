@@ -30,8 +30,8 @@ use super::guard::{Guard, Head, Piece, Refused};
 use super::link::Request;
 use super::ports::listeners;
 use super::streams::Message;
-use crate::i18n::Trouble;
-use crate::openui::{percent_decode, resolve_image_path};
+use crate::agents::openui::{percent_decode, resolve_image_path};
+use crate::system::i18n::Trouble;
 
 const OPEN: u8 = 1;
 const DATA: u8 = 2;

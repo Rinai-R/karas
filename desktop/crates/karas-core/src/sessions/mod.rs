@@ -7,8 +7,17 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use crate::bots::workspace::{KarasWorkspace, arrange_workspaces, workspace_at};
 use crate::herdr::{HerdrPane, HerdrSnapshot, derive_workspace_label};
-use crate::workspace::{KarasWorkspace, arrange_workspaces, workspace_at};
+
+pub mod activity;
+pub mod archive;
+pub mod asks;
+pub mod message;
+pub(crate) mod open_session;
+pub mod outbox;
+pub mod prompt;
+pub mod sender;
 
 /// What can be changed about a session from here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, CursorStyle, SharedString, div, prelude::*, px};
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::dialog::label;
 use crate::mark::Key;

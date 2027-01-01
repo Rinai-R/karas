@@ -8,9 +8,9 @@ use gpui::{
     AnyElement, AnyWindowHandle, Context, Div, Focusable, MouseButton, Window, div,
     prelude::*, relative,
 };
-use karas_core::i18n::tr;
-use karas_core::models::{effort_switch_command, model_switch_command};
-use karas_core::openui::build_openui_submit_payload;
+use karas_core::agents::models::{effort_switch_command, model_switch_command};
+use karas_core::agents::openui::build_openui_submit_payload;
+use karas_core::system::i18n::tr;
 
 use crate::app::sends::{Answer, Origin};
 use crate::app::telling::Place;

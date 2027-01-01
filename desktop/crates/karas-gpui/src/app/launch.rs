@@ -1,9 +1,9 @@
 //! Starting sessions: a bot's, or one from the new session picker.
 
 use gpui::Context;
+use karas_core::bots::workspace::KarasProfileSession;
 use karas_core::herdr::AgentStart;
-use karas_core::i18n::{Trouble, tr};
-use karas_core::workspace::KarasProfileSession;
+use karas_core::system::i18n::{Trouble, tr};
 
 use super::telling::About;
 use super::topics::bot_key;

@@ -1,9 +1,9 @@
 //! The sidebar shows everything, or what is in one workspace.
 
-use karas_core::archive::Kept;
+use karas_core::bots::topic::{Member, Topics};
+use karas_core::bots::workspace::{KarasBot, KarasProfileSession, update_workspace};
 use karas_core::herdr::HerdrClient;
-use karas_core::topic::{Member, Topics};
-use karas_core::workspace::{KarasBot, KarasProfileSession, update_workspace};
+use karas_core::sessions::archive::Kept;
 use serde_json::json;
 
 use super::*;

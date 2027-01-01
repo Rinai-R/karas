@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, CursorStyle, FontWeight, Hsla, ImageSource, ObjectFit, RenderImage,
     SharedString, SvgRenderer, div, hsla, img, prelude::*, px, relative,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 use parking_lot::Mutex;
 use ratex_layout::LayoutOptions;
 use ratex_svg::{SvgColorSyntax, SvgOptions};
@@ -20,10 +20,10 @@ use ratex_types::math_style::MathStyle;
 use regex::Regex;
 
 use crate::chat_selection::tell_lines;
-use crate::mark::Key;
 use crate::components::svg_icon;
 use crate::copy_button::CopyButton;
 use crate::image_cache::CachedImage;
+use crate::mark::Key;
 use crate::mermaid::diagram_now;
 use crate::theme::{KarasTheme, with_alpha};
 const MAX_SVG_CACHE: usize = 256;
@@ -949,7 +949,7 @@ pub fn render_unified_diff_block(
 mod tests {
     use super::*;
     use gpui::WindowAppearance;
-    use karas_core::config::KarasConfig;
+    use karas_core::system::config::KarasConfig;
 
     #[test]
     fn display_math_lays_out_matrices_and_rejects_broken_source() {

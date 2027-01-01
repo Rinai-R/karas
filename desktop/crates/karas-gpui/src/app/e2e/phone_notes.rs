@@ -1,9 +1,9 @@
 //! Notes that were made on a page on the phone, as the window shows them.
 
-use karas_core::i18n::Lang;
-use karas_core::outbox::{Attachment, Queued};
 use karas_core::remote::notes::message_of;
 use karas_core::review::Review;
+use karas_core::sessions::outbox::{Attachment, Queued};
+use karas_core::system::i18n::Lang;
 use serde_json::{Value, json};
 
 use super::*;

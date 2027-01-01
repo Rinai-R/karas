@@ -5,17 +5,17 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{AnyElement, AnyWindowHandle, Context, Entity, Focusable, ScrollHandle, Window};
+use karas_core::bots::topic::{Call, Draft, Member, Post, Topic, Topics};
+use karas_core::cli::topic_cli::{Runner, agent_name, find_member};
 use karas_core::herdr::{HerdrClient, HerdrPane};
-use karas_core::i18n::{Lang, Trouble, tr};
-use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
-use karas_core::topic_cli::{Runner, agent_name, find_member};
+use karas_core::system::i18n::{Lang, Trouble, tr};
 
 use super::launch::OFFLINE;
 use super::telling::About;
 use super::{KarasApp, defer_win};
-use crate::composer_extras::ComposerDraft;
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
+use crate::composer_extras::ComposerDraft;
 use crate::opening::{self, Kind};
 use crate::picture_viewer::notes::Desk;
 use crate::settings_modal::launchable_agents;

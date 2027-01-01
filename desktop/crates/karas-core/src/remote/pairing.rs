@@ -17,7 +17,7 @@ use ureq::Agent;
 
 use super::noise::new_key;
 use super::wire::{decode_bytes, encode_bytes};
-use crate::i18n::{Lang, Trouble};
+use crate::system::i18n::{Lang, Trouble};
 
 /// The version of the protocol's client, not of Karas.
 pub(super) const CLIENT_VERSION: &str = "1.0.0";

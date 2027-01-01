@@ -62,7 +62,7 @@ fn is_dark(color: Hsla) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use karas_core::workspace::BOT_MASCOTS;
+    use karas_core::bots::workspace::BOT_MASCOTS;
 
     #[test]
     fn every_animal_to_choose_from_can_be_drawn() {

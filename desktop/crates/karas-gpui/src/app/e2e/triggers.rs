@@ -1,7 +1,7 @@
 use std::fs;
 
 use chrono::Utc;
-use karas_core::workspace::{BOT_COLORS, KarasBot, KarasProfileSession, load_workspace, update_workspace};
+use karas_core::bots::workspace::{BOT_COLORS, KarasBot, KarasProfileSession, load_workspace, update_workspace};
 use serde_json::{Value, json};
 
 use super::agent_messages::use_settings;
@@ -16,7 +16,7 @@ const DEPLOYS: &str = r#"{ "triggers": [
 ] }"#;
 
 fn config(name: &str) -> PathBuf {
-    karas_core::config::karas_config_dir().join(name)
+    karas_core::system::config::karas_config_dir().join(name)
 }
 
 fn add_bots(names: &[&str]) {
@@ -51,7 +51,7 @@ fn emit(words: &[&str]) -> Result<String, String> {
 /// As [`emit`]. What fails also has the code it exits with.
 fn emit_or_code(words: &[&str]) -> Result<String, (String, i32)> {
     let args: Vec<String> = ["emit"].iter().chain(words).map(|word| word.to_string()).collect();
-    karas_core::triggers::run(&args).map_err(|err| (format!("{err:#}"), karas_core::triggers::exit_code(&err)))
+    karas_core::bots::triggers::run(&args).map_err(|err| (format!("{err:#}"), karas_core::bots::triggers::exit_code(&err)))
 }
 
 fn runs(core: &FakeCore) -> Vec<Value> {

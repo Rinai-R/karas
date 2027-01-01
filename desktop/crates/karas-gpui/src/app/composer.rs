@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::Context;
-use karas_core::config::save_state;
-use karas_core::i18n::tr;
-use karas_core::message::is_media;
-use karas_core::outbox::Attachment;
+use karas_core::sessions::message::is_media;
+use karas_core::sessions::outbox::Attachment;
+use karas_core::system::config::save_state;
+use karas_core::system::i18n::tr;
 
 use super::telling::About;
 use super::topics::draft_key;

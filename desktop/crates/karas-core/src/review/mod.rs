@@ -75,7 +75,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{Lang, tr};
+use crate::system::i18n::{Lang, tr};
+
+pub mod review_drafts;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

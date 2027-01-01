@@ -3,11 +3,11 @@
 
 use anyhow::Context as _;
 use gpui::{Context, Focusable, Window};
-use karas_core::config::save_state;
-use karas_core::i18n::tr;
-use karas_core::outbox::{Attachment, Queued};
-use karas_core::review_drafts::{Base, NotedPicture};
-use karas_core::workspace::KarasProfileSession;
+use karas_core::bots::workspace::KarasProfileSession;
+use karas_core::review::review_drafts::{Base, NotedPicture};
+use karas_core::sessions::outbox::{Attachment, Queued};
+use karas_core::system::config::save_state;
+use karas_core::system::i18n::tr;
 
 use super::{DRAFTS_FILE, KarasApp, address_in};
 use crate::chat_view::ActiveSurface;

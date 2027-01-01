@@ -17,7 +17,7 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString, StyledText, TextAlign,
     TextLayout, Window, canvas, fill, point, prelude::*, px, size,
 };
-use karas_core::openui::resolve_image_path;
+use karas_core::agents::openui::resolve_image_path;
 
 use crate::app::text_menu::{Edit, TextMenu};
 use crate::components::word_range_at;

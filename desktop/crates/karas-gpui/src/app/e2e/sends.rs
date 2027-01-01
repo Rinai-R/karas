@@ -1,5 +1,5 @@
-use karas_core::workspace::{KarasBot, KarasProfileSession, update_workspace};
-use karas_core::outbox::Queued;
+use karas_core::bots::workspace::{KarasBot, KarasProfileSession, update_workspace};
+use karas_core::sessions::outbox::Queued;
 use serde_json::json;
 
 use super::*;

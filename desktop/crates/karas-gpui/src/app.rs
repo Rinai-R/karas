@@ -11,25 +11,25 @@ use std::time::{Duration, Instant, SystemTime};
 use futures::future::{Either, select};
 use futures::{FutureExt, StreamExt};
 use gpui::{App, Context, Entity, FocusHandle, Focusable, Window, prelude::*};
-use karas_core::activity::ActivityTracker;
-use karas_core::config::{
-    KarasConfig, VersionRow, karas_config_dir, load_config_checked, load_state,
-    load_version_history, settings_path,
-};
-use karas_core::core_setup;
-use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
-use karas_core::i18n::{Lang, detect_lang, resolve_lang, tr};
-use karas_core::live;
-use karas_core::models::{AgentLaunch, load_agent_models_cached, refresh_agent_models};
-use karas_core::openui::OpenUiNode;
-use karas_core::outbox::{Attachment, Events, Outbox};
-use karas_core::sessions::{Field, Sessions};
-use karas_core::transcript::{ChatItemKind, TranscriptStore};
-use karas_core::watch;
-use karas_core::workspace::{
+use karas_core::agents::models::{AgentLaunch, load_agent_models_cached, refresh_agent_models};
+use karas_core::agents::openui::OpenUiNode;
+use karas_core::bots::workspace::{
     BotPartition, KarasBot, KarasWorkspaceFile, load_workspace, partition_bot_panes,
     update_workspace, workspace_path,
 };
+use karas_core::herdr::core_setup;
+use karas_core::herdr::live;
+use karas_core::herdr::watch;
+use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
+use karas_core::sessions::activity::ActivityTracker;
+use karas_core::sessions::outbox::{Attachment, Events, Outbox};
+use karas_core::sessions::{Field, Sessions};
+use karas_core::system::config::{
+    KarasConfig, VersionRow, karas_config_dir, load_config_checked, load_state,
+    load_version_history, settings_path,
+};
+use karas_core::system::i18n::{Lang, detect_lang, resolve_lang, tr};
+use karas_core::transcript::{ChatItemKind, TranscriptStore};
 
 mod archive;
 mod commands;
@@ -70,6 +70,7 @@ use phones::PhonesState;
 use picture_notes::Notes;
 use topics::{TopicsState, bot_key};
 
+use crate::background::{Background, Place};
 use crate::browser::BrowserPane;
 use crate::chat_selection::clear_selection;
 use crate::chat_view::{
@@ -84,13 +85,12 @@ use crate::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
 use crate::macos_chrome::{hide_app, set_dock_badge};
 use crate::markdown::openui_cards;
 use crate::opening;
-use crate::picture_viewer::PictureViewer;
 use crate::picture_viewer::notes::{Desk, Mark};
+use crate::picture_viewer::PictureViewer;
 use crate::settings_modal::SettingsPage;
-use crate::sidebar::{is_in_view, pane_needs_attention};
-use crate::background::{Background, Place};
-use crate::terminal_view::GhosttyTerminalView;
 use crate::side_chat::side_font;
+use crate::sidebar::{is_in_view, pane_needs_attention};
+use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
 
 gpui::actions!(karas, [Quit]);

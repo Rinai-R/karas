@@ -12,15 +12,15 @@ use gpui::{
     AnyWindowHandle, Context, Entity, Focusable, ScrollHandle, Task, Window,
     prelude::*,
 };
-use karas_core::config::save_state;
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::tr;
-use karas_core::outbox::Queued;
-use karas_core::review::{Anchor, Review, Verdict};
-use karas_core::review_drafts::{
+use karas_core::review::review_drafts::{
     DraftComment, OpenComment, Outgoing, REVIEW_DRAFTS_FILE, REVIEW_HISTORY_FILE, ReviewDraft,
     SentReview, VIEWED_FILE, keep_sent, load_reviews,
 };
+use karas_core::review::{Anchor, Review, Verdict};
+use karas_core::sessions::outbox::Queued;
+use karas_core::system::config::save_state;
+use karas_core::system::i18n::tr;
 use karas_core::transcript::ChatItemKind;
 
 use super::sends::{Origin, asks};

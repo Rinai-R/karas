@@ -2,9 +2,9 @@
 //! which of them have news, and those whose program ended by itself.
 
 use gpui::{AnyWindowHandle, App, Context, SystemNotification, Window};
-use karas_core::activity::NotificationEvent;
 use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
-use karas_core::i18n::{Lang, tr};
+use karas_core::sessions::activity::NotificationEvent;
+use karas_core::system::i18n::{Lang, tr};
 
 use super::{ActiveModal, KarasApp, address_in};
 

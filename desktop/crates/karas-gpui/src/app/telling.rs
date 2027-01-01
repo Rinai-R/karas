@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use gpui::{Context, Task};
-use karas_core::i18n::{Lang, Trouble, tr};
+use karas_core::system::i18n::{Lang, Trouble, tr};
 
 use super::{ActiveModal, KarasApp};
 use crate::chat_view::ActiveSurface;

@@ -16,14 +16,14 @@ use gpui::{
     Size, SvgRenderer, Task, Window, canvas, div, point, prelude::*, px, size,
 };
 use image::{Frame, GenericImageView, ImageBuffer, Rgba, RgbaImage, imageops};
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 use smallvec::SmallVec;
 
 use crate::command::{Command, Run};
 use crate::components::{InputEvent, InputRedo, InputUndo, KarasTextInput, floating, svg_icon};
-use crate::opening::{self, Kind};
 use crate::mark::Key;
 use crate::motion::{ease_out_expo, modal_backdrop_fade, tooltip_view};
+use crate::opening::{self, Kind};
 use crate::rich_media::{LightboxItem, rasterize_svg_cached, resolve_svg_theme_vars};
 use crate::theme::{KarasTheme, with_alpha};
 use notes::{Desk, Mark, Marked, Notes, Outgoing, Shape};

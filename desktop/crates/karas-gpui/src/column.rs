@@ -10,7 +10,7 @@ use gpui::{
     InspectorElementId, LayoutId, MouseButton, Pixels, ScrollHandle, Window, canvas, div, point,
     prelude::*, px,
 };
-use karas_core::config::CHAT_WIDTHS;
+use karas_core::system::config::CHAT_WIDTHS;
 
 use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};

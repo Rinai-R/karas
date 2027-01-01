@@ -102,7 +102,7 @@ fn choosing_chinese_changes_the_window_at_once_and_stays() {
         t.until("the settings to go", |t| !t.sees("settings-modal-backdrop"));
         t.run(300);
         assert!(difference(&english, &t.picture_of(sidebar)) > 200);
-        assert_eq!(t.app(|app, _| app.lang), karas_core::i18n::Lang::Zh);
+        assert_eq!(t.app(|app, _| app.lang), karas_core::system::i18n::Lang::Zh);
     });
 }
 
@@ -246,7 +246,7 @@ fn a_newer_karas_takes_the_place_of_the_app_only_when_that_quits() {
     use std::os::unix::fs::MetadataExt;
     use std::process::Command;
 
-    use karas_core::updates::Installed;
+    use karas_core::system::updates::Installed;
 
     fn does(program: &str, args: &[&std::ffi::OsStr]) {
         assert!(Command::new(program).args(args).status().unwrap().success(), "{program}");

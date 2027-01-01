@@ -3,9 +3,9 @@
 use std::process::{Child, Command, Stdio};
 use std::sync::LazyLock;
 
-use karas_core::outbox::Queued;
-use karas_core::review_drafts::ReviewDraft;
-use karas_core::workspace::{KarasProfileSession, load_workspace};
+use karas_core::bots::workspace::{KarasProfileSession, load_workspace};
+use karas_core::review::review_drafts::ReviewDraft;
+use karas_core::sessions::outbox::Queued;
 use serde_json::{Value, json};
 
 use super::sessions::{two_sessions, working_bot, words};
@@ -237,7 +237,7 @@ fn a_bot_finds_archives_and_wakes_its_workers() {
         unsafe { std::env::set_var("HC_TERMINAL_ID", "t3") };
         let karas = |t: &mut E2e, args: &[&str]| {
             let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-            let run = std::thread::spawn(move || karas_core::workspace_cli::run(&args));
+            let run = std::thread::spawn(move || karas_core::cli::workspace_cli::run(&args));
             // It gives up after a minute, and says why.
             t.until_within(Duration::from_secs(65), "the command", |_| run.is_finished());
             run.join().unwrap()

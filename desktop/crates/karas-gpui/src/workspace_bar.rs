@@ -10,7 +10,7 @@ use gpui::{
     Pixels, Rgba, ScrollHandle, SharedString, SpringAnimation, Stateful, Window, canvas, div,
     prelude::*, px, relative,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::workspaces::WorkspaceTab;
 use crate::components::{status_dot, svg_icon};

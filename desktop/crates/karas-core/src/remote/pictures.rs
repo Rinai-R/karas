@@ -19,12 +19,12 @@ use parking_lot::Mutex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::blobs::resolve_blob_path;
-use crate::embed::{is_web, pictures_in, pictures_in_letter};
-use crate::i18n::Trouble;
-use crate::openui::resolve_image_path;
+use crate::agents::openui::resolve_image_path;
+use crate::bots::workspace::decode_data_url;
+use crate::system::i18n::Trouble;
+use crate::transcript::blobs::resolve_blob_path;
+use crate::transcript::embed::{is_web, pictures_in, pictures_in_letter};
 use crate::transcript::{ChatItem, ChatItemKind, SentBy};
-use crate::workspace::decode_data_url;
 
 /// The largest file that is read, and the largest picture that is drawn.
 const LARGEST_FILE: u64 = 64 * 1024 * 1024;

@@ -11,10 +11,10 @@ use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{karas_config_dir, write_file_atomic};
-use crate::i18n::Lang;
-use crate::outbox::{Attachment, Extra, Queued};
 use crate::review::{Anchor, Change, Comment, Line, Picture, Review, Verdict};
+use crate::sessions::outbox::{Attachment, Extra, Queued};
+use crate::system::config::{karas_config_dir, write_file_atomic};
+use crate::system::i18n::Lang;
 
 /// By session, like `drafts.json`.
 pub const REVIEW_DRAFTS_FILE: &str = "review-drafts.json";

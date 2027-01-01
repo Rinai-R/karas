@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use gpui::Context;
-use karas_core::i18n::{Lang, tr};
-use karas_core::updates::{Fetched, Installed, Release, newer};
+use karas_core::system::i18n::{Lang, tr};
+use karas_core::system::updates::{Fetched, Installed, Release, newer};
 
 use super::KarasApp;
 use crate::opening::{self, Kind};

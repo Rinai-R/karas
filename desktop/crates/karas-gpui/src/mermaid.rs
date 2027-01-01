@@ -195,7 +195,7 @@ impl LineTextMeasurer for Widths {
 #[cfg(test)]
 mod tests {
     use gpui::WindowAppearance;
-    use karas_core::config::KarasConfig;
+    use karas_core::system::config::KarasConfig;
     use usvg::tiny_skia_path::{PathSegment, Point, Rect};
 
     use super::*;

@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, Context, Entity, Focusable, ScrollHandle, SharedString, Window, div, point,
     prelude::*, px,
 };
-use karas_core::i18n::tr;
+use karas_core::system::i18n::tr;
 
 use super::workspaces::WorkspaceTab;
 use super::{ActiveModal, KarasApp};

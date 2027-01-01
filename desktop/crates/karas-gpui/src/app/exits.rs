@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{Context, Entity, ScrollHandle};
-use karas_core::prompt::PendingPrompt;
-use karas_core::topic::Member;
+use karas_core::bots::topic::Member;
+use karas_core::sessions::prompt::PendingPrompt;
 use karas_core::transcript::{ChatItemKind, SentBy};
 
 use super::telling::Place;

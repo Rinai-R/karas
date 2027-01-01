@@ -1,11 +1,11 @@
 //! Carries out commands, and what the keyboard and the command palette ask for besides them.
 
 use gpui::{Context, Focusable, KeyDownEvent, Window};
-use karas_core::config::ChatConfig;
+use karas_core::agents::models::compact_command;
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::tr;
-use karas_core::logging::log_path;
-use karas_core::models::compact_command;
+use karas_core::system::config::ChatConfig;
+use karas_core::system::i18n::tr;
+use karas_core::system::logging::log_path;
 
 use super::notices::come_forward;
 use super::{ActiveModal, KarasApp};
@@ -484,7 +484,7 @@ impl KarasApp {
             });
         }
 
-        for preset in karas_core::config::THEME_PRESETS {
+        for preset in karas_core::system::config::THEME_PRESETS {
             out.push(PaletteItem {
                 id: format!("theme-{}", preset.id),
                 category: tr(lang, "Themes", "主题切换"),

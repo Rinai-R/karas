@@ -18,16 +18,15 @@ use gpui::{
     ImageSource, MouseButton, Pixels, Render, SharedString, SpringAnimation, Window,
     canvas, div, hsla, img, prelude::*, px,
 };
-use karas_core::config::KarasConfig;
+use karas_core::bots::topic::Topic;
+use karas_core::bots::workspace::{BOT_COLORS, BotPartition, KarasBot};
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
-use karas_core::i18n::{Lang, tr};
-use karas_core::topic::Topic;
-use karas_core::workspace::{BOT_COLORS, BotPartition, KarasBot};
+use karas_core::system::config::KarasConfig;
+use karas_core::system::i18n::{Lang, tr};
 use crate::app::core_host::CoreNotice;
-use crate::app::workspaces::WorkspaceTab;
 use crate::app::exits::Exits;
 use crate::app::updates::Update;
-use crate::mark::Key;
+use crate::app::workspaces::WorkspaceTab;
 use crate::command::Command;
 use crate::components::{
     KarasTextInput, agent_mark, context_menu, danger_menu_row, menu_sep, popover_menu_row,
@@ -35,6 +34,7 @@ use crate::components::{
 };
 use crate::glide::{GlideList, ListOrigin};
 use crate::image_cache::load_data_url_image;
+use crate::mark::Key;
 use crate::mascot::{corner, render_mascot};
 use crate::motion::{
     Exit, HoverFade, TAB_SPRING, come_and_go, detail_tooltip_view, render_overlay_scrollbar,

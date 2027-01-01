@@ -7,7 +7,7 @@ use std::path::Path;
 use ghostty_vt::Terminal;
 use ghostty_vt::screen::{CellWide, GridRef};
 use ghostty_vt::terminal::{Point, PointCoordinate, PointSpace};
-use karas_core::openui::resolve_image_path;
+use karas_core::agents::openui::resolve_image_path;
 
 use crate::opening::{self, Kind, present};
 

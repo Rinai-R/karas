@@ -4,8 +4,10 @@
 
 use anyhow::{Result, bail};
 
-use crate::config::{SkillsConfig, load_config};
-use crate::{topic_cli, triggers, workspace_cli};
+use crate::bots::triggers;
+use crate::cli::topic_cli;
+use crate::cli::workspace_cli;
+use crate::system::config::{SkillsConfig, load_config};
 
 pub struct Skill {
     pub id: &'static str,
@@ -19,13 +21,13 @@ pub const SKILLS: &[Skill] = &[
     Skill {
         id: "openui",
         about: "show cards, tables, charts and forms the user can fill in, right in your answer",
-        text: include_str!("../skills/openui.md"),
+        text: include_str!("../../skills/openui.md"),
         enabled: |s| s.openui,
     },
     Skill {
         id: "diagrams",
         about: "draw Mermaid diagrams, SVG, formulas and pictures in your answer",
-        text: include_str!("../skills/diagrams.md"),
+        text: include_str!("../../skills/diagrams.md"),
         enabled: |s| s.diagrams,
     },
     Skill {
@@ -137,7 +139,7 @@ fn show(args: &[String], on: &SkillsConfig) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::openui::parse_openui;
+    use crate::agents::openui::parse_openui;
 
     #[test]
     fn agents_only_hear_of_skills_that_are_on() {
@@ -155,7 +157,7 @@ mod tests {
 
     #[test]
     fn the_examples_agents_copy_are_valid() {
-        let text = include_str!("../skills/openui.md");
+        let text = include_str!("../../skills/openui.md");
         let blocks: Vec<&str> =
             text.split("```openui\n").skip(1).map(|b| b.split("```").next().unwrap()).collect();
         assert_eq!(blocks.len(), 2);

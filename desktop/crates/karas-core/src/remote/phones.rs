@@ -14,9 +14,9 @@ use tokio::task::AbortHandle;
 use super::direct::{self, Known};
 use super::link::{Host, Request, State, serve};
 use super::pairing::{Binding, Refusal, Tokens, forget};
-use crate::config::write_file_atomic;
-use crate::i18n::Trouble;
-use crate::lock::Lock;
+use crate::system::config::write_file_atomic;
+use crate::system::i18n::Trouble;
+use crate::system::lock::Lock;
 
 /// What a phone gets to work with.
 pub trait Service: Send + Sync + 'static {

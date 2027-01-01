@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui::{CursorStyle, Div, SharedString, Stateful, div, prelude::*, px};
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::components::svg_icon;
 use crate::mark::Key;

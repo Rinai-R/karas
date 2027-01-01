@@ -1,7 +1,7 @@
 //! Notes on pictures as a part of the message that is being written, and once it was sent.
 
-use karas_core::outbox::Queued;
 use karas_core::review::Review;
+use karas_core::sessions::outbox::Queued;
 use karas_core::transcript::ChatItemKind;
 use serde_json::json;
 
@@ -64,7 +64,7 @@ fn three(t: &mut E2e) {
 
 /// The words of the notes in the composer, by picture.
 fn noted(t: &mut E2e) -> Vec<Vec<String>> {
-    let words = |p: &karas_core::review_drafts::NotedPicture| p.marks.iter().map(|m| m.text.clone()).collect();
+    let words = |p: &karas_core::review::review_drafts::NotedPicture| p.marks.iter().map(|m| m.text.clone()).collect();
     t.app(|app, _| app.notes.here.iter().map(words).collect())
 }
 

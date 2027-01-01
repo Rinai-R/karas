@@ -15,21 +15,21 @@ use gpui::{
     AnyElement, Bounds, CursorStyle, Div, Entity, FontWeight, Hsla, MouseButton, Pixels,
     SharedString, Window, canvas, div, fill, hsla, point, prelude::*, px, uniform_list,
 };
-use karas_core::config::{BackgroundImage, KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
-use karas_core::core_setup::is_ours;
-use karas_core::i18n::{Lang, tr};
-use karas_core::topic_cli::agent_name;
-use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
+use karas_core::bots::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
+use karas_core::cli::topic_cli::agent_name;
+use karas_core::herdr::core_setup::is_ours;
+use karas_core::system::config::{BackgroundImage, KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
+use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::core_host::CoreHost;
 use crate::app::phones::{PhoneAct, PhonesState};
 use crate::app::updates::Update;
 use crate::backdrop::paint_around;
 use crate::background::{Drag, Laid};
-use crate::mark::Key;
 use crate::command::{COMMANDS, Command};
 use crate::components::{KarasTextInput, floating, menu_row, svg_icon};
 use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled, scrolled};
+use crate::mark::Key;
 use crate::mascot::corner;
 use crate::motion::{
     Reveal, SegmentedItem, modal_backdrop_fade, modal_card_glide,

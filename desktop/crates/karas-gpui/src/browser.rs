@@ -9,17 +9,17 @@ use gpui::{
     AnimationExt, AnyElement, Context, CursorStyle, Entity, Focusable as _, NativeView, SharedString,
     SpringAnimation, Task, Window, div, prelude::*, px, relative,
 };
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{ClassType, class, define_class, msg_send};
 use objc2_foundation::NSString;
 
-use crate::mark::Key;
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
 use crate::files_panel::{empty_state, icon_btn};
-use crate::opening::{self, Kind};
+use crate::mark::Key;
 use crate::motion::HDS_SPRING;
+use crate::opening::{self, Kind};
 use crate::theme::{KarasTheme, with_alpha};
 
 #[link(name = "WebKit", kind = "framework")]

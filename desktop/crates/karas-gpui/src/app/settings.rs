@@ -5,12 +5,12 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{AnyWindowHandle, Context, Window, div, prelude::*};
-use karas_core::config::{
+use karas_core::bots::workspace::{load_workspace, workspace_path};
+use karas_core::system::config::{
     BackgroundImage, KarasConfig, inspect_config, load_config_checked, load_version_history, record_version,
     save_config_struct, save_config_text, settings_path,
 };
-use karas_core::i18n::{resolve_lang, tr};
-use karas_core::workspace::{load_workspace, workspace_path};
+use karas_core::system::i18n::{resolve_lang, tr};
 
 use super::{ActiveModal, KarasApp, defer_app, defer_win};
 use crate::background::{Background, Drag, Laid, Place, Source};

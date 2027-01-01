@@ -13,22 +13,22 @@ use gpui::{
     AnyElement, CursorStyle, Entity, FontWeight, ScrollHandle, SharedString, SvgRenderer, div,
     prelude::*, px,
 };
-use karas_core::config::ChatConfig;
 use karas_core::herdr::HerdrPane;
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::config::ChatConfig;
+use karas_core::system::i18n::{Lang, tr};
 use karas_core::transcript::{ChatItem, ChatItemKind, SentBy, TranscriptSnapshot};
 
-use crate::mark::Key;
 use crate::chat_selection::{
     SelectionEnd, Surface, selectable_plain_text, selection_surface,
 };
 use crate::chat_view::notice_label;
 use crate::components::{KarasTextInput, svg_icon};
+use crate::mark::Key;
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{render_overlay_scrollbar, tooltip_view};
-use crate::status::{Status, status_mark};
 use crate::rich_media::LightboxItem;
 use crate::selection_bar::{SelectionAction, render_selection_bar};
+use crate::status::{Status, status_mark};
 use crate::theme::{KarasTheme, font_family, with_alpha};
 
 pub const SIDE_CHAT_W: f32 = 380.0;

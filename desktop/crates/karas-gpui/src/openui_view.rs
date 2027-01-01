@@ -1,4 +1,4 @@
-//! Native GPUI renderer for Karas OpenUI component trees (`karas_core::openui::OpenUiNode`).
+//! Native GPUI renderer for Karas OpenUI component trees (`karas_core::agents::openui::OpenUiNode`).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -7,11 +7,11 @@ use gpui::{
     AnyElement, App, ElementId, FontWeight, Hsla, SharedString, Window, div, prelude::*, px,
     relative,
 };
-use karas_core::i18n::{Lang, tr};
-use karas_core::openui::{OpenUiNode, OpenUiValue};
+use karas_core::agents::openui::{OpenUiNode, OpenUiValue};
+use karas_core::system::i18n::{Lang, tr};
 
-use crate::mark::Key;
 use crate::components::{InputEvent, KarasTextInput, svg_icon};
+use crate::mark::Key;
 use crate::theme::{KarasTheme, with_alpha};
 
 pub struct OpenUiRenderProps<'a> {

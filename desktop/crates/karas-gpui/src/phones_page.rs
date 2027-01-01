@@ -7,9 +7,9 @@ use anyhow::Result;
 use gpui::{
     Bounds, Div, FontWeight, SharedString, canvas, div, fill, point, prelude::*, px, size,
 };
-use karas_core::i18n::{Lang, tr};
 use karas_core::remote::link::State;
 use karas_core::remote::phones::Phone;
+use karas_core::system::i18n::{Lang, tr};
 use qrcode::{Color, EcLevel, QrCode};
 
 use crate::app::phones::{Offered, Pairing, PhoneAct, PhonesState, digits_in};

@@ -2,9 +2,9 @@
 //! to install or update it, the user is asked: they may have stopped it on purpose.
 
 use gpui::Context;
-use karas_core::core_setup::{self, CoreFit};
+use karas_core::herdr::core_setup::{self, CoreFit};
 use karas_core::herdr::HerdrClient;
-use karas_core::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, tr};
 
 use super::KarasApp;
 

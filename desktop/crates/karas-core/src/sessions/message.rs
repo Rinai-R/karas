@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::briefing::with_memory;
+use crate::bots::briefing::with_memory;
 use crate::herdr::{HerdrClient, HerdrPane};
 
 pub struct Message {

@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use gpui::{AnyWindowHandle, ClipboardItem, Context, Div, Window};
-use karas_core::i18n::tr;
-use karas_core::memory::Memory;
-use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
+use karas_core::bots::memory::Memory;
+use karas_core::bots::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
+use karas_core::system::i18n::tr;
 
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat_selection::clear_change_selection;
