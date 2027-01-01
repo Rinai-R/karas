@@ -11,13 +11,13 @@ use karas_core::system::config::ChatConfig;
 use karas_core::system::i18n::tr;
 
 use super::{KarasApp, app_callbacks};
-use crate::chat::chat_view::header_icon_btn;
 use crate::chat::column::ColumnDrag;
+use crate::chat::header::header_icon_btn;
 use crate::chat::side_chat::SIDE_CHAT_W;
 use crate::command::{Command, Run};
 use crate::content::chat_selection::copy_selection;
 use crate::platform::macos_chrome::{RELEASED, is_toolbar_copy};
-use crate::sidebar::sidebar_icon_btn;
+use crate::sidebar::section::sidebar_icon_btn;
 use crate::ui::backdrop::Panes;
 use crate::ui::components::{InputCopy, InputPaste, floating};
 use crate::ui::mark::Key;

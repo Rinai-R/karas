@@ -10,8 +10,8 @@ use karas_core::system::config::save_state;
 use karas_core::system::i18n::tr;
 
 use super::{DRAFTS_FILE, KarasApp, address_in};
-use crate::chat::chat_view::ActiveSurface;
 use crate::chat::composer_extras::{ComposerDraft, extract_at_mention_query};
+use crate::chat::header::ActiveSurface;
 
 impl KarasApp {
     fn is_composer_shown(&self) -> bool {

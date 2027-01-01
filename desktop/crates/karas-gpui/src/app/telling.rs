@@ -7,7 +7,7 @@ use gpui::{Context, Task};
 use karas_core::system::i18n::{Lang, Trouble, tr};
 
 use super::{ActiveModal, KarasApp};
-use crate::chat::chat_view::ActiveSurface;
+use crate::chat::header::ActiveSurface;
 use crate::platform::opening::{Kind, Unopened};
 use crate::ui::notice_bar::Notice;
 
