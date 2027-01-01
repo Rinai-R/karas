@@ -116,6 +116,52 @@ fn thousands_of_blocks_that_never_end_show_as_text() {
 }
 
 #[test]
+fn what_is_nested_without_end_opens_and_shows_its_words() {
+    let texts = || {
+        let list: String = (0..100).map(|n| format!("{}- at {n}\n", "  ".repeat(n))).collect();
+        [
+            "> ".repeat(200),
+            "> ".repeat(5000),
+            "- ".repeat(200),
+            "- ".repeat(5000),
+            "1. ".repeat(200),
+            "> - ".repeat(200),
+            format!(":::note\n{}", "> ".repeat(200)),
+            format!("{list}\n\n"),
+            // None of these is a block.
+            "*a **b ".repeat(2000),
+            "[".repeat(5000),
+            "***".repeat(3000),
+        ]
+    };
+    e2e(
+        move |core| {
+            let address = core.add_session("omp", "work");
+            for (n, text) in texts().iter().enumerate() {
+                core.reply(&address, &format!("{text}Deep {n}."));
+            }
+            core.reply(&address, &format!("{}One.\n\n{}Two.", "> ".repeat(200), "- ".repeat(200)));
+            core.long_ago(&address);
+        },
+        move |t| {
+            for n in 0..texts().len() {
+                t.until_text(&format!("Deep {n}."));
+            }
+            t.until_text("at 99");
+            assert_eq!(copied(t, "One.", "Two."), "One.\nTwo.");
+            let on_screen = || {
+                let mut runs = crate::chat_selection::painted().into_iter();
+                runs.any(|(text, at)| text.contains("Deep 0.") && at.top() > px(0.0))
+            };
+            assert!(!on_screen());
+            t.keys("cmd-f");
+            t.type_text("deep 0.");
+            t.until("what was found", |_| on_screen());
+        },
+    );
+}
+
+#[test]
 fn colons_in_code_stay() {
     e2e(saying(&["Write it so:\n\n```text\n:::note\nwords\n:::\n```\n\n:::note\nOr `:::tip`.\n:::\n"]), |t| {
         t.until_text("Or");
