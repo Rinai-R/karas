@@ -12,12 +12,13 @@ use karas_core::config::{
 use karas_core::i18n::{resolve_lang, tr};
 use karas_core::workspace::{load_workspace, workspace_path};
 
-use super::{ActiveModal, KarasApp, UiFontExt, defer_app, defer_win};
+use super::{ActiveModal, KarasApp, defer_app, defer_win};
 use crate::background::{Background, Drag, Laid, Place, Source};
 use crate::command::menu_bar;
 use crate::mark::Key;
 use crate::motion::{REVEAL_CLOSE, come_and_go};
 use crate::settings_modal::SettingsPage;
+use crate::side_chat::side_font;
 use crate::theme::KarasTheme;
 
 impl KarasApp {
@@ -100,14 +101,21 @@ impl KarasApp {
         window.set_background_appearance(KarasTheme::window_background_appearance(&self.cfg));
         self.sync_traffic_lights(window);
         let th = self.theme;
-        let ui_f = th.ui_font(self.cfg.ui.font_size);
         let cfg_clone = self.cfg.clone();
         self.terminal_view
             .update(cx, |tv, cx| tv.apply_config(&cfg_clone, th, cx));
-        self.composer_input.update(cx, |i, _| {
-            i.font_size = ui_f;
-            i.apply_theme(&th);
-        });
+        // What is typed is as large as what was said above it.
+        let size = self.cfg.chat.font_size as f32;
+        for (input, size) in [
+            (&self.composer_input, size),
+            (&self.side_input, side_font(&self.cfg.chat)),
+            (&self.topics.input, size),
+        ] {
+            input.update(cx, |i, _| {
+                i.set_font_size(size);
+                i.apply_theme(&th);
+            });
+        }
         self.search_input.update(cx, |i, _| i.apply_theme(&th));
         self.chat_find_input.update(cx, |i, _| i.apply_theme(&th));
         self.palette_input.update(cx, |i, _| i.apply_theme(&th));
@@ -116,14 +124,6 @@ impl KarasApp {
         self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
         self.session_name_input.update(cx, |i, _| i.apply_theme(&th));
         self.bot_prompt_input.update(cx, |i, _| i.apply_theme(&th));
-        self.side_input.update(cx, |i, _| {
-            i.font_size = ui_f - 0.5;
-            i.apply_theme(&th);
-        });
-        self.topics.input.update(cx, |i, _| {
-            i.font_size = ui_f;
-            i.apply_theme(&th);
-        });
         for input in [&self.reviews.comment_input, &self.reviews.opinion_input] {
             input.update(cx, |i, _| i.apply_theme(&th));
         }

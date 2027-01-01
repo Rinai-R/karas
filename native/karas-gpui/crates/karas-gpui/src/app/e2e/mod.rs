@@ -48,6 +48,7 @@ mod terminal_pictures;
 mod terminal_size;
 mod topics;
 mod triggers;
+mod typed_size;
 mod viewer;
 mod window;
 

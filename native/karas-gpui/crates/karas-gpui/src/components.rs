@@ -383,7 +383,7 @@ pub struct KarasTextInput {
     /// How far its content is scrolled, when there is more than it shows.
     scroll: Point<Pixels>,
     /// The caret and text length last shown. When they change, the caret is scrolled to.
-    shown_caret: (usize, usize),
+    shown_caret: Option<(usize, usize)>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
     undo_stack: Vec<(String, Range<usize>)>,
@@ -428,11 +428,19 @@ impl KarasTextInput {
             marked_range: None,
             last_lines: Vec::new(),
             scroll: Point::default(),
-            shown_caret: (0, 0),
+            shown_caret: None,
             last_bounds: None,
             is_selecting: false,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+        }
+    }
+
+    pub fn set_font_size(&mut self, size: f32) {
+        if self.font_size != size {
+            self.font_size = size;
+            // Its rows are elsewhere now.
+            self.shown_caret = None;
         }
     }
 
@@ -1353,7 +1361,7 @@ impl gpui::Element for InputTextElement {
             (line_h * lines.len() as f32 - bounds.size.height).max(px(0.0)),
         );
         let mut scroll = input.scroll;
-        let shown_caret = (cursor, input.content.len());
+        let shown_caret = Some((cursor, input.content.len()));
         if input.shown_caret != shown_caret {
             let reach = |scroll: Pixels, at: Pixels, len: Pixels, shown: Pixels| {
                 scroll.min(at).max(at + len - shown)

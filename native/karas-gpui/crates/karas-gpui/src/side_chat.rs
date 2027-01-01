@@ -163,9 +163,14 @@ fn question_bubble(key: String, text: &str, font: f32, th: KarasTheme) -> AnyEle
         .into_any_element()
 }
 
+/// How large its messages are, and what is typed below them.
+pub fn side_font(chat: &ChatConfig) -> f32 {
+    chat.font_size as f32 - 0.5
+}
+
 pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
-    let font = p.chat.font_size as f32 - 0.5;
+    let font = side_font(p.chat);
     let started = p.pane.is_some() || p.pending.is_some();
 
     let mut rows: Vec<AnyElement> = Vec::new();
