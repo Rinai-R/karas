@@ -670,3 +670,25 @@ export function firstLines(nodes: Node[], most: number, scale = 1): Node[] {
   }
   return first
 }
+
+/** How wide the columns of a table are that ask for `asks`, in the `room` there is. They take all of it.
+ * If they need more, the widest give way first, down to one width they share. None gets narrower than
+ * its `least`: then they are wider than the room. */
+export function columnsIn(room: number, asks: number[], least: number[]): number[] {
+  const sum = (widths: number[]): number => widths.reduce((all, width) => all + width, 0)
+  const spread = room / sum(asks)
+  if (spread >= 1) {
+    return asks.map((ask) => ask * spread)
+  }
+  const upTo = (most: number): number[] => asks.map((ask, at) => Math.min(ask, Math.max(least[at]!, most)))
+  let [fits, most] = [0, room]
+  for (let n = 0; n < 12; n++) {
+    const half = (fits + most) / 2
+    if (sum(upTo(half)) <= room) {
+      fits = half
+    } else {
+      most = half
+    }
+  }
+  return upTo(fits)
+}
