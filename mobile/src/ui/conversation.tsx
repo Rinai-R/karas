@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useImperativeHandle, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
@@ -20,6 +20,7 @@ export function Conversation<T>({
   empty,
   tail,
   onOlder,
+  toEnd,
   children
 }: {
   bar: ReactNode
@@ -31,6 +32,8 @@ export function Conversation<T>({
   /** Goes on below the last item. */
   tail?: ReactElement
   onOlder?: () => void
+  /** Gets what goes to the end, for whoever writes something to see it there. */
+  toEnd?: RefObject<(() => void) | null>
   children: ReactNode
 }) {
   const s = useStyles(make)
@@ -52,11 +55,12 @@ export function Conversation<T>({
       setWas(isFar ? items : onward(shown, items, keyOf))
     }
   }
-  const toEnd = (): void => {
+  const goToEnd = (): void => {
     setWas(undefined)
     // Once what is new is there.
     requestAnimationFrame(() => list.current?.scrollToOffset({ offset: 0, animated: !was }))
   }
+  useImperativeHandle(toEnd, () => goToEnd)
   const lift = useAnimatedStyle(() => ({
     // Its height is below zero.
     paddingBottom: Math.max(-keyboard.height.value, insets.bottom) + 8
@@ -97,7 +101,7 @@ export function Conversation<T>({
             <GlassButton
               icon="ArrowDown"
               label={tr('To the end', '回到最新')}
-              onPress={toEnd}
+              onPress={goToEnd}
             />
           </Appear>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { Computer } from '../desk/computer'
 import { useComputer } from '../desk/desks'
@@ -180,10 +180,12 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
       ? []
       : topic.members.filter((m) => m.name.toLowerCase().startsWith(typed.toLowerCase()) && m.name !== typed)
 
+  const toEnd = useRef<() => void>(null)
   const send = async (): Promise<void> => {
     const words = text
     setBusy(true)
     setText('')
+    toEnd.current?.()
     try {
       await computer.ask('topic.post', { topic: id, text: words.trim(), settles: question?.number })
       setAnswering(undefined)
@@ -296,6 +298,7 @@ export function TopicPage({ route }: PageProps<'Topic'>) {
       items={rows}
       keyOf={({ post }) => String(post.number)}
       draw={draw}
+      toEnd={toEnd}
       tail={topic.archived ? undefined : <Activity computer={computer} home={home} topic={topic} />}
       empty={over ? <Text style={s.note}>{over}</Text> : news ? <Text style={s.note}>{tr('No posts yet', '还没有人发言')}</Text> : <Spinner size={24} />}
     >

@@ -321,6 +321,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     [at, id]
   )
 
+  const toEnd = useRef<() => void>(null)
   const send = (): void => {
     if (!computer) {
       return
@@ -330,6 +331,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
     sendMessage(computer, id, text.trim(), files)
+    toEnd.current?.()
     setText('')
     setFiles([])
   }
@@ -524,6 +526,7 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
         )
       }
       onOlder={() => askOlder()}
+      toEnd={toEnd}
       empty={
         over ? (
           <Text style={s.note}>{over}</Text>
