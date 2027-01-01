@@ -925,9 +925,9 @@ fn starts(err: &anyhow::Error) -> bool {
         .is_some_and(|err| err.kind == "unavailable" && err.message.contains("still starting"))
 }
 
-/// Whether it is certain that a message that failed like this didn't arrive. It isn't if the core was
-/// told and then said nothing.
-fn is_certain(err: &anyhow::Error) -> bool {
+/// Whether it is certain that what was asked, such as to send a message, wasn't done if it failed like
+/// this. It isn't if the core was told and then said nothing.
+pub fn is_certain(err: &anyhow::Error) -> bool {
     !err.chain().filter_map(|cause| cause.downcast_ref::<std::io::Error>()).any(|io| {
         !matches!(io.kind(), ErrorKind::ConnectionRefused | ErrorKind::NotFound)
     })

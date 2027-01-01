@@ -6,15 +6,17 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, AnyWindowHandle, Context, Entity, Focusable, ScrollHandle, Window};
 use karas_core::herdr::{HerdrClient, HerdrPane};
-use karas_core::i18n::{Lang, tr};
+use karas_core::i18n::{Lang, Trouble, tr};
 use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
 use karas_core::topic_cli::{Runner, agent_name, find_member};
 
+use super::launch::OFFLINE;
+use super::telling::About;
 use super::{KarasApp, defer_win};
 use crate::composer_extras::ComposerDraft;
 use crate::chat_selection::clear_selection;
 use crate::components::KarasTextInput;
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::picture_viewer::notes::Desk;
 use crate::settings_modal::launchable_agents;
 use crate::topic_view::{
@@ -71,6 +73,11 @@ impl TopicsState {
         self.open.is_some()
     }
 
+    /// An archived one takes no more messages.
+    pub(super) fn has_composer(&self) -> bool {
+        self.topic().is_some_and(|topic| !topic.archived)
+    }
+
     fn topic(&self) -> Option<&Topic> {
         let id = self.open.as_ref()?;
         self.list.iter().find(|t| t.id == *id)
@@ -86,6 +93,8 @@ pub(super) fn bot_key(bot: &str) -> String {
 pub(super) fn draft_key(topic: &str) -> String {
     format!("topic:{topic}")
 }
+
+const NOT_DONE: Trouble = Trouble("The topic is as it was", "话题没有改动");
 
 /// What a poll found.
 struct News {
@@ -261,8 +270,7 @@ impl KarasApp {
         then: impl FnOnce(&mut Self, Option<R>, &mut Context<Self>) + 'static,
     ) {
         let Some(client) = self.herdr.clone() else {
-            let offline = tr(self.lang, "herdr is offline", "herdr 未连接").to_string();
-            self.flash_banner(offline, cx);
+            self.show_error(About::Other, tr(self.lang, NOT_DONE.0, NOT_DONE.1), &OFFLINE.into(), cx);
             then(self, None, cx);
             return;
         };
@@ -272,7 +280,8 @@ impl KarasApp {
                 .spawn(async move { change(&Topics::new(client)) })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                let done = done.map_err(|err| app.flash_error(err, cx)).ok();
+                let what = tr(app.lang, NOT_DONE.0, NOT_DONE.1);
+                let done = done.map_err(|err| app.show_error(About::Other, what, &err, cx)).ok();
                 then(app, done, cx);
                 app.poll_topics(cx);
                 cx.notify();
@@ -391,7 +400,7 @@ impl KarasApp {
                 });
                 if let Some((name, why)) = failed {
                     let what = tr(app.lang, "couldn't be called", "没叫到");
-                    app.flash_error(format!("{name} {what}: {why}"), cx);
+                    app.show_error(About::Other, &format!("{name} {what}"), &anyhow::anyhow!(why), cx);
                 }
             },
         );
@@ -470,7 +479,9 @@ impl KarasApp {
                 Ok(member) => self.change_open_topic(cx, move |topics, id| {
                     topics.add_member(id, &member).map(|_| ())
                 }),
-                Err(err) => self.flash_error(err, cx),
+                Err(err) => {
+                    self.show_error(About::Other, tr(self.lang, NOT_DONE.0, NOT_DONE.1), &err, cx);
+                }
             },
             TopicAction::Archive => {
                 let Some(id) = self.topics.open.clone() else { return };
@@ -501,7 +512,8 @@ impl KarasApp {
                     },
                 );
             }
-            TopicAction::OpenFile(path) => open_external_path(&path),
+            TopicAction::OpenFile(path) => opening::open(Kind::Named, path),
+            TopicAction::CloseNotice => self.close_notice(cx),
             TopicAction::Lightbox(item) => {
                 let Some(id) = self.topics.open.clone() else { return };
                 self.open_picture(item, Desk::Topic(id), cx);

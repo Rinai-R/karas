@@ -12,7 +12,7 @@ use crate::chat_selection::{clear_selection, copy_selection, selected_text};
 use crate::chat_view::ActiveSurface;
 use crate::command::{COMMANDS, Command};
 use crate::files_panel::InspectorTab;
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::settings_modal::{
     PaletteAction, PaletteItem, SettingsPage, filter_palette_items, palette_row,
 };
@@ -97,7 +97,7 @@ impl KarasApp {
             Command::Settings => self.open_settings(SettingsPage::Home, cx),
             Command::EditConfig => self.open_settings(SettingsPage::Config, cx),
             Command::Shortcuts => self.open_settings(SettingsPage::Shortcuts, cx),
-            Command::ShowLog => open_external_path(&log_path().to_string_lossy()),
+            Command::ShowLog => opening::open(Kind::File, log_path().to_string_lossy()),
             Command::Updates => {
                 self.open_settings(SettingsPage::About, cx);
                 self.look_for_update(true, cx);

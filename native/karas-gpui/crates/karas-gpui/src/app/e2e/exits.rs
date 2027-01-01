@@ -253,7 +253,10 @@ fn banners_and_questions_give_their_room_back_step_by_step() {
             let text = text.map(str::to_string);
             move |t: &mut E2e| {
                 t.app(|app, cx| {
-                    app.status_banner = text;
+                    app.told = Default::default();
+                    if let Some(text) = text {
+                        app.say(text, cx);
+                    }
                     cx.notify();
                 });
                 t.frame();
@@ -418,12 +421,12 @@ fn another_session_is_there_at_once() {
         t.open_session("t1");
         t.click("cmp-model-btn");
         t.bounds("composer-model-popover");
-        t.app(|app, _| app.status_banner = Some("Something was copied".to_string()));
+        t.app(|app, cx| app.say("Something was copied".to_string(), cx));
         t.run(600);
         let feed = height("chat-feed-scroll");
         let less = feed(t);
         t.app(|app, cx| {
-            app.status_banner = None;
+            app.told = Default::default();
             app.select_pane("hc:t2".to_string(), cx);
         });
         t.frame();

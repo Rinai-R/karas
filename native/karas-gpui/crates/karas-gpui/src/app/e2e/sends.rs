@@ -222,7 +222,7 @@ fn a_message_never_answers_a_question_only_the_screen_shows() {
         t.open_session("t1");
         t.send("hello");
         t.until("it to come back", |t| written(t) == "hello");
-        let banner = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        let banner = t.app(|app, _| app.said()).unwrap_or_default();
         assert!(banner.contains("waiting for your approval"), "{banner:?}");
         t.bounds("prompt-opt-1");
         t.shot("back");
@@ -449,7 +449,7 @@ fn an_omp_that_never_says_what_it_does_gets_messages_unless_it_asks() {
         t.open_session("t1");
         t.send("hello");
         t.until("it to come back", |t| written(t) == "hello");
-        let banner = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        let banner = t.app(|app, _| app.said()).unwrap_or_default();
         assert!(banner.contains("waiting for your approval"), "{banner:?}");
         assert!(sent(t).is_empty(), "it would have approved the command");
 
@@ -466,7 +466,7 @@ fn an_omp_that_never_says_what_it_does_gets_messages_unless_it_asks() {
         t.open_session("t2");
         t.send("and you?");
         t.until("it to come back", |t| written(t) == "and you?");
-        let banner = t.app(|app, _| app.status_banner.clone()).unwrap_or_default();
+        let banner = t.app(|app, _| app.said()).unwrap_or_default();
         assert!(banner.contains("waiting for your approval"), "{banner:?}");
         assert_eq!(sent(t), ["hello"]);
     });
@@ -487,7 +487,7 @@ fn a_silent_agent_is_not_said_to_have_missed_a_message() {
         // For longer than one that does tell is watched.
         t.run(6500);
         assert_eq!((written(t).as_str(), sent(t).len()), ("", 1));
-        assert_eq!(t.app(|app, _| app.status_banner.clone()), None);
+        assert_eq!(t.app(|app, _| app.said()), None);
     });
 }
 
@@ -500,7 +500,7 @@ fn a_message_that_stays_in_the_input_of_the_agent_is_not_shown_as_sent() {
         t.core.ignore_next_message();
         t.send("Paint the fence.");
         t.until("it to come back", |t| written(t) == "Paint the fence.");
-        let said = t.app(|app, _| app.status_banner.clone().unwrap());
+        let said = t.app(|app, _| app.said().unwrap());
         assert!(said.contains("input of its terminal"), "{said}");
         assert!(!t.sees("cmp-stop-btn"));
         assert!(!t.sees("prompt-opt-1"), "taken for a question");

@@ -757,7 +757,7 @@ fn reviews_that_wait_go_with_a_session_that_is_closed() {
         // It couldn't be ended, so everything is as it was.
         t.core.fail_next("terminal.kill", "no");
         close(t);
-        t.until("the reason", |t| t.app(|app, _| app.status_banner.is_some()));
+        t.until("the reason", |t| t.app(|app, _| app.said().is_some()));
         assert_eq!((waiting(t).len(), said(t)), (2, vec!["Secret one.".to_string()]));
 
         close(t);

@@ -18,6 +18,7 @@ use crate::mark::Key;
 use crate::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::components::{KarasTextInput, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
+use crate::notice_bar::notice_bar;
 use crate::mascot::corner;
 use crate::motion::{
     Inert, come_and_go, render_overlay_scrollbar, spinning_svg, tooltip_view, with_fold,
@@ -53,6 +54,7 @@ pub enum TopicAction {
     /// Asks once more before it does.
     Delete,
     OpenFile(String),
+    CloseNotice,
     Lightbox(LightboxItem),
     FormChange(String, String, serde_json::Value),
     FormSubmit { by: String, key: String, values: BTreeMap<String, serde_json::Value> },
@@ -462,18 +464,6 @@ fn activity(p: &TopicPageProps<'_>) -> Vec<AnyElement> {
     rows
 }
 
-fn banner(text: &str, th: KarasTheme) -> AnyElement {
-    let banner = div()
-        .px(px(11.0))
-        .py(px(7.0))
-        .rounded(px(9.0))
-        .bg(with_alpha(th.fg, 0.06))
-        .text_size(px(12.0))
-        .text_color(th.fg)
-        .child(text.to_string());
-    div().pb(px(8.0)).child(banner).into_any_element()
-}
-
 fn composer(p: &TopicPageProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
     let answering = p.answering.and_then(|n| p.posts.iter().find(|q| q.number == n)).map(|q| {
@@ -537,7 +527,12 @@ fn composer(p: &TopicPageProps<'_>) -> AnyElement {
         div()
             .relative()
             .mb(px(16.0))
-            .child(p.exits.here.banner.reveal("topic-banner", |text| banner(text, th)))
+            .child(p.exits.here.banner.reveal("topic-banner", |notice| {
+                let on = p.on.clone();
+                let close = Arc::new(move || on(TopicAction::CloseNotice));
+                let bar = notice_bar(notice, false, th, lang, close);
+                div().key("topic-notice").pb(px(8.0)).child(bar).into_any_element()
+            }))
             .children(popover)
             .child(
                 div()
