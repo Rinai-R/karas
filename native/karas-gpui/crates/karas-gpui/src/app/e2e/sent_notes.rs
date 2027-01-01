@@ -207,10 +207,12 @@ fn what_was_removed_can_be_had_back_for_a_moment_or_be_done_with() {
         let wait = |t: &mut E2e, seconds: u64| (0..seconds * 10).for_each(|_| super::exits::step(t, 100));
         let all = [vec!["Too pale", "Why here?"], vec!["Another arrow"]];
 
-        // While the mouse is there it stays, and for five seconds after.
+        // While the mouse is on the button it stays, and for five seconds after.
         t.click("composer-notes-remove");
+        wait(t, 3);
+        t.hover("composer-notes-undo");
         wait(t, 12);
-        assert!(t.sees(line), "it went while the mouse was on it");
+        assert!(t.sees(line), "it went while the mouse was on the button");
         t.move_to(elsewhere, None);
         wait(t, 3);
         t.hover("composer-notes-undo");
@@ -219,9 +221,33 @@ fn what_was_removed_can_be_had_back_for_a_moment_or_be_done_with() {
         wait(t, 4);
         assert!(t.sees(line), "the time didn't begin anew");
         t.shot("removed");
+        // Or anywhere on the line, once the mouse was away from it.
+        let on_line = t.bounds(line).origin + point(px(60.0), px(12.0));
+        t.move_to(on_line, None);
+        wait(t, 12);
+        assert!(t.sees(line), "it went while the mouse was back on it");
         t.click("composer-notes-undo");
         assert_eq!(noted(t), all);
         assert!(!t.sees(line));
+
+        // Where it was clicked the mouse only happens to be, also if it isn't quite still.
+        for nudge in [false, true] {
+            t.click("composer-notes-remove");
+            wait(t, 2);
+            if nudge {
+                let at = t.mouse;
+                t.move_to(at + point(px(2.0), px(1.0)), None);
+                t.move_to(at - point(px(1.0), px(0.0)), None);
+            }
+            wait(t, 2);
+            assert!(t.sees(line) && t.bounds(line).contains(&t.mouse), "{:?}", t.mouse);
+            let with_line = t.bounds("composer-card").size.height;
+            wait(t, 2);
+            assert!(!t.sees(line) && noted(t).is_empty(), "it stayed, nudged: {nudge}");
+            let without = t.bounds("composer-card").size.height;
+            assert!(with_line - without > px(30.0), "it left a gap: {with_line:?} {without:?}");
+            note(t, 0, &[(0.3, 0.4, "Another")]);
+        }
 
         t.click("composer-notes-remove");
         t.move_to(elsewhere, None);
@@ -317,8 +343,14 @@ fn a_change_that_is_given_up_can_be_closed_too() {
         t.click("composer-notes-forget");
         t.run(500);
         assert!(!t.sees("composer-notes-removed") && t.app(|app, _| app.notes.follows.is_none()));
-        give_up(t);
-        t.move_to(point(px(900.0), px(300.0)), None);
+        // The button to undo it comes up where this was clicked, and that isn't moving there either.
+        change(t, 0);
+        t.bounds("viewer-picture");
+        t.run(500);
+        done(t);
+        let cancel = t.bounds("composer-notes-remove");
+        t.click_at(point(cancel.left() + px(5.0), cancel.center().y));
+        assert!(t.bounds("composer-notes-undo").contains(&t.mouse));
         (0..60).for_each(|_| super::exits::step(t, 100));
         assert!(!t.sees("composer-notes-removed"));
     });

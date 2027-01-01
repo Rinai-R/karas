@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
-use gpui::{AppContext, Context, Entity, Task};
+use gpui::{AppContext, Context, Entity, Pixels, Point, Task};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::i18n::{Trouble, tr};
 use karas_core::outbox::{Attachment, Editor, Queued};
@@ -21,13 +21,13 @@ use super::topics::bot_key;
 use super::{KarasApp, address_in};
 use crate::composer_extras::ComposerDraft;
 use crate::image_cache::forget_thumb;
-use crate::notes_view::NotesAct;
+use crate::notes_view::{NotesAct, RemovedPart};
 use crate::picture_viewer::notes::{self, Desk, Mark, Marked, Notes as Words, Outgoing as Marks};
 use crate::picture_viewer::noting::Unfolded;
 use crate::picture_viewer::{Opened, PictureViewer};
 use crate::rich_media::LightboxItem;
 
-/// How long what was removed can be had back once the mouse is elsewhere.
+/// How long what was removed can be had back.
 const UNDO_FOR: Duration = Duration::from_secs(5);
 const NOT_DRAWN: Trouble = Trouble("a picture with notes could not be drawn", "有一张带批注的图没能生成");
 
@@ -49,7 +49,12 @@ struct Leaving {
 struct Removed {
     notes: Vec<NotedPicture>,
     follows: Option<Base>,
-    /// Forgets them in a while, unless the mouse is on the line that gives them back.
+    /// Where the mouse was then, until it goes elsewhere. The line that says so comes up below it,
+    /// and nobody has moved there to have them back.
+    clicked: Option<Point<Pixels>>,
+    /// What of that line the mouse was moved to since.
+    over: Vec<RemovedPart>,
+    /// Forgets them in a while, unless the mouse was moved there.
     forgets: Option<Task<()>>,
 }
 
@@ -269,14 +274,28 @@ impl KarasApp {
                 };
                 self.open_viewer(item, Desk::Composer(self.composer_key()), Some(picture.id), true, cx);
             }
-            NotesAct::Remove => {
+            NotesAct::Remove(at) => {
                 let (notes, follows) = (std::mem::take(&mut self.notes.here), self.notes.follows.take());
                 let forgets = Some(Self::forget_removed_later(cx));
-                self.notes.removed = Some(Removed { notes, follows, forgets });
+                self.notes.removed = Some(Removed { notes, follows, clicked: Some(at), over: Vec::new(), forgets });
             }
-            NotesAct::Hold(is_held) => {
-                if let Some(removed) = &mut self.notes.removed {
-                    removed.forgets = (!is_held).then(|| Self::forget_removed_later(cx));
+            NotesAct::Hover { on, is_over, at } => {
+                let Some(removed) = &mut self.notes.removed else { return };
+                let was_held = !removed.over.is_empty();
+                removed.over.retain(|part| *part != on);
+                if is_over {
+                    // It may have moved a little before the line was there.
+                    let is_still = |from: Point<Pixels>| (at - from).magnitude() < 4.0;
+                    if !removed.clicked.is_some_and(is_still) {
+                        removed.over.push(on);
+                    }
+                } else {
+                    removed.clicked = None;
+                }
+                match (was_held, !removed.over.is_empty()) {
+                    (false, true) => removed.forgets = None,
+                    (true, false) => removed.forgets = Some(Self::forget_removed_later(cx)),
+                    _ => {}
                 }
                 return;
             }
