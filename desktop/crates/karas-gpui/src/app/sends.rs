@@ -13,7 +13,7 @@ use super::launch::OFFLINE;
 use super::telling::About;
 use super::{KarasApp, address_in};
 use crate::chat::composer_extras::ComposerDraft;
-use crate::sidebar::pane_needs_attention;
+use crate::sidebar::panes::pane_needs_attention;
 
 const CHANGED: Trouble = Trouble("the question has changed", "问题已经变了");
 

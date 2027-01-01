@@ -11,7 +11,7 @@ use gpui::{
 use karas_core::bots::triggers::Event;
 use karas_core::system::i18n::{Lang, tr};
 
-use crate::chat::chat_view::{OpenState, resolve_open};
+use crate::chat::open_state::{OpenState, resolve_open};
 use crate::content::chat_selection::{SelectableText, selectable_message, selectable_plain_text};
 use crate::ui::mark::Key;
 use crate::ui::motion::Reveal;

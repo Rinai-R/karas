@@ -19,7 +19,7 @@ use karas_core::review::review_drafts::{DraftComment, OpenComment, ReviewDraft, 
 use karas_core::review::{Comment, Line, LineKind, LineRef, Review, Verdict, outdated_note};
 use karas_core::system::i18n::{Lang, tr};
 
-use crate::chat::chat_view::{OpenState, resolve_open};
+use crate::chat::open_state::{OpenState, resolve_open};
 use crate::content::chat_selection::{Surface, selection_surface};
 use crate::content::coloring::{SHORT_BYTES, aside, look_again};
 use crate::content::markdown::{MarkdownRenderCtx, render_markdown_message};

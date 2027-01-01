@@ -15,10 +15,8 @@ use karas_core::system::i18n::tr;
 use crate::app::sends::{Answer, Origin};
 use crate::app::telling::Place;
 use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
-use crate::chat::chat_view::{
-    ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps,
-    render_chat_body, render_chat_header,
-};
+use crate::chat::chat_view::{ChatBodyCallbacks, ChatBodyProps, render_chat_body};
+use crate::chat::header::{ActiveSurface, ChatHeaderProps, render_chat_header};
 use crate::chat::side_chat::quote_block;
 use crate::command::matching_slash_commands;
 use crate::content::chat_selection::selected_text;

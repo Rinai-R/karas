@@ -25,8 +25,8 @@ use karas_core::transcript::ChatItemKind;
 
 use super::sends::{Origin, asks};
 use super::{ActiveModal, KarasApp, address_in, defer_app, defer_win};
-use crate::chat::chat_view::OpenState;
 use crate::chat::composer_extras::ComposerDraft;
+use crate::chat::open_state::OpenState;
 use crate::content::chat_selection::{clear_selection, selected_change};
 use crate::inspector::files_panel::{
     CodeRow, InspectorSnapshot, InspectorTab, change_key, code_key, file_print, load_diff,
