@@ -32,6 +32,8 @@ import { LeavingMessage, QueueBar, QueuedMessage, type QueueAct } from './queue'
 import { confirm, nameOf, openName } from './sheets'
 
 const STEP = 80
+/** The computer tells of no more than that. */
+const MOST = 2000
 
 /** How often a phone says that it still changes a message, which the computer holds for a minute. */
 const HOLD_EVERY = 20_000
@@ -74,8 +76,8 @@ function useChat(computer: Computer | undefined, session: string) {
   }, [computer, session])
   const older = useCallback((twice = false) => {
     // Otherwise it was asked for already.
-    if (items && items.start > 0 && items.items.length >= limit.current) {
-      limit.current = items.items.length + (twice ? items.items.length : STEP)
+    if (items && items.start > 0 && items.items.length >= limit.current && limit.current < MOST) {
+      limit.current = Math.min(MOST, items.items.length + (twice ? items.items.length : STEP))
       following.current?.say({ limit: limit.current })
     }
   }, [items])
@@ -527,6 +529,11 @@ export function ChatPage({ route, navigation }: PageProps<'Chat'>) {
       }
       onOlder={() => askOlder()}
       toEnd={toEnd}
+      head={
+        items && items.start > 0 && items.items.length >= MOST ? (
+          <Text style={s.note}>{tr('See what came before on the computer', '更早的内容请在电脑上看')}</Text>
+        ) : undefined
+      }
       empty={
         over ? (
           <Text style={s.note}>{over}</Text>

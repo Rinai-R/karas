@@ -19,6 +19,7 @@ export function Conversation<T>({
   draw,
   empty,
   tail,
+  head,
   onOlder,
   toEnd,
   children
@@ -31,6 +32,8 @@ export function Conversation<T>({
   empty?: ReactElement
   /** Goes on below the last item. */
   tail?: ReactElement
+  /** Stands above the first item. */
+  head?: ReactElement
   onOlder?: () => void
   /** Gets what goes to the end, for whoever writes something to see it there. */
   toEnd?: RefObject<(() => void) | null>
@@ -78,6 +81,7 @@ export function Conversation<T>({
             keyExtractor={keyOf}
             renderItem={({ item }) => draw(item)}
             ListHeaderComponent={tail}
+            ListFooterComponent={head}
             contentContainerStyle={s.list}
             // Reading further up isn't moved by what comes in below.
             maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
