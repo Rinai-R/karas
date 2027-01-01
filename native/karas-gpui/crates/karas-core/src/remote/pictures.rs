@@ -23,7 +23,7 @@ use crate::blobs::resolve_blob_path;
 use crate::embed::{is_web, pictures_in, pictures_in_letter};
 use crate::i18n::Trouble;
 use crate::openui::resolve_image_path;
-use crate::transcript::{ChatItem, ChatItemKind};
+use crate::transcript::{ChatItem, ChatItemKind, SentBy};
 use crate::workspace::decode_data_url;
 
 /// The largest file that is read, and the largest picture that is drawn.
@@ -151,6 +151,8 @@ fn refs_of(kind: &ChatItemKind) -> Vec<(Arc<str>, Option<String>)> {
     let not_on_the_web = |(image, _): &(Arc<str>, _)| !is_web(image);
     let named = |src: String| (src.as_str().into(), Some(short(&src)));
     match kind {
+        // What came is someone else's, and only text.
+        ChatItemKind::User { sender: Some(SentBy::Trigger(_)), .. } => Vec::new(),
         ChatItemKind::User { text, images, sender, .. } => {
             let images = images.iter().map(|image| (image.as_str().into(), None));
             // What the user writes is shown as it is.
@@ -300,7 +302,7 @@ fn on_white(clear: &RgbaImage) -> RgbImage {
 mod tests {
     use super::*;
     use crate::testing::Folder;
-    use crate::transcript::{SentBy, ToolCall};
+    use crate::transcript::ToolCall;
     use std::os::unix::fs::symlink;
 
     impl Folder {
@@ -369,7 +371,7 @@ mod tests {
             let text = "Look:\n<img src=\"wide.png\">\nwarn: <img src=\"b.png\">".to_string();
             of(ChatItemKind::User { text, images: vec![], sender, review: None })
         };
-        let from_other = letter(Some(SentBy { terminal: "t2".into(), is_task: false }));
+        let from_other = letter(Some(SentBy::Session { terminal: "t2".into(), is_task: false }));
         assert_eq!((sizes(&from_other), &from_other[0]["src"]), (vec![(4000, 1000)], &json!("wide.png")));
         assert_eq!(letter(None), Vec::<Value>::new());
 
