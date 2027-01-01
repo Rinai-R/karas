@@ -1,5 +1,5 @@
 //! Opens files, folders and links in other apps, and tells the window of those that didn't open.
-//! What an agent named is only a click away, so nothing that could run is opened from here.
+//! What an agent named is only a click away, so nothing is opened from here in a way that could run it.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -10,15 +10,12 @@ use karas_core::openui::resolve_image_path;
 use parking_lot::Mutex;
 
 /// What macOS runs, installs or mounts when it is opened, though it may have no permission to run.
-/// Which app gets a script depends on the computer, and it may be a terminal.
-const RUNS: [&str; 61] = [
+const RUNS: [&str; 48] = [
     // Programs and what belongs to one.
     "app", "appex", "jar", "jnlp", "class", "exe", "msi", "bat", "cmd", "ipa",
     "bundle", "plugin", "component", "kext", "osax", "qlgenerator", "mdimporter", "service",
     // Scripts.
-    "command", "tool", "terminal", "sh", "bash", "zsh", "csh", "tcsh", "ksh", "fish",
-    "py", "pyw", "pyc", "rb", "pl", "php",
-    "scpt", "scptd", "applescript", "workflow", "wflow", "action", "shortcut",
+    "command", "tool", "terminal", "pyc", "scpt", "scptd", "workflow", "wflow", "action", "shortcut",
     // What changes the system.
     "pkg", "mpkg", "mobileconfig", "configprofile", "provisionprofile", "prefpane", "saver", "safariextz",
     // Volumes, which have programs in them.
@@ -26,6 +23,20 @@ const RUNS: [&str; 61] = [
     // Places to go on to, such as a program.
     "fileloc", "inetloc", "webloc", "url", "ftploc",
 ];
+
+/// Scripts one reads. Which app gets them depends on the computer, and it may be a terminal, so they
+/// only go to the text editor.
+const SOURCES: [&str; 13] = [
+    "sh", "bash", "zsh", "csh", "tcsh", "ksh", "fish", "py", "pyw", "rb", "pl", "php", "applescript",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum How {
+    Open,
+    Edit,
+    /// In the Finder.
+    Show,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -55,8 +66,8 @@ pub fn listen() -> UnboundedReceiver<Unopened> {
     told
 }
 
-/// Opens it, or shows it in the Finder if opening it could run something: nothing on screen tells
-/// a program from a text file.
+/// Opens it. What that could run is only shown in the Finder, or in the text editor if it is the
+/// source of a script: nothing on screen tells a program from a text file.
 pub fn open(kind: Kind, target: impl Into<String>) {
     let (mut kind, mut target) = (kind, target.into());
     if kind == Kind::Link
@@ -68,8 +79,8 @@ pub fn open(kind: Kind, target: impl Into<String>) {
     // Looking for a file may take long if its disk sleeps or is far away, and so may `open`.
     std::thread::spawn(move || {
         let there = if kind == Kind::Link { Some(PathBuf::from(&target)) } else { present(&target) };
-        let reveals = kind != Kind::Link && there.as_deref().is_some_and(may_run);
-        if there.as_deref().is_some_and(|there| hand_over(there, reveals)) {
+        let how = |path: &Path| if kind == Kind::Link { How::Open } else { how_to_open(path) };
+        if there.as_deref().is_some_and(|there| hand_over(there, how(there))) {
             return;
         }
         let is_missing = there.is_none();
@@ -83,22 +94,34 @@ pub fn open(kind: Kind, target: impl Into<String>) {
     });
 }
 
-/// Whether opening this file or folder could run something. A link to it has another name.
-fn may_run(path: &Path) -> bool {
-    let Ok(real) = path.canonicalize() else { return true };
-    let is_named_so = |path: &Path| {
+/// A link to a file has a name of its own, so the stricter of the two counts.
+fn how_to_open(path: &Path) -> How {
+    let Ok(real) = path.canonicalize() else { return How::Show };
+    let Ok(file) = real.metadata() else { return How::Show };
+    let is_any_of = |ends: &[&str], path: &Path| {
         let end = path.extension().and_then(|end| end.to_str()).unwrap_or_default();
-        RUNS.iter().any(|runs| end.eq_ignore_ascii_case(runs))
+        ends.iter().any(|one| end.eq_ignore_ascii_case(one))
     };
-    let can_run = real.metadata().map_or(true, |file| file.is_file() && file.permissions().mode() & 0o111 != 0);
-    can_run || is_named_so(path) || is_named_so(&real)
+    let is_source = is_any_of(&SOURCES, &real);
+    let can_run = file.is_file() && file.permissions().mode() & 0o111 != 0;
+    if is_any_of(&RUNS, path) || is_any_of(&RUNS, &real) || can_run && !is_source {
+        How::Show
+    } else if !is_source && !is_any_of(&SOURCES, path) {
+        How::Open
+    } else if file.is_file() && std::fs::File::open(&real).is_ok() {
+        How::Edit
+    } else {
+        How::Show
+    }
 }
 
 /// Whether an app took it.
-fn hand_over(target: &Path, reveals: bool) -> bool {
+fn hand_over(target: &Path, how: How) -> bool {
     let mut open = Command::new("open");
-    if reveals {
-        open.arg("-R");
+    match how {
+        How::Open => {}
+        How::Edit => drop(open.arg("-t")),
+        How::Show => drop(open.arg("-R")),
     }
     match open.arg(target).output() {
         Ok(done) if done.status.success() => return true,
@@ -159,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn what_could_run_is_told_from_what_is_only_read() {
+    fn what_could_run_is_shown_and_the_source_of_a_script_goes_to_the_editor() {
         let dir = std::env::temp_dir().join(format!("karas-runs-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let file = |name: &str, mode: u32| {
@@ -182,8 +205,8 @@ mod tests {
             file("a.command", 0o644),
             file("A.COMMAND", 0o644),
             file("a.terminal", 0o644),
-            file("a.sh", 0o644),
-            file("a.py", 0o644),
+            file("a.tool", 0o644),
+            file("a.pyc", 0o644),
             file("a.scpt", 0o644),
             file("a.workflow", 0o644),
             file("a.pkg", 0o644),
@@ -199,8 +222,27 @@ mod tests {
             link("app.txt", &dir.join("b.app")),
             link("named.command", &file("plain.txt", 0o644)),
             dir.join("gone"),
+            link("gone.sh", &dir.join("gone")),
+            link("program.py", &program),
+            link("app.sh", &dir.join("b.app")),
+            folder("folder.sh"),
+            link("sources.py", &folder("sources")),
+            file("locked.py", 0o000),
         ] {
-            assert!(may_run(&path), "{}", path.display());
+            assert_eq!(how_to_open(&path), How::Show, "{}", path.display());
+        }
+        let source = file("run.sh", 0o755);
+        for end in SOURCES {
+            assert_eq!(how_to_open(&file(&format!("source.{end}"), 0o644)), How::Edit, "{end}");
+        }
+        for path in [
+            source.clone(),
+            file("RUN.PY", 0o755),
+            link("source.txt", &source),
+            link("source", &source),
+            link("plain.py", &dir.join("plain.txt")),
+        ] {
+            assert_eq!(how_to_open(&path), How::Edit, "{}", path.display());
         }
         for path in [
             file("notes.txt", 0o644),
@@ -210,10 +252,10 @@ mod tests {
             file("command", 0o644),
             folder("src"),
             link("read.me", &dir.join("notes.txt")),
-            link("sources", &dir.join("src")),
+            link("code", &dir.join("src")),
             program.parent().unwrap().to_path_buf(),
         ] {
-            assert!(!may_run(&path), "{}", path.display());
+            assert_eq!(how_to_open(&path), How::Open, "{}", path.display());
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

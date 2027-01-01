@@ -381,6 +381,8 @@ fn a_link_of_an_agent_shows_what_could_run_and_opens_the_rest() {
             ("by another name", "notes.txt"),
             ("without permission", "a.command"),
             ("an app", "b.app"),
+            ("python", "bake.py:2"),
+            ("a shell script", "bake.sh"),
             ("words", "words.txt"),
             ("words by address", "file://HOME/work/words.txt#L2"),
             ("sources", "src"),
@@ -393,7 +395,7 @@ fn a_link_of_an_agent_shows_what_could_run_and_opens_the_rest() {
     };
     e2e(said, |t| {
         let work = t.home.join("work");
-        for (name, mode) in [("run", 0o755), ("a.command", 0o644), ("words.txt", 0o644), ("setup.dmg", 0o644)] {
+        for (name, mode) in [("run", 0o755), ("a.command", 0o644), ("words.txt", 0o644), ("setup.dmg", 0o644), ("bake.py", 0o644), ("bake.sh", 0o755)] {
             std::fs::write(work.join(name), "1\n2\n3\n").unwrap();
             std::fs::set_permissions(work.join(name), std::fs::Permissions::from_mode(mode)).unwrap();
         }
@@ -403,6 +405,7 @@ fn a_link_of_an_agent_shows_what_could_run_and_opens_the_rest() {
         }
         let at = |name: &str| work.join(name).to_string_lossy().into_owned();
         let shown = |name: &str| format!("-R {}", at(name));
+        let edited = |name: &str| format!("-t {}", at(name));
         t.until_text("a letter");
         t.run(300);
         for (words, opened) in [
@@ -413,6 +416,8 @@ fn a_link_of_an_agent_shows_what_could_run_and_opens_the_rest() {
             ("by another name", shown("notes.txt")),
             ("without permission", shown("a.command")),
             ("an app", shown("b.app")),
+            ("python", edited("bake.py")),
+            ("a shell script", edited("bake.sh")),
             // A card, as it is the kind of file that has one.
             ("an image", shown("setup.dmg")),
             ("words", at("words.txt")),
@@ -426,7 +431,10 @@ fn a_link_of_an_agent_shows_what_could_run_and_opens_the_rest() {
             t.until(words, |t| t.opened().len() > count);
             assert_eq!(t.opened().pop().unwrap(), opened, "{words}");
         }
-        assert_eq!(t.opened().len(), 13);
+        assert_eq!(t.opened().len(), 15);
         assert!(!t.sees("notice-error"));
+        open_does(t, "#!/bin/sh\nexit 1\n");
+        press(t, "python");
+        until_said(t, "This file can't be opened: bake.py");
     });
 }
