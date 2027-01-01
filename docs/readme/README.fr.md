@@ -12,11 +12,11 @@ Il n'y a pas encore de version prête à installer. Il vous faut un Mac avec les
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
 Karas ne permet pas encore l'association d'un téléphone ni le contrôle à distance.
 
-[Développement et réglages (en anglais)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
+[Développement et réglages (en anglais)](../../desktop/README.md) · [MIT](../../LICENSE)

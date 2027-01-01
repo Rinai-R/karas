@@ -12,11 +12,11 @@ Karas — нативное приложение для macOS, в котором 
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
 Подключение телефона и удалённое управление пока не поддерживаются.
 
-[Разработка и настройки (на английском)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
+[Разработка и настройки (на английском)](../../desktop/README.md) · [MIT](../../LICENSE)

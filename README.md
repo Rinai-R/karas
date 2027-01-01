@@ -30,11 +30,11 @@ You need a Mac with the Xcode Command Line Tools and [rustup](https://rustup.rs)
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
-See [`native/karas-gpui`](native/karas-gpui/README.md) for development, settings and the `workspace` command.
+See [`desktop`](desktop/README.md) for development, settings and the `workspace` command.
 
 [Security](.github/SECURITY.md) · [MIT license](LICENSE)

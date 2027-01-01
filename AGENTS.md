@@ -1,6 +1,6 @@
 # Karas
 
-A native macOS app in Rust and GPUI. All code is in `native/karas-gpui`:
+A native macOS app in Rust and GPUI. All code is in `desktop`:
 
 - `crates/karas-core`: `herdr-core` client, transcripts, settings, bots and workspaces. No UI.
 - `crates/karas-gpui`: windows and views.
@@ -9,7 +9,7 @@ Sessions and terminals live in `herdr-core`, reached over its Unix socket. Karas
 
 # Checks
 
-From `native/karas-gpui`:
+From `desktop`:
 
 - `cargo test -p karas-core -p karas-gpui`
 - `./package-macos.sh` builds `dist/Karas.app`, `./package-macos.sh dev` builds `dist/Karas Dev.app`

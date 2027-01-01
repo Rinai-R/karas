@@ -12,11 +12,11 @@ Ainda não há uma versão empacotada. Você precisa de um Mac com as Xcode Comm
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
 O Karas ainda não oferece pareamento com celular nem controle remoto.
 
-[Desenvolvimento e configurações (em inglês)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
+[Desenvolvimento e configurações (em inglês)](../../desktop/README.md) · [MIT](../../LICENSE)

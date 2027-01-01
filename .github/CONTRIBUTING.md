@@ -2,7 +2,7 @@
 
 Report security vulnerabilities privately, as described in [`SECURITY.md`](SECURITY.md).
 
-Set up and build the app with the steps in [`native/karas-gpui`](../native/karas-gpui/README.md). Before opening a pull request, run the tests from that directory:
+Set up and build the app with the steps in [`desktop`](../desktop/README.md). Before opening a pull request, run the tests from that directory:
 
 ```bash
 cargo test -p karas-core -p karas-gpui

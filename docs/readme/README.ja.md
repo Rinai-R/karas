@@ -12,11 +12,11 @@ OMP、Pi、Claude Code、Codex、OpenCode のセッションは、会話とし�
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
 スマートフォンとのペアリングとリモート操作にはまだ対応していません。
 
-[開発と設定（英語）](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
+[開発と設定（英語）](../../desktop/README.md) · [MIT](../../LICENSE)

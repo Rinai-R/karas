@@ -30,11 +30,11 @@ iPhone 版还不能安装，在模拟器里编译运行的方法见 [`mobile`](.
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
-开发方法、配置项和 `workspace` 命令见 [`native/karas-gpui`](../../native/karas-gpui/README.md)。
+开发方法、配置项和 `workspace` 命令见 [`desktop`](../../desktop/README.md)。
 
 [安全政策](../../.github/SECURITY.md) · [MIT 许可证](../../LICENSE)
