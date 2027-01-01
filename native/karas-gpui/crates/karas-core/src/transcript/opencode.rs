@@ -43,7 +43,8 @@ struct Session {
 }
 
 /// The pane's session. Without an id it is the latest in the pane's folder that the title of the
-/// terminal names, or the one it was `before` if that has the same title.
+/// terminal names, or the one it was `before` if that has the same title. Without a title it is one
+/// that began since the terminal was started: others may be at work in that folder.
 fn find(
     db: &Connection,
     pane: &HerdrPane,
@@ -60,13 +61,13 @@ fn find(
     }
     let real = canonical_or_clean(Path::new(&pane.cwd));
     let mut all = db.prepare(
-        "SELECT id, directory, title, parent_id IS NULL AND time_updated >= ?3 FROM session
+        "SELECT id, directory, title, parent_id IS NULL AND time_created >= ?3 FROM session
          WHERE directory IN (?1, ?2) ORDER BY time_updated DESC",
     )?;
     let mut rows = all.query((&pane.cwd, real.to_string_lossy(), pane.created_ms))?;
     let mut latest = None;
     while let Some(row) = rows.next()? {
-        let (found, recent) = (session(row)?, row.get(3)?);
+        let (found, new) = (session(row)?, row.get(3)?);
         let shown = match pane.title.strip_prefix("OC | ") {
             // Long ones are cut off.
             Some(said) => {
@@ -74,8 +75,8 @@ fn find(
                     || said.strip_suffix("...").is_some_and(|start| found.title.starts_with(start))
             }
             // Its start screen has the same title as a session without one.
-            None if pane.title == "OpenCode" => recent && found.title.starts_with(UNTITLED),
-            None => recent,
+            None if pane.title == "OpenCode" => new && found.title.starts_with(UNTITLED),
+            None => new,
         };
         if shown && before.is_none_or(|id| *id == found.id) {
             return Ok(Some(found));
@@ -406,7 +407,8 @@ mod tests {
 
     /// As OpenCode 1.18 makes them, without what isn't read.
     const TABLES: &str = "PRAGMA journal_mode = WAL;
-        CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT, time_updated INTEGER, title TEXT);
+        CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT, time_created INTEGER,
+            time_updated INTEGER, title TEXT);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);
         CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, data TEXT);";
 
@@ -430,7 +432,7 @@ mod tests {
 
         fn session(&self, id: &str, parent: Option<&str>, folder: &str, at: i64) {
             let row = (id, parent, folder, at, format!("About {id}"));
-            self.1.execute("INSERT INTO session VALUES (?1, ?2, ?3, ?4, ?5)", row).unwrap();
+            self.1.execute("INSERT INTO session VALUES (?1, ?2, ?3, ?4, ?4, ?5)", row).unwrap();
         }
 
         fn marked(&self, pane: HerdrPane) -> HerdrPane {
@@ -564,6 +566,8 @@ mod tests {
     fn a_session_is_found_by_its_folder_and_read_again_when_it_goes_on() {
         let db = Written::new();
         db.session("before", None, "/work", 50);
+        // It is still at work, in another terminal.
+        db.1.execute("UPDATE session SET time_updated = 150", []).unwrap();
         assert!(matches!(db.load(&pane("", "/work"), None), TranscriptLoad::Missing));
         db.session("s", None, "/work", 200);
         db.session("child", Some("s"), "/work", 300);

@@ -643,14 +643,15 @@ impl OpenCode {
             .unwrap();
         let mut this = Self(program);
         this.run("PRAGMA journal_mode = WAL;
-            CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_updated INTEGER, title TEXT);
+            CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER,
+                time_updated INTEGER, title TEXT);
             CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
             CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT);");
         let (cwd, now) = (home.join("work"), chrono::Utc::now().timestamp_millis());
         this.run(&format!(
-            "INSERT INTO session VALUES ('s', NULL, '{}', {}, 'Fix the summary');",
+            "INSERT INTO session VALUES ('s', NULL, '{}', {at}, {at}, 'Fix the summary');",
             cwd.display(),
-            now + 1000,
+            at = now + 1000,
         ));
         this
     }
