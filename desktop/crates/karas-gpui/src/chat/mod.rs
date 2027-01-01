@@ -1,9 +1,18 @@
 //! A conversation: what was said, the steps of the agent, and the composer.
 
+pub mod blocks;
 pub mod chat_view;
 pub mod column;
 pub mod composer_extras;
+pub mod ended;
+pub mod header;
+pub mod letter;
+pub mod live_line;
+pub mod message;
+pub mod model_picker;
 pub mod notes_view;
+pub mod open_state;
+pub mod prompt_card;
 pub mod side_chat;
 pub mod step_text;
 pub mod steps;

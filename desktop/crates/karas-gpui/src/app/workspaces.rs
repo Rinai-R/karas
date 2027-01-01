@@ -6,7 +6,7 @@ use karas_core::bots::workspace::KarasProfileSession;
 use karas_core::herdr::HerdrPane;
 
 use super::KarasApp;
-use crate::sidebar::{
+use crate::sidebar::panes::{
     is_in_view, is_main_session, pane_is_working, pane_needs_attention, workspace_label_for_pane,
 };
 

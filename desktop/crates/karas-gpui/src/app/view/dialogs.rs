@@ -19,7 +19,7 @@ use crate::settings::settings_modal::{
     render_bot_editor_modal, render_close_session_modal, render_command_palette_modal,
     render_new_chat_modal, render_settings_modal,
 };
-use crate::sidebar::pane_is_working;
+use crate::sidebar::panes::pane_is_working;
 use crate::ui::dialog::{AROUND_BODY, dialog, form_footer, input_field};
 use crate::ui::motion::leaving;
 

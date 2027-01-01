@@ -24,7 +24,7 @@ use futures::StreamExt;
 use super::launch::OFFLINE;
 use super::telling::About;
 use super::{KarasApp, Origin, defer_app, defer_win};
-use crate::chat::chat_view::is_model_selected;
+use crate::chat::model_picker::is_model_selected;
 use crate::chat::side_chat::{
     SIDE_CHAT_W, SideChatCallbacks, SideChatProps, compose_question, first_message, quote_block,
     render_side_chat,
