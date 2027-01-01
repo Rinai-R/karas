@@ -12,11 +12,11 @@ OMP, Pi, Claude Code, Codex, OpenCode 세션을 대화로 읽거나 터미널에
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
 휴대폰 페어링과 원격 제어는 아직 지원하지 않습니다.
 
-[개발 및 설정(영어)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
+[개발 및 설정(영어)](../../desktop/README.md) · [MIT](../../LICENSE)

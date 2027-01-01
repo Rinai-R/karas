@@ -3,7 +3,7 @@ name: Mobile
 on:
   push:
     branches: ["**"]
-    paths: ["mobile/**", "native/karas-gpui/crates/karas-gpui/src/reply_cases.json", ".github/workflows/mobile.yml"]
+    paths: ["mobile/**", "desktop/crates/karas-gpui/src/content/reply_cases.json", ".github/workflows/mobile.yml"]
   workflow_dispatch:
 
 concurrency:

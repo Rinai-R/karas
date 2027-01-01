@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import cases from '../../../native/karas-gpui/crates/karas-gpui/src/reply_cases.json'
+import cases from '../../../desktop/crates/karas-gpui/src/content/reply_cases.json'
 import { mend, settledTo } from '../desk/pace'
 import { inlineOf, metaOf, readAnswer, readLetter, type Node } from './marks'
 

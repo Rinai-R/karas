@@ -12,11 +12,11 @@ Henüz paketlenmiş bir sürüm yok. Xcode Command Line Tools ve [rustup](https:
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
-cd karas/native/karas-gpui
+cd karas/desktop
 ./package-macos.sh install
 open /Applications/Karas.app
 ```
 
 Telefon eşleştirme ve uzaktan kontrol henüz desteklenmiyor.
 
-[Geliştirme ve ayarlar (İngilizce)](../../native/karas-gpui/README.md) · [MIT](../../LICENSE)
+[Geliştirme ve ayarlar (İngilizce)](../../desktop/README.md) · [MIT](../../LICENSE)

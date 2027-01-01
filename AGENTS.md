@@ -1,15 +1,17 @@
 # Karas
 
-A native macOS app in Rust and GPUI. All code is in `native/karas-gpui`:
+A native macOS app in Rust and GPUI. All code is in `desktop`:
 
 - `crates/karas-core`: `herdr-core` client, transcripts, settings, bots and workspaces. No UI.
 - `crates/karas-gpui`: windows and views.
+
+Modules are in directories by what they are about, listed in `desktop/README.md` under Layout. A new module goes into one of them, not beside `lib.rs` or `main.rs`, and its directory's `mod.rs` declares it.
 
 Sessions and terminals live in `herdr-core`, reached over its Unix socket. Karas starts, installs and updates it with its own tools (`core_setup.rs`), but never bundles one or starts another terminal backend.
 
 # Checks
 
-From `native/karas-gpui`:
+From `desktop`:
 
 - `cargo test -p karas-core -p karas-gpui`
 - `./package-macos.sh` builds `dist/Karas.app`, `./package-macos.sh dev` builds `dist/Karas Dev.app`
