@@ -24,6 +24,7 @@ mod agent_messages;
 mod archive;
 mod chat;
 mod column;
+mod copying;
 mod core;
 mod core_host;
 mod diff;
@@ -45,8 +46,10 @@ mod steps;
 mod terminal;
 mod terminal_pictures;
 mod terminal_size;
+mod text_menu;
 mod topics;
 mod triggers;
+mod typed_size;
 mod viewer;
 mod window;
 

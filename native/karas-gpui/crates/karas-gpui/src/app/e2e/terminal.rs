@@ -219,7 +219,7 @@ fn a_card_is_answered_above_the_terminal() {
     });
 }
 
-fn cell(t: &mut E2e, col: usize, row: usize) -> Point<Pixels> {
+pub(super) fn cell(t: &mut E2e, col: usize, row: usize) -> Point<Pixels> {
     t.app(|app, cx| app.terminal_view.read(cx).cell_center(col, row))
 }
 

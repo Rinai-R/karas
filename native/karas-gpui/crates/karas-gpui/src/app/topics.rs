@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{AnyElement, AnyWindowHandle, ClipboardItem, Context, Entity, Focusable, ScrollHandle, Window};
+use gpui::{AnyElement, AnyWindowHandle, Context, Entity, Focusable, ScrollHandle, Window};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::i18n::{Lang, tr};
 use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
@@ -502,9 +502,6 @@ impl KarasApp {
                 );
             }
             TopicAction::OpenFile(path) => open_external_path(&path),
-            TopicAction::CopyCode(code) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(code));
-            }
             TopicAction::Lightbox(item) => {
                 let Some(id) = self.topics.open.clone() else { return };
                 self.open_picture(item, Desk::Topic(id), cx);

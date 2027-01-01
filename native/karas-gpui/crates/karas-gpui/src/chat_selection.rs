@@ -12,14 +12,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId, GlobalElementId,
-    Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton, MouseDownEvent,
+    AnyElement, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString, StyledText, TextAlign,
     TextLayout, Window, canvas, fill, point, prelude::*, px, size,
 };
 use karas_core::openui::resolve_image_path;
 
+use crate::app::text_menu::{Edit, TextMenu};
 use crate::components::word_range_at;
+use crate::copy_button::{Copied, write_text};
 use crate::fade::faded;
 use crate::macos_chrome::open_external_path;
 use crate::selection_bar::Side;
@@ -124,6 +126,9 @@ pub struct LineNumber {
 /// How far numbers are from their lines.
 pub const NUMBER_GAP: f32 = 10.0;
 
+/// How far from what is selected a right click is still about it. Little more than a line.
+const NEAR: f32 = 24.0;
+
 /// Of a line around the mouse where there is no text.
 const HALF_LINE: f32 = 10.0;
 
@@ -224,6 +229,14 @@ impl Run {
 
     fn line_of(&self, spot: &Spot) -> Range<Pixels> {
         self.bounds.top() + spot.line.start..self.bounds.top() + spot.line.end
+    }
+
+    /// What can be seen of the lines with `range`. A run may be a whole file.
+    fn lines_of(&self, range: &Range<usize>) -> Bounds<Pixels> {
+        let top = self.letter_at(range.start).map_or(self.bounds.top(), |(at, _)| at.y);
+        let bottom = self.letter_at(range.end).map_or(self.bounds.bottom(), |(at, high)| at.y + high);
+        let (left, right) = (self.bounds.left(), self.bounds.right());
+        Bounds::from_corners(point(left, top), point(right, bottom)).intersect(&self.shown)
     }
 
     /// Where the letter at `at` begins, and how high its line is.
@@ -517,6 +530,21 @@ pub fn selected_text() -> Option<String> {
     with_selection(|s| Some(s.text()).filter(|t| !t.is_empty()))
 }
 
+/// Copies what is selected, if anything is, and tells whether that worked.
+pub fn copy_selection(cx: &App) -> Option<Copied> {
+    selected_text().map(|text| write_text(&text, cx))
+}
+
+fn is_near_selection(surface: Surface, position: Point<Pixels>) -> bool {
+    with_selection(|s| {
+        let is_near = |(run, range): &(&Run, Range<usize>)| {
+            let (y, x) = distance(run.lines_of(range), position);
+            y.max(x) <= NEAR && run.surface == surface
+        };
+        s.selected_runs().iter().any(is_near)
+    })
+}
+
 /// What is selected of a file in [`Surface::Changes`]: the key of its run, and where in its text.
 pub fn selected_change() -> Option<(SharedString, Range<usize>)> {
     with_selection(|s| {
@@ -591,8 +619,8 @@ pub fn selection_surface(
     on_scroll: impl Fn() + 'static,
 ) -> impl IntoElement {
     canvas(
-        |_, _, _| {},
-        move |viewport, _, window, _| {
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |viewport, hitbox, window, _| {
             let mouse = window.mouse_position();
             let scrolled = with_selection(|s| {
                 let owns = s.selected.as_ref().is_some_and(|sel| sel.surface == surface);
@@ -633,6 +661,17 @@ pub fn selection_surface(
                     && with_selection(|s| s.press(surface, viewport, ev, window))
                 {
                     window.refresh();
+                }
+            });
+            window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble
+                    && ev.button == MouseButton::Right
+                    && hitbox.is_hovered(window)
+                    && is_near_selection(surface, ev.position)
+                {
+                    cx.stop_propagation();
+                    let copy = |_, _: &mut Window, cx: &mut App| copy_selection(cx);
+                    TextMenu::open(ev.position, vec![(Edit::Copy, true)], copy, window, cx);
                 }
             });
             let owns_drag = move || {

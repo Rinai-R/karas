@@ -45,7 +45,7 @@ fn say(t: &mut E2e, text: &str) {
 }
 
 /// What a member does with `Karas topic post`.
-fn member_says(t: &E2e, name: &str, text: &str, question: bool) {
+pub(super) fn member_says(t: &E2e, name: &str, text: &str, question: bool) {
     let topic = topic(t);
     let member = topic.members.iter().find(|m| m.name == name).unwrap();
     let draft = Draft { text: text.to_string(), question, ..Default::default() };

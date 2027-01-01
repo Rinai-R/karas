@@ -48,9 +48,9 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   // "x" and "y" (0 to 1) say which part stays in view or where it lies, "zoom" 0.25 to 4, "blur"
   // 0 to 60. "lightImage" takes its place in a light window.
   "window": { "material": "none", "opacity": 0.78 },
-  "ui": { "font": "System", "fontSize": 13 },
+  "ui": { "font": "System" },
   "chat": {
-    "fontSize": 13,
+    "fontSize": 13, // also of what you type, 10 to 24
     "width": 780, // the most its column takes, 480 to 2400
     "expand": { "thinking": true, "read": true, "edit": true, "bash": true, "other": true }
   },

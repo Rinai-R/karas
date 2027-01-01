@@ -171,14 +171,16 @@ impl Default for WindowConfig {
 #[serde(rename_all = "camelCase", default)]
 pub struct UiConfig {
     pub font: String,
-    pub font_size: u32,
+    /// Changes nothing since what is typed goes by `chat.font_size`. It is only kept in the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    font_size: Option<u32>,
 }
 
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
             font: "System".to_string(),
-            font_size: 13,
+            font_size: None,
         }
     }
 }
@@ -632,15 +634,6 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
         return Err(format!("{key}{mistake}"));
     }
 
-    if !(10..=22).contains(&cfg.ui.font_size) {
-        return Err(tr(
-            lang,
-            "ui.fontSize expects 10–22",
-            "ui.fontSize 应为 10–22",
-        )
-        .to_string());
-    }
-
     if !(10..=24).contains(&cfg.chat.font_size) {
         return Err(tr(
             lang,
@@ -969,7 +962,6 @@ mod tests {
         assert_eq!(cfg.window.material, "glass");
         assert!((cfg.window.opacity - 0.78).abs() < f64::EPSILON);
         assert_eq!(cfg.ui.font, "System");
-        assert_eq!(cfg.ui.font_size, 13);
         assert_eq!(cfg.sidebar.width, 266);
         assert_eq!(cfg.terminal.font, "JetBrains Mono");
         assert_eq!(cfg.terminal.font_size, 14);
@@ -987,6 +979,15 @@ mod tests {
         assert!(!chat.expand.tool(ToolKind::Edit) && chat.expand.tool(ToolKind::Bash));
         assert!(inspect_config(r#"{"chat": {"fontSize": 25}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"chat": {"width": 479}}"#, Lang::En).is_err());
+    }
+
+    #[test]
+    fn the_size_of_the_interface_is_kept_where_it_is_and_not_written_anew() {
+        let cfg = inspect_config(r#"{"ui": {"font": "Inter", "fontSize": 18}}"#, Lang::En).unwrap();
+        assert!(serialize_pretty(&cfg).unwrap().contains("\"fontSize\": 18"));
+        let new: serde_json::Value =
+            serde_json::from_str(&serialize_pretty(&KarasConfig::default()).unwrap()).unwrap();
+        assert_eq!(new["ui"], serde_json::json!({ "font": "System" }));
     }
 
     #[test]
@@ -1017,8 +1018,6 @@ mod tests {
             let text = format!(r#"{{"window": {{"image": {image}}}}}"#);
             assert_eq!(inspect_config(&text, Lang::En).is_ok(), valid, "{image}");
         }
-        assert!(inspect_config(r#"{"ui": {"fontSize": 9}}"#, Lang::En).is_err());
-        assert!(inspect_config(r#"{"ui": {"fontSize": 23}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"sidebar": {"width": 159}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"sidebar": {"width": 481}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"terminal": {"fontSize": 7}}"#, Lang::En).is_err());
@@ -1035,7 +1034,6 @@ mod tests {
             "appearance": "system",
             "theme": "paper",
             "window": { "material": "glass-clear", "opacity": 0.35 },
-            "ui": { "fontSize": 10 },
             "sidebar": { "width": 160 },
             "terminal": { "fontSize": 8, "lineHeight": 0.8, "fontWeight": 200 },
             "paneGap": 0,
@@ -1047,7 +1045,6 @@ mod tests {
             "appearance": "light",
             "theme": "atom-one-dark",
             "window": { "material": "frosted", "opacity": 1.0, "mainOpacity": 1.0 },
-            "ui": { "fontSize": 22 },
             "sidebar": { "width": 480 },
             "terminal": { "fontSize": 32, "lineHeight": 2.0, "fontWeight": 700 },
             "paneGap": 12,

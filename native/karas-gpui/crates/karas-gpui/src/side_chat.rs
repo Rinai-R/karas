@@ -91,7 +91,6 @@ pub struct SideChatCallbacks {
     pub on_promote: Arc<dyn Fn() + 'static>,
     pub on_remove_quote: Arc<dyn Fn(usize) + 'static>,
     pub on_quote_to_main: Arc<dyn Fn() + 'static>,
-    pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_openui_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
     pub on_openui_submit: Arc<
@@ -164,9 +163,14 @@ fn question_bubble(key: String, text: &str, font: f32, th: KarasTheme) -> AnyEle
         .into_any_element()
 }
 
+/// How large its messages are, and what is typed below them.
+pub fn side_font(chat: &ChatConfig) -> f32 {
+    chat.font_size as f32 - 0.5
+}
+
 pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
     let (th, lang) = (p.theme, p.lang);
-    let font = p.chat.font_size as f32 - 0.5;
+    let font = side_font(p.chat);
     let started = p.pane.is_some() || p.pending.is_some();
 
     let mut rows: Vec<AnyElement> = Vec::new();
@@ -191,7 +195,6 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                     submitted_openui: p.submitted_openui,
                     on_openui_change: p.cb.on_openui_change.clone(),
                     on_openui_submit: p.cb.on_openui_submit.clone(),
-                    on_copy_code: p.cb.on_copy_code.clone(),
                     on_open_lightbox: p.cb.on_open_lightbox.clone(),
                 };
                 rows.push(render_markdown_message(text, &ctx));

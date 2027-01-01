@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnimationExt, AnyElement, AnyWindowHandle, ClipboardItem, Context, Focusable, SpringAnimation,
+    AnimationExt, AnyElement, AnyWindowHandle, Context, Focusable, SpringAnimation,
     Window, div, prelude::*, px,
 };
 use karas_core::herdr::HerdrPane;
@@ -75,6 +75,11 @@ pub(super) struct Feed {
 impl Feed {
     pub(super) fn loading(&self) -> bool {
         self.pane_id.is_some() && !self.resolved
+    }
+
+    /// Its session has only just begun: there is nothing to wait for before its empty page shows.
+    pub(super) fn begins(&mut self) {
+        self.resolved = true;
     }
 
     fn questions(&self) -> usize {
@@ -460,14 +465,6 @@ impl KarasApp {
         cx.notify();
     }
 
-    pub(super) fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(text) = selected_text() else {
-            return false;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        true
-    }
-
     /// Puts an already quoted `block` below what is typed in the composer, to write about it there.
     pub(super) fn quote_into_composer(
         &mut self,
@@ -747,14 +744,6 @@ impl KarasApp {
                                 quotes.remove(idx);
                                 cx.notify();
                             }
-                        });
-                    })
-                },
-                on_copy_code: {
-                    let (entity, acx) = (entity.clone(), acx.clone());
-                    Arc::new(move |code: String| {
-                        defer_app(&acx, &entity, move |_, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(code));
                         });
                     })
                 },

@@ -48,6 +48,7 @@ mod queue_edit;
 mod reviews;
 mod sends;
 mod settings;
+pub mod text_menu;
 mod topics;
 mod triggers;
 pub mod updates;
@@ -84,6 +85,7 @@ use crate::settings_modal::SettingsPage;
 use crate::sidebar::pane_needs_attention;
 use crate::background::{Background, Place};
 use crate::terminal_view::GhosttyTerminalView;
+use crate::side_chat::side_font;
 use crate::theme::KarasTheme;
 
 gpui::actions!(karas, [Quit]);
@@ -162,6 +164,7 @@ pub struct KarasApp {
     sidebar_open: bool,
     search_open: bool,
     sidebar_context_menu: Option<(String, f32, f32)>,
+    text_menu: Option<Rc<text_menu::TextMenu>>,
     /// The session the close confirmation is about.
     closing_pane: Option<HerdrPane>,
     /// The address of the session that is being given a name.
@@ -188,7 +191,6 @@ pub struct KarasApp {
     chat_find_idx: usize,
     palette_idx: usize,
     palette_scroll: gpui::ScrollHandle,
-    copied_msg_id: Option<String>,
     /// The messages that wait for their sessions, which phones change, too.
     outbox: Outbox,
     /// Which of them is being changed, by pane id. Lasts while another session is open.
@@ -313,19 +315,19 @@ impl KarasApp {
         let composer_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
             inp.takes_files = true;
-            inp.font_size = theme.ui_font(cfg.ui.font_size);
+            inp.font_size = cfg.chat.font_size as f32;
             inp.apply_theme(&theme);
             inp
         });
         let side_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
-            inp.font_size = theme.ui_font(cfg.ui.font_size) - 0.5;
+            inp.font_size = side_font(&cfg.chat);
             inp.apply_theme(&theme);
             inp
         });
         let topic_input = cx.new(|cx| {
             let mut inp = KarasTextInput::new(cx, "", true, true);
-            inp.font_size = theme.ui_font(cfg.ui.font_size);
+            inp.font_size = cfg.chat.font_size as f32;
             inp.apply_theme(&theme);
             inp
         });
@@ -567,6 +569,7 @@ impl KarasApp {
             }
         })
         .detach();
+        Self::close_text_menu_on_keys(cx);
         let phones = PhonesState::new(&theme, window, cx);
         let triggers = TriggersState::new(&theme, cx);
         let archive = ArchiveState::default();
@@ -617,6 +620,7 @@ impl KarasApp {
             sidebar_open: true,
             search_open: false,
             sidebar_context_menu: None,
+            text_menu: None,
             closing_pane: None,
             renaming: None,
             session_name_input,
@@ -640,7 +644,6 @@ impl KarasApp {
             chat_find_idx: 0,
             palette_idx: 0,
             palette_scroll: gpui::ScrollHandle::new(),
-            copied_msg_id: None,
             outbox,
             queue_edits: HashMap::new(),
             sent: HashMap::new(),
@@ -1693,11 +1696,3 @@ fn defer_win(
     .detach();
 }
 
-trait UiFontExt {
-    fn ui_font(&self, size: u32) -> f32;
-}
-impl UiFontExt for KarasTheme {
-    fn ui_font(&self, size: u32) -> f32 {
-        (size as f32).clamp(11.0, 20.0)
-    }
-}
