@@ -2072,6 +2072,25 @@ fn parse_claude_records(records: &[Value], state: &mut ParseState) {
             continue;
         }
 
+        // What it was told while it worked. It is in no other record.
+        if typ == "attachment" && !is_sidechain && !is_meta {
+            let told = &e["attachment"];
+            let by_person = told["origin"].is_null() || told["origin"]["kind"] == "human";
+            if told["type"] == "queued_command"
+                && told["commandMode"] == "prompt"
+                && by_person
+                && told["isMeta"] != true
+            {
+                let blocks = content_blocks(told.get("prompt"));
+                let texts: Vec<_> = blocks.iter().filter_map(|b| b["text"].as_str()).collect();
+                let images = blocks.iter().filter(|b| b["type"] == "image").filter_map(extract_image_ref).collect();
+                if let Some(kind) = user_message(&texts.join("\n"), images, items) {
+                    items.push(ChatItem { id: uuid, time, kind });
+                }
+            }
+            continue;
+        }
+
         if is_sidechain || is_meta || (typ != "user" && typ != "assistant") {
             continue;
         }
@@ -3825,6 +3844,47 @@ mod tests {
         assert_eq!((text.as_str(), event.message().as_str()), ("It\n\n\n\nfailed", raw));
         let ChatItemKind::User { text, sender, .. } = read(&[first]).kind else { panic!() };
         assert!(sender.is_none() && text.starts_with("Look.\n\n[Karas event: Ship"), "{text}");
+    }
+
+    /// As others found it in transcripts of Claude Code 2.1, see
+    /// https://github.com/Dicklesworthstone/coding_agent_session_search/issues/500
+    #[test]
+    fn what_claude_was_told_while_it_worked_is_in_the_conversation() {
+        let told = |id: &str, told: Value| {
+            let mut record = json!({ "type": "attachment", "uuid": id, "isSidechain": false, "sessionId": "s",
+                "timestamp": "2026-09-24T10:00:12.000Z", "attachment": { "type": "queued_command" } });
+            record["attachment"].as_object_mut().unwrap().extend(told.as_object().unwrap().clone());
+            record
+        };
+        let human = json!({ "kind": "human" });
+        let records = [
+            json!({ "type": "user", "uuid": "u", "timestamp": "2026-09-24T10:00:00.000Z",
+                "message": { "role": "user", "content": "Count the lamps" } }),
+            json!({ "type": "queue-operation", "operation": "enqueue", "content": "And the kettles" }),
+            json!({ "type": "queue-operation", "operation": "remove", "content": "And the kettles" }),
+            told("a", json!({ "prompt": "And the kettles", "commandMode": "prompt", "origin": human })),
+            told("b", json!({ "prompt": "As older ones have it", "commandMode": "prompt" })),
+            told("c", json!({ "prompt": [{ "type": "text", "text": "In blocks" }], "commandMode": "prompt", "origin": human })),
+            told("d", json!({ "prompt": "<task-notification>x</task-notification>", "commandMode": "task-notification" })),
+            told("e", json!({ "prompt": "From another", "commandMode": "prompt", "origin": { "kind": "peer" } })),
+            told("f", json!({ "prompt": "A reminder", "commandMode": "prompt", "isMeta": true })),
+            json!({ "type": "attachment", "uuid": "g", "attachment": { "type": "todo_reminder", "content": [] } }),
+        ];
+        let mut state = ParseState::default();
+        parse_claude_records(&records, &mut state);
+        let said: Vec<_> = (state.items.iter())
+            .map(|item| match &item.kind {
+                ChatItemKind::User { text, sender: None, .. } => (item.id.as_str(), item.time.as_str(), text.as_str()),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let at = "2026-09-24T10:00:12.000Z";
+        assert_eq!(said, [
+            ("u", "2026-09-24T10:00:00.000Z", "Count the lamps"),
+            ("a", at, "And the kettles"),
+            ("b", at, "As older ones have it"),
+            ("c", at, "In blocks"),
+        ]);
     }
 
     #[test]
