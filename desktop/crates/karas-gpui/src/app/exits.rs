@@ -76,6 +76,7 @@ pub struct Here {
     /// What the bars beside a selection belong to.
     pub selection: Exit<Rc<SelectionEnd>>,
     pub side_selection: Exit<Rc<SelectionEnd>>,
+    pub terminal_selection: Exit,
     /// Only of code that can be commented on.
     pub change_selection: Exit<Rc<SelectionEnd>>,
     pub text_menu: Exit<Rc<TextMenu>>,
@@ -180,6 +181,8 @@ impl KarasApp {
         };
         here.selection.follow(end(Surface::Main, &self.chat_scroll_handle), LEAVE, cx);
         here.side_selection.follow(end(Surface::Side, &self.side_scroll), LEAVE, cx);
+        let picked = !has_menu && self.has_picked_in_terminal(cx);
+        here.terminal_selection.follow(picked.then_some(()), LEAVE, cx);
         let change = end(Surface::Changes, &self.reviews.scroll);
         let change = change.filter(|_| self.can_review() && is_code_selected());
         here.change_selection.follow(change, LEAVE, cx);

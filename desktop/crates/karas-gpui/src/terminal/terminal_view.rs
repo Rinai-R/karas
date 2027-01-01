@@ -9,7 +9,7 @@
 //! - Ghostty's own selection and search, so both follow the text and reach into scrollback
 //! - Alternate-screen scroll wheel translation, bracketed paste, and exit/scrollback HUD
 
-use std::cell::Cell as StdCell;
+use std::cell::{Cell as StdCell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
@@ -31,9 +31,9 @@ use ghostty_vt::render::{
     CellIterator, CursorVisualStyle, ImageIterator, ImageLayer, ImagePlacement,
     KittyPlacementKind, RenderState, RowIterator,
 };
-use ghostty_vt::screen::{CellWide, Screen};
+use ghostty_vt::screen::{CellWide, Screen, TrackedGridRef};
 use ghostty_vt::search::{Search, Status as SearchStatus};
-use ghostty_vt::selection::FormatOptions;
+use ghostty_vt::selection::{FormatOptions, Selection};
 use ghostty_vt::selection::gesture::{
     Autoscroll, AutoscrollTickEvent, DragEvent, Geometry, Gesture, PressEvent, ReleaseEvent,
 };
@@ -61,6 +61,8 @@ use smallvec::SmallVec;
 
 use crate::app::text_menu::{Edit, TextMenu};
 use crate::command::{Command, Run};
+use crate::content::chat_selection::clear_selection;
+use crate::terminal::bar_place::BarPlace;
 use crate::terminal::terminal_links::{TerminalLink, link_at};
 use crate::ui::components::{
     InputCopy, InputEvent, InputPaste, InputSelectAll, KarasTextInput, svg_icon,
@@ -383,6 +385,17 @@ struct Press {
     button: MouseButton,
     /// The program was told, so it hears of the rest too. Otherwise the press selects text.
     reported: bool,
+    /// The row it went down on, from the start of the scrollback.
+    row: Option<u32>,
+}
+
+/// What the user selected with the mouse, once the button is up.
+struct Picked {
+    /// As it was then. A program that redraws its screen puts something else there.
+    text: String,
+    /// The cell the mouse was let go on.
+    at: TrackedGridRef,
+    went_down: bool,
 }
 
 pub struct GhosttyTerminalView {
@@ -444,6 +457,9 @@ pub struct GhosttyTerminalView {
     last_bounds: Option<Bounds<Pixels>>,
     gesture: Gesture,
     press: Option<Press>,
+    picked: Option<Picked>,
+    /// Where the bar for what is picked goes, as of the last frame. `None` while that is scrolled away.
+    bar_place: Rc<RefCell<Option<BarPlace>>>,
     /// Where the mouse last was while a button was held.
     pointer: Point<Pixels>,
     /// The mouse is over the terminal, with nothing in between.
@@ -580,6 +596,8 @@ impl GhosttyTerminalView {
             last_bounds: None,
             gesture: Gesture::new().expect("ghostty selection Gesture::new"),
             press: None,
+            picked: None,
+            bar_place: Rc::default(),
             pointer: Point::default(),
             hovered: false,
             link_shown: false,
@@ -809,6 +827,7 @@ impl GhosttyTerminalView {
         // What it knows is of the other terminal.
         self.render_state = RenderState::new().expect("ghostty RenderState::new");
         self.press = None;
+        self.picked = None;
         self.scrolled_up_lines = 0;
         self.scrollbar_state = None;
         self.session_exited = false;
@@ -1160,14 +1179,83 @@ impl GhosttyTerminalView {
         )
     }
 
-    fn selected_text(&self) -> Option<String> {
-        let options = FormatOptions::new().with_unwrap(true).with_trim(true);
+    pub fn selected_text(&self) -> Option<String> {
+        if self.terminal.selection().ok()?.is_some()
+            && let Some(picked) = &self.picked
+        {
+            return Some(picked.text.clone());
+        }
+        self.text_of(FormatOptions::new())
+    }
+
+    /// Without colors, a line that was wrapped in one piece, and no blanks at the ends of lines.
+    fn text_of(&self, options: FormatOptions) -> Option<String> {
+        let options = options.with_unwrap(true).with_trim(true);
         let text = self.terminal.format_selection_alloc(options).ok()??;
         Some(String::from_utf8_lossy(&text).into_owned()).filter(|text| !text.is_empty())
     }
 
-    fn clear_selection(&mut self) {
+    /// What is on screen, scrolled as it is.
+    pub fn screen_text(&self) -> Option<String> {
+        let corner = |x, y| self.terminal.grid_ref(VtPoint::Viewport(PointCoordinate { x, y })).ok();
+        let last = corner(self.cols.saturating_sub(1), self.rows.saturating_sub(1).into())?;
+        let all = Selection::new(corner(0, 0)?, last, false);
+        self.text_of(FormatOptions::new().with_selection(&all))
+    }
+
+    /// Something is selected with the mouse that there is more to do with than copying it.
+    pub fn has_picked(&self) -> bool {
+        self.picked.is_some() && matches!(self.terminal.selection(), Ok(Some(_)))
+    }
+
+    pub fn bar_place(&self) -> Rc<RefCell<Option<BarPlace>>> {
+        self.bar_place.clone()
+    }
+
+    pub fn clear_selection(&mut self) {
         let _ = self.terminal.set_selection(None);
+        self.picked = None;
+    }
+
+    /// Notes what was just selected, unless that is nothing but blanks.
+    fn pick(&self, at: Point<Pixels>, pressed: Option<u32>) -> Option<Picked> {
+        let text = self.selected_text().filter(|text| !text.trim().is_empty())?;
+        let went_down = pressed.is_some() && self.row_at(at) > pressed;
+        let at = self.terminal.track_grid_ref(VtPoint::Viewport(self.cell_at_point(at))).ok()?;
+        Some(Picked { text, at, went_down })
+    }
+
+    /// The row under a point, from the start of the scrollback.
+    fn row_at(&self, at: Point<Pixels>) -> Option<u32> {
+        let cell = self.terminal.grid_ref(VtPoint::Viewport(self.cell_at_point(at))).ok()?;
+        Some(self.terminal.point_from_grid_ref(&cell, PointSpace::Screen).ok()??.y)
+    }
+
+    /// Where the bar for what is picked goes in `view`, whose first row is at `origin`.
+    fn place_bar(
+        &self,
+        selected: Option<Range<usize>>,
+        rows: &[Vec<CachedCell>],
+        origin: Point<Pixels>,
+        view: Bounds<Pixels>,
+    ) -> Option<BarPlace> {
+        let (picked, selected) = (self.picked.as_ref()?, selected?);
+        let at = picked.at.point(PointSpace::Viewport).ok()??;
+        let (col, row) = (at.x as f32, at.y as usize);
+        let end = |row: &Vec<CachedCell>| {
+            let last = row.iter().rposition(|cell| !cell.text.trim().is_empty());
+            let wide = last.is_some_and(|last| row[last].wide == CellWide::Wide);
+            origin.x + px((last.map_or(0, |last| last + 1) + usize::from(wide)) as f32 * self.cell_w)
+        };
+        (row < rows.len()).then(|| BarPlace {
+            view,
+            top: origin.y,
+            row_h: self.cell_h,
+            at: (origin.x + px((col + 0.5) * self.cell_w), row),
+            went_down: picked.went_down,
+            selected,
+            ends: rows.iter().map(end).collect(),
+        })
     }
 
     /// The cell under a point, or the closest one.
@@ -1224,7 +1312,9 @@ impl GhosttyTerminalView {
                     }
                 })
             };
-            let edits = vec![(Edit::Copy, selected), (Edit::Paste, true)];
+            let quote = if selected { Edit::Quote } else { Edit::QuoteScreen };
+            let edits =
+                vec![(Edit::Copy, selected), (Edit::Paste, true), (quote, true), (Edit::SideChat, selected)];
             TextMenu::open(event.position, edits, run, window, cx);
             cx.stop_propagation();
             return;
@@ -1232,7 +1322,9 @@ impl GhosttyTerminalView {
         if !reported && event.button != MouseButton::Left {
             return;
         }
-        self.press = Some(Press { button: event.button, reported });
+        let row = self.row_at(event.position);
+        self.press = Some(Press { button: event.button, reported, row });
+        self.picked = None;
         self.pointer = event.position;
         if reported {
             self.clear_selection();
@@ -1242,8 +1334,12 @@ impl GhosttyTerminalView {
                 event.position,
                 &event.modifiers,
             );
-        } else if self.start_selection(event).is_none() {
-            self.clear_selection();
+        } else {
+            // One thing is selected at a time, here or in the conversation beside it.
+            clear_selection();
+            if self.start_selection(event).is_none() {
+                self.clear_selection();
+            }
         }
         cx.notify();
     }
@@ -1348,6 +1444,7 @@ impl GhosttyTerminalView {
         } else if let Ok(mut release) = ReleaseEvent::new() {
             let cell = self.terminal.grid_ref(VtPoint::Viewport(self.cell_at_point(at))).ok();
             let _ = release.apply(&mut self.gesture, &self.terminal, cell);
+            self.picked = self.pick(at, press.row);
         }
         cx.notify();
     }
@@ -1430,6 +1527,7 @@ impl GhosttyTerminalView {
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) -> bool {
+        self.picked = None;
         let all = self.terminal.select_all().ok().flatten();
         let _ = self.terminal.set_selection(all.as_ref());
         cx.notify();
@@ -1488,6 +1586,18 @@ impl GhosttyTerminalView {
                 cx.stop_propagation();
                 return;
             }
+        }
+
+        // It puts away the bar, as in a conversation. The program would take it to stop.
+        if ks.key == "escape"
+            && !ks.modifiers.modified()
+            && self.has_picked()
+            && self.bar_place.borrow().is_some()
+        {
+            self.clear_selection();
+            cx.stop_propagation();
+            cx.notify();
+            return;
         }
 
         // Let macOS IME (`EntityInputHandler`) handle plain printable characters when composing or
@@ -1921,6 +2031,7 @@ impl gpui::Element for GhosttyCanvasElement {
             view.cell_h = cell_h;
 
             let mut grid_rows: Vec<Vec<CachedCell>> = Vec::new();
+            let mut selected_rows: Option<Range<usize>> = None;
             let mut below_bg = Vec::new();
             let mut below_text = Vec::new();
             let mut above_text = Vec::new();
@@ -1986,6 +2097,10 @@ impl gpui::Element for GhosttyCanvasElement {
                         }
                         let mut cells = Vec::with_capacity(view.cols as usize);
                         let selected = row.selection().ok().flatten();
+                        if selected.is_some() {
+                            let at = grid_rows.len();
+                            selected_rows = Some(selected_rows.map_or(at, |rows| rows.start)..at + 1);
+                        }
                         let is_selected = |col: usize| {
                             selected.as_ref().is_some_and(|s| (s.start_x as usize..=s.end_x as usize).contains(&col))
                         };
@@ -2097,6 +2212,10 @@ impl gpui::Element for GhosttyCanvasElement {
                 };
                 for (_, (gone, ..)) in view.image_cache.extract_if(|key, _| !shown(key)) {
                     cx.drop_image(gone, Some(window));
+                }
+                // Otherwise the bar is on its way out, where it was.
+                if view.picked.is_some() {
+                    *view.bar_place.borrow_mut() = view.place_bar(selected_rows, &grid_rows, origin, bounds);
                 }
                 view.frame = Rc::new(GridFrame {
                     rows: grid_rows,

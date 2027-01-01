@@ -38,6 +38,7 @@ pub enum Command {
     Back,
     Forward,
     SideChat,
+    Quote,
     EditQueued,
     LargerText,
     SmallerText,
@@ -161,6 +162,7 @@ pub static COMMANDS: &[Def] = &[
         .keys("cmd-]")
         .unlisted(),
     Def::new(Command::SideChat, "Side Chat", "侧聊", "icons/message-square.svg").keys("cmd-alt-s"),
+    Def::new(Command::Quote, "Quote Selection", "引用选中的文字", "icons/quote.svg").keys("cmd-'"),
     Def::new(Command::EditQueued, "Edit Queued Message", "编辑排队的消息", "icons/pencil.svg")
         .keys("cmd-shift-e"),
     Def::new(Command::LargerText, "Larger Conversation Text", "放大对话文字", "icons/message-square.svg")
@@ -284,6 +286,7 @@ const MENUS: [&[Option<Command>]; 4] = [
     &[
         Some(Command::NewSession),
         Some(Command::SideChat),
+        Some(Command::Quote),
         Some(Command::EditQueued),
         Some(Command::Compact),
         None,

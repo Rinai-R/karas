@@ -76,7 +76,9 @@ impl KarasApp {
             Command::NextSession => self.step_session(1, cx),
             Command::Back => self.go_back(cx),
             Command::Forward => self.go_forward(cx),
+            Command::SideChat if self.has_picked_in_terminal(cx) => self.ask_about_terminal(window, cx),
             Command::SideChat => self.toggle_side_chat(window, cx),
+            Command::Quote => self.quote_what_is_selected(window, cx),
             Command::EditQueued => {
                 if !self.edit_last_queued(window, cx)
                     && let Some(last) = self.queue_view().waiting.last()
