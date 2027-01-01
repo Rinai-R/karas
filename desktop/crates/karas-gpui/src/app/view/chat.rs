@@ -468,6 +468,10 @@ impl KarasApp {
                 } else {
                     None
                 };
+                let mut sent = self.sent_messages();
+                if sent.is_empty() {
+                    sent.extend(starting.map(String::as_str).or(waking.as_deref()).map(|text| ("start", text)));
+                }
                 let chat_el = render_chat_body(ChatBodyProps {
                     cfg: &self.cfg,
                     theme: th,
@@ -479,7 +483,7 @@ impl KarasApp {
                     sessions: self.sessions.snapshot(),
                     workspace: &self.workspace,
                     transcript: &self.feed.snapshot,
-                    sent: self.sent_message().or(starting.map(String::as_str)).or(waking.as_deref()),
+                    sent: &sent,
                     transcript_loading: self.feed.loading(),
                     shown_seq: self.feed.shown_seq,
                     launch: &launch,

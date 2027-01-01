@@ -20,6 +20,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::herdr::live::Update;
 use crate::herdr::{HerdrClient, HerdrPane, RpcError, SESSION_OVER};
+use crate::sessions::arrivals::Went;
 use crate::sessions::asks::ASKS;
 use crate::sessions::message::{Message, is_media};
 use crate::system::config::{karas_config_dir, write_file_atomic};
@@ -174,18 +175,6 @@ pub struct Done {
     pub went: Option<Went>,
 }
 
-/// How a message went to its session.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Went {
-    /// What the conversation shows of it.
-    pub shown: String,
-    /// When it set out, in ms. The conversation has it from later on.
-    pub from_ms: i64,
-    pub arrived: Instant,
-    /// The turn the session was in.
-    pub turn: u64,
-}
-
 /// Who does something about a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Editor {
@@ -335,7 +324,7 @@ impl Line {
 }
 
 /// It asks something, so a message would be taken for the answer.
-fn asks(pane: &HerdrPane) -> bool {
+pub(crate) fn asks(pane: &HerdrPane) -> bool {
     pane.needs_attention() && pane.error.is_empty()
 }
 
@@ -360,10 +349,10 @@ pub enum Event {
     /// Something else is to be shown.
     Changed,
     /// A message from the queue is on its way, and will be shown like this.
-    Went { address: String, shown: String },
+    Went { address: String, id: String, shown: String },
     Arrived { address: String, message: Queued },
     /// It is first in line again, and nothing goes on by itself. `unsure`: it may have arrived.
-    Back { address: String, err: anyhow::Error, unsure: bool },
+    Back { address: String, id: String, err: anyhow::Error, unsure: bool },
 }
 
 pub type Events = mpsc::UnboundedReceiver<Event>;
@@ -904,14 +893,14 @@ impl Inner {
                     message.now = false;
                     message.unsure = !is_certain(&err);
                     message.why = Some(if message.unsure { UNSURE.into() } else { Why::of(&err) });
-                    let unsure = message.unsure;
+                    let (unsure, id) = (message.unsure, message.id.clone());
                     if message.message(None).is_empty() {
                         line.finish(message.id, false, None);
                     } else {
                         line.waiting.insert(0, message);
                         line.held = true;
                     }
-                    event = Some(Event::Back { address: address.to_string(), err, unsure });
+                    event = Some(Event::Back { address: address.to_string(), id, err, unsure });
                 }
             }
             Ok(())
@@ -931,12 +920,11 @@ impl Inner {
             return Ok(Trip::NotYet);
         }
         ensure!(are_there(client, &pane, &message.attachments), FILE_GONE);
-        let message = message.message(Some(&pane));
-        let shown = message.shown();
-        let _ = self.events.send(Event::Went { address: address.to_string(), shown: shown.clone() });
-        let from_ms = chrono::Utc::now().timestamp_millis();
+        let (id, message) = (message.id.clone(), message.message(Some(&pane)));
+        let went = Went::now(message.shown(), pane.turns);
+        let _ = self.events.send(Event::Went { address: address.to_string(), id, shown: went.shown.clone() });
         Ok(match message.send(client, address) {
-            (Ok(turn), _) => Trip::Arrived(Went { shown, from_ms, arrived: Instant::now(), turn }),
+            (Ok(turn), _) => Trip::Arrived(Went { arrived: Instant::now(), turn, ..went }),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
     }

@@ -196,7 +196,7 @@ pub struct KarasApp {
     /// The messages that wait for their sessions, which phones change, too.
     outbox: Outbox,
     /// Messages on their way into a transcript, by pane id.
-    sent: HashMap<String, feed::Sent>,
+    sent: HashMap<String, Vec<feed::Sent>>,
     inspector_open: bool,
     inspector_tab: InspectorTab,
     inspector_expanded_dirs: HashSet<PathBuf>,

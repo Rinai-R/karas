@@ -394,7 +394,7 @@ impl KarasApp {
         };
         let (id, shown) = self.shown_with_notes(&draft);
         if !self.has_to_wait(&pane) {
-            self.note_sent(&pane.address, &shown);
+            self.note_sent(&pane.address, &id, &shown);
         }
         let drawings = self.drawings_of(&draft, cx);
         self.notes.leaving.push(Leaving { id: id.clone(), key: pane.id.clone(), draft });
@@ -424,7 +424,7 @@ impl KarasApp {
             self.outbox.post(&pane.address, message)
         });
         if let Err(err) = put {
-            self.sent.remove(&pane.id);
+            self.forget_sent(&pane.id, id);
             let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
             self.put_back_draft(&pane.id, draft, cx);
             return self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);

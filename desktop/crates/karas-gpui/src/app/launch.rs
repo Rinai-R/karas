@@ -75,7 +75,7 @@ impl KarasApp {
                 return;
             }
             if let Ok(address) = started {
-                return app.note_sent(address, &message);
+                return app.note_sent(address, "start", &message);
             }
             app.starting_bots.remove(&bot_id);
             app.put_back_draft(&key, back, cx);

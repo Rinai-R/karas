@@ -14,7 +14,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use chrono::DateTime;
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -39,7 +38,8 @@ use crate::herdr::live::{self, Update};
 use crate::herdr::watch::{Watch, watch};
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
 use crate::review::Review;
-use crate::sessions::outbox::{Attachment, Editor, Outbox, Queued, View, Went, Why};
+use crate::sessions::arrivals::Arrivals;
+use crate::sessions::outbox::{Attachment, Editor, Outbox, Queued, View, Why};
 use crate::sessions::prompt::{Answer, PendingPrompt, answer_prompt, parse_screen_prompt};
 use crate::sessions::sender::Sender;
 use crate::system::config::karas_config_dir;
@@ -58,11 +58,6 @@ const LOOKS: usize = 12;
 /// How many items of a conversation are sent if the phone doesn't say, and at most.
 const ITEMS: u64 = 60;
 const MOST_ITEMS: u64 = 2000;
-/// How long a message is shown that was sent but isn't in the conversation, if its agent isn't at work
-/// or it is a command. Some never get there.
-const SHOWN_FOR: Duration = Duration::from_secs(20);
-/// By how many ms the clock of another machine may be behind.
-const CLOCKS_APART: i64 = 60_000;
 /// How many messages that are done with a phone is told of, so that it doesn't send them again.
 const DONE: usize = 30;
 const LARGEST_FILE: usize = 32 * 1024 * 1024;
@@ -489,7 +484,7 @@ impl Shared {
                 }
             }
             about["senders"] = senders(&others, &pane, &self.now.borrow());
-            let (mut queue, arrives, cards) = arrivals.queue(&self.outbox.view(&address), &pane);
+            let (mut queue, arrives, cards) = queue_json(&arrivals, &self.outbox.view(&address), &pane);
             if !cards.is_empty() {
                 let (shared, pane) = (self.clone(), pane.clone());
                 queue = blocking(move || {
@@ -1138,115 +1133,56 @@ fn unread(read: &[Value], writing: Option<Written>) -> Vec<Value> {
     writing.items
 }
 
-/// Finds the messages that were sent in the conversation, so that each is shown all the time, and once.
-/// It goes by when they were sent, as a phone may have come only since, and may have little of it.
-#[derive(Default)]
-struct Arrivals {
-    /// The messages of the user in what was read last, and when each was told, in ms.
-    read: Vec<(i64, String)>,
-    /// When what was read last begins, unless that is the whole conversation.
-    since: Option<i64>,
-}
-
-impl Arrivals {
-    fn read(&mut self, start: usize, items: &[ChatItem]) {
-        let at = |item: &ChatItem| Some(DateTime::parse_from_rfc3339(&item.time).ok()?.timestamp_millis());
-        let user = |item: &ChatItem| match &item.kind {
-            ChatItemKind::User { text, sender: None, .. } => Some((at(item)?, text.clone())),
-            _ => None,
-        };
-        self.read = items.iter().filter_map(user).collect();
-        self.since = items.first().filter(|_| start > 0).and_then(at);
-    }
-
-    /// Which of the messages that were sent are there, in the order they went in. `clocks_apart`: by how
-    /// much the clock of the session may be behind.
-    fn there(&self, sent: &[(&Went, &str)], clocks_apart: i64) -> Vec<bool> {
-        let mut whose = vec![None; self.read.len()];
-        for (n, (went, shown)) in sent.iter().enumerate() {
-            let is_it = |(at, text): &(i64, String)| {
-                at + clocks_apart >= went.from_ms && text.split_whitespace().eq(shown.split_whitespace())
-            };
-            if let Some(at) = (0..whose.len()).find(|at| whose[*at].is_none() && is_it(&self.read[*at])) {
-                whose[at] = Some(n);
-            }
+/// The queue as a phone shows it, and whether something of it will be gone in a while. Also which
+/// of it are notes on pictures.
+fn queue_json(arrivals: &Arrivals, view: &View, pane: &HerdrPane) -> (Value, bool, Vec<(usize, Arc<Review>)>) {
+    let mut items = Vec::new();
+    let mut cards = Vec::new();
+    let mut note = |at: usize, review: Review| {
+        if !review.pictures.is_empty() {
+            cards.push((at, Arc::new(review)));
         }
-        // Some are told in other words, such as a command. An agent takes them in turn, so what nobody
-        // else sent is such a one, and those before one that is there are as well.
-        for (n, (went, _)) in sent.iter().enumerate() {
-            if !whose.iter().flatten().any(|of| *of >= n)
-                && let Some(at) = (0..whose.len()).find(|at| whose[*at].is_none() && self.read[*at].0 >= went.from_ms)
-            {
-                whose[at] = Some(n);
-            }
+    };
+    let sent: Vec<_> = view.done.iter().filter_map(|done| Some((&done.id, done.went.as_ref()?))).collect();
+    let went: Vec<_> = sent.iter().map(|(_, went)| *went).collect();
+    for ((id, went), is_to_come) in sent.into_iter().zip(arrivals.to_come(&went, pane)) {
+        if !is_to_come {
+            continue;
         }
-        (0..sent.len()).map(|n| whose.iter().flatten().any(|of| *of >= n)).collect()
-    }
-
-    /// The queue as a phone shows it, and whether something of it will be gone in a while. Also which
-    /// of it are notes on pictures.
-    fn queue(&self, view: &View, pane: &HerdrPane) -> (Value, bool, Vec<(usize, Arc<Review>)>) {
-        let mut items = Vec::new();
-        let mut cards = Vec::new();
-        let mut note = |at: usize, review: Review| {
-            if !review.pictures.is_empty() {
-                cards.push((at, Arc::new(review)));
-            }
-        };
-        let may_wait = |went: &&Went| {
-            self.since.is_none_or(|since| went.from_ms >= since) && pane.turns <= went.turn + 1
-        };
-        let sent = view.done.iter().filter_map(|done| Some((&done.id, done.went.as_ref().filter(may_wait)?)));
         // The conversation has a review without its tag.
-        let sent: Vec<_> = sent
-            .map(|(id, went)| match Review::told(&went.shown, |around| around.trim().to_string()) {
-                Some((review, text)) => (id, went, Some(review), text),
-                None => (id, went, None, went.shown.clone()),
-            })
-            .collect();
-        let shown: Vec<_> = sent.iter().map(|(_, went, _, text)| (*went, text.as_str())).collect();
-        let there = self.there(&shown, if pane.machine().is_some() { CLOCKS_APART } else { 0 });
-        let is_busy = pane.is_working() || asks(pane);
-        for ((id, went, review, text), is_there) in sent.into_iter().zip(there) {
-            let is_new = went.arrived.elapsed() < SHOWN_FOR;
-            if !is_there && (is_new || is_busy && !is_command(&text)) {
-                review.into_iter().for_each(|review| note(items.len(), review));
-                items.push(json!({ "id": id, "state": "sent", "text": text, "files": [] }));
-            }
-        }
-        let arrives = !items.is_empty();
-        let mut tell = |message: &Queued, state: &str, why: Option<Why>| {
-            let edited = view.edited.contains(&message.id).then_some("phone");
-            let review = message.extra.as_ref().and_then(|_| Review::read(&message.text));
-            review.into_iter().for_each(|review| note(items.len(), review));
-            items.push(json!({
-                "id": message.id,
-                "state": state,
-                "text": message.extra.as_ref().map_or(&message.text, |extra| &extra.title),
-                "editable": message.extra.is_none(),
-                "files": message.attachments.iter().map(|a| &a.name).collect::<Vec<_>>(),
-                "why": why,
-                "unsure": message.unsure,
-                "edited": edited,
-            }));
+        let (review, text) = match Review::told(&went.shown, |around| around.trim().to_string()) {
+            Some((review, text)) => (Some(review), text),
+            None => (None, went.shown.clone()),
         };
-        let mut slow: Option<Why> = view.slow.map(|slow| slow.why().into());
-        if let Some(message) = &view.sending {
-            tell(message, "sending", slow.take());
-        }
-        for message in &view.waiting {
-            let why = message.why.clone().or_else(|| slow.take());
-            tell(message, if message.now { "next" } else { "waiting" }, why);
-        }
-        let done: Vec<_> = view.done.iter().rev().take(DONE).map(|done| &done.id).collect();
-        (json!({ "held": view.held, "items": items, "done": done }), arrives, cards)
+        review.into_iter().for_each(|review| note(items.len(), review));
+        items.push(json!({ "id": id, "state": "sent", "text": text, "files": [] }));
     }
-}
-
-/// An agent does these itself, and its conversation may never have them.
-fn is_command(text: &str) -> bool {
-    let name = text.split_whitespace().next().and_then(|first| first.strip_prefix('/'));
-    text.starts_with('!') || name.is_some_and(|name| !name.contains('/'))
+    let arrives = !items.is_empty();
+    let mut tell = |message: &Queued, state: &str, why: Option<Why>| {
+        let edited = view.edited.contains(&message.id).then_some("phone");
+        let review = message.extra.as_ref().and_then(|_| Review::read(&message.text));
+        review.into_iter().for_each(|review| note(items.len(), review));
+        items.push(json!({
+            "id": message.id,
+            "state": state,
+            "text": message.extra.as_ref().map_or(&message.text, |extra| &extra.title),
+            "editable": message.extra.is_none(),
+            "files": message.attachments.iter().map(|a| &a.name).collect::<Vec<_>>(),
+            "why": why,
+            "unsure": message.unsure,
+            "edited": edited,
+        }));
+    };
+    let mut slow: Option<Why> = view.slow.map(|slow| slow.why().into());
+    if let Some(message) = &view.sending {
+        tell(message, "sending", slow.take());
+    }
+    for message in &view.waiting {
+        let why = message.why.clone().or_else(|| slow.take());
+        tell(message, if message.now { "next" } else { "waiting" }, why);
+    }
+    let done: Vec<_> = view.done.iter().rev().take(DONE).map(|done| &done.id).collect();
+    (json!({ "held": view.held, "items": items, "done": done }), arrives, cards)
 }
 
 fn session(pane: &HerdrPane) -> Value {
@@ -1701,63 +1637,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sent_message_is_shown_until_the_conversation_has_it() {
-        let user = |at: i64, text: &str| ChatItem {
-            id: String::new(),
-            time: DateTime::from_timestamp_millis(at).unwrap().to_rfc3339(),
-            kind: ChatItemKind::User { text: text.into(), images: vec![], sender: None, review: None },
-        };
-        let sent = |from_ms: i64, text: &str| {
-            let went = Went { shown: text.into(), from_ms, arrived: std::time::Instant::now(), turn: 3 };
-            crate::sessions::outbox::Done { id: String::new(), sent: true, went: Some(went) }
-        };
-        let old = |mut done: crate::sessions::outbox::Done| {
-            done.went.as_mut().unwrap().arrived -= SHOWN_FOR;
-            done
-        };
-        let pane = |status: &str, turns: u64| HerdrPane {
-            address: "t1".into(),
-            status: status.into(),
-            turns,
-            ..Default::default()
-        };
-        let works = pane("working", 3);
-        let shown = |pane: &HerdrPane, done: &[crate::sessions::outbox::Done], read: &[ChatItem]| {
-            let mut arrivals = Arrivals::default();
-            arrivals.read(0, read);
-            let (queue, ..) = arrivals.queue(&View { done: done.to_vec(), ..Default::default() }, pane);
-            let items = queue["items"].as_array().unwrap().iter();
-            items.map(|item| item["text"].as_str().unwrap().to_string()).collect::<Vec<_>>()
-        };
-        let nothing: [&str; 0] = [];
-
-        // Of two with the same words each has its own, and what was said before is neither.
-        let two = [old(sent(10, "go on")), old(sent(12, "go on"))];
-        assert_eq!(shown(&works, &two, &[user(5, "go on")]), ["go on", "go on"]);
-        assert_eq!(shown(&works, &two, &[user(5, "go on"), user(15, "go  on\n")]), ["go on"]);
-        assert_eq!(shown(&works, &two, &[user(15, "go on"), user(15, "go on")]), nothing);
-        // In other words, one each, and not for one that was sent after it.
-        let two = [old(sent(10, "look at this")), old(sent(20, "and this"))];
-        assert_eq!(shown(&works, &two, &[user(15, "[Image #1] look at this")]), ["and this"]);
-        assert_eq!(shown(&works, &two, &[user(25, "[Image #1] look at this")]), ["and this"]);
-        assert_eq!(shown(&works, &two, &[user(25, "and this")]), nothing);
-        // What never gets there is gone in a while, and doesn't come back with the next turn.
-        let lost = [old(sent(10, "lost"))];
-        assert_eq!(shown(&works, &lost, &[]), ["lost"]);
-        assert_eq!(shown(&pane("blocked", 3), &lost, &[]), ["lost"]);
-        assert_eq!(shown(&pane("idle", 4), &lost, &[]), nothing);
-        assert_eq!(shown(&pane("working", 5), &lost, &[]), nothing);
-        assert_eq!(shown(&pane("idle", 4), &[sent(10, "lost")], &[]), ["lost"]);
-        // Nor does a command stay as long as the agent works. A path is none.
-        assert_eq!(shown(&works, &[sent(10, "/compact now")], &[]), ["/compact now"]);
-        let words = [old(sent(10, "/compact now")), old(sent(11, "/tmp/a.txt is wrong"))];
-        assert_eq!(shown(&works, &words, &[]), ["/tmp/a.txt is wrong"]);
-        // The clock of another machine may be behind.
-        let far = HerdrPane { address: "box/t1".into(), ..works };
-        assert_eq!(shown(&far, &[old(sent(50_000, "go on"))], &[user(1_000, "go on")]), nothing);
-    }
-
-    #[test]
     fn a_review_that_was_sent_is_shown_once_and_without_its_tag() {
         let review = crate::review::Review {
             id: "a1".into(),
@@ -1773,7 +1652,7 @@ mod tests {
         let mut arrivals = Arrivals::default();
         let mut shown = |read: &[ChatItem]| {
             arrivals.read(0, read);
-            arrivals.queue(&outbox.view("t1"), &fake.snapshot().panes[0]).0["items"].clone()
+            queue_json(&arrivals, &outbox.view("t1"), &fake.snapshot().panes[0]).0["items"].clone()
         };
         let waits = shown(&[]);
         assert_eq!((&waits[0]["text"], &waits[0]["editable"]), (&json!("Review: Sort it."), &json!(false)));
@@ -1811,7 +1690,7 @@ mod tests {
         }
         let view = outbox.view("t1");
         let pane = fake.snapshot().panes[0].clone();
-        let (mut queue, _, cards) = Arrivals::default().queue(&view, &pane);
+        let (mut queue, _, cards) = queue_json(&Arrivals::default(), &view, &pane);
         cards.into_iter().for_each(|(at, review)| shared.show_notes(&pane, &mut queue["items"][at], review));
         let [card, text] = &queue["items"].as_array().unwrap()[..] else { panic!("{queue}") };
         // A phone from before there were cards shows the title.
