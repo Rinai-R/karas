@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -25,6 +26,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
     "archive",
     "updates",
     "relay",
+    "triggers",
 ];
 
 const VALID_LANGUAGES: &[&str] = &["system", "zh", "en"];
@@ -320,6 +322,17 @@ impl Default for ArchiveConfig {
     }
 }
 
+/// What wakes a bot, by `Karas trigger emit <name>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerConfig {
+    pub name: String,
+    /// The name of the bot.
+    pub bot: String,
+    /// What the bot is to do with what comes.
+    pub prompt: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KarasConfig {
@@ -340,6 +353,8 @@ pub struct KarasConfig {
     pub updates: bool,
     /// The DSH relay that phones are paired through.
     pub relay: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<TriggerConfig>,
 }
 
 impl Default for KarasConfig {
@@ -359,6 +374,7 @@ impl Default for KarasConfig {
             archive: ArchiveConfig::default(),
             updates: true,
             relay: "https://dsh.r2049.cn".to_string(),
+            triggers: Vec::new(),
         }
     }
 }
@@ -532,6 +548,10 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
                 tr(lang, "Unknown setting: ", "不支持的配置项：")
             ));
         }
+    }
+
+    if let Some(triggers) = obj.get("triggers").and_then(|triggers| triggers.as_array()) {
+        check_triggers(triggers, lang)?;
     }
 
     let cfg: KarasConfig = serde_json::from_value(value).map_err(|err| {
@@ -716,6 +736,21 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
     }
 
     Ok(cfg)
+}
+
+/// Says which one is wrong, and by what name.
+fn check_triggers(triggers: &[serde_json::Value], lang: Lang) -> Result<(), String> {
+    let mut names = HashSet::new();
+    for (at, value) in triggers.iter().enumerate() {
+        let name = value["name"].as_str().unwrap_or_default();
+        let wrong = match TriggerConfig::deserialize(value) {
+            Err(err) => err.to_string(),
+            Ok(_) if names.insert(name) => continue,
+            Ok(_) => tr(lang, "another one has this name", "和另一个重名").to_string(),
+        };
+        return Err(format!("triggers[{at}] {name:?}{}{wrong}", tr(lang, ": ", "：")));
+    }
+    Ok(())
 }
 
 pub fn load_config() -> (KarasConfig, String, Option<SystemTime>) {

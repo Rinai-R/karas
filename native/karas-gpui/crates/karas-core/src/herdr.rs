@@ -22,6 +22,7 @@ use crate::config::load_config;
 use crate::core_setup::CoreFit;
 use crate::skills::{agent_note, bot_note};
 use crate::i18n::Trouble;
+use crate::triggers::plain_title;
 use crate::{hooks, open_session};
 use crate::workspace::load_workspace;
 
@@ -260,7 +261,7 @@ impl HerdrPane {
             return self.named.clone();
         }
         for candidate in [&self.turn_title, &self.label, &self.title] {
-            let cleaned = strip_title_lead(candidate);
+            let cleaned = plain_title(strip_title_lead(candidate));
             if !cleaned.is_empty() {
                 return cleaned.to_string();
             }

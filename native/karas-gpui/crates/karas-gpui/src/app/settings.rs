@@ -23,6 +23,9 @@ use crate::theme::KarasTheme;
 
 impl KarasApp {
     pub(super) fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        if self.active_modal != ActiveModal::Settings {
+            self.editor_waits = self.active_modal == ActiveModal::BotEditor;
+        }
         self.active_modal = ActiveModal::Settings;
         self.settings_page = page;
         self.settings_page_seq = self.settings_page_seq.wrapping_add(1);
@@ -33,6 +36,14 @@ impl KarasApp {
         let raw = self.cfg_raw.clone();
         self.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
         cx.notify();
+    }
+
+    /// Closes the open dialog. What is changed in the editor of a bot isn't lost to the settings.
+    pub(super) fn close_modal(&mut self) {
+        self.active_modal = match self.active_modal {
+            ActiveModal::Settings if self.editor_waits => ActiveModal::BotEditor,
+            _ => ActiveModal::None,
+        };
     }
 
     pub(super) fn navigate_settings(&mut self, page: SettingsPage, dir: f32, cx: &mut Context<Self>) {
@@ -91,13 +102,13 @@ impl KarasApp {
         ] {
             input.update(cx, |i, _| i.placeholder = text.into());
         }
-        self.triggers.fields.apply_language(lang, cx);
         cx.set_menus(menu_bar(lang));
     }
 
     pub(super) fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.apply_language(cx);
-        self.theme = KarasTheme::resolve(&self.cfg, window.appearance());
+        self.theme =
+            KarasTheme::resolve(&self.cfg, window.appearance()).with_fonts(&self.cfg, cx.text_system());
         window.set_background_appearance(KarasTheme::window_background_appearance(&self.cfg));
         self.sync_traffic_lights(window);
         let th = self.theme;
@@ -127,7 +138,7 @@ impl KarasApp {
         for input in [&self.reviews.comment_input, &self.reviews.opinion_input] {
             input.update(cx, |i, _| i.apply_theme(&th));
         }
-        for input in self.phones.inputs().into_iter().chain(self.triggers.fields.all()) {
+        for input in self.phones.inputs() {
             input.update(cx, |i, _| i.apply_theme(&th));
         }
         if let Some(browser) = &self.browser {
@@ -397,7 +408,7 @@ impl KarasApp {
                         .py(gpui::px(5.0))
                         .rounded(gpui::px(6.0))
                         .bg(crate::theme::with_alpha(th.danger, 0.10))
-                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .font_family(th.fonts.mono)
                         .text_size(gpui::px(11.0))
                         .text_color(th.fg)
                         .child(err.clone()),

@@ -55,13 +55,15 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
     "expand": { "thinking": true, "read": true, "edit": true, "bash": true, "other": true }
   },
   "sidebar": { "width": 266 },
-  "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 },
+  "terminal": { "font": "JetBrains Mono", "fontSize": 14, "lineHeight": 1.25, "fontWeight": 400 }, // the font is also that of code
   "paneGap": 8, // 0, 4, 8, 12
   "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
   "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
   "archive": { "enabled": true, "afterHours": 24 }, // 1 to 8760
   "updates": true,
-  "relay": "https://dsh.r2049.cn" // what phones are paired through
+  "relay": "https://dsh.r2049.cn", // what phones are paired through
+  // a script wakes the bot with: Karas trigger emit Deploys "v2.4.1 failed"
+  "triggers": [{ "name": "Deploys", "bot": "ATRI", "prompt": "See whether something is wrong." }]
 }
 ```
 
@@ -133,17 +135,13 @@ The bot writes there when you correct it, when it sends work back and when a pie
 
 ## Triggers
 
-A trigger wakes a bot at set times. They are in the bot's editor: every day, on weekdays, weekly, or repeatedly, with cron expressions and the finer points under Advanced.
+A trigger has a script wake a bot: from cron or launchd, a Git hook, CI on this Mac or a loop of your own. Say in `settings.jsonc` which bot, and what it is to do:
 
-- They only fire while Karas is open. If it was closed or the Mac was asleep, the latest time is made up for if that is no more than 4 hours ago, or what you choose. Earlier ones are noted as missed.
-- A run starts a new session, listed under the bot, in the trigger's own folder and with its own prompt. It can go to the bot's main session instead, and waits there until that is free. The session you have open stays open.
-- Either way it is the bot itself, with its instructions and its memory. What a trigger says doesn't count as your word for a rule.
-- While the last run isn't over, the next one is left out, or waits if you prefer. A trigger runs 12 times an hour at most unless you change that, and all of them together 30 times.
-- Test shows what the bot would be told and starts nothing. Run now does start it.
-- The bot's row shows when it is woken next, or a red clock if the last run failed. If Karas ended while it was starting a run, that run is marked unsure and isn't started again by itself.
-- With Karas and Karas Dev open on the same `herdr-core`, only one fires its triggers. Karas goes before Karas Dev.
+```jsonc
+"triggers": [{ "name": "Deploys", "bot": "ATRI", "prompt": "See whether something is wrong." }]
+```
 
-They are kept in `triggers.json` beside `settings.jsonc`. [How triggers work](../../docs/triggers.md) has the design.
+Then `Karas trigger emit Deploys "v2.4.1 failed"` starts a session of the bot, whether or not Karas is open, or says why not. Karas has no schedules itself. [Triggers](../../docs/triggers.md) has the rest, with examples for set times, and agents read the same page with `Karas skill triggers`.
 
 ## Topics
 

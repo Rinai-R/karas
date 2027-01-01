@@ -3,7 +3,6 @@
 use gpui::Context;
 use karas_core::herdr::AgentStart;
 use karas_core::i18n::{Trouble, tr};
-use karas_core::triggers::Landed;
 use karas_core::workspace::KarasProfileSession;
 
 use super::telling::About;
@@ -14,14 +13,6 @@ use crate::settings_modal::launchable_agents;
 
 pub(super) const OFFLINE: Trouble = Trouble("herdr is offline", "herdr 未连接");
 const NOT_STARTED: Trouble = Trouble("The session didn't start", "会话没有启动");
-
-/// Who has a bot's session started.
-pub(super) enum Starter {
-    /// The user, who gets back what they wrote if that fails.
-    User(ComposerDraft),
-    /// A run of a trigger. It leaves the session that is open alone.
-    Trigger { run: String, folder: String },
-}
 
 impl KarasApp {
     /// Starts the bot's session with what is in the composer.
@@ -37,17 +28,17 @@ impl KarasApp {
         }
         let message = draft.plain();
         self.starting_bots.insert(bot_id.clone(), message.clone());
-        self.launch_bot_session(bot_id, true, message, Starter::User(draft), cx);
+        self.launch_bot_session(bot_id, true, message, draft, cx);
     }
 
-    /// Starts the bot's main session with `task`, or another one of its. In that a worker is at
-    /// work, or the bot itself if a trigger wakes it.
+    /// Starts the bot's own session with `task`, or a worker's. `back` is what was written for it,
+    /// to be written again if it can't be started.
     pub(super) fn launch_bot_session(
         &mut self,
         bot_id: String,
         home: bool,
         task: String,
-        starter: Starter,
+        back: ComposerDraft,
         cx: &mut Context<Self>,
     ) {
         let instructions = self
@@ -60,11 +51,9 @@ impl KarasApp {
         let base_prompt = instructions.clone();
         let key = bot_key(&bot_id);
         let bot = bot_id.clone();
-        let woken = !home && matches!(starter, Starter::Trigger { .. });
-        let itself = if home || woken { bot_id.clone() } else { String::new() };
+        let main_of = if home { bot_id.clone() } else { String::new() };
         let record = move |app: &mut Self, address: &str, cx: &mut Context<Self>| {
-            let mut session = KarasProfileSession::of_bot(&bot, &base_prompt, home, address);
-            session.woken = woken;
+            let session = KarasProfileSession::of_bot(&bot, &base_prompt, home, address);
             app.change_workspace(cx, |wf| wf.sessions.push(session));
             if !home {
                 app.expanded_bots.insert(bot);
@@ -81,69 +70,49 @@ impl KarasApp {
             app.composer_mem.save_draft(&format!("hc:{address}"), draft);
         };
         let message = task.clone();
-        // The bot itself is in no workspace.
-        let (folder_of, workspace) = match (&starter, home) {
-            (Starter::User(_), false) => (self.workspace_folder(), self.workspace_label()),
-            _ => Default::default(),
-        };
-        let (cwd, show) = match &starter {
-            Starter::User(_) => (folder_of.unwrap_or_else(|| self.start_folder()), true),
-            // The bot's page, open without a session, would start a second one.
-            Starter::Trigger { folder, .. } => {
-                let waits = self.active_pane_id.is_none() && self.active_bot_id.as_ref() == Some(&bot_id);
-                (folder.clone(), home && waits)
-            }
-        };
         let then = move |app: &mut Self, started: anyhow::Result<&str>, cx: &mut Context<Self>| {
-            if home && let Ok(address) = started {
-                app.note_sent(address, &message);
+            if !home {
+                return;
             }
-            if home && started.is_err() {
-                app.starting_bots.remove(&bot_id);
+            if let Ok(address) = started {
+                return app.note_sent(address, &message);
             }
-            let draft = match starter {
-                Starter::User(draft) if home && started.is_err() => draft,
-                Starter::User(_) => return,
-                Starter::Trigger { run, .. } => {
-                    let landed = started.map(|address| Landed { address: address.into(), turn: 0 });
-                    return app.trigger_landed(&run, landed, cx);
-                }
-            };
-            app.put_back_draft(&key, draft, cx);
+            app.starting_bots.remove(&bot_id);
+            app.put_back_draft(&key, back, cx);
         };
         let (model, effort) = if home {
             (self.start_model.clone(), self.start_effort.clone())
         } else {
             Default::default()
         };
+        // The bot itself is in no workspace.
+        let (folder, workspace) =
+            if home { Default::default() } else { (self.workspace_folder(), self.workspace_label()) };
         let start = AgentStart {
-            cwd,
+            cwd: folder.unwrap_or_else(|| self.start_folder()),
             agent: "omp".to_string(),
             model,
             effort,
             instructions,
             task,
-            bot: itself,
+            bot: main_of,
             workspace,
             ..Default::default()
         };
-        self.launch_session(start, show, record, then, cx);
+        self.launch_session(start, record, then, cx);
     }
 
-    /// Starts an agent, and shows its session or why that failed if `show` is set. `record` gets
-    /// the address before that, `then` once it is shown, or why it couldn't be started.
+    /// Starts an agent, and shows its session or why that failed. `record` gets the address before
+    /// that, `then` once it is shown, or why it couldn't be started.
     fn launch_session(
         &mut self,
         start: AgentStart,
-        show: bool,
         record: impl FnOnce(&mut Self, &str, &mut Context<Self>) + 'static,
         then: impl FnOnce(&mut Self, anyhow::Result<&str>, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
         let Some(client) = self.herdr.clone() else {
-            if show {
-                self.show_error(About::Other, tr(self.lang, NOT_STARTED.0, NOT_STARTED.1), &OFFLINE.into(), cx);
-            }
+            self.show_error(About::Other, tr(self.lang, NOT_STARTED.0, NOT_STARTED.1), &OFFLINE.into(), cx);
             then(self, Err(OFFLINE.into()), cx);
             return;
         };
@@ -156,16 +125,12 @@ impl KarasApp {
                     record(app, &address, cx);
                     app.sessions.started(pane);
                     app.sessions_changed(cx);
-                    if show {
-                        app.select_pane(id, cx);
-                        app.feed.begins();
-                    }
+                    app.select_pane(id, cx);
+                    app.feed.begins();
                     then(app, Ok(&address), cx);
                 }
                 Err(err) => {
-                    if show {
-                        app.show_error(About::Other, tr(app.lang, NOT_STARTED.0, NOT_STARTED.1), &err, cx);
-                    }
+                    app.show_error(About::Other, tr(app.lang, NOT_STARTED.0, NOT_STARTED.1), &err, cx);
                     then(app, Err(err), cx);
                 }
             });
@@ -224,7 +189,7 @@ impl KarasApp {
             workspace: self.workspace_label(),
             ..Default::default()
         };
-        self.launch_session(start, true, |_, _, _| {}, |_, _, _| {}, cx);
+        self.launch_session(start, |_, _, _| {}, |_, _, _| {}, cx);
         cx.notify();
     }
 

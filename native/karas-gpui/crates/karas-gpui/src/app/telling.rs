@@ -1,5 +1,6 @@
 //! What the window says of what was just done, and of what went wrong.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use gpui::{Context, Task};
@@ -46,8 +47,9 @@ pub struct Told {
     /// It covers the others for a moment, and they are there again after it.
     passing: Option<(String, Task<()>)>,
     failed: Option<Failure>,
-    /// Nothing failed, but it is too much to read in a moment.
-    lasting: Option<String>,
+    /// Nothing failed, but it is too much to read in a moment. Each is said only once, so none
+    /// takes the place of another.
+    lasting: VecDeque<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -86,7 +88,7 @@ impl KarasApp {
 
     /// Says something that stays until the user closes it, though nothing failed.
     pub(super) fn say_for_long(&mut self, text: String, cx: &mut Context<Self>) {
-        self.told.lasting = Some(text);
+        self.told.lasting.push_back(text);
         cx.notify();
     }
 
@@ -124,7 +126,7 @@ impl KarasApp {
 
     pub(super) fn close_notice(&mut self, cx: &mut Context<Self>) {
         if self.told.failed.take().is_none() {
-            self.told.lasting = None;
+            self.told.lasting.pop_front();
         }
         cx.notify();
     }
@@ -150,7 +152,7 @@ impl KarasApp {
                 false => format!("{} · {}", failed.whose, failed.text),
             };
             (notice(text, true, true), failed.over)
-        } else if let Some(text) = &self.told.lasting {
+        } else if let Some(text) = self.told.lasting.front() {
             (notice(text.clone(), false, true), false)
         } else {
             let waits = if self.topics.is_shown() { self.leaderless() } else { self.slow_notice() };
