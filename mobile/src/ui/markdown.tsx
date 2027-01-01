@@ -248,7 +248,8 @@ function Sideways({ style, contentContainerStyle, onLayout, children }: {
       }}
       onContentSizeChange={(wide) => look({ wide })}
       onScroll={(event) => look({ by: event.nativeEvent.contentOffset.x })}
-      scrollEventThrottle={32}
+      // Android drops those in between, also the one where it comes to rest.
+      scrollEventThrottle={16}
     >
       {children}
     </ScrollView>

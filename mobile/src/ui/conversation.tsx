@@ -86,7 +86,8 @@ export function Conversation<T>({
             // Reading further up isn't moved by what comes in below.
             maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
             onScroll={scrolled}
-            scrollEventThrottle={64}
+            // Android drops those in between, also the one where it comes to rest.
+            scrollEventThrottle={16}
             onEndReached={onOlder}
             onEndReachedThreshold={0.6}
             keyboardDismissMode="interactive"
