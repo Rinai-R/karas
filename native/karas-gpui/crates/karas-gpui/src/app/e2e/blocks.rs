@@ -99,6 +99,23 @@ fn a_block_shows_no_mark_before_its_end_is_written() {
 }
 
 #[test]
+fn thousands_of_blocks_that_never_end_show_as_text() {
+    e2e(
+        |core| {
+            let address = core.add_session("omp", "work");
+            core.reply(&address, &format!("In a title.\n\n{}\n:::", ":::note ".repeat(5000)));
+            core.reply(&address, &format!("A log.\n\n{}Last words.", ":::note\n".repeat(5000)));
+            core.long_ago(&address);
+        },
+        |t| {
+            t.until_text("In a title.");
+            t.until_text("Last words.");
+            assert_eq!(t.all("callout-").len(), 9);
+        },
+    );
+}
+
+#[test]
 fn colons_in_code_stay() {
     e2e(saying(&["Write it so:\n\n```text\n:::note\nwords\n:::\n```\n\n:::note\nOr `:::tip`.\n:::\n"]), |t| {
         t.until_text("Or");

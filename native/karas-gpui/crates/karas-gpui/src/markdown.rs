@@ -719,7 +719,7 @@ fn push_words(buf: &mut InlineBuf, text: &str, inline: &InlineState, th: KarasTh
 
 /// A title is a line of Markdown, whatever it begins with.
 fn title_of(title: &str, th: KarasTheme) -> InlineBuf {
-    let reply = Reply::read(title);
+    let reply = Reply::read_line(title);
     match parse_answer(&reply, th).into_iter().next() {
         Some(Block::Paragraph(buf)) => buf,
         _ => InlineBuf { text: title.to_string(), ..Default::default() },

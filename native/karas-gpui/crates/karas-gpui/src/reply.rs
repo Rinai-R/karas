@@ -91,7 +91,14 @@ impl Callout {
 impl Reply {
     pub fn read(text: &str) -> Self {
         let lines = text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line)).collect();
-        Reader { lines, at: 0 }.read(&mut Vec::new())
+        Reader { lines, at: 0, over: Vec::new() }.read(&mut Vec::new())
+    }
+
+    /// Reads a title, in which nothing begins a block.
+    pub fn read_line(line: &str) -> Self {
+        let mut out = Self::default();
+        out.text = out.inline_math(line);
+        out
     }
 
     fn line(&mut self, line: &str) {
@@ -200,9 +207,16 @@ fn opening(body: &str) -> Option<(usize, &str, &str)> {
 /// The marks display formulas are between. One that is written in a line with words is inline.
 const MATH: [(&str, &str); 2] = [("$$", "$$"), ("\\[", "\\]")];
 
+/// How many blocks may be in each other. Each more takes some of the stack wherever it is read or
+/// drawn, and a log may have thousands that never end. What begins within so many, and its end, stay
+/// as they were written.
+const DEEPEST: usize = 8;
+
 struct Reader<'a> {
     lines: Vec<&'a str>,
     at: usize,
+    /// The colons of those that are open within the deepest block.
+    over: Vec<usize>,
 }
 
 impl<'a> Reader<'a> {
@@ -275,7 +289,11 @@ impl<'a> Reader<'a> {
                 continue;
             }
             if let Some(colons) = closing_colons(body).filter(|_| !begins_item) {
-                match ends(open, colons) {
+                match self.ends(open, colons) {
+                    Some(n) if n >= open.len() => {
+                        self.over.truncate(n - open.len());
+                        out.line(line);
+                    }
                     Some(n) if n + 1 == open.len() => return out,
                     Some(_) => {
                         // It ends one around this one, which was never closed itself.
@@ -288,20 +306,27 @@ impl<'a> Reader<'a> {
             }
             if let Some((colons, name, title)) = opening(body) {
                 let closed = title.strip_suffix(":::").map(|title| title.trim_end_matches(':').trim_end());
-                let inner = match closed {
-                    Some(_) => Reply::default(),
-                    None => {
-                        let margin = prefix.rfind('>').map_or(prefix.len(), |at| (prefix.len() - at).saturating_sub(2));
-                        open.push(Open { colons, quotes, margin });
-                        let inner = self.read(open);
-                        open.pop();
-                        inner
-                    }
-                };
-                let title = closed.unwrap_or(title).to_string();
-                let what = What::Block { callout: Callout::named(name), title, inner };
-                self.put(&mut out, from, prefix, item, what);
-                continue;
+                if open.len() < DEEPEST {
+                    let inner = match closed {
+                        Some(_) => Reply::default(),
+                        None => {
+                            let margin =
+                                prefix.rfind('>').map_or(prefix.len(), |at| (prefix.len() - at).saturating_sub(2));
+                            open.push(Open { colons, quotes, margin });
+                            let inner = self.read(open);
+                            open.pop();
+                            self.over.clear();
+                            inner
+                        }
+                    };
+                    let title = closed.unwrap_or(title).to_string();
+                    let what = What::Block { callout: Callout::named(name), title, inner };
+                    self.put(&mut out, from, prefix, item, what);
+                    continue;
+                }
+                if closed.is_none() {
+                    self.over.push(colons);
+                }
             }
             if self.at == self.lines.len() && is_begun(body, quotes) {
                 continue;
@@ -310,6 +335,15 @@ impl<'a> Reader<'a> {
             out.line(&line);
         }
         out
+    }
+
+    /// Which of the open blocks so many colons end. Those in `over` follow the ones in `open`.
+    fn ends(&self, open: &[Open], colons: usize) -> Option<usize> {
+        let last = |is: &dyn Fn(usize) -> bool| {
+            let over = self.over.iter().rposition(|n| is(*n)).map(|at| open.len() + at);
+            over.or_else(|| open.iter().rposition(|block| is(block.colons)))
+        };
+        last(&|n| n == colons).or_else(|| last(&|n| n < colons))
     }
 
     /// Leaves the mark of a piece that began in the line `from` after `prefix`.
@@ -356,7 +390,7 @@ impl<'a> Reader<'a> {
         let mut closed = false;
         while let Some(line) = self.next(open) {
             let text = line.trim_start_matches([' ', '\t', '>']).trim_end();
-            if closing_colons(text).is_some_and(|colons| ends(open, colons).is_some()) {
+            if closing_colons(text).is_some_and(|colons| self.ends(open, colons).is_some()) {
                 self.at -= 1;
                 break;
             }
@@ -384,12 +418,6 @@ impl<'a> Reader<'a> {
         // It is still written.
         !first.starts_with(char::is_whitespace) || end != "$$"
     }
-}
-
-/// Which of the open blocks so many colons end.
-fn ends(open: &[Open], colons: usize) -> Option<usize> {
-    let exactly = open.iter().rposition(|block| block.colons == colons);
-    exactly.or_else(|| open.iter().rposition(|block| block.colons < colons))
 }
 
 /// Whether the last line of an answer is a mark of which the rest isn't written yet.
