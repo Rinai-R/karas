@@ -524,7 +524,7 @@ fn apply_scripts(s: &str) -> String {
 
 /// Lays out LaTeX as KaTeX would and returns it as SVG outlines, `None` if it doesn't
 /// parse (a formula still streaming in, or a mistake in it).
-fn math_svg(latex: &str, font_px: f32, color: Hsla) -> Option<String> {
+pub fn math_svg(latex: &str, font_px: f32, color: Hsla) -> Option<String> {
     let rgb = color.to_rgb();
     let options = LayoutOptions::default()
         .with_style(MathStyle::Display)

@@ -388,10 +388,12 @@ const FEW = 4
 
 /** What a bot or another session told this one: a line among the steps, which unfolds below. A tap
  * on who it is from goes there. */
-function SessionMessage({ sender, item, album, source }: {
+function SessionMessage({ sender, item, album, place, source }: {
   sender: Sender
   item: Extract<Item, { kind: 'user' }>
   album?: Album
+  /** The same, also without pictures. */
+  place: Album
   source: Source
 }) {
   const s = useStyles(make)
@@ -483,7 +485,7 @@ function SessionMessage({ sender, item, album, source }: {
             </Text>
           )}
           {!plain && (
-            <AlbumContext value={album}>
+            <AlbumContext value={place}>
               <LetterText nodes={cut ? firstLines(nodes, FEW, theme.text) : nodes} />
             </AlbumContext>
           )}
@@ -570,6 +572,7 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
   const pictures = block.kind === 'item' ? block.item.pictures : undefined
   const { computer, session } = source
   const album = useMemo(() => pictures && { computer, session, pictures }, [computer, session, pictures])
+  const place = useMemo(() => ({ computer, session, pictures: pictures ?? [] }), [computer, session, pictures])
   if (block.kind === 'steps') {
     return <Steps source={source} items={block.items} />
   }
@@ -595,7 +598,7 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
         case 'topic':
           return <TopicCall call={by.call} computer={source.computer} />
         case 'session':
-          return <SessionMessage sender={by.sender} item={item} album={album} source={source} />
+          return <SessionMessage sender={by.sender} item={item} album={album} place={place} source={source} />
         case 'user':
           return item.notes ? (
             <NotesCard notes={item.notes} album={album} />
@@ -607,7 +610,7 @@ export const BlockView = memo(function BlockView({ block, source }: { block: Blo
     case 'assistant':
       return (
         <View style={s.answer}>
-          <AlbumContext value={album}>
+          <AlbumContext value={place}>
             <Written
               id={`${source.session}/${item.id}`}
               text={item.text}

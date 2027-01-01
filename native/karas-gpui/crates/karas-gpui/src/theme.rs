@@ -114,6 +114,12 @@ impl KarasTheme {
         }
     }
 
+    /// For what is drawn for a phone, in the colours it has there.
+    pub fn of_phone(dark: bool, ink: &str, ground: &str) -> Self {
+        let preset = if dark { Self::herdr() } else { Self::paper() };
+        Self { fg: hex_to_hsla(ink), code_bg: hex_to_hsla(ground), ..preset }
+    }
+
     /// `color` as dark, or in a light theme as light, as the text on it needs it to be.
     pub fn readable_ground(&self, mut color: Hsla) -> Hsla {
         color.l = if self.dark { color.l.min(0.2) } else { color.l.max(0.9) };

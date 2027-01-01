@@ -36,6 +36,7 @@ mod selection_bar;
 mod settings_modal;
 mod side_chat;
 mod sidebar;
+mod sketches;
 mod step_text;
 mod steps;
 mod terminal_links;

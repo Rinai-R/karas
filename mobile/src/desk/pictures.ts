@@ -1,9 +1,11 @@
-import { keepPicture, keptPicture } from '../disk'
+import { headOf, keepPicture, keptPicture } from '../disk'
 import { Lost, type Computer } from './computer'
 import type { Picture } from './types'
 
 /** What there is of a picture: where it is kept, or why it isn't there. */
-export type Got = { uri?: string; trouble?: unknown }
+export type Got = { uri?: string; trouble?: unknown; size?: Size }
+
+export type Size = { width: number; height: number }
 
 /** How many are fetched at once, so that what else is asked for gets its turn. */
 const AT_ONCE = 3
@@ -49,11 +51,21 @@ function next(): void {
   }
 }
 
+/** How many pixels a PNG has, which says so right at its beginning. */
+export function sizeOfPng(bytes: Uint8Array): Size | undefined {
+  if (bytes.length < 24 || String.fromCharCode(...bytes.slice(1, 4)) !== 'PNG') {
+    return undefined
+  }
+  const head = new DataView(bytes.buffer, bytes.byteOffset)
+  return { width: head.getUint32(16), height: head.getUint32(20) }
+}
+
 async function fetch(computer: Computer, session: string, picture: Picture, full: boolean): Promise<Uint8Array> {
   const pieces: Uint8Array[] = []
+  const { sketch } = picture
   const { bytes } = await computer.ask<{ bytes: number }>(
-    'picture',
-    { session, id: picture.id, full },
+    sketch ? 'draw' : 'picture',
+    sketch ? { ...sketch, scale: sketch.scale * (full ? 2 : 1) } : { session, id: picture.id, full },
     undefined,
     [],
     (piece) => pieces.push(piece)
@@ -85,7 +97,10 @@ export function wantPicture(computer: Computer, session: string, picture: Pictur
   }
   const kept = keptPicture(computer.id, name)
   if (kept) {
-    return put(at, { uri: kept })
+    return put(at, { uri: kept, size: picture.sketch && sizeOfPng(headOf(kept, 24)) })
+  }
+  if (picture.sketch && !computer.draws) {
+    return
   }
   asked.add(at)
   if (had) {
@@ -93,7 +108,8 @@ export function wantPicture(computer: Computer, session: string, picture: Pictur
   }
   const run = async (): Promise<void> => {
     try {
-      put(at, { uri: keepPicture(computer.id, name, await fetch(computer, session, picture, full)) })
+      const bytes = await fetch(computer, session, picture, full)
+      put(at, { uri: keepPicture(computer.id, name, bytes), size: picture.sketch && sizeOfPng(bytes) })
     } catch (trouble) {
       put(at, { trouble })
     }

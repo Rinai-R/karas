@@ -2,8 +2,8 @@
 //!
 //! A request is `{"method", "params"}`, and an answer `{"ok"}` or `{"error"}`, with `zh` beside it
 //! if that is known in Chinese. `home`, `chat` and `topic` go on: they answer again whenever
-//! something they show has changed, until the phone ends them. After the answer to `picture` its
-//! bytes follow, and after the one to `page` what its connections say, see `pages.rs`.
+//! something they show has changed, until the phone ends them. After the answer to `picture`
+//! or `draw` its bytes follow, and after the one to `page` what its connections say, see `pages.rs`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -24,6 +24,7 @@ use super::pages::{Files, Target, serve};
 use super::phones::{Phones, Service};
 use super::pictures::{Pictures, Place};
 use super::ports::of_session;
+use super::sketches::{Draw, Sketch};
 use super::streams::Message;
 use crate::config::karas_config_dir;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
@@ -113,6 +114,9 @@ struct Shared {
     pictures: Pictures,
     /// A large picture takes much memory while it is made smaller, so only few are at once.
     drawing: Semaphore,
+    draw: Draw,
+    /// Apart from pictures, which needn't wait for a diagram.
+    sketching: Semaphore,
 }
 
 const DRAWN_AT_ONCE: usize = 2;
@@ -124,7 +128,7 @@ pub struct Desk {
 }
 
 impl Desk {
-    pub fn open(transcripts: Arc<TranscriptStore>, outbox: Outbox) -> Result<Self> {
+    pub fn open(transcripts: Arc<TranscriptStore>, outbox: Outbox, draw: Draw) -> Result<Self> {
         let workspace = load_workspace().map(|(file, _)| file).unwrap_or_default();
         let (now, _) = state::channel(Now { workspace, ..Now::default() });
         let shared = Arc::new(Shared {
@@ -135,6 +139,8 @@ impl Desk {
             looks: AtomicBool::new(false),
             pictures: Pictures::default(),
             drawing: Semaphore::new(DRAWN_AT_ONCE),
+            draw,
+            sketching: Semaphore::new(DRAWN_AT_ONCE),
         });
 
         let told = Arc::downgrade(&shared);
@@ -318,6 +324,7 @@ impl Service for Desk {
                 "send" => shared.send(&mut request, &params).await,
                 "put" => shared.put(&mut request, &params).await,
                 "picture" => shared.picture(&request, &params).await,
+                "draw" => shared.sketch(&request, &params).await,
                 "page" => shared.page(&mut request, &params).await,
                 "hello" => {
                     let name = params["name"].as_str().unwrap_or_default().to_string();
@@ -326,7 +333,7 @@ impl Service for Desk {
                     if let Ok(Err(err)) = named.await {
                         log::warn!("the phone's name isn't kept: {err:#}");
                     }
-                    request.say(&json!({ "ok": { "version": crate::version(), "direct": addresses, "queue": true } }));
+                    request.say(&json!({ "ok": { "version": crate::version(), "direct": addresses, "queue": true, "draws": true } }));
                     Ok(())
                 }
                 _ => {
@@ -626,6 +633,20 @@ impl Shared {
         let drawn = drawn.await??;
         request.say(&json!({ "ok": { "type": drawn.kind, "bytes": drawn.bytes.len() } }));
         request.say_bytes(&drawn.bytes);
+        Ok(())
+    }
+
+    /// A formula or a diagram, as a PNG: how long it is, and then its bytes.
+    async fn sketch(self: &Arc<Self>, request: &Request, params: &Value) -> Result<()> {
+        let sketch = Sketch::read(params)?;
+        let _turn = self.sketching.acquire().await?;
+        if !request.is_wanted() {
+            return Ok(());
+        }
+        let draw = self.draw.clone();
+        let png = blocking(move || sketch.draw(&draw)).await??;
+        request.say(&json!({ "ok": { "type": "image/png", "bytes": png.len() } }));
+        request.say_bytes(&png);
         Ok(())
     }
 
@@ -1477,8 +1498,12 @@ mod tests {
         assert_eq!(update(4, &["e"]), told(4, 5, &[]));
     }
 
-    fn desk(client: HerdrClient, sessions: HerdrSnapshot, outbox: Outbox) -> Arc<Shared> {
-        let (now, _) = state::channel(Now { client: Some(client), sessions, ..Now::default() });
+    fn desk_without_core(fake: &Fake) -> Arc<Shared> {
+        desk(None, HerdrSnapshot::default(), fake.open())
+    }
+
+    fn desk(client: impl Into<Option<HerdrClient>>, sessions: HerdrSnapshot, outbox: Outbox) -> Arc<Shared> {
+        let (now, _) = state::channel(Now { client: client.into(), sessions, ..Now::default() });
         Arc::new(Shared {
             now,
             transcripts: Arc::default(),
@@ -1487,6 +1512,8 @@ mod tests {
             looks: AtomicBool::new(false),
             pictures: Pictures::default(),
             drawing: Semaphore::new(DRAWN_AT_ONCE),
+            draw: Arc::new(|_| None),
+            sketching: Semaphore::new(1),
         })
     }
 
@@ -1808,6 +1835,8 @@ mod tests {
                 looks: AtomicBool::new(false),
                 pictures: Pictures::default(),
                 drawing: Semaphore::new(1),
+                draw: Arc::new(|_| None),
+                sketching: Semaphore::new(1),
             })
         };
         let fakes = [Fake::new(), Fake::new()];
@@ -1837,6 +1866,36 @@ mod tests {
                     assert!(phone.heard().is_empty());
                 }
             }
+        });
+    }
+
+    #[test]
+    fn a_phone_has_formulas_and_diagrams_drawn() {
+        let fake = Fake::new();
+        let mut shared = desk_without_core(&fake);
+        Arc::get_mut(&mut shared).unwrap().draw =
+            Arc::new(|sketch| (sketch.source != "wrong").then(|| format!("{:?} {}", sketch.kind, sketch.scale).into_bytes()));
+        let ask = |kind: &str, source: &str, ink: &str| {
+            json!({ "kind": kind, "source": source, "dark": true, "ink": ink, "ground": "#000000", "size": 18, "scale": 99 })
+        };
+        let run = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        run.block_on(async {
+            let (request, mut phone) = Request::alone();
+            shared.sketch(&request, &ask("mermaid", "a", "#FFffff")).await.unwrap();
+            let heard = phone.heard();
+            let [Message::Text(about), Message::Binary(bytes)] = &heard[..] else { panic!("{heard:?}") };
+            assert_eq!(serde_json::from_str::<Value>(about).unwrap()["ok"]["bytes"], bytes.len());
+            assert_eq!(bytes, b"Mermaid 8");
+            let long = "x".repeat(20_001);
+            for (kind, source, ink) in [
+                ("math", "wrong", "#ffffff"),
+                ("math", long.as_str(), "#ffffff"),
+                ("html", "a", "#ffffff"),
+                ("svg", "a", "red\"/>"),
+            ] {
+                assert!(shared.sketch(&request, &ask(kind, source, ink)).await.is_err(), "{kind} {ink}");
+            }
+            assert!(phone.heard().is_empty());
         });
     }
 
