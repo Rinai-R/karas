@@ -162,5 +162,27 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 
 ## Layout
 
-- `crates/karas-core`: `herdr-core` client, transcripts, settings, bots and workspaces
-- `crates/karas-gpui`: the app's windows and views
+`crates/karas-core` has what needs no window:
+
+- `herdr`: the client of `herdr-core`, installing it, and computers reached over SSH
+- `sessions`: sessions, messages on their way to them, their questions, and the archive
+- `transcript`: what was said, read from the files of each agent
+- `review`: comments on changes of the code, and their drafts
+- `agents`: models, hooks, skills, and the forms agents can show
+- `bots`: bots, workspaces, memory, topics and triggers
+- `cli`: the `workspace`, `topic` and `memory` commands
+- `remote`: paired phones
+- `system`: settings, updates, the log, locks and languages
+
+`crates/karas-gpui` has the app's windows and views:
+
+- `app`: the state of the window and what is done in it, with the end-to-end tests in `app/e2e`
+- `sidebar`: the sidebar, and the page of a topic
+- `chat`: a conversation, the steps in it and the composer
+- `content`: Markdown, formulas, diagrams, code and forms, and selecting text
+- `picture`: pictures and the notes on them
+- `inspector`: the panel at the right, with changes, files and the browser
+- `terminal`: the terminal of a session
+- `settings`: the settings, with the editor of bots and the phones
+- `ui`: inputs, buttons, dialogs, motion, icons and the theme, for all views
+- `platform`: what goes through macOS, as menus, opening files and dictation
