@@ -97,7 +97,8 @@ impl KarasApp {
 
     pub(super) fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.apply_language(cx);
-        self.theme = KarasTheme::resolve(&self.cfg, window.appearance());
+        self.theme =
+            KarasTheme::resolve(&self.cfg, window.appearance()).with_fonts(&self.cfg, cx.text_system());
         window.set_background_appearance(KarasTheme::window_background_appearance(&self.cfg));
         self.sync_traffic_lights(window);
         let th = self.theme;
@@ -397,7 +398,7 @@ impl KarasApp {
                         .py(gpui::px(5.0))
                         .rounded(gpui::px(6.0))
                         .bg(crate::theme::with_alpha(th.danger, 0.10))
-                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .font_family(th.fonts.mono)
                         .text_size(gpui::px(11.0))
                         .text_color(th.fg)
                         .child(err.clone()),

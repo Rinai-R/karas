@@ -21,7 +21,7 @@ use parking_lot::Mutex;
 use serde_json::Value;
 
 use crate::chat_selection::{
-    NUMBER_GAP, Part, SelectableText, digit_width, selectable_parts, selectable_plain_text,
+    NUMBER_GAP, Part, SelectableText, selectable_parts, selectable_plain_text,
 };
 use crate::chat_view::{OpenState, picture_thumb, resolve_open};
 use crate::coloring::{aside, colors_of, look_again};
@@ -33,7 +33,6 @@ use crate::image_cache::{
     THUMB_ASPECTS, THUMB_HEIGHT, Thumb, ask_for_thumb, load_any_image_ref, thumb,
 };
 use crate::mark::Key;
-use crate::markdown::MONO_FONT;
 use crate::motion::{HDS_SPRING, Reveal, rise_in, rotating_chevron, spinning_svg};
 use crate::rich_media::LightboxItem;
 use crate::step_text::{
@@ -1157,7 +1156,7 @@ impl Steps<'_> {
             .flex_shrink_0()
             .whitespace_nowrap()
             .text_size(px(self.size - 1.0))
-            .font_family(MONO_FONT)
+            .font_family(self.theme.fonts.mono)
             .text_color(self.theme.muted_fg)
             .child(text)
     }
@@ -1209,7 +1208,7 @@ impl Steps<'_> {
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
-                        .when(line.code, |d| d.font_family(MONO_FONT))
+                        .when(line.code, |d| d.font_family(th.fonts.mono))
                         .text_color(if line.strong { th.fg } else { th.fg_secondary })
                         .group_hover(group.clone(), lit)
                         .child(line.object),
@@ -1366,7 +1365,7 @@ impl Steps<'_> {
     /// Lines with their numbers in a column, as wide as that of changes unless they need more.
     fn lines(&self, id: &str, read: &Shown) -> AnyElement {
         let number_size = self.size - 1.0;
-        let column = (read.digits as f32 * digit_width(number_size) + NUMBER_GAP + 4.0).max(42.0);
+        let column = (read.digits as f32 * self.theme.fonts.digit_width(number_size) + NUMBER_GAP + 4.0).max(42.0);
         let mut parts = Vec::with_capacity(read.blocks.len());
         let blocks = read.blocks.iter().map(|block| {
             let text = StyledText::new(block.text.clone()).with_highlights(block.marks.iter().cloned());
@@ -1396,7 +1395,7 @@ impl Steps<'_> {
             .min_w_0()
             .text_size(px(self.size))
             .line_height(px(self.size + 7.0))
-            .font_family(MONO_FONT)
+            .font_family(self.theme.fonts.mono)
             .text_color(color)
     }
 
