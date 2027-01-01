@@ -67,7 +67,7 @@ impl KarasApp {
         };
         // Nothing is being written in these, and they would hide what was opened.
         if known && matches!(self.active_modal, ActiveModal::Settings | ActiveModal::CommandPalette) {
-            self.active_modal = ActiveModal::None;
+            self.close_modal();
         }
         cx.notify();
     }

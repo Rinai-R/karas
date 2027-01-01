@@ -14,7 +14,7 @@ use karas_core::review_drafts::{
     Base, NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
 };
 
-use super::launch::{OFFLINE, Starter};
+use super::launch::OFFLINE;
 use super::reviews::short_id;
 use super::telling::About;
 use super::topics::bot_key;
@@ -478,7 +478,7 @@ impl KarasApp {
                 let message = std::iter::once(out.sent.review.message()).chain(files);
                 let message = message.collect::<Vec<_>>().join("\n");
                 app.keep_review(out);
-                app.launch_bot_session(bot_id, true, message, Starter::User(draft), cx);
+                app.launch_bot_session(bot_id, true, message, draft, cx);
             });
         })
         .detach();

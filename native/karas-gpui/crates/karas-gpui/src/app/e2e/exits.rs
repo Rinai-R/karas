@@ -8,7 +8,7 @@ use super::diff::{a_change, code, comment, finish, open_panel, turn};
 use super::sessions::{two_sessions, working_bot};
 use super::terminal::{print, show_terminal, with_screen};
 use super::topics::{one_session, start_topic};
-use super::triggers::{Clock, add_bot, add_trigger, close_editor, edit_bot};
+use super::triggers::{add_bot, edit_bot};
 use super::*;
 use crate::app::ActiveModal;
 
@@ -585,121 +585,18 @@ fn a_dialog_that_makes_room_for_another_fades_out_below_it() {
     });
 }
 
-/// The form of the saved trigger, over the settings of its bot.
-fn open_form(t: &mut E2e, trigger: &str) {
-    t.click(&format!("trigger-{trigger}"));
-    t.bounds("trigger-card");
-    t.move_to(point(px(700.0), px(20.0)), None);
-    t.run(500);
-}
-
-#[test]
-fn the_form_of_a_trigger_fades_out_over_the_settings_of_its_bot() {
-    e2e(two_sessions, |t| {
-        Clock::start(t);
-        let bot = add_bot(t, "Ann", "Answer in rhymes.");
-        let id = add_trigger(t, &bot, |t| t.type_text("Morning"));
-        open_form(t, &id);
-        let area = t.bounds("trigger-card");
-        let open = t.picture_of(area);
-        tap(t, "escape");
-        let first = t.picture_of(area);
-        assert!(difference(&open, &first) < 900, "it isn't as it was at first");
-        let mut frames = Vec::new();
-        for _ in 0..5 {
-            step(t, 20);
-            assert!(!t.all("trigger-card").is_empty(), "it is gone at once");
-            frames.push(t.picture_of(area));
-        }
-        t.run(600);
-        assert!(t.all("trigger-card").is_empty() && t.sees("bot-modal-card"));
-        // The settings come up while it goes, so what is between isn't on a line from one to the
-        // other.
-        let end = t.picture_of(area);
-        let differs = |a, b| difference(a, b) > 300;
-        let between = frames.iter().filter(|frame| differs(&open, frame) && differs(&end, frame));
-        assert!(between.count() >= 3, "it jumps");
-
-        for by in ["trigger-close", "trigger-cancel", "trigger-save"] {
-            open_form(t, &id);
-            poke_on(t, by);
-            step(t, 20);
-            assert!(!t.all("trigger-card").is_empty(), "{by}: it is gone at once");
-            assert!(!t.sees("trigger-card") && t.sees("bot-modal-card"), "{by} doesn't lead back");
-            t.run(600);
-            assert!(t.all("trigger-card").is_empty(), "{by}: it is still drawn");
-        }
-    });
-}
-
-#[test]
-fn the_settings_of_a_bot_take_clicks_while_the_form_of_a_trigger_goes() {
-    e2e(two_sessions, |t| {
-        Clock::start(t);
-        let bot = add_bot(t, "Ann", "Answer in rhymes.");
-        let id = add_trigger(t, &bot, |t| t.type_text("Morning"));
-        // What is clicked meanwhile is what lies below: here the switch of the trigger.
-        let switch = format!("trigger-on-{id}");
-        let at = t.bounds(&switch).center();
-        let is_on = |t: &mut E2e| t.app(|app, _| app.triggers.list[0].setup.on);
-        assert!(is_on(t));
-        open_form(t, &id);
-        assert!(t.bounds("trigger-card").contains(&at), "the form doesn't cover the switch");
-        tap(t, "escape");
-        step(t, 20);
-        assert!(!t.all("trigger-card").is_empty(), "it is gone at once");
-        poke(t, at);
-        t.until("the switch to be turned", |t| !is_on(t));
-        t.run(600);
-        assert!(t.all("trigger-card").is_empty() && t.sees("bot-modal-card"));
-
-        // Opened and closed in quick succession, one of the two is left.
-        for n in 0..7 {
-            if t.app(|app, _| app.active_modal == ActiveModal::Trigger) {
-                tap(t, "escape");
-            } else {
-                let id = id.clone();
-                t.app(|app, cx| app.act_on_trigger(crate::trigger_form::TriggerAct::Open(id), cx));
-            }
-            step(t, 9 * (n % 4));
-        }
-        t.run(700);
-        assert!(t.sees("trigger-card") && t.all("bot-modal-card").is_empty());
-        t.keys("escape");
-        t.run(700);
-        assert!(t.sees("bot-modal-card") && t.all("trigger-card").is_empty());
-    });
-}
-
 #[test]
 fn what_is_deleted_goes_with_its_dialog_as_it_was() {
     e2e(two_sessions, |t| {
-        Clock::start(t);
         let bot = add_bot(t, "Ann", "Answer in rhymes.");
-        let id = add_trigger(t, &bot, |t| t.type_text("Morning"));
-        close_editor(t);
-        add_trigger(t, &bot, |t| t.type_text("Evening"));
-        open_form(t, &id);
-        t.click("trigger-run");
-        t.bounds("trigger-run-0");
-        t.run(500);
-        poke_on(t, "trigger-delete");
-        for _ in 0..3 {
-            assert!(t.all("trigger-run-0").len() == 1, "its history is gone before it");
-            step(t, 20);
-        }
-        assert_eq!(t.app(|app, _| app.triggers.list.len()), 1);
-        assert!(!t.all("trigger-card").is_empty() && t.all(&format!("trigger-{id}")).is_empty());
-        t.run(600);
-        assert!(t.all("trigger-card").is_empty());
-
-        close_editor(t);
+        let trigger = r#"{ "triggers": [{ "name": "Rain", "bot": "Ann", "prompt": "Sing." }] }"#;
+        std::fs::write(t.home.join("config/settings.jsonc"), trigger).unwrap();
+        t.until("the trigger", |t| t.app(|app, _| !app.cfg.triggers.is_empty()));
         edit_bot(t, &bot);
-        let left = t.app(|app, _| format!("trigger-on-{}", app.triggers.list[0].id));
-        t.bounds(&left);
+        t.bounds("trigger-Rain");
         poke_on(t, "bot-del-btn");
-        assert!(t.app(|app, _| app.triggers.list.is_empty()), "it wasn't deleted");
-        assert!(!t.all(&left).is_empty(), "its triggers are gone before it");
+        assert!(t.app(|app, _| app.workspace.bots.is_empty()), "it wasn't deleted");
+        assert!(!t.all("trigger-Rain").is_empty(), "its triggers are gone before it");
         t.run(600);
         assert!(t.all("bot-modal-card").is_empty());
     });

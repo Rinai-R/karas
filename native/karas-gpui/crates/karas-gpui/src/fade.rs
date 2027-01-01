@@ -37,6 +37,21 @@ pub fn faded(
         return Vec::new();
     }
     let end = fade.end.min(bounds.bottom());
+    // GPUI draws no letter in a strip that is further below the top of its line than its font is
+    // high, though letters of another font may reach there. So the last strip of a line ends with it.
+    let line = f32::from(layout.line_height());
+    let mut reach = line;
+    for laid_out in layout.line_layouts() {
+        for run in laid_out.runs() {
+            let font = window.text_system().bounding_box(run.font_id, laid_out.font_size());
+            reach = reach.min(font.size.height.into());
+        }
+    }
+    let begin = |at: Pixels, window: &Window| {
+        let into = f32::from(at - bounds.top()).rem_euclid(line);
+        // Between two pixels, both strips would draw what is there.
+        window.pixel_snap(if into + 1.0 > reach { at + px(line - into) } else { at })
+    };
     let mut strips = Vec::new();
     let mut add = |from: Pixels, to: Pixels, opacity: f32, window: &mut Window| {
         let layout = layout.clone();
@@ -60,15 +75,14 @@ pub fn faded(
         strip.prepaint_as_root(at, room.map(AvailableSpace::Definite), window, cx);
         strips.push(strip);
     };
-    // Between two pixels, both strips would draw what is there.
-    let first = window.pixel_snap(fade.start);
+    let first = begin(fade.start, window);
     let mut from = bounds.top() - OVERHANG;
     if from < first {
         add(from, first, 1.0, window);
         from = first;
     }
     while from < end {
-        let to = (from + STRIP).min(end);
+        let to = begin(from + STRIP, window).min(end);
         add(from, to, ((fade.end - (from + to) / 2.0) / (fade.end - fade.start)).min(1.0), window);
         from = to;
     }

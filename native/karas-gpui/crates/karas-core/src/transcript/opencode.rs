@@ -251,7 +251,7 @@ fn add_question(id: String, at: i64, parts: &[(String, Value)], shown: &mut Tran
     }
     let kind = if compacted {
         ChatItemKind::Notice { text: "Context compacted".to_string() }
-    } else if let Some(said) = user_message(&texts.join("\n"), images) {
+    } else if let Some(said) = user_message(&texts.join("\n"), images, &shown.items) {
         said
     } else {
         return;

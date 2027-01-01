@@ -25,7 +25,7 @@ use karas_core::prompt::PendingPrompt;
 use karas_core::review::Review;
 use karas_core::review_drafts::{Base, NotedPicture};
 use karas_core::sender::Sender;
-use karas_core::transcript::{ChatItem, ChatItemKind, TranscriptSnapshot};
+use karas_core::transcript::{ChatItem, ChatItemKind, SentBy, TranscriptSnapshot};
 use karas_core::workspace::{KarasBot, KarasWorkspaceFile};
 use crate::app::core_host::CoreNotice;
 use crate::app::exits::Exits;
@@ -57,6 +57,7 @@ use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group
 use crate::selection_bar::{SelectionAction, render_selection_bar};
 use crate::sidebar::{pane_is_working, render_agent_mark, render_bot_avatar};
 use crate::steps::Steps;
+use crate::trigger_card::{TriggerCard, trigger_group};
 
 fn format_elapsed_mmss(secs: u64) -> String {
     let m = secs / 60;
@@ -591,6 +592,10 @@ enum FindMatchState {
 fn block_matches_query(block: &FeedBlock<'_>, needle_lower: &str) -> bool {
     match block {
         FeedBlock::Single(item) => match &item.kind {
+            ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => {
+                let said = [&event.trigger, &event.prompt, &event.text];
+                said.iter().any(|said| said.to_lowercase().contains(needle_lower))
+            }
             ChatItemKind::User { text, .. }
             | ChatItemKind::Assistant { text }
             | ChatItemKind::Notice { text }
@@ -1082,7 +1087,10 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
             let after_letter = is_letter;
             is_letter = matches!(
                 &block,
-                FeedBlock::Single(ChatItem { kind: ChatItemKind::User { sender: Some(_), .. }, .. })
+                FeedBlock::Single(ChatItem {
+                    kind: ChatItemKind::User { sender: Some(SentBy::Session { .. }), .. },
+                    ..
+                })
             );
             let find_state = if active_block_idx == Some(block_idx) {
                 FindMatchState::Active
@@ -1129,9 +1137,41 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     );
                 }
                 FeedBlock::Single(item) => match &item.kind {
-                    ChatItemKind::User { text, images, sender: Some(by), .. } => {
-                        let sender = Sender::find(&by.terminal, pane.machine(), p.sessions, p.workspace);
-                        let is_task = by.is_task;
+                    ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => {
+                        let is_found = find_state != FindMatchState::None;
+                        let actions = render_msg_actions(
+                            &item.id,
+                            // The card tells it.
+                            "",
+                            &event.text,
+                            trigger_group(&item.id),
+                            p.copied(&item.id),
+                            th,
+                            lang,
+                            p.cb.on_quote_message.clone(),
+                            None,
+                            None,
+                        );
+                        let card = TriggerCard {
+                            id: &item.id,
+                            event,
+                            came: full_msg_time(&event.at, tr(lang, "Today %H:%M", "今天 %H:%M"), lang),
+                            size: chat_font,
+                            found: found_fill(find_state, th),
+                            is_found_inside: is_found && event.text.to_lowercase().contains(&find_needle),
+                            open_state: p.open_state,
+                            on_set_open: p.cb.on_set_open.clone(),
+                            actions: actions.into_any_element(),
+                            th,
+                            lang,
+                        };
+                        feed_els.push(card.render());
+                    }
+                    ChatItemKind::User {
+                        text, images, sender: Some(SentBy::Session { terminal, is_task }), ..
+                    } => {
+                        let sender = Sender::find(terminal, pane.machine(), p.sessions, p.workspace);
+                        let is_task = *is_task;
                         let message = SessionMessage { item, text, images, sender: &sender, is_task };
                         gaps.resize(feed_els.len(), FEED_GAP);
                         if (after_letter || below_steps) && let Some(gap) = gaps.last_mut() {
@@ -2612,11 +2652,11 @@ where
     Some(at.with_timezone(zone).format("%H:%M").to_string())
 }
 
-/// When a message was sent, with its day if that is over.
-fn full_msg_time(raw: &str, lang: Lang) -> Option<String> {
+/// When a message was sent, as `today` says it or with its day if that is over.
+fn full_msg_time(raw: &str, today: &str, lang: Lang) -> Option<String> {
     let at = DateTime::parse_from_rfc3339(raw.trim()).ok()?.with_timezone(&Local);
     let form = match (Local::now().date_naive() - at.date_naive()).num_days() {
-        0 => "%H:%M",
+        0 => today,
         1 => tr(lang, "Yesterday %H:%M", "昨天 %H:%M"),
         _ => tr(lang, "%b %-d, %Y, %H:%M", "%Y年%-m月%-d日 %H:%M"),
     };
@@ -3019,7 +3059,7 @@ impl SessionMessage<'_> {
         let (thumbs, decoded_any) =
             render_message_images(id, self.images, cwd, th, p.lang, &p.cb.on_open_lightbox);
         let text = clean_image_placeholder_lines(self.text, decoded_any);
-        let time = full_msg_time(&self.item.time, p.lang).map(|time| {
+        let time = full_msg_time(&self.item.time, "%H:%M", p.lang).map(|time| {
             div()
                 .text_size(px(size - 1.0))
                 .line_height(px(size + 3.0))
