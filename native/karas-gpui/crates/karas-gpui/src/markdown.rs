@@ -134,17 +134,18 @@ fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme, letter: bool) -> Arc<
 }
 
 fn parse_reply(text: &str, cwd: &str, th: KarasTheme) -> CachedMarkdownDoc {
-    CachedMarkdownDoc { blocks: parse_answer(&Reply::read(text), th), file_cards: extract_file_cards(text, cwd) }
+    CachedMarkdownDoc { blocks: parse_answer(&Reply::read(text), th, 0), file_cards: extract_file_cards(text, cwd) }
 }
 
-fn parse_answer(reply: &Reply, th: KarasTheme) -> Vec<Block> {
-    parse_markdown_blocks(&reply.text, th, false, &reply.pieces)
+/// `depth` is how many blocks it stands in.
+fn parse_answer(reply: &Reply, th: KarasTheme, depth: usize) -> Vec<Block> {
+    parse_markdown_blocks(&reply.text, th, false, &reply.pieces, depth)
 }
 
 /// It never has an OpenUI card, as what is filled in there is sent in the user's name. Nor does it
 /// hand files to the user.
 fn parse_letter(text: &str, th: KarasTheme) -> CachedMarkdownDoc {
-    let mut blocks = parse_markdown_blocks(text, th, true, &[]);
+    let mut blocks = parse_markdown_blocks(text, th, true, &[], 0);
     let is_plain = |block: &Block| match block {
         Block::Paragraph(buf) => {
             buf.highlights.is_empty() && buf.links.is_empty() && buf.images.is_empty()
@@ -522,6 +523,11 @@ enum Block {
     Rule,
 }
 
+/// How many quotes, lists, their items and callouts may be in each other. Each more takes some of the
+/// stack wherever it is read or drawn: without a limit, a line of 200 `>` made Karas quit. What is
+/// deeper shows without a frame of its own.
+const DEEPEST: usize = 16;
+
 enum Container {
     Root(Vec<Block>),
     BlockQuote(Option<Callout>, Vec<Block>),
@@ -659,6 +665,24 @@ fn push_block(stack: &mut [Container], block: Block) {
     }
 }
 
+/// How many of them count towards [`DEEPEST`].
+fn depth_of(stack: &[Container]) -> usize {
+    let frames = stack.iter().filter(|container| {
+        matches!(container, Container::BlockQuote(..) | Container::List { .. } | Container::ListItem { .. })
+    });
+    frames.count()
+}
+
+/// Ends the line of an item that what comes next stands below.
+fn settle(stack: &mut [Container]) {
+    if let Some(Container::ListItem { blocks, pending_inline, .. }) = stack.last_mut()
+        && let Some(buf) = pending_inline.take()
+        && !buf.is_empty()
+    {
+        blocks.push(Block::Paragraph(buf));
+    }
+}
+
 fn current_inline_mut(stack: &mut [Container]) -> Option<&mut InlineBuf> {
     match stack.last_mut()? {
         Container::Paragraph(buf) | Container::Heading { content: buf, .. } => Some(buf),
@@ -720,14 +744,14 @@ fn push_words(buf: &mut InlineBuf, text: &str, inline: &InlineState, th: KarasTh
 /// A title is a line of Markdown, whatever it begins with.
 fn title_of(title: &str, th: KarasTheme) -> InlineBuf {
     let reply = Reply::read_line(title);
-    match parse_answer(&reply, th).into_iter().next() {
+    match parse_answer(&reply, th, 0).into_iter().next() {
         Some(Block::Paragraph(buf)) => buf,
         _ => InlineBuf { text: title.to_string(), ..Default::default() },
     }
 }
 
 /// What a piece shows as, apart from the text around it.
-fn blocks_of(piece: &Piece, th: KarasTheme) -> Vec<Block> {
+fn blocks_of(piece: &Piece, th: KarasTheme, depth: usize) -> Vec<Block> {
     match &piece.what {
         What::InlineMath(formula) | What::Math(formula) => vec![Block::Math(formula.clone())],
         What::OpenUi { block_line, code } => {
@@ -735,10 +759,17 @@ fn blocks_of(piece: &Piece, th: KarasTheme) -> Vec<Block> {
         }
         What::Block { callout, title, inner } => {
             let mut title = title_of(title, th);
-            let mut blocks = parse_answer(inner, th);
             if let Some(kind) = callout {
-                return vec![Block::Callout { kind: *kind, title, blocks }];
+                if depth < DEEPEST {
+                    return vec![Block::Callout { kind: *kind, title, blocks: parse_answer(inner, th, depth + 1) }];
+                }
+                if title.is_empty() {
+                    // Its name would have been its title.
+                    let line = piece.source.lines().next().unwrap_or_default();
+                    title.text.push_str(line.trim_start_matches(|c| c != ':'));
+                }
             }
+            let mut blocks = parse_answer(inner, th, depth);
             if !title.is_empty() {
                 let bold = HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() };
                 if title.highlights.is_empty() && !title.text.is_empty() {
@@ -752,7 +783,7 @@ fn blocks_of(piece: &Piece, th: KarasTheme) -> Vec<Block> {
 }
 
 /// Adds the blocks of a piece where a text has its mark. The text goes on below them.
-fn push_piece(stack: &mut Vec<Container>, piece: &Piece, inline: &InlineState, th: KarasTheme) {
+fn push_piece(stack: &mut Vec<Container>, piece: &Piece, inline: &InlineState, th: KarasTheme, depth: usize) {
     if let What::InlineMath(formula) = &piece.what
         && let Some(buf) = current_inline_mut(stack)
     {
@@ -769,14 +800,14 @@ fn push_piece(stack: &mut Vec<Container>, piece: &Piece, inline: &InlineState, t
                 };
                 push_block(stack, before);
             }
-            blocks_of(piece, th).into_iter().for_each(|block| push_block(stack, block));
+            blocks_of(piece, th, depth).into_iter().for_each(|block| push_block(stack, block));
             stack.push(container);
         }
         Some(Container::Table { current_cell: Some(cell), .. }) => match &piece.what {
             What::Math(formula) => push_math(cell, formula, inline, th),
             _ => cell.push_styled(&piece.source, None, false, None),
         },
-        _ => blocks_of(piece, th).into_iter().for_each(|block| push_block(stack, block)),
+        _ => blocks_of(piece, th, depth).into_iter().for_each(|block| push_block(stack, block)),
     }
 }
 
@@ -1149,8 +1180,14 @@ fn push_embed(buf: &mut InlineBuf, embed: Embed, th: KarasTheme) {
     }
 }
 
-/// `letter` as in [`MarkdownRenderCtx`]. `input` has the marks of `pieces`.
-fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Piece]) -> Vec<Block> {
+/// `letter` as in [`MarkdownRenderCtx`]. `input` has the marks of `pieces` and stands in `depth` blocks.
+fn parse_markdown_blocks(
+    input: &str,
+    th: KarasTheme,
+    letter: bool,
+    pieces: &[Piece],
+    depth: usize,
+) -> Vec<Block> {
     let mut opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     // `$A/$B` is no formula.
     opts.set(Options::ENABLE_MATH, !letter);
@@ -1166,6 +1203,8 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Pi
     let mut stack: Vec<Container> = vec![Container::Root(Vec::new())];
     let mut inline = InlineState::default();
     let mut html = String::new();
+    // How many are open that are too deep. All of them share one item without a list.
+    let mut over = 0;
     // Lines of a letter keep their indentation, but for what belongs to a list.
     let indent_after = |stack: &[Container], at: usize| {
         let rest = if letter && stack.len() == 2 { &input[at..] } else { "" };
@@ -1183,6 +1222,47 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Pi
                 _ if range.start >= unfinished => continue,
                 _ => {}
             }
+        }
+        match &event {
+            Event::Start(tag @ (Tag::BlockQuote(_) | Tag::List(_) | Tag::Item)) => {
+                // A list is nothing without its items.
+                let room = match tag {
+                    Tag::BlockQuote(_) => 1,
+                    Tag::List(_) => 2,
+                    _ => 0,
+                };
+                if over > 0 || depth + depth_of(&stack) + room > DEEPEST {
+                    settle(&mut stack);
+                    if over == 0 {
+                        let (blocks, pending_inline) = (Vec::new(), None);
+                        stack.push(Container::ListItem { task: None, number: None, blocks, pending_inline });
+                    }
+                    over += 1;
+                    let mark = match tag {
+                        Tag::BlockQuote(Some(kind)) => format!("[!{kind:?}] ").to_uppercase(),
+                        Tag::Item => {
+                            let mark = input[range.start..].split_whitespace().next().unwrap_or_default();
+                            if mark.starts_with(|c: char| c.is_ascii_digit()) { format!("{mark} ") } else { String::new() }
+                        }
+                        _ => String::new(),
+                    };
+                    if let Some(buf) = current_inline_mut(&mut stack) {
+                        buf.push_styled(&mark, None, false, None);
+                    }
+                    continue;
+                }
+            }
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::Item) if over > 0 => {
+                settle(&mut stack);
+                over -= 1;
+                if over == 0
+                    && let Some(Container::ListItem { blocks, .. }) = stack.pop()
+                {
+                    blocks.into_iter().for_each(|block| push_block(&mut stack, block));
+                }
+                continue;
+            }
+            _ => {}
         }
         match event {
             Event::Start(tag) => match tag {
@@ -1216,16 +1296,7 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Pi
                     });
                 }
                 Tag::List(start) => {
-                    if let Some(Container::ListItem {
-                        blocks,
-                        pending_inline,
-                        ..
-                    }) = stack.last_mut()
-                        && let Some(buf) = pending_inline.take()
-                        && !buf.is_empty()
-                    {
-                        blocks.push(Block::Paragraph(buf));
-                    }
+                    settle(&mut stack);
                     stack.push(Container::List {
                         start,
                         items: Vec::new(),
@@ -1320,21 +1391,11 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Pi
                     }
                 }
                 TagEnd::Item => {
-                    if let Some(Container::ListItem {
-                        task,
-                        number,
-                        mut blocks,
-                        pending_inline,
-                    }) = stack.pop()
+                    settle(&mut stack);
+                    if let Some(Container::ListItem { task, number, blocks, .. }) = stack.pop()
+                        && let Some(Container::List { items, .. }) = stack.last_mut()
                     {
-                        if let Some(buf) = pending_inline
-                            && !buf.is_empty()
-                        {
-                            blocks.push(Block::Paragraph(buf));
-                        }
-                        if let Some(Container::List { items, .. }) = stack.last_mut() {
-                            items.push(ListItem { task, number, blocks });
-                        }
+                        items.push(ListItem { task, number, blocks });
                     }
                 }
                 TagEnd::Table => {
@@ -1393,11 +1454,11 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Pi
                                 let blocks = if letter {
                                     let words = written(&words);
                                     let words = words.trim_end().trim_start_matches(['\r', '\n']);
-                                    parse_markdown_blocks(words, th, true, &[])
+                                    parse_markdown_blocks(words, th, true, &[], depth + depth_of(&stack))
                                 } else {
                                     // Or it would be read as a tag over and over.
                                     let words = words.trim().replace('<', &literal(b'<').to_string());
-                                    parse_markdown_blocks(&words, th, false, pieces)
+                                    parse_markdown_blocks(&words, th, false, pieces, depth + depth_of(&stack))
                                 };
                                 blocks.into_iter().for_each(|block| push_block(&mut stack, block));
                             }
@@ -1425,7 +1486,8 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Pi
                 for (n, part) in text.split(MARK).enumerate() {
                     if n % 2 == 1 {
                         if let Some(piece) = piece_at(pieces, part) {
-                            push_piece(&mut stack, piece, &inline, th);
+                            let depth = depth + depth_of(&stack);
+                            push_piece(&mut stack, piece, &inline, th, depth);
                         }
                     } else if !part.is_empty()
                         && let Some(buf) = current_inline_mut(&mut stack)
@@ -2459,7 +2521,7 @@ mod tests {
 
     fn first_paragraph(md: &str) -> InlineBuf {
         let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
-        parse_answer(&Reply::read(md), th)
+        parse_answer(&Reply::read(md), th, 0)
             .into_iter()
             .find_map(|b| match b {
                 Block::Paragraph(buf) => Some(buf),
@@ -2490,7 +2552,7 @@ mod tests {
     }
 
     fn letter(text: &str) -> Vec<Block> {
-        parse_markdown_blocks(text, KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark), true, &[])
+        parse_markdown_blocks(text, KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark), true, &[], 0)
     }
 
     /// The text of the only paragraph, and whether any of it is styled.
@@ -2581,7 +2643,7 @@ mod tests {
     /// The words and pictures of a message, without its code.
     fn shown(md: &str) -> (String, Vec<String>) {
         let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
-        shown_in(&parse_answer(&Reply::read(md), th))
+        shown_in(&parse_answer(&Reply::read(md), th, 0))
     }
 
     fn shown_in(blocks: &[Block]) -> (String, Vec<String>) {
@@ -2672,7 +2734,35 @@ mod tests {
         let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
         let cards = openui_cards(":::note\n```openui\nroot = Card([])\n```\n:::\n\n```openui\nroot = Card([])\n```");
         assert_eq!(cards.iter().map(|(line, _)| *line).collect::<Vec<_>>(), [2, 7]);
-        assert_eq!(count_pictures(&parse_answer(&Reply::read(":::note\n![a](a.png)\n:::"), th)), 1);
+        assert_eq!(count_pictures(&parse_answer(&Reply::read(":::note\n![a](a.png)\n:::"), th, 0)), 1);
+    }
+
+    #[test]
+    fn what_is_nested_too_deep_keeps_its_words() {
+        fn depth(blocks: &[Block]) -> usize {
+            let inside = |block: &Block| match block {
+                Block::BlockQuote(blocks) | Block::Callout { blocks, .. } => 1 + depth(blocks),
+                Block::List { items, .. } => 2 + items.iter().map(|item| depth(&item.blocks)).max().unwrap_or(0),
+                _ => 0,
+            };
+            blocks.iter().map(inside).max().unwrap_or(0)
+        }
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        assert_cases("nested");
+        let cases: HashMap<String, Vec<(String, String)>> =
+            serde_json::from_str(include_str!("reply_cases.json")).unwrap();
+        let long = ["> ", "- ", "> - "].map(|marks| format!("{}Deep.", marks.repeat(5000)));
+        for text in cases["nested"].iter().map(|(text, _)| text).chain(&long) {
+            let blocks = parse_answer(&Reply::read(text), th, 0);
+            assert!(depth(&blocks) <= DEEPEST, "{} in {text:.60}", depth(&blocks));
+            assert!(told(text).contains("eep.") || !text.contains("eep."), "{text:.60}");
+        }
+        // As deep as anyone writes, each has its frame.
+        let eight = (0..8).map(|n| format!("{}- {n}\n", "  ".repeat(n))).collect::<String>();
+        assert_eq!(depth(&parse_answer(&Reply::read(&eight), th, 0)), 16);
+        // What another session sent is limited as well.
+        assert!(depth(&letter(&format!("{}Deep.", "> ".repeat(5000)))) <= DEEPEST);
+        assert_eq!(shown_in(&letter(&format!("{}Deep.", "- ".repeat(5000)))).0, "Deep.");
     }
 
     #[test]
@@ -2704,7 +2794,7 @@ mod tests {
             "1. one\n   - in\n\n   $$a$$\n2. two",
         ] {
             let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
-            let blocks = parse_answer(&Reply::read(md), th);
+            let blocks = parse_answer(&Reply::read(md), th, 0);
             let [Block::List { items, .. }] = &blocks[..] else { panic!("{} blocks: {md}", blocks.len()) };
             assert_eq!(items.len(), 2, "{md}");
             assert!(items[0].blocks.iter().any(|block| matches!(block, Block::Math(a) if a == "a")), "{md}");
