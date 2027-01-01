@@ -238,7 +238,8 @@ fn a_bot_finds_archives_and_wakes_its_workers() {
         let karas = |t: &mut E2e, args: &[&str]| {
             let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
             let run = std::thread::spawn(move || karas_core::workspace_cli::run(&args));
-            t.until("the command", |_| run.is_finished());
+            // It gives up after a minute, and says why.
+            t.until_within(Duration::from_secs(65), "the command", |_| run.is_finished());
             run.join().unwrap()
         };
         let no = karas(t, &["archive", "t3"]).unwrap_err().to_string();
