@@ -421,11 +421,15 @@ fn open_in_side(t: &mut E2e) {
 }
 
 fn reopen_in_side(t: &mut E2e) {
-    let side = t.bounds("side-input").left();
-    t.until("its picture", |t| t.all("md-img-").iter().any(|id| t.find(id).is_some_and(|at| at.left() > side - px(40.0))));
+    // Measured anew each time: the side chat may still be sliding in, and its picture with it.
+    let picture = |t: &E2e| {
+        let side = t.find("side-input")?.left();
+        let is_there = |id: &String| t.find(id).is_some_and(|at| at.left() > side - px(40.0));
+        t.all("md-img-").into_iter().find(is_there)
+    };
+    t.until("its picture", |t| picture(t).is_some());
     t.run(300);
-    let of_side = |t: &E2e, id: &String| t.find(id).is_some_and(|at| at.left() > side - px(40.0));
-    let picture = t.all("md-img-").into_iter().find(|id| of_side(t, id)).unwrap();
+    let picture = picture(t).unwrap();
     t.click(&picture);
     t.run(500);
     t.click("viewer-notes");
