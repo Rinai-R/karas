@@ -10,6 +10,7 @@ cargo test -p karas-core -p karas-gpui
 
 - Keep each change to one clear improvement or fix.
 - Try interface changes in the running app, in light and dark mode.
+- Follow the rules in [`docs/design.md`](../docs/design.md). Open an issue before changing a layout.
 - Add interface text in English and Simplified Chinese.
 
 ## Screenshots
