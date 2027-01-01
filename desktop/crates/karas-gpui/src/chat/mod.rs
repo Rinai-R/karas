@@ -3,8 +3,12 @@
 pub mod blocks;
 pub mod chat_view;
 pub mod column;
+pub mod composer;
 pub mod composer_extras;
+pub mod empty;
 pub mod ended;
+pub mod feed;
+pub mod find_bar;
 pub mod header;
 pub mod letter;
 pub mod live_line;
@@ -17,4 +21,5 @@ pub mod reply_notes_view;
 pub mod side_chat;
 pub mod step_text;
 pub mod steps;
+pub mod todos;
 pub mod trigger_card;
