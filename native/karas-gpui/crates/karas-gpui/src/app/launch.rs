@@ -152,6 +152,7 @@ impl KarasApp {
                     app.sessions_changed(cx);
                     if show {
                         app.select_pane(id, cx);
+                        app.feed.begins();
                     }
                     then(app, Ok(&address), cx);
                 }

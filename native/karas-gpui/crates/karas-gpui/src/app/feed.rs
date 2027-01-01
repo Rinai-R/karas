@@ -79,6 +79,11 @@ impl Feed {
         self.pane_id.is_some() && !self.resolved
     }
 
+    /// Its session has only just begun: there is nothing to wait for before its empty page shows.
+    pub(super) fn begins(&mut self) {
+        self.resolved = true;
+    }
+
     fn questions(&self) -> usize {
         let is_user = |kind: &ChatItemKind| matches!(kind, ChatItemKind::User { .. });
         self.snapshot.items.iter().filter(|i| is_user(&i.kind)).count()

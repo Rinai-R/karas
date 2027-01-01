@@ -9,11 +9,11 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use crate::briefing;
 use crate::far::{Mirrors, Run};
-use crate::herdr::HerdrPane;
+use crate::herdr::{HerdrPane, strip_title_lead};
 use crate::review::Review;
 
 mod commands;
@@ -355,8 +355,7 @@ pub fn git_branch_of(dir: &Path) -> String {
 }
 
 /// Locates the transcript `.jsonl` file of a pane across OMP, Pi, Claude Code, and Codex session
-/// directories. A session whose agent doesn't report an id is recognised by its title, or else
-/// taken to be the last one written in its folder since the terminal was started.
+/// directories. Without an id it is one that can only be the pane's, see [`its_own`].
 pub fn find_transcript_for_pane(pane: &HerdrPane) -> Option<PathBuf> {
     let home = dirs::home_dir()?;
     let tmp = std::env::temp_dir();
@@ -364,15 +363,11 @@ pub fn find_transcript_for_pane(pane: &HerdrPane) -> Option<PathBuf> {
 }
 
 fn find_transcript_in_home(home: &Path, tmp: &Path, pane: &HerdrPane) -> Option<PathBuf> {
-    let sid = pane.session_id.trim();
-    let cwd = pane.cwd.trim();
-    let since = pane.created_ms;
-    let hint = normalize_title_hint(&pane.conversation_title());
     agents_of(pane).into_iter().find_map(|kind| match kind {
-        "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint, since),
-        "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint, since),
-        "claude" => find_claude(home, sid, cwd, &hint, since),
-        _ => find_codex(home, sid, cwd, since),
+        "omp" => find_omp_or_pi(home, tmp, true, pane),
+        "pi" => find_omp_or_pi(home, tmp, false, pane),
+        "claude" => find_claude(home, pane),
+        _ => find_codex(home, pane),
     })
 }
 
@@ -400,15 +395,41 @@ fn agents_of(pane: &HerdrPane) -> Vec<&'static str> {
     order
 }
 
-fn normalize_title_hint(title: &str) -> String {
-    let mut t = title.trim();
-    if let Some(rest) = t.strip_prefix("π:") {
-        t = rest.trim();
-    } else if let Some(rest) = t.strip_prefix('π') {
-        let rest = rest.trim();
-        t = rest.strip_prefix('-').map(str::trim).unwrap_or(rest);
-    }
-    t.to_string()
+/// Which of these transcripts from its folder is the pane's, if its agent doesn't say. Others may
+/// be at work there, so that one was written since the terminal was started isn't enough: it began
+/// since then, has the title the agent shows, or the pane is known to go on with an earlier one.
+/// Better none than another's.
+fn its_own(pane: &HerdrPane, files: Vec<Found>) -> Option<PathBuf> {
+    let title = title_shown(pane);
+    // After a whole turn it has one, which is an earlier one if none began since.
+    let goes_on = pane.picks_up || pane.turns > 0;
+    let recent = files.into_iter().filter(|f| f.written_ms >= pane.created_ms);
+    let own = recent.filter_map(|f| {
+        let titled = title.is_some_and(|title| head_has_title(&f.head, title));
+        let new = began(&f.head).is_some_and(|at| at >= pane.created_ms);
+        (titled || new || goes_on).then_some(((titled, new, f.written_ms), f.path))
+    });
+    own.max_by_key(|(fits, _)| *fits).map(|(_, path)| path)
+}
+
+/// The title the agent gave the conversation. Neither the user's name for it, which the transcript
+/// doesn't have, nor what an agent shows for lack of one: its own name or, as omp, its folder's.
+fn title_shown(pane: &HerdrPane) -> Option<&str> {
+    let folder = Path::new(pane.cwd.trim()).file_name().and_then(|name| name.to_str());
+    let titles = [&pane.turn_title, &pane.title].map(|title| strip_title_lead(title));
+    titles.into_iter().find(|title| {
+        let none = ["", pane.agent.as_str(), pane.session_agent.as_str(), folder.unwrap_or_default()];
+        !none.iter().any(|none| title.eq_ignore_ascii_case(none))
+    })
+}
+
+/// When a conversation began, going by the first of its lines that tells a time.
+fn began(head: &[String]) -> Option<i64> {
+    head.iter().find_map(|line| {
+        let line: Value = serde_json::from_str(line).ok()?;
+        let time = line["timestamp"].as_str().or(line["snapshot"]["timestamp"].as_str())?;
+        Some(chrono::DateTime::parse_from_rfc3339(time).ok()?.timestamp_millis())
+    })
 }
 
 fn canonical_or_clean(p: &Path) -> PathBuf {
@@ -528,24 +549,15 @@ fn file_matches_session_id(path: &Path, session_id: &str) -> bool {
     false
 }
 
-fn file_matches_title_hint(path: &Path, hint: &str) -> bool {
-    !hint.is_empty() && head_has_title(&read_head_lines(path, 6), hint)
-}
-
-fn head_has_title(head: &[String], hint: &str) -> bool {
-    let hint_lower = hint.to_ascii_lowercase();
-    for line in head {
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if let Some(t) = v.get("title").and_then(Value::as_str) {
-            let tl = t.to_ascii_lowercase();
-            if tl == hint_lower || tl.contains(&hint_lower) || hint_lower.contains(&tl) {
-                return true;
-            }
-        }
-    }
-    false
+fn head_has_title(head: &[String], title: &str) -> bool {
+    let title = title.to_lowercase();
+    let cut = |t: &str| t.strip_suffix('…').or(t.strip_suffix("...")).map(|t| t.trim_end().to_string());
+    head.iter().filter_map(|line| serde_json::from_str::<Value>(line).ok()).any(|line| {
+        let Some(own) = line["title"].as_str() else { return false };
+        let own = strip_title_lead(own).to_lowercase();
+        // Long ones are cut off.
+        own == title || cut(&title).is_some_and(|start| !start.is_empty() && own.starts_with(&start))
+    })
 }
 
 fn file_matches_cwd(path: &Path, target_cwd: &str) -> bool {
@@ -570,11 +582,14 @@ fn file_matches_cwd(path: &Path, target_cwd: &str) -> bool {
     false
 }
 
-fn written_since(path: &Path, since_ms: i64) -> bool {
-    let since = SystemTime::UNIX_EPOCH + Duration::from_millis(since_ms.max(0) as u64);
-    fs::metadata(path)
-        .and_then(|m| m.modified())
-        .is_ok_and(|at| at >= since)
+/// Those of `files`, the last written first, that were written since then.
+fn written_since(files: Vec<PathBuf>, since_ms: i64) -> Vec<Found> {
+    let found = files.into_iter().map_while(|path| {
+        let written = fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+        let written_ms = written.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis() as i64;
+        (written_ms >= since_ms).then(|| Found { head: read_head_lines(&path, 6), path, written_ms })
+    });
+    found.collect()
 }
 
 /// The folders of a machine that say where agents keep a session, without links in them.
@@ -584,7 +599,7 @@ pub(crate) struct Places<'a> {
     pub cwd: &'a Path,
 }
 
-/// A transcript on another machine: when it was written last, and its first lines.
+/// A transcript: when it was written last, and its first lines.
 pub(crate) struct Found {
     pub path: PathBuf,
     pub written_ms: i64,
@@ -599,7 +614,6 @@ pub(crate) fn pick_transcript(
     list: impl Fn(usize, &str, &[PathBuf]) -> Result<Vec<Found>>,
 ) -> Result<Option<PathBuf>> {
     let id = pane.session_id.trim();
-    let hint = normalize_title_hint(&pane.conversation_title());
     let cwd = places.cwd.to_string_lossy();
     for agent in agents_of(pane) {
         let base = places.home.join(match agent {
@@ -622,18 +636,14 @@ pub(crate) fn pick_transcript(
             };
             list(if by_day { 4 } else { 1 }, "*.jsonl", &folders)?
         };
-        files.sort_by_key(|f| std::cmp::Reverse(f.written_ms));
-        let titled = |f: &&Found| !by_day && !hint.is_empty() && head_has_title(&f.head, &hint);
         let found = if !id.is_empty() {
-            files.first()
+            files.into_iter().max_by_key(|f| f.written_ms).map(|f| f.path)
         } else {
-            files.iter().find(titled).or_else(|| {
-                let mut recent = files.iter().take_while(|f| f.written_ms >= pane.created_ms);
-                recent.find(|f| !by_day || head_has_cwd(&f.head, places.cwd))
-            })
+            files.retain(|f| !by_day || head_has_cwd(&f.head, places.cwd));
+            its_own(pane, files)
         };
-        if let Some(found) = found {
-            return Ok(Some(found.path.clone()));
+        if found.is_some() {
+            return Ok(found);
         }
     }
     Ok(None)
@@ -646,15 +656,8 @@ fn head_has_cwd(head: &[String], cwd: &Path) -> bool {
     })
 }
 
-fn find_omp_or_pi(
-    home: &Path,
-    tmp: &Path,
-    is_omp: bool,
-    session_id: &str,
-    cwd: &str,
-    title_hint: &str,
-    since: i64,
-) -> Option<PathBuf> {
+fn find_omp_or_pi(home: &Path, tmp: &Path, is_omp: bool, pane: &HerdrPane) -> Option<PathBuf> {
+    let (session_id, cwd) = (pane.session_id.trim(), pane.cwd.trim());
     // Sessions the earlier Karas started keep theirs in a folder of their own.
     if is_omp && !session_id.is_empty() {
         let own = home.join(".config/karas/transcripts/omp").join(session_id);
@@ -714,29 +717,13 @@ fn find_omp_or_pi(
         return None;
     }
 
-    // No session_id: pick from cwd-matched directories, preferring title_hint match.
-    for dir in &candidate_dirs {
-        let files = list_jsonl_sorted_newest(dir);
-        if !title_hint.is_empty()
-            && let Some(hit) = files.iter().find(|f| file_matches_title_hint(f, title_hint))
-        {
-            return Some(hit.clone());
-        }
-        if let Some(newest) = files.into_iter().next().filter(|f| written_since(f, since)) {
-            return Some(newest);
-        }
-    }
-
-    None
+    candidate_dirs
+        .iter()
+        .find_map(|dir| its_own(pane, written_since(list_jsonl_sorted_newest(dir), pane.created_ms)))
 }
 
-fn find_claude(
-    home: &Path,
-    session_id: &str,
-    cwd: &str,
-    title_hint: &str,
-    since: i64,
-) -> Option<PathBuf> {
+fn find_claude(home: &Path, pane: &HerdrPane) -> Option<PathBuf> {
+    let (session_id, cwd) = (pane.session_id.trim(), pane.cwd.trim());
     let mut config_dirs: Vec<PathBuf> = Vec::new();
     if let Ok(env_dir) = std::env::var("CLAUDE_CONFIG_DIR")
         && !env_dir.trim().is_empty()
@@ -797,14 +784,9 @@ fn find_claude(
             }
         } else {
             for dir in &cwd_dirs {
-                let files = list_jsonl_sorted_newest(dir);
-                if !title_hint.is_empty()
-                    && let Some(hit) = files.iter().find(|f| file_matches_title_hint(f, title_hint))
-                {
-                    return Some(hit.clone());
-                }
-                if let Some(newest) = files.into_iter().next().filter(|f| written_since(f, since)) {
-                    return Some(newest);
+                let recent = written_since(list_jsonl_sorted_newest(dir), pane.created_ms);
+                if let Some(own) = its_own(pane, recent) {
+                    return Some(own);
                 }
             }
         }
@@ -833,7 +815,8 @@ fn collect_codex_jsonl(dir: &Path, depth: usize, out: &mut Vec<(SystemTime, Path
     }
 }
 
-fn find_codex(home: &Path, session_id: &str, cwd: &str, since: i64) -> Option<PathBuf> {
+fn find_codex(home: &Path, pane: &HerdrPane) -> Option<PathBuf> {
+    let (session_id, cwd) = (pane.session_id.trim(), pane.cwd.trim());
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Ok(codex_home) = std::env::var("CODEX_HOME")
         && !codex_home.trim().is_empty()
@@ -859,13 +842,13 @@ fn find_codex(home: &Path, session_id: &str, cwd: &str, since: i64) -> Option<Pa
                     return Some(p.clone());
                 }
             }
-        } else if !cwd.is_empty()
-            && let Some((_, p)) = files
-                .iter()
-                .take_while(|(_, p)| written_since(p, since))
-                .find(|(_, p)| file_matches_cwd(p, cwd))
-        {
-            return Some(p.clone());
+        } else if !cwd.is_empty() {
+            let files = files.into_iter().map(|(_, path)| path).collect();
+            let mut recent = written_since(files, pane.created_ms);
+            recent.retain(|f| file_matches_cwd(&f.path, cwd));
+            if let Some(own) = its_own(pane, recent) {
+                return Some(own);
+            }
         }
     }
     None
@@ -3639,11 +3622,14 @@ mod tests {
             .join("-myproj");
         fs::create_dir_all(&omp_dir).unwrap();
         let omp_file = omp_dir.join("2026-12-27T01-00-00-000Z_abc123.jsonl");
-        fs::write(
-            &omp_file,
-            r#"{"type":"title","title":"Build GPUI"}"#,
-        )
-        .unwrap();
+        let conversation = |file: &Path, title: &str, began: i64| {
+            let time = chrono::DateTime::from_timestamp_millis(began).unwrap().to_rfc3339();
+            let cwd = project.to_string_lossy();
+            let head = json!({ "type": "title", "title": title });
+            let session = json!({ "type": "session", "timestamp": time, "cwd": cwd });
+            fs::write(file, format!("{head}\n{session}\n")).unwrap();
+        };
+        conversation(&omp_file, "Build GPUI", 1000);
 
         let pane = |agent: &str, session_id: &str, title: &str| HerdrPane {
             agent: agent.into(),
@@ -3656,14 +3642,10 @@ mod tests {
         assert_eq!(find(&pane("omp", "abc123", "")).as_ref(), Some(&omp_file));
         assert_eq!(find(&pane("omp", "", "π: Build GPUI")).as_ref(), Some(&omp_file));
 
-        // Without an id or its title, only what was written since the terminal started can be its.
+        // Without an id or its title, only one that began since the terminal started can be its.
         let untitled = pane("omp", "", "other");
         assert_eq!(find(&untitled).as_ref(), Some(&omp_file));
-        let later = HerdrPane {
-            created_ms: chrono::Utc::now().timestamp_millis() + 60_000,
-            ..untitled
-        };
-        assert_eq!(find(&later), None);
+        assert_eq!(find(&HerdrPane { created_ms: 2000, ..untitled }), None);
         // A plain shell has no conversation.
         assert_eq!(find(&pane("", "", "Build GPUI")), None);
 
@@ -3678,6 +3660,90 @@ mod tests {
 
         let _ = fs::remove_dir_all(&fake_home);
         let _ = fs::remove_dir_all(&fake_tmp);
+    }
+
+    /// Times are in ms. The terminal was started at 100 in the folder `work`.
+    fn untold(agent: &str, title: &str) -> HerdrPane {
+        let (agent, cwd) = (agent.to_string(), "/home/work".to_string());
+        HerdrPane { agent, title: title.into(), cwd, created_ms: 100, ..Default::default() }
+    }
+
+    fn conversation(name: &str, title: &str, began: i64, written_ms: i64) -> Found {
+        let time = chrono::DateTime::from_timestamp_millis(began).unwrap().to_rfc3339();
+        let head = [
+            json!({ "type": "title", "title": title }),
+            json!({ "type": "session", "timestamp": time, "cwd": "/home/work" }),
+        ];
+        Found { path: name.into(), written_ms, head: head.map(|line| line.to_string()).to_vec() }
+    }
+
+    /// Whose conversation is taken for the pane's, by `its_own` and by the lookup elsewhere.
+    fn taken(pane: &HerdrPane, files: impl Fn() -> Vec<Found>) -> Option<String> {
+        let here = its_own(pane, files());
+        let places = Places { home: "/home".as_ref(), tmp: "/tmp".as_ref(), cwd: "/home/work".as_ref() };
+        // omp and Pi are also looked for in each other's.
+        let own = format!("/home/.{}", pane.agent);
+        let list = |_: usize, _: &str, folders: &[PathBuf]| {
+            Ok(if folders.iter().any(|f| f.starts_with(&own)) { files() } else { Vec::new() })
+        };
+        let there = pick_transcript(pane, &places, list).unwrap();
+        assert_eq!(here, there);
+        here.map(|path| path.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn a_new_session_is_never_taken_for_another() {
+        for agent in ["omp", "pi", "claude", "codex"] {
+            // What it shows before it has a title: nothing, its name, or the folder's.
+            for shown in ["", agent, "π: work", "⠋ Work"] {
+                for title in ["", agent, "OMP: fix the codex and claude work", "work", "Work on pi"] {
+                    for (began, written) in [(50, 60), (50, 200)] {
+                        let other = || vec![conversation("other", title, began, written)];
+                        assert_eq!(taken(&untold(agent, shown), other), None, "{agent} {shown} {title} {written}");
+                    }
+                }
+            }
+        }
+        // One that ended before has the same title by chance.
+        let old = || vec![conversation("old", "Fix the roof", 50, 60)];
+        assert_eq!(taken(&untold("omp", "π: Fix the roof"), old), None);
+        // What the user calls it says nothing about what its transcript is called.
+        let named = HerdrPane { named: "Fix the roof".into(), ..untold("omp", "π: work") };
+        assert_eq!(taken(&named, || vec![conversation("old", "Fix the roof", 50, 200)]), None);
+        // Nothing tells when it began.
+        let bare = || vec![Found { path: "x".into(), written_ms: 200, head: vec!["{}".into()] }];
+        assert_eq!(taken(&untold("claude", ""), bare), None);
+    }
+
+    #[test]
+    fn a_session_whose_agent_tells_no_id_finds_its_own() {
+        let all = || {
+            vec![
+                conversation("busy", "Paint the door", 50, 400),
+                conversation("own", "Fix the roof before it rains", 150, 300),
+                conversation("newer", "Paint the door", 200, 350),
+            ]
+        };
+        let one = || all().into_iter().take(2).collect::<Vec<_>>();
+        for agent in ["omp", "pi", "claude", "codex"] {
+            assert_eq!(taken(&untold(agent, ""), one).as_deref(), Some("own"));
+        }
+        // Of two that began since, the title tells, also cut short or with a spinner.
+        for title in ["Fix the roof before it rains", "⠋ fix the roof before it rains", "π: Fix the roof…", "Fix the roof b..."] {
+            let named = HerdrPane { named: "Mine".into(), ..untold("omp", title) };
+            assert_eq!(taken(&named, all).as_deref(), Some("own"), "{title}");
+        }
+        assert_eq!(taken(&untold("omp", "…"), all).as_deref(), Some("newer"));
+
+        // It goes on with one that began long ago: its title says so, or how it was started, or that
+        // it had a turn and yet none began since.
+        let resumed = || vec![conversation("old", "Fix the roof", 50, 200)];
+        assert_eq!(taken(&untold("omp", "Fix the roof"), resumed).as_deref(), Some("old"));
+        let picks_up = HerdrPane { picks_up: true, ..untold("codex", "") };
+        assert_eq!(taken(&picks_up, resumed).as_deref(), Some("old"));
+        let had_turn = HerdrPane { turns: 1, ..untold("claude", "") };
+        assert_eq!(taken(&had_turn, resumed).as_deref(), Some("old"));
+        assert_eq!(taken(&had_turn, one).as_deref(), Some("own"));
     }
 
     #[test]
