@@ -24,18 +24,19 @@ use crate::settings_modal::{
 use crate::sidebar::pane_is_working;
 
 impl KarasApp {
-    /// The open dialog, above those on their way out but for the one that was opened over it.
+    /// The open dialog, above those on their way out.
     pub(super) fn view_dialogs(
         &self,
         wh: AnyWindowHandle,
         height: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let back = self.active_modal == ActiveModal::BotEditor;
         let mut layers: Vec<_> =
             self.exits.modals.iter().map(|(modal, exit)| (*modal, exit.is_leaving())).collect();
+        // Settings that give way to the editor they were opened from leave above it.
+        let back = self.active_modal == ActiveModal::BotEditor;
         layers.sort_by_key(|(modal, gone)| match gone {
-            true if back && *modal == ActiveModal::Trigger => 2,
+            true if back && *modal == ActiveModal::Settings => 2,
             true => 0,
             false => 1,
         });
@@ -61,7 +62,7 @@ impl KarasApp {
             ActiveModal::Settings => {
                 let cb = SettingsModalCallbacks {
                     on_close: cb_app(|a, cx| {
-                        a.active_modal = ActiveModal::None;
+                        a.close_modal();
                         cx.notify();
                     }),
                     on_navigate: {
@@ -236,9 +237,7 @@ impl KarasApp {
                     Arc::new(move || {
                         let id = del_id.clone();
                         defer_app(&acx, &e, move |a, cx| {
-                            if a.change_workspace(cx, |wf| wf.remove_bot(&id)) {
-                                a.forget_triggers_of(&id, cx);
-                            }
+                            a.change_workspace(cx, |wf| wf.remove_bot(&id));
                             if a.active_bot().is_none() {
                                 a.active_bot_id = None;
                             }
@@ -326,7 +325,6 @@ impl KarasApp {
                     on_delete,
                 }))
             }
-            ActiveModal::Trigger => self.view_trigger_form(height, cx),
             ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
                 agents: &launchable_agents(&self.sessions.snapshot().installed_agents),
                 selected: self.new_chat_sel,
