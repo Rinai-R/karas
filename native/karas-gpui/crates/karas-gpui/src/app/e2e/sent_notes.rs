@@ -488,7 +488,7 @@ fn an_archived_session_gets_the_notes_once_it_is_awake() {
         t.core.fail_next("terminal.run", "no room");
         t.click("composer-input");
         t.keys("enter");
-        t.until("why not", |t| t.app(|app, _| app.status_banner.as_ref().is_some_and(|b| b.contains("no room"))));
+        t.until("why not", |t| t.app(|app, _| app.said().is_some_and(|b| b.contains("no room"))));
         assert_eq!(noted(t), [["Too pale"]]);
         t.click("composer-input");
         t.keys("enter");
@@ -628,7 +628,7 @@ fn notes_are_not_changed_again_while_a_change_is_on_its_way() {
         t.until("it to go", |t| t.app(|app, _| app.queue_view().sending.is_some()));
         change(t, 0);
         assert!(noted(t).is_empty() && !t.sees("viewer"), "it would start from before the change");
-        assert!(t.app(|app, _| app.status_banner.clone()).unwrap().contains("still on their way"));
+        assert!(t.app(|app, _| app.said()).unwrap().contains("still on their way"));
 
         // It arrived, and the window gets no turn to hear of that.
         t.core.hold(None);

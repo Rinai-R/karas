@@ -21,7 +21,7 @@ use smallvec::SmallVec;
 
 use crate::command::{Command, Run};
 use crate::components::{InputEvent, InputRedo, InputUndo, KarasTextInput, floating, svg_icon};
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::mark::Key;
 use crate::motion::{ease_out_expo, modal_backdrop_fade, tooltip_view};
 use crate::rich_media::{LightboxItem, rasterize_svg_cached, resolve_svg_theme_vars};
@@ -1011,7 +1011,7 @@ impl PictureViewer {
                 d.child(
                     button("viewer-open", tip, None)
                         .px(px(8.0))
-                        .on_click(move |_, _, _| open_external_path(&path))
+                        .on_click(move |_, _, _| opening::open(Kind::Named, &path))
                         .child(tr(lang, "Open", "打开")),
                 )
             })

@@ -27,7 +27,7 @@ use crate::chat_selection::{
 };
 use crate::chat_view::{OpenState, resolve_open};
 use crate::components::svg_icon;
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::markdown::{MONO_FONT, highlight_code_syntect_cached};
 use crate::motion::{
     Reveal, SegmentedItem, rotating_chevron, segmented_pill_control, slide_page_entrance,
@@ -1239,7 +1239,7 @@ fn render_change(change: &GitChange, p: &FilesPanelProps<'_>) -> AnyElement {
                 tr(lang, "Open in default app", "用默认应用打开"),
                 None,
                 th,
-                move || open_external_path(&full),
+                move || opening::open(Kind::File, &full),
             ))
         })
         .child(viewed_box(&change.path, &key, p));
@@ -1564,7 +1564,7 @@ fn render_open_file(file: &OpenFile, p: &FilesPanelProps<'_>) -> AnyElement {
             tr(lang, "Open in default app", "用默认应用打开"),
             None,
             th,
-            move || open_external_path(&opened),
+            move || opening::open(Kind::File, &opened),
         ));
     let body = match &file.body {
         FileBody::Code(rows) => {

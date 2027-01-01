@@ -6,15 +6,16 @@ use gpui::{
     AnyElement, App, Context, DispatchPhase, Pixels, Point, ScrollEvent, Window, anchored, canvas,
     div, prelude::*, px,
 };
-use karas_core::i18n::tr;
+use karas_core::i18n::{Trouble, tr};
 
-use super::{ActiveModal, KarasApp};
-use crate::chat_view::ActiveSurface;
-use crate::components::{context_menu, floating, popover_menu_row, svg_icon};
+use super::KarasApp;
+use super::telling::About;
+use crate::components::{context_menu, popover_menu_row};
 use crate::copy_button::Copied;
 use crate::macos_chrome::is_toolbar_copy;
-use crate::mark::Key;
 use crate::motion::{Inert, come_and_go};
+
+const NOT_TAKEN: Trouble = Trouble("the clipboard didn't take it", "剪贴板没有接受");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edit {
@@ -84,8 +85,16 @@ impl KarasApp {
     fn choose_edit(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.text_menu.take() else { return };
         cx.notify();
-        if let Some(copied) = (menu.run)(edit, window, cx) {
-            self.flash_banner(copied.look(self.theme, self.lang).1.to_string(), cx);
+        match (menu.run)(edit, window, cx) {
+            Some(Copied::Yes) => {
+                self.settle(&About::Copying, cx);
+                self.flash_banner(tr(self.lang, "Copied", "已复制").to_string(), cx);
+            }
+            Some(Copied::No) => {
+                let failed = tr(self.lang, "Not copied", "没有复制");
+                self.show_error(About::Copying, failed, &NOT_TAKEN.into(), cx);
+            }
+            None => {}
         }
     }
 
@@ -134,40 +143,5 @@ impl KarasApp {
             .child(on_scroll.absolute().size_0());
         let card = come_and_go("text-menu-anim", gone, 4.0, card);
         Some(anchored().position(menu.at).child(card).into_any_element())
-    }
-
-    /// Says whether something was copied where the banner for it can't be seen: a dialog lies over it,
-    /// or the composer it belongs to isn't there.
-    pub(super) fn view_copied(&self) -> Option<AnyElement> {
-        let (text, gone) = self.exits.here.banner.shown()?;
-        let covered = self.active_modal != ActiveModal::None || self.viewer.is_some();
-        let ended = self.active_pane().is_some_and(|pane| pane.ended.is_some());
-        let no_composer =
-            !self.topics.is_shown() && (ended || self.shown_surface() == ActiveSurface::Terminal);
-        if !(covered || no_composer) {
-            return None;
-        }
-        let th = self.theme;
-        let looks = [Copied::Yes, Copied::No].map(|copied| copied.look(th, self.lang));
-        let (icon, word, color) = looks.into_iter().find(|(_, word, _)| word == text)?;
-        let note = floating(div().key("text-copied"), 9.0, th)
-            .px(px(12.0))
-            .py(px(6.0))
-            .flex()
-            .items_center()
-            .gap(px(7.0))
-            .text_size(px(12.5))
-            .text_color(th.fg)
-            .child(svg_icon(icon, 12.5, color))
-            .child(word);
-        let note = div()
-            .absolute()
-            .top(px(60.0))
-            .left_0()
-            .right_0()
-            .flex()
-            .justify_center()
-            .child(come_and_go("text-copied-anim", gone, 4.0, note));
-        Some(note.into_any_element())
     }
 }

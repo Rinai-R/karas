@@ -50,6 +50,7 @@ use crate::motion::{
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, spinning_svg,
     tooltip_view, with_fold,
 };
+use crate::notice_bar::notice_bar;
 use crate::notes_view::{Changed, NotesAct, NotesCard, OnNotes, composer_notes, file_chip, own_images, removed_notes};
 use crate::rich_media::LightboxItem;
 use crate::review_view::{OnReview, ReviewAct, ReviewCard, ReviewText, card_group};
@@ -116,6 +117,8 @@ pub struct ChatHeaderProps<'a> {
     pub on_nav_back: Arc<dyn Fn() + 'static>,
     pub on_nav_forward: Arc<dyn Fn() + 'static>,
     pub on_switch_surface: Arc<dyn Fn(ActiveSurface) + 'static>,
+    /// What is said here, as there is no composer to say it above.
+    pub notice: Option<AnyElement>,
 }
 
 /// Unified 28x28 borderless ghost icon button shared across header chrome (matching sidebar buttons).
@@ -294,6 +297,7 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         .child(title),
                 ),
         )
+        .children(p.notice)
         .child({
             let active_seg = match p.surface {
                 ActiveSurface::Chat => 0,
@@ -439,6 +443,7 @@ pub struct ChatBodyCallbacks {
     pub on_openui_submit:
         Arc<dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
+    pub on_close_notice: Arc<dyn Fn() + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_core_action: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
@@ -1873,16 +1878,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .children(todo_line)
                 .child(todo_list)
                 .children(queue_strip)
-                .child(p.exits.here.banner.reveal("chat-banner", |text| {
-                    let banner = div()
-                        .px(px(10.0))
-                        .py(px(5.0))
-                        .rounded(px(7.0))
-                        .bg(with_alpha(th.primary, 0.14))
-                        .text_size(px(11.5))
-                        .text_color(th.fg)
-                        .child(text.clone());
-                    div().pb(px(6.0)).child(banner).into_any_element()
+                .child(p.exits.here.banner.reveal("chat-banner", |notice| {
+                    let bar = notice_bar(notice, false, th, lang, p.cb.on_close_notice.clone());
+                    div().key("chat-notice").pb(px(6.0)).child(bar).into_any_element()
                 }))
                 .child(div().relative().w_full().children(model_popover).children(effort_popover).child(
                     div()

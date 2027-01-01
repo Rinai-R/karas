@@ -6,13 +6,14 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, AnyWindowHandle, Context, Div, Focusable, MouseButton, Window, div,
-    prelude::*,
+    prelude::*, relative,
 };
 use karas_core::i18n::tr;
 use karas_core::models::{effort_switch_command, model_switch_command};
 use karas_core::openui::build_openui_submit_payload;
 
 use crate::app::sends::{Answer, Origin};
+use crate::app::telling::Place;
 use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat_selection::selected_text;
 use crate::chat_view::{
@@ -21,7 +22,8 @@ use crate::chat_view::{
 };
 use crate::copy_button::copied_message;
 use crate::mark::Key;
-use crate::motion::FOLD;
+use crate::motion::{FOLD, come_and_go};
+use crate::notice_bar::notice_bar;
 use crate::openui_view::{OpenUiRenderProps, render_card_dock, render_openui_block};
 use crate::picture_viewer::notes::Desk;
 use crate::side_chat::quote_block;
@@ -31,7 +33,14 @@ impl KarasApp {
         let (th, lang) = (self.theme, self.lang);
         let (e, acx) = (cx.entity(), cx.to_async());
         let cb_app = app_callbacks(&e, &acx);
+        let said = self.exits.here.banner.shown().filter(|_| self.place() == Place::Header);
+        let notice = said.map(|(notice, gone)| {
+            let bar = notice_bar(notice, true, th, lang, cb_app(Self::close_notice));
+            let bar = come_and_go("hdr-notice-anim", gone, 0.0, bar);
+            div().key("hdr-notice").min_w_0().max_w(relative(0.62)).child(bar).into_any_element()
+        });
         render_chat_header(ChatHeaderProps {
+            notice,
             pane: self.active_pane(),
             bot: self.active_bot(),
             surface: self.shown_surface(),
@@ -271,6 +280,7 @@ impl KarasApp {
                             });
                         })
                     },
+                    on_close_notice: cb_app(KarasApp::close_notice),
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),
                     on_core_action: cb_app(KarasApp::run_core_action),
                     on_open_terminal: {

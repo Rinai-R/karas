@@ -10,19 +10,21 @@ use std::sync::{Arc, LazyLock};
 use parking_lot::Mutex;
 
 use gpui::{
-    AnyElement, DefiniteLength, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
+    AnyElement, DefiniteLength, Div, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, ObjectFit, Rgba,
     SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle, div, img,
     prelude::*, px, relative,
 };
 use karas_core::embed::{
-    Embed, Extent, HtmlPart, TagRead, after_list_marks, embeds_alone, is_line_break_tag, is_web,
-    read_embed, read_html_block,
+    Embed, Extent, HtmlPart, HtmlTag, TagRead, after_list_marks, embeds_alone, is_line_break_tag,
+    is_unfinished_tag, is_web, read_embed, read_html_block, read_tag,
 };
 use karas_core::i18n::{Lang, tr};
 use karas_core::openui::{
     FileCardRef, OpenUiNode, extract_file_cards, parse_openui, resolve_image_path,
 };
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+};
 use syntect::easy::HighlightLines;
 use syntect::highlighting::{
     Color, FontStyle as SynFontStyle, ScopeSelectors, StyleModifier, ThemeItem, ThemeSet,
@@ -37,12 +39,13 @@ use crate::components::svg_icon;
 use crate::copy_button::CopyButton;
 use crate::fade::FadingText;
 use crate::image_cache::{load_data_url_image, load_local_file_image};
-use crate::macos_chrome::open_external_path;
+use crate::opening::{self, Kind};
 use crate::mermaid::{Diagram, diagram};
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
+use crate::reply::{Callout, MARK, Piece, Reply, What, fence_prefix, is_closing_fence};
 use crate::rich_media::{
     Drawing, LightboxItem, latex_to_unicode, looks_like_currency,
-    render_display_math_card, render_unified_diff_block, render_vector_diagram_card,
+    render_display_math_card, render_unified_diff_block, render_vector_diagram_card, script,
 };
 use crate::theme::{KarasTheme, with_alpha};
 pub(crate) const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
@@ -97,15 +100,8 @@ static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(|| {
 });
 
 #[derive(Clone)]
-enum ParsedSegment {
-    Blocks(Vec<Block>),
-    OpenUi { block_line: usize, code: String },
-    DisplayMath(String),
-}
-
-#[derive(Clone)]
 struct CachedMarkdownDoc {
-    segments: Vec<ParsedSegment>,
+    blocks: Vec<Block>,
     file_cards: Vec<FileCardRef>,
 }
 
@@ -138,29 +134,17 @@ fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme, letter: bool) -> Arc<
 }
 
 fn parse_reply(text: &str, cwd: &str, th: KarasTheme) -> CachedMarkdownDoc {
-    let mut segments = Vec::new();
-    for seg in split_openui_segments(text) {
-        match seg {
-            Segment::Markdown(md) => {
-                if !md.trim().is_empty() {
-                    segments.push(ParsedSegment::Blocks(parse_markdown_blocks(&md, th, false)));
-                }
-            }
-            Segment::OpenUi { block_line, code } => {
-                segments.push(ParsedSegment::OpenUi { block_line, code });
-            }
-            Segment::DisplayMath(latex) => {
-                segments.push(ParsedSegment::DisplayMath(latex));
-            }
-        }
-    }
-    CachedMarkdownDoc { segments, file_cards: extract_file_cards(text, cwd) }
+    CachedMarkdownDoc { blocks: parse_answer(&Reply::read(text), th), file_cards: extract_file_cards(text, cwd) }
+}
+
+fn parse_answer(reply: &Reply, th: KarasTheme) -> Vec<Block> {
+    parse_markdown_blocks(&reply.text, th, false, &reply.pieces)
 }
 
 /// It never has an OpenUI card, as what is filled in there is sent in the user's name. Nor does it
 /// hand files to the user.
 fn parse_letter(text: &str, th: KarasTheme) -> CachedMarkdownDoc {
-    let mut blocks = parse_markdown_blocks(text, th, true);
+    let mut blocks = parse_markdown_blocks(text, th, true, &[]);
     let is_plain = |block: &Block| match block {
         Block::Paragraph(buf) => {
             buf.highlights.is_empty() && buf.links.is_empty() && buf.images.is_empty()
@@ -171,7 +155,7 @@ fn parse_letter(text: &str, th: KarasTheme) -> CachedMarkdownDoc {
         // Without Markdown in it, it is best shown as it is.
         blocks = vec![Block::Paragraph(InlineBuf { text: text.to_string(), ..Default::default() })];
     }
-    CachedMarkdownDoc { segments: vec![ParsedSegment::Blocks(blocks)], file_cards: Vec::new() }
+    CachedMarkdownDoc { blocks, file_cards: Vec::new() }
 }
 
 /// What stands for a letter that is folded.
@@ -188,11 +172,12 @@ fn count_pictures(blocks: &[Block]) -> usize {
     let count = |block: &Block| match block {
         Block::Heading { content, .. } | Block::Paragraph(content) => content.images.len(),
         Block::BlockQuote(blocks) => count_pictures(blocks),
+        Block::Callout { title, blocks, .. } => title.images.len() + count_pictures(blocks),
         Block::List { items, .. } => items.iter().map(|item| count_pictures(&item.blocks)).sum(),
-        Block::Table { headers, rows } => {
+        Block::Table { headers, rows, .. } => {
             headers.iter().chain(rows.iter().flatten()).map(|cell| cell.images.len()).sum()
         }
-        Block::CodeBlock { .. } | Block::Rule => 0,
+        Block::CodeBlock { .. } | Block::Math(_) | Block::OpenUi { .. } | Block::Rule => 0,
     };
     blocks.iter().map(count).sum()
 }
@@ -203,13 +188,8 @@ const LETTER_START_CHARS: usize = 200;
 pub fn letter_start(text: &str, cwd: &str, th: KarasTheme) -> LetterStart {
     let doc = get_or_parse_doc(text, cwd, th, true);
     let mut start = Start::default();
-    let mut pictures = 0;
-    for segment in &doc.segments {
-        if let ParsedSegment::Blocks(blocks) = segment {
-            start.read(blocks);
-            pictures += count_pictures(blocks);
-        }
-    }
+    start.read(&doc.blocks);
+    let pictures = count_pictures(&doc.blocks);
     let whole = match (start.title, start.line) {
         (Some(title), Some(line)) => {
             start.more = true;
@@ -246,6 +226,10 @@ impl<'a> Start<'a> {
                 }
                 Block::Heading { content, .. } | Block::Paragraph(content) => self.read_text(content),
                 Block::BlockQuote(blocks) => self.read(blocks),
+                Block::Callout { title, blocks, .. } => {
+                    self.read_text(title);
+                    self.read(blocks);
+                }
                 Block::List { items, .. } => {
                     for item in items {
                         self.more |= self.line.is_some();
@@ -260,6 +244,7 @@ impl<'a> Start<'a> {
                     self.more = true;
                     self.note(headers.iter().map(|cell| cell.text.trim()).find(|cell| !cell.is_empty()));
                 }
+                Block::Math(_) | Block::OpenUi { .. } => self.more = true,
                 Block::Rule => {}
             }
         }
@@ -319,41 +304,9 @@ impl MarkdownRenderCtx<'_> {
 
 pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
     let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme, mctx.letter);
-    let mut children: Vec<AnyElement> = Vec::new();
     let mut id_counter: usize = 0;
-
-    for segment in &doc.segments {
-        match segment {
-            ParsedSegment::Blocks(blocks) => {
-                for block in blocks {
-                    children.push(render_block(block, mctx, &mut id_counter, false));
-                }
-            }
-            ParsedSegment::OpenUi { block_line, code } => {
-                children.push(render_openui_segment(
-                    *block_line,
-                    code,
-                    mctx,
-                    &mut id_counter,
-                ));
-            }
-            ParsedSegment::DisplayMath(latex) => {
-                let id_key = format!("{}-m-{}", mctx.message_id, id_counter);
-                id_counter += 1;
-                let key = format!("md-sel-{id_key}");
-                let card = render_display_math_card(
-                    latex,
-                    mctx.theme,
-                    mctx.lang,
-                    mctx.font_size,
-                    &mctx.svg_renderer,
-                    id_key,
-                );
-                let source = format!("$$\n{}\n$$", latex.trim());
-                children.push(selectable_block(key, source, mctx.theme, card));
-            }
-        }
-    }
+    let mut children: Vec<AnyElement> =
+        doc.blocks.iter().map(|block| render_block(block, mctx, &mut id_counter, false)).collect();
 
     if !doc.file_cards.is_empty() {
         children.push(render_file_cards(&doc.file_cards, mctx));
@@ -371,135 +324,22 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
         .into_any_element()
 }
 
-// ---------------------------------------------------------------------------
-// OpenUI fence splitting
-// ---------------------------------------------------------------------------
-
-enum Segment {
-    Markdown(String),
-    OpenUi { block_line: usize, code: String },
-    DisplayMath(String),
-}
-
-fn fence_prefix(trimmed: &str) -> Option<(char, usize, &str)> {
-    let first = trimmed.chars().next()?;
-    if first != '`' && first != '~' {
-        return None;
-    }
-    let count = trimmed.chars().take_while(|&c| c == first).count();
-    if count < 3 {
-        return None;
-    }
-    Some((first, count, &trimmed[count..]))
-}
-
-fn is_closing_fence(trimmed: &str, ch: char, min_len: usize) -> bool {
-    let count = trimmed.chars().take_while(|&c| c == ch).count();
-    count >= min_len && trimmed[count..].trim().is_empty()
-}
-
-fn split_openui_segments(text: &str) -> Vec<Segment> {
-    let mut segments = Vec::new();
-    let mut md_buf = String::new();
-
-    let mut outer_fence: Option<(char, usize)> = None;
-    let mut active_openui: Option<(usize, char, usize, String)> = None;
-    let mut active_math: Option<String> = None;
-
-    for (idx, raw_line) in text.split('\n').enumerate() {
-        let line_no = idx + 1;
-        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        let trimmed = line.trim();
-        let trimmed_start = line.trim_start();
-
-        if let Some(mut math_buf) = active_math.take() {
-            if trimmed == "$$" {
-                segments.push(Segment::DisplayMath(math_buf));
-            } else {
-                if !math_buf.is_empty() {
-                    math_buf.push('\n');
-                }
-                math_buf.push_str(line);
-                active_math = Some(math_buf);
-            }
-            continue;
-        }
-
-        if let Some((block_line, fch, flen, mut code)) = active_openui.take() {
-            if is_closing_fence(trimmed_start, fch, flen) {
-                segments.push(Segment::OpenUi { block_line, code });
-            } else {
-                if !code.is_empty() {
-                    code.push('\n');
-                }
-                code.push_str(line);
-                active_openui = Some((block_line, fch, flen, code));
-            }
-            continue;
-        }
-
-        if let Some((fch, flen)) = outer_fence {
-            if !md_buf.is_empty() {
-                md_buf.push('\n');
-            }
-            md_buf.push_str(line);
-            if is_closing_fence(trimmed_start, fch, flen) {
-                outer_fence = None;
-            }
-            continue;
-        }
-
-        if let Some((fch, flen, rest)) = fence_prefix(trimmed_start) {
-            let lang = rest.split_whitespace().next().unwrap_or("");
-            if fch == '`' && lang.eq_ignore_ascii_case("openui") {
-                if !md_buf.is_empty() {
-                    segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
-                }
-                active_openui = Some((line_no, fch, flen, String::new()));
-                continue;
-            }
-            outer_fence = Some((fch, flen));
-        } else if trimmed == "$$" {
-            if !md_buf.is_empty() {
-                segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
-            }
-            active_math = Some(String::new());
-            continue;
-        } else if trimmed.starts_with("$$") && trimmed.ends_with("$$") && trimmed.len() > 4 {
-            if !md_buf.is_empty() {
-                segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
-            }
-            let inner = trimmed[2..trimmed.len() - 2].trim().to_string();
-            segments.push(Segment::DisplayMath(inner));
-            continue;
-        }
-
-        if !md_buf.is_empty() {
-            md_buf.push('\n');
-        }
-        md_buf.push_str(line);
-    }
-
-    if let Some(math_buf) = active_math {
-        segments.push(Segment::DisplayMath(math_buf));
-    }
-    if let Some((block_line, _, _, code)) = active_openui {
-        segments.push(Segment::OpenUi { block_line, code });
-    }
-    if !md_buf.is_empty() {
-        segments.push(Segment::Markdown(md_buf));
-    }
-
-    segments
-}
-
 /// The cards in a message that can be drawn, each with the line its block starts at.
 pub fn openui_cards(text: &str) -> Vec<(usize, OpenUiNode)> {
-    let cards = split_openui_segments(text).into_iter().filter_map(|segment| match segment {
-        Segment::OpenUi { block_line, code } => Some((block_line, parse_openui(&code).ok()?)),
-        _ => None,
-    });
-    cards.collect()
+    fn add(reply: &Reply, cards: &mut Vec<(usize, OpenUiNode)>) {
+        for piece in &reply.pieces {
+            match &piece.what {
+                What::OpenUi { block_line, code } => {
+                    cards.extend(parse_openui(code).ok().map(|node| (*block_line, node)));
+                }
+                What::Block { inner, .. } => add(inner, cards),
+                What::InlineMath(_) | What::Math(_) => {}
+            }
+        }
+    }
+    let mut cards = Vec::new();
+    add(&Reply::read(text), &mut cards);
+    cards
 }
 
 fn render_openui_segment(
@@ -653,17 +493,29 @@ enum Block {
     },
     Paragraph(InlineBuf),
     BlockQuote(Vec<Block>),
+    Callout {
+        kind: Callout,
+        /// Empty if the block has none of its own.
+        title: InlineBuf,
+        blocks: Vec<Block>,
+    },
     CodeBlock {
         lang: String,
         code: String,
         /// Its end is there. An answer that is still written may lack it.
         closed: bool,
     },
+    Math(String),
+    OpenUi {
+        block_line: usize,
+        code: String,
+    },
     List {
         start: Option<u64>,
         items: Vec<ListItem>,
     },
     Table {
+        aligned: Vec<Alignment>,
         headers: Vec<InlineBuf>,
         rows: Vec<Vec<InlineBuf>>,
     },
@@ -672,7 +524,7 @@ enum Block {
 
 enum Container {
     Root(Vec<Block>),
-    BlockQuote(Vec<Block>),
+    BlockQuote(Option<Callout>, Vec<Block>),
     List {
         start: Option<u64>,
         items: Vec<ListItem>,
@@ -694,6 +546,7 @@ enum Container {
         closed: bool,
     },
     Table {
+        aligned: Vec<Alignment>,
         headers: Vec<InlineBuf>,
         rows: Vec<Vec<InlineBuf>>,
         current_row: Vec<InlineBuf>,
@@ -708,22 +561,52 @@ struct InlineState {
     strikethrough: usize,
     links: Vec<String>,
     image: Option<(String, String)>,
+    /// The tags of HTML that are open.
+    tags: Vec<&'static str>,
 }
 
 impl InlineState {
+    fn is_in(&self, tags: &[&str]) -> bool {
+        self.tags.iter().any(|tag| tags.contains(tag))
+    }
+
+    fn tag(&mut self, tag: HtmlTag) {
+        if !tag.closes {
+            if tag.name != "a" {
+                self.tags.push(tag.name);
+            } else if let Some(url) = tag.href {
+                self.tags.push("a");
+                self.links.push(url);
+            }
+        } else if let Some(at) = self.tags.iter().rposition(|open| *open == tag.name) {
+            self.tags.remove(at);
+            if tag.name == "a" {
+                self.links.pop();
+            }
+        }
+    }
+
     fn current_highlight(&self, th: KarasTheme, is_code: bool) -> Option<HighlightStyle> {
         let mut hl = HighlightStyle::default();
         let mut any = false;
 
-        if self.strong > 0 {
+        if self.strong > 0 || self.is_in(&["b", "strong"]) {
             hl.font_weight = Some(FontWeight::BOLD);
             any = true;
         }
-        if self.emphasis > 0 {
+        if self.emphasis > 0 || self.is_in(&["i", "em"]) {
             hl.font_style = Some(FontStyle::Italic);
             any = true;
         }
-        if self.strikethrough > 0 {
+        if self.is_in(&["u", "ins"]) {
+            hl.underline = Some(UnderlineStyle { thickness: px(1.0), color: None, wavy: false });
+            any = true;
+        }
+        if self.is_in(&["mark"]) {
+            hl.background_color = Some(with_alpha(th.amber, 0.28));
+            any = true;
+        }
+        if self.strikethrough > 0 || self.is_in(&["s", "del", "strike"]) {
             hl.strikethrough = Some(StrikethroughStyle {
                 thickness: px(1.0),
                 color: Some(th.muted_fg),
@@ -759,7 +642,7 @@ fn push_block(stack: &mut [Container], block: Block) {
         return;
     };
     match top {
-        Container::Root(blocks) | Container::BlockQuote(blocks) => blocks.push(block),
+        Container::Root(blocks) | Container::BlockQuote(_, blocks) => blocks.push(block),
         Container::ListItem {
             blocks,
             pending_inline,
@@ -784,6 +667,116 @@ fn current_inline_mut(stack: &mut [Container]) -> Option<&mut InlineBuf> {
             Some(pending_inline.get_or_insert_with(InlineBuf::default))
         }
         _ => None,
+    }
+}
+
+/// What a mark of [`Reply`] stands for.
+fn piece_at<'a>(pieces: &'a [Piece], number: &str) -> Option<&'a Piece> {
+    pieces.get(number.parse::<usize>().ok()?)
+}
+
+/// Puts back what was written, for code.
+fn with_sources<'a>(text: &'a str, pieces: &[Piece]) -> Cow<'a, str> {
+    if !text.contains(MARK) {
+        return Cow::Borrowed(text);
+    }
+    let parts = text.split(MARK).enumerate().map(|(n, part)| match n % 2 {
+        0 => part,
+        _ => piece_at(pieces, part).map_or("", |piece| &piece.source),
+    });
+    Cow::Owned(parts.collect())
+}
+
+fn push_math(buf: &mut InlineBuf, src: &str, inline: &InlineState, th: KarasTheme) {
+    let mut style = inline.current_highlight(th, false).unwrap_or_default();
+    style.font_style = Some(FontStyle::Italic);
+    style.color = Some(th.primary);
+    style.background_color = Some(with_alpha(th.primary, if th.dark { 0.11 } else { 0.08 }));
+    buf.push_styled(&format!(" {} ", latex_to_unicode(src)), Some(style), false, inline.current_link());
+}
+
+fn push_code(buf: &mut InlineBuf, code: &str, inline: &InlineState, th: KarasTheme) {
+    let (style, link) = (inline.current_highlight(th, true), inline.current_link());
+    // Room beside it, which would be as wide as a letter in the code's own font.
+    buf.push_styled("\u{202F}", style, false, link);
+    buf.push_styled(code, style, true, link);
+    buf.push_styled("\u{202F}", style, false, link);
+}
+
+fn push_words(buf: &mut InlineBuf, text: &str, inline: &InlineState, th: KarasTheme) {
+    if inline.is_in(&["kbd", "code", "samp", "tt"]) {
+        return push_code(buf, text, inline, th);
+    }
+    let (style, link) = (inline.current_highlight(th, false), inline.current_link());
+    if inline.is_in(&["sup"]) {
+        buf.push_styled(&script(text, '^'), style, false, link);
+    } else if inline.is_in(&["sub"]) {
+        buf.push_styled(&script(text, '_'), style, false, link);
+    } else {
+        buf.push_styled(text, style, false, link);
+    }
+}
+
+/// A title is a line of Markdown, whatever it begins with.
+fn title_of(title: &str, th: KarasTheme) -> InlineBuf {
+    let reply = Reply::read_line(title);
+    match parse_answer(&reply, th).into_iter().next() {
+        Some(Block::Paragraph(buf)) => buf,
+        _ => InlineBuf { text: title.to_string(), ..Default::default() },
+    }
+}
+
+/// What a piece shows as, apart from the text around it.
+fn blocks_of(piece: &Piece, th: KarasTheme) -> Vec<Block> {
+    match &piece.what {
+        What::InlineMath(formula) | What::Math(formula) => vec![Block::Math(formula.clone())],
+        What::OpenUi { block_line, code } => {
+            vec![Block::OpenUi { block_line: *block_line, code: code.clone() }]
+        }
+        What::Block { callout, title, inner } => {
+            let mut title = title_of(title, th);
+            let mut blocks = parse_answer(inner, th);
+            if let Some(kind) = callout {
+                return vec![Block::Callout { kind: *kind, title, blocks }];
+            }
+            if !title.is_empty() {
+                let bold = HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() };
+                if title.highlights.is_empty() && !title.text.is_empty() {
+                    title.highlights.push((0..title.text.len(), bold));
+                }
+                blocks.insert(0, Block::Paragraph(title));
+            }
+            blocks
+        }
+    }
+}
+
+/// Adds the blocks of a piece where a text has its mark. The text goes on below them.
+fn push_piece(stack: &mut Vec<Container>, piece: &Piece, inline: &InlineState, th: KarasTheme) {
+    if let What::InlineMath(formula) = &piece.what
+        && let Some(buf) = current_inline_mut(stack)
+    {
+        return push_math(buf, formula, inline, th);
+    }
+    match stack.last_mut() {
+        Some(Container::Paragraph(buf) | Container::Heading { content: buf, .. }) => {
+            let before = std::mem::take(buf);
+            let Some(container) = stack.pop() else { return };
+            if !before.text.trim().is_empty() || !before.images.is_empty() {
+                let before = match &container {
+                    Container::Heading { level, .. } => Block::Heading { level: *level, content: before },
+                    _ => Block::Paragraph(before),
+                };
+                push_block(stack, before);
+            }
+            blocks_of(piece, th).into_iter().for_each(|block| push_block(stack, block));
+            stack.push(container);
+        }
+        Some(Container::Table { current_cell: Some(cell), .. }) => match &piece.what {
+            What::Math(formula) => push_math(cell, formula, inline, th),
+            _ => cell.push_styled(&piece.source, None, false, None),
+        },
+        _ => blocks_of(piece, th).into_iter().for_each(|block| push_block(stack, block)),
     }
 }
 
@@ -880,6 +873,10 @@ fn space_cjk_emphasis(input: &str) -> Cow<'_, str> {
 /// Where [`keep_literal`] moves ASCII characters to. Nothing people type is there.
 const LITERAL: u32 = 0x10_FE00;
 
+fn literal(c: u8) -> char {
+    char::from_u32(LITERAL + u32::from(c)).unwrap_or(char::REPLACEMENT_CHARACTER)
+}
+
 /// Gives back what was written.
 fn written(text: &str) -> Cow<'_, str> {
     let ascii = |c: char| u32::from(c).checked_sub(LITERAL).and_then(|c| u8::try_from(c).ok());
@@ -928,7 +925,7 @@ fn keep_literal(input: &str) -> String {
     let mut fence: Option<(char, usize)> = None;
     let bytes = input.as_bytes();
     let keep = |moved: &mut Vec<(usize, char)>, at: usize| {
-        moved.extend(char::from_u32(LITERAL + u32::from(bytes[at])).map(|c| (at, c)));
+        moved.push((at, literal(bytes[at])));
     };
     // Of those in one paragraph, only pairs mean something.
     let settle = |stars: &mut Vec<Stars>, moved: &mut Vec<(usize, char)>| {
@@ -1074,14 +1071,15 @@ fn keep_literal(input: &str) -> String {
     out
 }
 
-/// Where the text ends within a tag that would embed something, as it does while it is written.
+/// Where the text ends within a tag, as it does while it is written.
 fn unfinished_embed(input: &str, opts: Options) -> Option<usize> {
     let mut at = input.rfind("\n\n").map_or(0, |at| at + 2);
     while let Some(next) = input[at..].find('<') {
         let start = at + next;
         at = match read_embed(&input[start..]) {
             TagRead::Embed(_, len) => start + len,
-            TagRead::Unfinished if !is_code(input, start, opts) => return Some(start),
+            TagRead::Other if !is_unfinished_tag(&input[start..]) => start + 1,
+            _ if !is_code(input, start, opts) => return Some(start),
             _ => start + 1,
         };
     }
@@ -1101,6 +1099,44 @@ fn is_code(input: &str, at: usize, opts: Options) -> bool {
     })
 }
 
+/// Whether a tag has no other half.
+fn is_single(tag: &HtmlTag, html: &str) -> bool {
+    html.ends_with("/>") || matches!(tag.name, "br" | "col" | "hr" | "iframe" | "source")
+}
+
+/// Where the tags are that lack their other half in the same block, which show as they were written.
+/// At the end of the text it may still be coming.
+fn lone_tags(input: &str, opts: Options) -> HashSet<usize> {
+    let mut lone = HashSet::new();
+    if !input.contains('<') {
+        return lone;
+    }
+    let end = input.trim_end().len();
+    let mut open: Vec<(&str, usize)> = Vec::new();
+    for (event, range) in Parser::new_ext(input, opts).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::Item | Tag::TableCell) => {
+                lone.extend(open.drain(..).map(|(_, at)| at));
+            }
+            Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::TableCell) => {
+                let left = open.drain(..).map(|(_, at)| at);
+                lone.extend(left.filter(|_| range.end < end));
+            }
+            Event::InlineHtml(html) => match read_tag(&html) {
+                Some((tag, _)) if is_single(&tag, &html) => {}
+                Some((tag, _)) if !tag.closes => open.push((tag.name, range.start)),
+                Some((tag, _)) => match open.iter().rposition(|(name, _)| *name == tag.name) {
+                    Some(at) => drop(open.remove(at)),
+                    None => drop(lone.insert(range.start)),
+                },
+                None => {}
+            },
+            _ => {}
+        }
+    }
+    lone
+}
+
 fn push_embed(buf: &mut InlineBuf, embed: Embed, th: KarasTheme) {
     match embed {
         Embed::Image { src, alt, width, height } => {
@@ -1113,15 +1149,17 @@ fn push_embed(buf: &mut InlineBuf, embed: Embed, th: KarasTheme) {
     }
 }
 
-/// `letter` as in [`MarkdownRenderCtx`].
-fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block> {
+/// `letter` as in [`MarkdownRenderCtx`]. `input` has the marks of `pieces`.
+fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool, pieces: &[Piece]) -> Vec<Block> {
     let mut opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     // `$A/$B` is no formula.
     opts.set(Options::ENABLE_MATH, !letter);
+    opts.set(Options::ENABLE_GFM, !letter);
     let input = if letter { Cow::Owned(keep_literal(input)) } else { Cow::Borrowed(input) };
     let input = space_cjk_emphasis(&input);
     // A letter comes whole.
     let unfinished = if letter { None } else { unfinished_embed(&input, opts) }.unwrap_or(usize::MAX);
+    let lone = lone_tags(&input, opts);
     // Lines that are indented are a list, or part of a log.
     let mut indented = false;
 
@@ -1153,7 +1191,16 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                     level: heading_level_u8(level),
                     content: InlineBuf::default(),
                 }),
-                Tag::BlockQuote(_) => stack.push(Container::BlockQuote(Vec::new())),
+                Tag::BlockQuote(kind) => {
+                    let kind = kind.map(|kind| match kind {
+                        BlockQuoteKind::Note => Callout::Note,
+                        BlockQuoteKind::Tip => Callout::Tip,
+                        BlockQuoteKind::Important => Callout::Important,
+                        BlockQuoteKind::Warning => Callout::Warning,
+                        BlockQuoteKind::Caution => Callout::Caution,
+                    });
+                    stack.push(Container::BlockQuote(kind, Vec::new()));
+                }
                 Tag::CodeBlock(kind) => {
                     indented = letter && matches!(kind, CodeBlockKind::Indented);
                     let lang = match kind {
@@ -1197,7 +1244,8 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                         pending_inline: None,
                     });
                 }
-                Tag::Table(_) => stack.push(Container::Table {
+                Tag::Table(aligned) => stack.push(Container::Table {
+                    aligned,
                     headers: Vec::new(),
                     rows: Vec::new(),
                     current_row: Vec::new(),
@@ -1237,13 +1285,22 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                     }
                 }
                 TagEnd::Heading(_) => {
-                    if let Some(Container::Heading { level, content }) = stack.pop() {
+                    if let Some(Container::Heading { level, content }) = stack.pop()
+                        && !content.is_empty()
+                    {
                         push_block(&mut stack, Block::Heading { level, content });
                     }
                 }
                 TagEnd::BlockQuote(_) => {
-                    if let Some(Container::BlockQuote(blocks)) = stack.pop() {
-                        push_block(&mut stack, Block::BlockQuote(blocks));
+                    match stack.pop() {
+                        Some(Container::BlockQuote(Some(kind), blocks)) => {
+                            let title = InlineBuf::default();
+                            push_block(&mut stack, Block::Callout { kind, title, blocks });
+                        }
+                        Some(Container::BlockQuote(None, blocks)) if !blocks.is_empty() => {
+                            push_block(&mut stack, Block::BlockQuote(blocks));
+                        }
+                        _ => {}
                     }
                 }
                 TagEnd::CodeBlock => {
@@ -1281,8 +1338,8 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                     }
                 }
                 TagEnd::Table => {
-                    if let Some(Container::Table { headers, rows, .. }) = stack.pop() {
-                        push_block(&mut stack, Block::Table { headers, rows });
+                    if let Some(Container::Table { aligned, headers, rows, .. }) = stack.pop() {
+                        push_block(&mut stack, Block::Table { aligned, headers, rows });
                     }
                 }
                 TagEnd::TableHead => {
@@ -1328,53 +1385,53 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                         buf.images.push(InlineImage { dest_url, alt, ..Default::default() });
                     }
                 }
-                TagEnd::HtmlBlock => match read_html_block(&html) {
-                    Some(parts) => {
-                        for part in parts {
-                            match part {
-                                // Meant as Markdown, though right below a tag it is none.
-                                HtmlPart::Words(words) => {
+                TagEnd::HtmlBlock => {
+                    for part in read_html_block(&html) {
+                        match part {
+                            // Meant as Markdown, though right below a tag it is none.
+                            HtmlPart::Words(words) => {
+                                let blocks = if letter {
                                     let words = written(&words);
-                                    let words = match letter {
-                                        true => words.trim_end().trim_start_matches(['\r', '\n']),
-                                        false => words.trim(),
-                                    };
-                                    for block in parse_markdown_blocks(words, th, letter) {
-                                        push_block(&mut stack, block);
-                                    }
-                                }
-                                HtmlPart::Embed(embed) => {
-                                    let mut buf = InlineBuf::default();
-                                    push_embed(&mut buf, embed, th);
-                                    push_block(&mut stack, Block::Paragraph(buf));
-                                }
+                                    let words = words.trim_end().trim_start_matches(['\r', '\n']);
+                                    parse_markdown_blocks(words, th, true, &[])
+                                } else {
+                                    // Or it would be read as a tag over and over.
+                                    let words = words.trim().replace('<', &literal(b'<').to_string());
+                                    parse_markdown_blocks(&words, th, false, pieces)
+                                };
+                                blocks.into_iter().for_each(|block| push_block(&mut stack, block));
+                            }
+                            HtmlPart::Embed(embed) => {
+                                let mut buf = InlineBuf::default();
+                                push_embed(&mut buf, embed, th);
+                                push_block(&mut stack, Block::Paragraph(buf));
                             }
                         }
                     }
-                    None if range.end > unfinished => {}
-                    None => {
-                        if let Some(buf) = current_inline_mut(&mut stack) {
-                            buf.push_styled(&html, None, false, None);
-                        }
-                    }
-                },
+                }
                 _ => {}
             },
             Event::Text(text) => {
                 let text = written(&text);
                 if let Some((_, alt)) = &mut inline.image {
-                    alt.push_str(&text);
+                    alt.push_str(&with_sources(&text, pieces));
                     continue;
                 }
                 if let Some(Container::CodeBlock { code, .. }) = stack.last_mut() {
-                    code.push_str(&text);
+                    code.push_str(&with_sources(&text, pieces));
                     continue;
                 }
-                if let Some(buf) = current_inline_mut(&mut stack) {
-                    let hl = inline.current_highlight(th, false);
-                    let link = inline.current_link().map(ToOwned::to_owned);
-                    let text = text.replace(EMPHASIS_GAP, "");
-                    buf.push_styled(&text, hl, false, link.as_deref());
+                let text = text.replace(EMPHASIS_GAP, "");
+                for (n, part) in text.split(MARK).enumerate() {
+                    if n % 2 == 1 {
+                        if let Some(piece) = piece_at(pieces, part) {
+                            push_piece(&mut stack, piece, &inline, th);
+                        }
+                    } else if !part.is_empty()
+                        && let Some(buf) = current_inline_mut(&mut stack)
+                    {
+                        push_words(buf, part, &inline, th);
+                    }
                 }
             }
             Event::InlineMath(src) | Event::DisplayMath(src) => {
@@ -1383,34 +1440,22 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                     continue;
                 }
                 if let Some(buf) = current_inline_mut(&mut stack) {
-                    let hl = inline.current_highlight(th, false);
-                    let link = inline.current_link().map(ToOwned::to_owned);
                     if looks_like_currency(&src) {
-                        buf.push_styled(&format!("${src}$"), hl, false, link.as_deref());
+                        push_words(buf, &format!("${src}$"), &inline, th);
                     } else {
-                        let mut math_hl = hl.unwrap_or_default();
-                        math_hl.font_style = Some(FontStyle::Italic);
-                        math_hl.color = Some(th.primary);
-                        math_hl.background_color =
-                            Some(with_alpha(th.primary, if th.dark { 0.11 } else { 0.08 }));
-                        let text = format!(" {} ", latex_to_unicode(&src));
-                        buf.push_styled(&text, Some(math_hl), false, link.as_deref());
+                        push_math(buf, &src, &inline, th);
                     }
                 }
             }
             Event::Code(code) => {
                 let code = written(&code);
+                let code = with_sources(&code, pieces);
                 if let Some((_, alt)) = &mut inline.image {
                     alt.push_str(&code);
                     continue;
                 }
                 if let Some(buf) = current_inline_mut(&mut stack) {
-                    let hl = inline.current_highlight(th, true);
-                    let link = inline.current_link().map(ToOwned::to_owned);
-                    // Room beside it, which would be as wide as a letter in the code's own font.
-                    buf.push_styled("\u{202F}", hl, false, link.as_deref());
-                    buf.push_styled(&code, hl, true, link.as_deref());
-                    buf.push_styled("\u{202F}", hl, false, link.as_deref());
+                    push_code(buf, &code, &inline, th);
                 }
             }
             Event::SoftBreak => {
@@ -1423,7 +1468,10 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                     continue;
                 }
                 let indent = indent_after(&stack, range.end);
-                if let Some(buf) = current_inline_mut(&mut stack) {
+                if let Some(buf) = current_inline_mut(&mut stack)
+                    // Right below a piece.
+                    && (letter || !buf.is_empty())
+                {
                     let hl = inline.current_highlight(th, false);
                     let link = inline.current_link().map(ToOwned::to_owned);
                     buf.push_styled(if letter { "\n" } else { " " }, hl, false, link.as_deref());
@@ -1450,9 +1498,13 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme, letter: bool) -> Vec<Block
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     match read_embed(&html) {
                         TagRead::Embed(embed, _) => push_embed(buf, embed, th),
-                        _ if html.eq_ignore_ascii_case("</iframe>") => {}
                         _ if is_line_break_tag(&html) => buf.push_styled("\n", None, false, None),
-                        _ => buf.push_styled(&html, None, false, None),
+                        _ if html.starts_with("<!--") => {}
+                        _ => match read_tag(&html).filter(|_| !lone.contains(&range.start)) {
+                            Some((tag, _)) if is_single(&tag, &html) => {}
+                            Some((tag, _)) => inline.tag(tag),
+                            None => buf.push_styled(&html, None, false, None),
+                        },
                     }
                 }
             }
@@ -1642,7 +1694,7 @@ fn render_inline_image(
             .text_size(px(12.0))
             .text_color(th.muted_fg)
             .when_some(open_target, |d, path| {
-                d.cursor_pointer().on_click(move |_ev, _win, _cx| open_external_path(&path))
+                d.cursor_pointer().on_click(move |_ev, _win, _cx| opening::open(Kind::Named, &path))
             })
             .child(svg_icon("icons/image.svg", 12.0, th.muted_fg))
             .child(label)
@@ -1676,7 +1728,7 @@ fn render_inline_image(
         .text_color(th.primary)
         .cursor_pointer()
         .on_click(move |_ev, _win, _cx| {
-            open_external_path(&url);
+            opening::open(Kind::Link, &url);
         })
         .child(svg_icon("icons/external-link.svg", 12.0, th.primary))
         .child(label)
@@ -1747,9 +1799,25 @@ fn render_block(
                     .map(|b| render_block(b, mctx, id_counter, true)),
             )
             .into_any_element(),
+        Block::Callout { kind, title, blocks } => render_callout(*kind, title, blocks, mctx, id_counter),
         Block::CodeBlock { lang, code, closed } => {
             render_code_block(lang, code, *closed, None, mctx, id_counter)
         }
+        Block::Math(latex) => {
+            let id_key = format!("{}-m-{}", mctx.message_id, id_counter);
+            *id_counter += 1;
+            let key = format!("md-sel-{id_key}");
+            let card = render_display_math_card(
+                latex,
+                th,
+                mctx.lang,
+                mctx.font_size,
+                &mctx.svg_renderer,
+                id_key,
+            );
+            selectable_block(key, format!("$$\n{}\n$$", latex.trim()), th, card)
+        }
+        Block::OpenUi { block_line, code } => render_openui_segment(*block_line, code, mctx, id_counter),
         Block::List { start, items } => {
             let mut list_el = div()
                 .w_full()
@@ -1813,7 +1881,7 @@ fn render_block(
             }
             list_el.into_any_element()
         }
-        Block::Table { headers, rows } => render_table(headers, rows, mctx, id_counter),
+        Block::Table { aligned, headers, rows } => render_table(aligned, headers, rows, mctx, id_counter),
         Block::Rule => div()
             .w_full()
             .h(px(1.0))
@@ -1823,7 +1891,65 @@ fn render_block(
     }
 }
 
+fn render_callout(
+    kind: Callout,
+    title: &InlineBuf,
+    blocks: &[Block],
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+) -> AnyElement {
+    let (th, color) = (mctx.theme, kind.color(mctx.theme));
+    let id = SharedString::from(format!("callout-{}-{id_counter}", mctx.message_id));
+    let line = mctx.line_height().to_pixels(px(mctx.font_size).into(), px(0.0));
+    let named;
+    let title = if title.is_empty() {
+        named = InlineBuf { text: kind.title(mctx.lang).to_string(), ..Default::default() };
+        &named
+    } else {
+        title
+    };
+    let head = div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_row()
+        .gap(px(7.0))
+        .line_height(mctx.line_height())
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(div().flex_none().h(line).flex().items_center().child(svg_icon(kind.icon(), 14.0, color)))
+        .child(div().flex_1().min_w_0().child(render_inline(title, mctx, id_counter)));
+    div()
+        .key(id)
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .px(px(12.0))
+        .py(px(9.0))
+        .rounded(px(10.0))
+        .bg(with_alpha(color, if th.dark { 0.09 } else { 0.06 }))
+        .border_1()
+        .border_color(with_alpha(color, 0.28))
+        .child(head)
+        .children(blocks.iter().map(|block| render_block(block, mctx, id_counter, false)))
+        .into_any_element()
+}
+
+/// Puts what is in a cell where its column wants it. Lines that wrap stay aligned left in it, as a
+/// selection doesn't know of any other alignment.
+fn aligned_cell(cell: Div, aligned: Option<&Alignment>, content: AnyElement) -> Div {
+    let side = match aligned {
+        Some(Alignment::Right) => cell.flex().justify_end(),
+        Some(Alignment::Center) => cell.flex().justify_center(),
+        _ => return cell.child(content),
+    };
+    side.child(div().min_w_0().child(content))
+}
+
 fn render_table(
+    aligned: &[Alignment],
     headers: &[InlineBuf],
     rows: &[Vec<InlineBuf>],
     mctx: &MarkdownRenderCtx<'_>,
@@ -1869,7 +1995,7 @@ fn render_table(
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = headers.get(c_idx) {
-                cell = cell.child(render_inline(buf, mctx, id_counter));
+                cell = aligned_cell(cell, aligned.get(c_idx), render_inline(buf, mctx, id_counter));
             }
             head = head.child(cell);
         }
@@ -1894,7 +2020,7 @@ fn render_table(
                 .line_height(relative(1.52))
                 .text_color(with_alpha(th.fg, 0.88));
             if let Some(buf) = row.get(c_idx) {
-                cell = cell.child(render_inline(buf, mctx, id_counter));
+                cell = aligned_cell(cell, aligned.get(c_idx), render_inline(buf, mctx, id_counter));
             }
             row_el = row_el.child(cell);
         }
@@ -2196,7 +2322,7 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
                 .cursor_pointer()
                 .hover(move |s| s.bg(th.hover).border_color(with_alpha(th.primary, 0.55)))
                 .on_click(move |_ev, _win, _cx| {
-                    open_external_path(&open_path);
+                    opening::open(Kind::Named, &open_path);
                 })
                 .child(
                     div()
@@ -2328,12 +2454,12 @@ mod tests {
         let doc1 = get_or_parse_doc(md, "/tmp", th, false);
         let doc2 = get_or_parse_doc(md, "/tmp", th, false);
         assert!(Arc::ptr_eq(&doc1, &doc2));
-        assert_eq!(doc1.segments.len(), 1);
+        assert_eq!(doc1.blocks.len(), 3);
     }
 
     fn first_paragraph(md: &str) -> InlineBuf {
         let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
-        parse_markdown_blocks(md, th, false)
+        parse_answer(&Reply::read(md), th)
             .into_iter()
             .find_map(|b| match b {
                 Block::Paragraph(buf) => Some(buf),
@@ -2364,7 +2490,7 @@ mod tests {
     }
 
     fn letter(text: &str) -> Vec<Block> {
-        parse_markdown_blocks(text, KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark), true)
+        parse_markdown_blocks(text, KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark), true, &[])
     }
 
     /// The text of the only paragraph, and whether any of it is styled.
@@ -2455,7 +2581,7 @@ mod tests {
     /// The words and pictures of a message, without its code.
     fn shown(md: &str) -> (String, Vec<String>) {
         let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
-        shown_in(&parse_markdown_blocks(md, th, false))
+        shown_in(&parse_answer(&Reply::read(md), th))
     }
 
     fn shown_in(blocks: &[Block]) -> (String, Vec<String>) {
@@ -2467,6 +2593,15 @@ mod tests {
                         pictures.extend(buf.images.iter().map(|image| image.dest_url.clone()));
                     }
                     Block::BlockQuote(inner) => look(inner, words, pictures),
+                    Block::Callout { kind, title, blocks } => {
+                        words.push(format!("{kind:?}({}", title.text));
+                        look(blocks, words, pictures);
+                        words.push(")".to_string());
+                    }
+                    Block::Math(latex) => words.push(format!("math:{latex}")),
+                    Block::Table { headers, rows, .. } => {
+                        words.extend(headers.iter().chain(rows.iter().flatten()).map(|cell| cell.text.clone()));
+                    }
                     Block::List { items, .. } => {
                         items.iter().for_each(|item| look(&item.blocks, words, pictures));
                     }
@@ -2515,6 +2650,76 @@ mod tests {
         assert_eq!((start.line.as_str(), start.more, start.pictures), ("Look:", true, 2));
         let start = letter_start(code, "/", th);
         assert_eq!((start.line.as_str(), start.more, start.pictures), ("", true, 1));
+    }
+
+    /// The same, with nothing of the room around code and formulas.
+    fn told(md: &str) -> String {
+        shown(md).0.replace('\u{202F}', "")
+    }
+
+    /// The phone runs the same cases, in `marks.test.ts`.
+    fn assert_cases(kind: &str) {
+        let cases: HashMap<String, Vec<(String, String)>> =
+            serde_json::from_str(include_str!("reply_cases.json")).unwrap();
+        for (md, words) in &cases[kind] {
+            assert_eq!(told(md), *words, "{md}");
+        }
+    }
+
+    #[test]
+    fn blocks_between_colons_are_read() {
+        assert_cases("blocks");
+        let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+        let cards = openui_cards(":::note\n```openui\nroot = Card([])\n```\n:::\n\n```openui\nroot = Card([])\n```");
+        assert_eq!(cards.iter().map(|(line, _)| *line).collect::<Vec<_>>(), [2, 7]);
+        assert_eq!(count_pictures(&parse_answer(&Reply::read(":::note\n![a](a.png)\n:::"), th)), 1);
+    }
+
+    #[test]
+    fn no_mark_shows_while_an_answer_is_written() {
+        let whole = "Before.\n\n::::warning The title\nWords.\n\n- one\n  $$\n  \\frac{a}{b}\n  $$\n\n:::tip\nIn <kbd>Cmd</kbd>.\n:::\n::::\n\n\
+                     $$\nx + y\n$$\n\n\\[ z \\]\n\n> [!NOTE]\n> Said.\n\n<details open>\n<summary>More</summary>\nHidden.\n</details>\nEnd.";
+        for (end, _) in whole.char_indices() {
+            // So little of a tag may as well be a comparison.
+            if whole[..end].rfind('<').is_some_and(|at| end - at <= 2) {
+                continue;
+            }
+            let words = told(&whole[..end]);
+            for mark in ["::", "$", "\\[", "[!", "<", ">"] {
+                assert!(!words.contains(mark), "{mark} in {words:?} of {:?}", &whole[..end]);
+            }
+        }
+    }
+
+    #[test]
+    fn formulas_stay_where_they_are() {
+        assert_cases("formulas");
+        // Each belongs to its item, however far it is indented.
+        for md in [
+            "1. one\n   $$a$$\n2. two",
+            "1. one\n  $$a$$\n2. two",
+            "1. one\n\n   $$\n   a\n   $$\n\n2. two",
+            "1. one\n\n       $$a$$\n2. two",
+            "1. $$a$$\n2. two",
+            "1. one\n   - in\n\n   $$a$$\n2. two",
+        ] {
+            let th = KarasTheme::resolve(&KarasConfig::default(), WindowAppearance::Dark);
+            let blocks = parse_answer(&Reply::read(md), th);
+            let [Block::List { items, .. }] = &blocks[..] else { panic!("{} blocks: {md}", blocks.len()) };
+            assert_eq!(items.len(), 2, "{md}");
+            assert!(items[0].blocks.iter().any(|block| matches!(block, Block::Math(a) if a == "a")), "{md}");
+        }
+    }
+
+    #[test]
+    fn words_in_html_show_without_their_tags() {
+        assert_cases("tags");
+        let link = first_paragraph("<p>See <a href=\"https://a.b/c(1)\">this</a></p>");
+        assert_eq!((link.text.as_str(), link.links[0].1.as_str()), ("See this", "https://a.b/c%281%29"));
+        let link = first_paragraph("See <a href='https://a.b'>this</a> now");
+        assert_eq!(&link.text[link.links[0].0.clone()], "this");
+        let next = first_paragraph("| <b>a |\n| --- |\n| b |");
+        assert!(next.highlights.is_empty());
     }
 
     #[test]
