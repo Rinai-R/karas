@@ -54,6 +54,7 @@ mod triggers;
 mod typed_size;
 mod viewer;
 mod window;
+mod workspaces;
 
 /// What a test's process is told by the environment.
 const HOME_VAR: &str = "KARAS_E2E_HOME";

@@ -43,10 +43,7 @@ impl KarasApp {
             on_select_workspace: {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |ws| {
-                    defer_app(&acx, &e, move |a, cx| {
-                        a.selected_workspace = ws;
-                        cx.notify();
-                    });
+                    defer_app(&acx, &e, move |a, cx| a.pick_workspace(ws, cx));
                 })
             },
             on_toggle_bots_section: cb_app(|a, cx| {
@@ -157,12 +154,10 @@ impl KarasApp {
                     defer_app(&acx, &e, move |a, cx| a.put_in_workspace(&pid, name, cx));
                 })
             },
-            on_new_chat: {
-                let (e, acx) = (e.clone(), acx.clone());
-                Arc::new(move |cwd| {
-                    defer_app(&acx, &e, move |a, cx| a.open_new_chat(Some(cwd), cx));
-                })
-            },
+            on_new_chat: cb_app(|a, cx| {
+                let folder = a.workspace_folder().unwrap_or_else(|| a.start_folder());
+                a.open_new_chat(Some(folder), cx);
+            }),
             on_open_settings: cb_app(|a, cx| {
                 a.open_settings(SettingsPage::Home, cx);
             }),
@@ -238,7 +233,11 @@ impl KarasApp {
             },
         };
 
-        let archived = self.archived_counts();
+        // A search goes through all.
+        let picked = self.selected_workspace().filter(|_| search_q.trim().is_empty());
+        let (workspaces, topics) = (self.workspace_tabs(), self.topics_in(picked));
+        let archived = self.archived_counts(picked);
+        let numbered = if self.cmd_held { self.sessions_in_view() } else { Vec::new() };
         render_sidebar(SidebarViewData {
             cfg: &self.cfg,
             theme: th,
@@ -253,15 +252,15 @@ impl KarasApp {
             open_archived: self.open_archived_of().filter(|_| !topic_shown),
             active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
             active_bot_id: self.active_bot_id.as_deref().filter(|_| !topic_shown),
-            topics: &self.topics.list,
+            topics: &topics,
             active_topic: self.topics.open.as_deref(),
             viewport_h: f32::from(window.viewport_size().height),
-            selected_workspace: self.selected_workspace.as_deref(),
+            workspaces: &workspaces,
+            selected_workspace: picked,
             search_open: self.search_open,
             search_query: &search_q,
             search_input: self.search_input.clone(),
-            group_by_workspace: self.activity.group_by_workspace(),
-            cmd_held: self.cmd_held,
+            numbered: &numbered,
             exits: &self.exits,
             pinned_panes: &pinned_set,
             dialog_open: self.active_modal != ActiveModal::None,
