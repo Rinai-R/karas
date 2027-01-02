@@ -6,14 +6,16 @@
 const SCRIPT = String.raw`(() => {
   const NAME = '__karasMarkup'
   if (window[NAME]) return window[NAME].on()
-  const say = (what) => window.ReactNativeWebView?.postMessage(JSON.stringify(what))
+  // In the app on the phone, or beside a conversation on the Mac.
+  const app = window.ReactNativeWebView ?? window.webkit?.messageHandlers?.karasMarkup
+  const say = (what) => app?.postMessage(JSON.stringify(what))
   // By mark: the element, while it is there, and what it is known by.
   const known = new Map()
   const swallowed = ['click', 'auxclick', 'dblclick', 'contextmenu', 'mousedown', 'mouseup', 'mouseover', 'mousemove',
     'pointerdown', 'pointerup', 'pointermove', 'pointerover', 'touchstart', 'touchmove', 'touchend', 'submit', 'dragstart', 'selectstart']
   // Android settles what a touch may do as its first finger moves, and a second may come after that.
   const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent)
-  let style, watched = [], told = '', due = false, changed = true, timer, observer
+  let style, watched = [], told = '', due = false, changed = true, timer, observer, pointed
 
   const swallow = (event) => {
     event.stopImmediatePropagation()
@@ -275,6 +277,27 @@ const SCRIPT = String.raw`(() => {
       if (element) know(id, element)
       say({ ask, found: element ? about(element) : null })
     },
+    // What the pointer is on, which is asked for often: no more than it takes to show that.
+    point(x, y) {
+      const v = view()
+      pointed = x === undefined ? null : deepest(x / v.scale + v.left, y / v.scale + v.top)
+      say({ pointed: pointed ? { tag: flat(partOf(pointed), 60), place: placeOf(pointed) } : null })
+    },
+    // The same by key: to the one beside it, into it or out of it.
+    step(way) {
+      const from = pointed?.isConnected ? pointed : null
+      const next = { next: 'nextElementSibling', back: 'previousElementSibling', into: 'firstElementChild', out: 'parentElement' }[way]
+      let to = from ? from[next] : document.body
+      while (to && !to.getClientRects().length && /^(next|back)$/.test(way)) to = to[next]
+      if (to && to !== document.documentElement) pointed = to
+      if (!pointed) return
+      pointed.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      say({ pointed: { tag: flat(partOf(pointed), 60), place: placeOf(pointed) } })
+    },
+    take(ask, id) {
+      if (pointed?.isConnected) know(id, pointed)
+      say({ ask, found: pointed?.isConnected ? about(pointed) : null })
+    },
     over(ask, id, box) {
       const element = under(box)
       know(id, element)
@@ -299,6 +322,8 @@ const SCRIPT = String.raw`(() => {
     }
   }
   window[NAME].on()
+  // Nothing is known here yet of what was marked before.
+  say({ started: flat(location.href, 500) })
 })(); true`
 
 const call = (what: string): string => `window.__karasMarkup?.${what}; true`

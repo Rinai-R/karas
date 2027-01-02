@@ -33,6 +33,7 @@ mod diff;
 mod exits;
 mod memory;
 mod notices;
+mod page_notes;
 mod phone_notes;
 mod phones;
 mod picture_notes;

@@ -599,7 +599,7 @@ impl NotesCard<'_> {
             }
         };
         let colour = |number: usize| match mark(number) {
-            Some(mark) if mark.line.len() > 1 => notes::DRAWN,
+            Some(mark) if mark.line.len() > 1 && !mark.is_box => notes::DRAWN,
             None if number > first && picture.is_drawn(number - first - 1) => notes::DRAWN,
             _ => PICKED,
         };

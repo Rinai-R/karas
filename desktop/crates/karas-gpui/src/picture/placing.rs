@@ -260,7 +260,7 @@ mod tests {
     fn shapes(lines: &[Vec<Point<f32>>], scale: f32) -> Vec<Shape> {
         let view = View { scale, at: point(0.0, 0.0) };
         let picture = Bounds::new(point(0.0, 0.0), size(1400.0 * scale, 900.0 * scale));
-        let mark = |line: &Vec<Point<f32>>| Mark { line: line.clone(), note: String::new(), number: None };
+        let mark = |line: &Vec<Point<f32>>| Mark { line: line.clone(), note: String::new(), number: None, on: None, is_box: false };
         lines.iter().map(|line| Shape::new(&mark(line), view, picture, 1.0)).collect()
     }
 

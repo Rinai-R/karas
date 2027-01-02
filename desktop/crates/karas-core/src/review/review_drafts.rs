@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::review::page::OnPage;
 use crate::review::passage::Passage;
 use crate::review::{Anchor, Change, Comment, Hole, Line, Picture, Review, Verdict};
 use crate::sessions::outbox::{Attachment, Extra, Queued};
@@ -303,6 +304,9 @@ pub struct NotedPicture {
     pub size: [u32; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn_from: Option<DrawnFrom>,
+    /// The address, if it is of a page in the browser.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
     pub marks: Vec<NoteMark>,
 }
 
@@ -375,7 +379,16 @@ pub struct NoteMark {
     /// The number that the agent knows it by, once it was sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<usize>,
+    /// What of the page it is on, as long as it wasn't moved in the picture, where nobody knows that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<OnPage>,
+    /// `line` are two corners of a box around what was clicked on a page, and nothing was drawn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_box: bool,
 }
+
+/// Stands for the place of a note that is only in the picture.
+const ONLY_SEEN: &str = "see the picture";
 
 impl NotedPicture {
     /// The copy of it as it was, whatever became of the file.
@@ -391,7 +404,19 @@ impl NotedPicture {
         let name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
         // Without a picture all notes on it are taken back.
         let drawn_from = self.drawn_from.as_ref().filter(|_| !sent.is_empty()).and_then(DrawnFrom::to_send);
-        Picture { name, sent, notes, places: Vec::new(), changes, drawn_from }
+        let mut told = Picture { name, sent, notes, places: Vec::new(), changes, drawn_from };
+        let marks: Vec<_> = match told.changes.is_empty() {
+            true => self.marks.iter().collect(),
+            false => {
+                let of = |number| self.marks.iter().find(|mark| mark.number == Some(number));
+                told.numbers_now().into_iter().filter_map(of).collect()
+            }
+        };
+        if marks.iter().any(|mark| mark.on.is_some()) {
+            let place = |on: &OnPage| on.thing.place();
+            told.places = marks.iter().map(|mark| mark.on.as_ref().map_or(ONLY_SEEN.into(), place)).collect();
+        }
+        told
     }
 }
 
@@ -545,6 +570,7 @@ pub fn keep_sent(history: &mut Vec<SentReview>, sent: SentReview) {
 mod tests {
     use super::*;
     use crate::review::LineKind;
+    use crate::review::page::Thing;
 
     fn comment(id: &str) -> DraftComment {
         let line = Line { kind: LineKind::Added, number: Some(1), text: "code".into() };
@@ -669,8 +695,52 @@ mod tests {
     }
 
     #[test]
+    fn what_marks_on_a_page_are_on_goes_with_new_notes_and_with_changes() {
+        let on = |tag: &str| {
+            let [text, selector, source, html] = [String::new(), format!("main > {tag}"), String::new(), String::new()];
+            let thing = Thing { tag: tag.into(), text, selector, source, html, drawn: false };
+            Some(OnPage { thing, signs: serde_json::json!({ "own": tag }), at: [1.0, 2.0, 30.0, 40.0] })
+        };
+        let mark = |x: f32, text: &str, on| NoteMark { line: vec![[x, 0.5]], text: text.into(), number: None, on, is_box: false };
+        let page = |marks: Vec<NoteMark>| NotedPicture {
+            id: "p".into(),
+            name: "localhost:5173 · 400 px".into(),
+            title: "Shop".into(),
+            source_path: None,
+            size: [400, 600],
+            drawn_from: None,
+            page: Some("http://localhost:5173/".into()),
+            marks,
+        };
+        let file = Attachment { name: "p.png".into(), path: "/files/t1/p.png".into() };
+        let send = |marks, follows| Outgoing::of_notes("aa", "", vec![page(marks)], follows, std::slice::from_ref(&file), "t1", "");
+        let first = send(vec![mark(0.1, "Larger", on("h1")), mark(0.2, "Here", None), mark(0.3, "Go", on("a"))], None).sent;
+        assert_eq!(first.review.pictures[0].places, ["h1 · main > h1", "see the picture", "a · main > a"]);
+        assert_eq!(Review::read(&first.review.message()), Some(first.review.clone()));
+        // What is kept of it can be read again, with what the page knows it by.
+        let kept = serde_json::to_string(&first).unwrap();
+        assert_eq!(serde_json::from_str::<SentReview>(&kept).unwrap(), first);
+
+        let base = Base::of(&first);
+        let mut now = base.pictures[0].marks.clone();
+        now.remove(2);
+        now[0].text = "Smaller".into();
+        now.push(mark(0.4, "New", on("nav")));
+        let second = send(now, Some(base)).sent.review;
+        let changed: Vec<_> = second.changes().map(|change| (change.number, change.now.is_some())).collect();
+        assert_eq!(changed, [(1, true), (3, false), (4, true)]);
+        assert_eq!(second.pictures[0].places, ["h1 · main > h1", "nav · main > nav"]);
+        let message = second.message();
+        assert!(message.contains("\n1. h1 · main > h1\n4. nav · main > nav\n</karas-review>"), "{message}");
+        assert_eq!(Review::read(&message), Some(second));
+        // Pictures that are of no page have none.
+        let plain = send(vec![mark(0.1, "Larger", None)], None).sent.review;
+        assert!(plain.pictures[0].places.is_empty());
+    }
+
+    #[test]
     fn a_number_keeps_its_note_through_all_changes() {
-        let mark = |text: &str| NoteMark { line: vec![[0.5, 0.5]], text: text.into(), number: None };
+        let mark = |text: &str| NoteMark { line: vec![[0.5, 0.5]], text: text.into(), number: None, on: None, is_box: false };
         let picture = |id: &str, marks: &[&str]| NotedPicture {
             id: id.into(),
             name: id.into(),
@@ -678,6 +748,7 @@ mod tests {
             source_path: None,
             size: [10, 10],
             drawn_from: None,
+            page: None,
             marks: marks.iter().map(|text| mark(text)).collect(),
         };
         let file = |path: &str| Attachment { name: path.into(), path: path.into() };
@@ -714,7 +785,7 @@ mod tests {
 
     #[test]
     fn a_mark_that_was_moved_is_a_change_and_rounding_is_none() {
-        let mark = |x: f32| NoteMark { line: vec![[x, 0.5], [x + 0.1, 0.7]], text: "Here".into(), number: Some(1) };
+        let mark = |x: f32| NoteMark { line: vec![[x, 0.5], [x + 0.1, 0.7]], text: "Here".into(), number: Some(1), on: None, is_box: false };
         // As the viewer has it in between.
         let rounded = [1799.0_f32, 1213.0, 7.0].map(|wide| (0.123_456_7 * wide) / wide);
         for x in rounded {

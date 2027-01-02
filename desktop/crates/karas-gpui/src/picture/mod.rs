@@ -33,7 +33,7 @@ use placing::Place;
 
 pub mod notes;
 pub mod noting;
-mod placing;
+pub mod placing;
 
 /// Between the picture and the edges of the window while all of it is seen, and what the controls
 /// need above it.
@@ -54,9 +54,9 @@ const APART: f32 = 2.5;
 
 /// Where the picture is in the window: its top left corner, and how large one of its points is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct View {
-    scale: f32,
-    at: Point<f32>,
+pub struct View {
+    pub scale: f32,
+    pub at: Point<f32>,
 }
 
 /// A place in the window, and what of the picture was there as a zoom began. It stays the same all
@@ -706,6 +706,8 @@ impl PictureViewer {
         let mut before = self.marks.clone();
         before[held.mark].line = held.line;
         if before != self.marks {
+            // Nobody knows what of the page is there.
+            self.marks[held.mark].on = None;
             self.said = None;
             self.take_step(before, cx);
             self.keep(cx);
@@ -879,7 +881,7 @@ impl PictureViewer {
             return;
         }
         let before = self.marks.clone();
-        let mark = Mark { line, note: String::new(), number: None };
+        let mark = Mark { line, note: String::new(), number: None, on: None, is_box: false };
         self.set_marks([self.marks.as_slice(), &[mark]].concat(), cx);
         self.steps.step(before, &self.marks);
         self.open_field(self.marks.len() - 1, true, cx);
@@ -1083,7 +1085,7 @@ impl PictureViewer {
 }
 
 /// What the pointer looks like on a mark, or while it drags one.
-fn cursor_of(grip: Grip, on_all: CursorStyle) -> CursorStyle {
+pub fn cursor_of(grip: Grip, on_all: CursorStyle) -> CursorStyle {
     match grip {
         Grip::All => on_all,
         Grip::Corner { right, bottom } if right == bottom => CursorStyle::ResizeUpLeftDownRight,

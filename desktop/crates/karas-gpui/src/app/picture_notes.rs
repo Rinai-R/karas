@@ -87,7 +87,7 @@ pub(super) struct Notes {
     /// The notes on replies of messages that were sent, by review.
     pub sent_passages: HashMap<String, Vec<PassageNote>>,
     /// Pictures that were marked since Karas runs, which needn't be read again.
-    items: HashMap<String, LightboxItem>,
+    pub items: HashMap<String, LightboxItem>,
 }
 
 impl Notes {
@@ -250,7 +250,7 @@ impl KarasApp {
     }
 
     /// The agent may change the file, and the notes are on what it was.
-    fn keep_copy(&mut self, picture: NotedPicture, item: LightboxItem, cx: &mut Context<Self>) {
+    pub(super) fn keep_copy(&mut self, picture: NotedPicture, item: LightboxItem, cx: &mut Context<Self>) {
         self.notes.items.insert(picture.id.clone(), item.clone());
         cx.spawn(async move |this, cx| {
             let kept = cx.background_spawn(async move {
