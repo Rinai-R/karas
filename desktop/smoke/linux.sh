@@ -61,7 +61,7 @@ shot empty
 xdotool key ctrl+n
 shot new-session
 xdotool key Return
-has_session() { "$hc" ls --json | grep -q karas.session; }
+has_session() { "$hc" get t1 --json | grep -q karas.session; }
 until_true session has_session
 shot session
 
@@ -92,4 +92,4 @@ gone() { ! kill -0 "$karas"; }
 until_true "end of Karas after its window closed" gone
 wait "$karas" || fail "Karas ended with an error"
 karas=
-"$hc" ls --json | grep -q karas.session || fail "the session ended with the window"
+"$hc" get t1 --json | grep -q karas.session || fail "the session ended with the window"

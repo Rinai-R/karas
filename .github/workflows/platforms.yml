@@ -49,6 +49,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          # Most of what it builds stays the same, also when a test fails.
+          cache-on-failure: true
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app
@@ -84,6 +86,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          # Most of what it builds stays the same, also when a test fails.
+          cache-on-failure: true
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app

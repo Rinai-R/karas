@@ -9,6 +9,8 @@ use gpui::{App, Div, InteractiveElement, MouseButton, Pixels, Size, Window, Wind
 /// How much of the top of the window its buttons take, as the bits of an `f32`.
 static LEFT: AtomicU32 = AtomicU32::new(0);
 static RIGHT: AtomicU32 = AtomicU32::new(0);
+/// How far the cards below them are from the edge.
+static AROUND: AtomicU32 = AtomicU32::new(0);
 
 /// What is at the top left begins this far from the edge of its card, past the window's buttons.
 pub fn left() -> f32 {
@@ -35,8 +37,9 @@ pub fn moves_window(bar: Div) -> Div {
     }))
 }
 
-/// Notes what the buttons take. `gap` is how far the cards below them are from the edge.
+/// Notes what the buttons take, where the cards are `gap` from the edge.
 pub fn measure(gap: f32, window: &Window, cx: &App) {
+    AROUND.store(gap.to_bits(), Ordering::Relaxed);
     let (left, right) = imp::widths(window, cx);
     for (kept, width) in [(&LEFT, left), (&RIGHT, right)] {
         kept.store((width - gap).max(0.0).to_bits(), Ordering::Relaxed);
@@ -165,7 +168,12 @@ mod imp {
 
     const SIZE: f32 = 24.0;
     const GAP: f32 = 8.0;
+    /// From the edge of the card. So they are in line with the rest of its header.
     const EDGE: f32 = 10.0;
+
+    fn edge() -> f32 {
+        EDGE + f32::from_bits(AROUND.load(Ordering::Relaxed))
+    }
 
     /// Only KDE blurs what is behind a window, and only on Wayland. Without that the text behind it
     /// would mix with what is in it.
@@ -204,7 +212,7 @@ mod imp {
     pub fn widths(window: &Window, cx: &App) -> (f32, f32) {
         let width = |buttons: &[Option<WindowButton>]| match buttons.iter().flatten().count() {
             0 => 0.0,
-            count => EDGE + (SIZE + GAP) * count as f32,
+            count => edge() + (SIZE + GAP) * count as f32,
         };
         layout(window, cx).map_or((0.0, 0.0), |layout| (width(&layout.left), width(&layout.right)))
     }
@@ -251,15 +259,15 @@ mod imp {
                 WindowButton::Maximize => can.maximize,
                 WindowButton::Close => true,
             });
-            gpui::div().absolute().top(px(EDGE)).flex().gap(px(GAP)).children(there.map(|which| button(*which)))
+            gpui::div().absolute().top(px(edge())).flex().gap(px(GAP)).children(there.map(|which| button(*which)))
         };
         Some(
             gpui::div()
                 .absolute()
                 .inset_0()
                 .when(!is_large, |d| d.children(edges()))
-                .child(row(&layout.left).left(px(EDGE)))
-                .child(row(&layout.right).right(px(EDGE))),
+                .child(row(&layout.left).left(px(edge())))
+                .child(row(&layout.right).right(px(edge()))),
         )
     }
 
