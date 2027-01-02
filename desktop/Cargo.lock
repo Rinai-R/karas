@@ -3239,6 +3239,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "syntect",
+ "unicode-segmentation",
  "usvg",
  "uuid",
 ]
