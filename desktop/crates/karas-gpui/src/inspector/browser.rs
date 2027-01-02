@@ -1,20 +1,17 @@
-//! A web page beside the conversation: a `WKWebView` under GPUI's own toolbar.
+//! A web page beside the conversation, under GPUI's own toolbar. Notes on it are in `page_notes.rs`.
 
-use std::ffi::c_void;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::ptr::{self, NonNull};
 use std::time::Duration;
 
+use futures::StreamExt as _;
 use gpui::{
-    AnimationExt, AnyElement, Context, CursorStyle, Entity, Focusable as _, NativeView, SharedString,
-    SpringAnimation, Task, Window, div, prelude::*, px, relative,
+    AnimationExt, AnyElement, Bounds, Context, CursorStyle, Entity, Focusable as _, NativeView, Pixels,
+    SharedString, SpringAnimation, Task, Window, div, prelude::*, px, relative,
 };
 use karas_core::system::i18n::{Lang, tr};
-use objc2::rc::{Allocated, Retained};
-use objc2::runtime::{AnyObject, NSObject};
-use objc2::{ClassType, class, define_class, msg_send};
-use objc2_foundation::NSString;
 
+use super::page_notes::{Noting, PageEvent};
+use super::web_page::{Opened, PageState, WebPage};
 use crate::inspector::files_panel::{empty_state, icon_btn};
 use crate::platform::opening::{self, Kind};
 use crate::ui::components::{InputEvent, KarasTextInput, svg_icon};
@@ -22,91 +19,32 @@ use crate::ui::mark::Key;
 use crate::ui::motion::HDS_SPRING;
 use crate::ui::theme::{KarasTheme, with_alpha};
 
-#[link(name = "WebKit", kind = "framework")]
-unsafe extern "C" {}
-
-define_class!(
-    // SAFETY: NSObject has no subclassing requirements, and there is no Drop.
-    #[unsafe(super(NSObject))]
-    #[name = "KarasWebDelegate"]
-    struct WebDelegate;
-
-    impl WebDelegate {
-        /// A link that wants a new window opens in this one.
-        #[unsafe(method(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
-        fn new_window(
-            &self,
-            web: &AnyObject,
-            _configuration: &AnyObject,
-            action: &AnyObject,
-            _features: &AnyObject,
-        ) -> *mut AnyObject {
-            // SAFETY: WebKit calls this on the main thread with a WKWebView and a WKNavigationAction.
-            unsafe {
-                let request: *mut AnyObject = msg_send![action, request];
-                let _: *mut AnyObject = msg_send![web, loadRequest: request];
-            }
-            ptr::null_mut()
-        }
-    }
-);
-
-/// What the page last reported.
-#[derive(Debug, Clone, Default, PartialEq)]
-struct PageState {
-    url: String,
-    loading: bool,
-    progress: f64,
-    can_go_back: bool,
-    can_go_forward: bool,
-}
-
 /// Ports development servers listen on by default.
 const DEV_PORTS: [u16; 10] = [3000, 3001, 4173, 4200, 4321, 5173, 5174, 8000, 8080, 8888];
 
 pub struct BrowserPane {
-    theme: KarasTheme,
-    lang: Lang,
+    pub(super) theme: KarasTheme,
+    pub(super) lang: Lang,
     view: Option<NativeView>,
-    web: Retained<AnyObject>,
-    /// The web view only holds it weakly.
-    _delegate: Retained<WebDelegate>,
+    pub(super) web: WebPage,
     address: Entity<KarasTextInput>,
-    page: PageState,
+    pub(super) page: PageState,
+    /// Where the page is in the window.
+    pub(super) area: Bounds<Pixels>,
     /// Development servers found running.
     servers: Vec<u16>,
+    /// The session whose message notes on the page would be for.
+    pub(super) desk: Option<String>,
+    pub(super) noting: Option<Noting>,
+    /// Why the page can't be written on.
+    pub(super) trouble: Option<&'static str>,
     _watch: Task<()>,
+    _hears: Task<()>,
 }
 
 impl BrowserPane {
     pub fn new(theme: KarasTheme, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // SAFETY: WebKit classes used as documented, on the main thread.
-        let (web, delegate) = unsafe {
-            let config: Retained<AnyObject> = msg_send![class!(WKWebViewConfiguration), new];
-            // Without a Safari version, sites take the bare web view for an unknown browser.
-            let agent = NSString::from_str("Version/18.5 Safari/605.1.15");
-            let _: () = msg_send![&*config, setApplicationNameForUserAgent: &*agent];
-            let web: Allocated<AnyObject> = msg_send![class!(WKWebView), alloc];
-            let frame = objc2_foundation::NSRect::default();
-            let web: Retained<AnyObject> =
-                msg_send![web, initWithFrame: frame, configuration: &*config];
-            let _: () = msg_send![&*web, setAllowsBackForwardNavigationGestures: true];
-            let delegate: Retained<WebDelegate> = msg_send![WebDelegate::class(), new];
-            let _: () = msg_send![&*web, setUIDelegate: &*delegate];
-            // The card around it doesn't clip a native view: round the corners at its bottom.
-            let _: () = msg_send![&*web, setWantsLayer: true];
-            let layer: Option<Retained<AnyObject>> = msg_send![&*web, layer];
-            if let Some(layer) = layer {
-                // kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner
-                let _: () = msg_send![&*layer, setMaskedCorners: 12usize];
-                let _: () = msg_send![&*layer, setCornerRadius: 9.0f64];
-                let _: () = msg_send![&*layer, setMasksToBounds: true];
-            }
-            (web, delegate)
-        };
-        // SAFETY: The pointer is the live web view, which is in no view hierarchy.
-        let view =
-            unsafe { NativeView::new(NonNull::from(&*web).cast::<c_void>(), window, cx) }.ok();
+        let Opened { page: web, view, mut said } = WebPage::open(window, cx);
         if let Some(view) = &view {
             view.set_background(gpui::white(), cx);
         }
@@ -146,16 +84,28 @@ impl BrowserPane {
             }
         });
 
+        let hears = cx.spawn(async move |this, cx| {
+            while let Some(said) = said.next().await {
+                if this.update(cx, |this, cx| this.heard(&said, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+
         let mut pane = Self {
             theme,
             lang,
             view,
             web,
-            _delegate: delegate,
             address,
             page: PageState::default(),
+            area: Bounds::default(),
             servers: Vec::new(),
+            desk: None,
+            noting: None,
+            trouble: None,
             _watch: watch,
+            _hears: hears,
         };
         pane.find_servers(cx);
         pane
@@ -165,12 +115,14 @@ impl BrowserPane {
         self.theme = theme;
         self.lang = lang;
         self.address.update(cx, |i, _| i.apply_theme(&theme));
+        self.theme_noting(cx);
         cx.notify();
     }
 
-    /// Whether what is typed goes to the page or the address bar.
+    /// Whether what is typed goes to the page, its notes or the address bar.
     pub fn holds_keys(&self, window: &Window, cx: &gpui::App) -> bool {
-        self.address.read(cx).focus_handle(cx).is_focused(window)
+        self.noting_has_keys(window, cx)
+            || self.address.read(cx).focus_handle(cx).is_focused(window)
             || self
                 .view
                 .as_ref()
@@ -200,18 +152,8 @@ impl BrowserPane {
     }
 
     pub fn go(&mut self, url: &str, cx: &mut Context<Self>) {
-        // SAFETY: Foundation and WebKit calls on the main thread; a URL that doesn't parse is null
-        // and goes no further.
-        unsafe {
-            let text = NSString::from_str(url);
-            let ns_url: Option<Retained<AnyObject>> =
-                msg_send![class!(NSURL), URLWithString: &*text];
-            let Some(ns_url) = ns_url else {
-                return;
-            };
-            let request: Retained<AnyObject> =
-                msg_send![class!(NSURLRequest), requestWithURL: &*ns_url];
-            let _: *mut AnyObject = msg_send![&*self.web, loadRequest: &*request];
+        if !self.web.go(url) {
+            return;
         }
         self.page.url = url.to_string();
         self.page.loading = true;
@@ -219,42 +161,27 @@ impl BrowserPane {
         cx.notify();
     }
 
-    fn back(&mut self) {
-        // SAFETY: A WKWebView on the main thread.
-        let _: *mut AnyObject = unsafe { msg_send![&*self.web, goBack] };
+    fn back(&mut self, _: &mut Context<Self>) {
+        self.web.back();
     }
 
-    fn forward(&mut self) {
-        // SAFETY: A WKWebView on the main thread.
-        let _: *mut AnyObject = unsafe { msg_send![&*self.web, goForward] };
+    fn forward(&mut self, _: &mut Context<Self>) {
+        self.web.forward();
     }
 
-    fn reload_or_stop(&mut self) {
-        // SAFETY: A WKWebView on the main thread.
-        unsafe {
-            if self.page.loading {
-                let _: () = msg_send![&*self.web, stopLoading];
-            } else {
-                let _: *mut AnyObject = msg_send![&*self.web, reload];
-            }
+    fn reload_or_stop(&mut self, _: &mut Context<Self>) {
+        match self.page.loading {
+            true => self.web.stop(),
+            false => self.web.reload(),
         }
     }
 
+    fn note(&mut self, cx: &mut Context<Self>) {
+        cx.emit(PageEvent::Begin);
+    }
+
     fn sync_page(&mut self, window: &Window, cx: &mut Context<Self>) {
-        // SAFETY: Properties of a WKWebView read on the main thread.
-        let now = unsafe {
-            let url: Option<Retained<AnyObject>> = msg_send![&*self.web, URL];
-            let url: Option<Retained<NSString>> =
-                url.and_then(|u| msg_send![&*u, absoluteString]);
-            PageState {
-                // Null until the first response, also when the page can't be reached.
-                url: url.map_or_else(|| self.page.url.clone(), |s| s.to_string()),
-                loading: msg_send![&*self.web, isLoading],
-                progress: msg_send![&*self.web, estimatedProgress],
-                can_go_back: msg_send![&*self.web, canGoBack],
-                can_go_forward: msg_send![&*self.web, canGoForward],
-            }
-        };
+        let now = self.web.state(&self.page.url);
         if now == self.page {
             return;
         }
@@ -264,7 +191,12 @@ impl BrowserPane {
             let url = now.url.clone();
             self.address.update(cx, |i, cx| i.set_text(url, cx));
         }
+        let is_other = now.url != self.page.url || (self.page.loading && !now.loading);
         self.page = now;
+        if is_other {
+            self.trouble = None;
+            self.page_changed(cx);
+        }
         cx.notify();
     }
 
@@ -354,15 +286,17 @@ fn address_url(text: &str) -> Option<String> {
 }
 
 impl Render for BrowserPane {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus_noting(window, cx);
+        let layer = self.noting_layer(window, cx);
         let (th, lang) = (self.theme, self.lang);
         let entity = cx.entity().downgrade();
-        let act = |f: fn(&mut Self)| {
+        let act = |f: fn(&mut Self, &mut Context<Self>)| {
             let (entity, acx) = (entity.clone(), cx.to_async());
             move || {
                 let entity = entity.clone();
                 acx.spawn(async move |cx| {
-                    let _ = entity.update(cx, |this, _| f(this));
+                    let _ = entity.update(cx, |this, cx| f(this, cx));
                 })
                 .detach();
             }
@@ -436,6 +370,16 @@ impl Render for BrowserPane {
                     .items_center()
                     .child(div().flex_1().min_w_0().child(self.address.clone())),
             )
+            .when(self.page.is_there && self.desk.is_some(), |d| {
+                d.child(icon_btn(
+                    "browser-notes",
+                    "icons/pencil.svg",
+                    tr(lang, "Write on the page", "在网页上批注"),
+                    None,
+                    th,
+                    act(Self::note),
+                ))
+            })
             .child(dim(
                 has_page,
                 icon_btn(
@@ -475,12 +419,23 @@ impl Render for BrowserPane {
             .size_full()
             .flex()
             .flex_col()
-            .child(bar)
+            .child(if layer.is_some() { self.noting_bar(cx) } else { bar.into_any_element() })
             .child(progress)
-            .child(div().flex_1().min_h_0().w_full().child(match &self.view {
-                Some(view) if has_page => view.clone().into_any_element(),
-                _ => self.render_start(cx),
+            .children(self.trouble.map(|trouble| {
+                div().key("page-trouble").px(px(12.0)).pb(px(6.0)).text_size(px(12.0)).text_color(th.muted_fg).child(trouble)
             }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .relative()
+                    .child(match &self.view {
+                        Some(view) if has_page => view.clone().into_any_element(),
+                        _ => self.render_start(cx),
+                    })
+                    .children(layer),
+            )
     }
 }
 

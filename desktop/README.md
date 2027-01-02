@@ -191,7 +191,7 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 - `chat`: a conversation, the steps in it and the composer
 - `content`: Markdown, formulas, diagrams, code and forms, and selecting text
 - `picture`: pictures and the notes on them
-- `inspector`: the panel at the right, with changes, files and the browser
+- `inspector`: the panel at the right, with changes, files and the browser. What runs in a page while notes are written on it is the phone's, `mobile/src/desk/markup-page.ts`
 - `terminal`: the terminal of a session
 - `settings`: the settings, with the editor of bots and the phones
 - `ui`: inputs, buttons, dialogs, motion, icons and the theme, for all views

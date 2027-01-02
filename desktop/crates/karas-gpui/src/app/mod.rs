@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use futures::future::{Either, select};
 use futures::{FutureExt, StreamExt};
 use gpui::{App, Context, Entity, FocusHandle, Focusable, Window, prelude::*};
+use karas_core::review::review_drafts::NotedPicture;
 use karas_core::agents::models::{AgentLaunch, load_agent_models_cached, refresh_agent_models};
 use karas_core::agents::openui::OpenUiNode;
 use karas_core::bots::workspace::{
@@ -43,6 +44,7 @@ mod feed;
 mod inspector;
 mod launch;
 mod notices;
+mod page_notes;
 pub mod phones;
 mod picture_notes;
 mod queue_edit;
@@ -235,6 +237,8 @@ pub struct KarasApp {
     attachments: Vec<Attachment>,
     /// The notes on pictures that go with what is in the composer.
     notes: Notes,
+    /// Those of pages in the composer, as the browser gave them last while it takes notes.
+    page_notes: Vec<NotedPicture>,
     told: Told,
     active_modal: ActiveModal,
     /// The settings were opened from the editor of a bot, which is there again after them.
@@ -712,6 +716,7 @@ impl KarasApp {
             effort_menu_open: false,
             attachments: Vec::new(),
             notes: Notes::default(),
+            page_notes: Vec::new(),
             told: Told::default(),
             active_modal: ActiveModal::None,
             editor_waits: false,

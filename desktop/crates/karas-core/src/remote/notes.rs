@@ -5,15 +5,14 @@
 
 use std::collections::HashSet;
 use std::path::{Component, Path};
-use std::sync::LazyLock;
 
 use anyhow::{Context, Result, ensure};
 use image::ImageFormat;
-use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::review::{Change, DRAWN_OVER, Picture, Review};
+use crate::review::page::{Thing, page_name};
+use crate::review::{Change, Picture, Review};
 use crate::sessions::outbox::{Attachment, Extra, Queued};
 use crate::system::i18n::Lang;
 
@@ -36,45 +35,6 @@ struct Noted {
 struct Note {
     text: String,
     on: Thing,
-}
-
-/// What the page says of what was marked.
-#[derive(Deserialize)]
-struct Thing {
-    tag: String,
-    text: String,
-    selector: String,
-    source: String,
-    html: String,
-    /// It was drawn over, not tapped.
-    drawn: bool,
-}
-
-impl Thing {
-    fn place(&self) -> String {
-        let (tag, text) = (one_line(&self.tag, 60), one_line(&self.text, 120));
-        let over = if self.drawn { DRAWN_OVER } else { "" };
-        let parts = [
-            if text.is_empty() { format!("{over}{tag}") } else { format!("{over}{tag} “{text}”") },
-            one_line(&self.selector, 300),
-            one_line(&self.source, 200),
-            one_line(&self.html, 300),
-        ];
-        parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
-    }
-}
-
-/// Words of a page, without what could make them look like more than that.
-fn one_line(words: &str, most: usize) -> String {
-    static OUR_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?i)karas-review").expect("valid regex"));
-    // Some turn the direction of what follows.
-    let turns = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    // Enough for `most`, however long it is.
-    let words = words.chars().take(most * 4).filter(|c| !turns(*c));
-    let words: String = words.map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    let words: String = words.chars().take(most).collect();
-    OUR_TAG.replace_all(words.trim_end(), "karas review").into_owned()
 }
 
 /// A picture the phone put beside the session at `address`.
@@ -100,7 +60,7 @@ fn review_of(notes: &Value, files: &[Attachment], address: &str) -> Result<Revie
         let is_short = notes.iter().all(|note| note.text.len() <= LONGEST_NOTE);
         ensure!(is_short && (1.0..100_000.0).contains(&width), "not what a phone sends");
         Ok(Picture {
-            name: format!("{} · {} px", one_line(&url, 300), width.round()),
+            name: page_name(&url, width),
             sent: sent.path.clone(),
             places: notes.iter().map(|note| note.on.place()).collect(),
             notes: notes.into_iter().map(|note| note.text.trim().to_string()).collect(),
