@@ -52,19 +52,21 @@ jobs:
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app
+        id: build
         if: ${{ !cancelled() }}
         run: cargo build --locked --bin Karas
       - name: Run a command
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: target/debug/Karas workspace help
       - name: Install herdr-core
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: curl -fsSL https://releases.herdr.dev/core/install.sh | sh
       - name: Send a message in the window
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
         run: smoke/linux.sh
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: window-linux-${{ matrix.name }}
           path: |
@@ -85,6 +87,7 @@ jobs:
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app
+        id: build
         if: ${{ !cancelled() }}
         run: |
           cargo build --locked --bin Karas
@@ -92,7 +95,7 @@ jobs:
           cargo build --locked -p karas-core --bin karas-cli --features cli
       # The one answers a shell, the other only who started it with a pipe.
       - name: Run a command
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           foreach ($program in "karas-cli", "Karas") {
             $said = & "target/debug/$program.exe" workspace help | Out-String
@@ -102,17 +105,18 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "a wrong command counts as done" }
           exit 0
       - name: Install herdr-core
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           irm https://releases.herdr.dev/core/install.ps1 | iex
           "$env:LOCALAPPDATA\Programs\herdr-core" >> $env:GITHUB_PATH
       - name: Send a message in the window
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           smoke/windows.ps1
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: window-windows-x86_64
           path: |

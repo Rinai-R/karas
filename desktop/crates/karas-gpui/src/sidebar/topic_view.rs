@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Entity, FontWeight, MouseButton, ScrollHandle, SharedString,
+    AnyElement, CursorStyle, Entity, FontWeight, ScrollHandle, SharedString,
     SvgRenderer, div, prelude::*, px, relative,
 };
 use karas_core::bots::topic::{Member, Post, PostKind, Topic, open_questions};

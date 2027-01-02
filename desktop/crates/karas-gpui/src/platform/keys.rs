@@ -32,14 +32,14 @@ pub fn is_held_in_terminal(held: &Modifiers) -> bool {
 pub fn bind(keys: &str, action: impl Action + Clone, all: &[&str]) -> Vec<KeyBinding> {
     let (anywhere, in_terminal) = if ON_MAC { (true, None) } else { in_terminal(keys, all) };
     let outside = format!("!{TERMINAL}");
-    let here = KeyBinding::new(&bound(keys), action.clone(), (!anywhere).then_some(&*outside));
-    let there = in_terminal.map(|keys| KeyBinding::new(&bound(&keys), action, Some(TERMINAL)));
+    let here = KeyBinding::new(bound(keys), action.clone(), (!anywhere).then_some(&*outside));
+    let there = in_terminal.map(|keys| KeyBinding::new(bound(&keys), action, Some(TERMINAL)));
     [here].into_iter().chain(there).collect()
 }
 
-/// As GPUI takes them on this system.
-pub fn bound(keys: &str) -> String {
-    keys.replace("cmd", "secondary")
+/// As GPUI takes them on this system, which keeps them for as long as Karas runs.
+pub fn bound(keys: &str) -> &'static str {
+    keys.replace("cmd", "secondary").leak()
 }
 
 /// Whether these work in a terminal as well, and else which do there, unless they are among `all`.

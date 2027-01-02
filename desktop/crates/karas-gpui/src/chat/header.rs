@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Div, FontWeight, MouseButton, SharedString, div, hsla, prelude::*, px,
+    AnyElement, CursorStyle, Div, FontWeight, SharedString, div, hsla, prelude::*, px,
     relative,
 };
 use karas_core::bots::workspace::KarasBot;

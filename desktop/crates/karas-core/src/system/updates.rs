@@ -11,7 +11,6 @@ pub use crate::platform::{Fetched, Installed};
 
 const RELEASES: &str = "https://api.github.com/repos/Rinai-R/karas/releases";
 const ASK_LIMIT: Duration = Duration::from_secs(20);
-pub(crate) const DOWNLOAD_LIMIT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
