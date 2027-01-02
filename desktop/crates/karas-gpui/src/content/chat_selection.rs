@@ -1065,8 +1065,8 @@ fn paint_highlight(
 }
 
 /// The ground of what a note is on, with a line below. `colour` is that of a selection.
-fn paint_noted(note: &Noted, layout: &TextLayout, bounds: Bounds<Pixels>, colour: Hsla, window: &mut Window) {
-    let rows = rows_of(layout, note.range.clone(), bounds);
+fn paint_noted(note: &Noted, text: &str, layout: &TextLayout, bounds: Bounds<Pixels>, colour: Hsla, window: &mut Window) {
+    let rows = worded_rows(layout, text, &note.range, bounds);
     if let (Some((number, lines)), Some(row)) = (&note.begins, rows.first()) {
         lines.borrow_mut().push((*number, row.center().y));
     }
@@ -1171,6 +1171,41 @@ fn rows_of(layout: &TextLayout, range: Range<usize>, bounds: Bounds<Pixels>) -> 
     rows
 }
 
+/// The same without what has no words: the room after the end of a line, and the blanks around it.
+fn worded_rows(
+    layout: &TextLayout,
+    text: &str,
+    range: &Range<usize>,
+    bounds: Bounds<Pixels>,
+) -> Vec<Bounds<Pixels>> {
+    let (high, pad) = (layout.line_height(), px(1.0));
+    let (mut rows, mut top, mut start) = (Vec::new(), bounds.top(), 0);
+    for line in layout.line_layouts() {
+        let end = start + line.len();
+        let (from, to) = (range.start.max(start), range.end.min(end));
+        let words = if from < to { text.get(from..to).unwrap_or_default() } else { "" };
+        let from = from + words.len() - words.trim_start().len();
+        let to = from + words.trim().len();
+        if from < to {
+            let shaped = &line.unwrapped_layout;
+            let (from, to) = (shaped.x_for_index(from - start), shaped.x_for_index(to - start));
+            let breaks = line.wrap_boundaries().iter().map(|at| shaped.runs[at.run_ix].glyphs[at.glyph_ix].position.x);
+            let mut left = Pixels::ZERO;
+            for (n, right) in breaks.chain([shaped.width]).enumerate() {
+                let (x0, x1) = (from.max(left) - left, to.min(right) - left);
+                if x1 > x0 {
+                    let at = point(bounds.left() + x0, top + high * n as f32 + pad);
+                    rows.push(Bounds::new(at, size(x1 - x0, (high - pad * 2.0).max(px(4.0)))));
+                }
+                left = right;
+            }
+        }
+        top += line.size(high).height;
+        start = end + 1;
+    }
+    rows
+}
+
 impl Element for SelectableText {
     type RequestLayoutState = ();
     /// And the text in strips, where it fades out.
@@ -1258,7 +1293,7 @@ impl Element for SelectableText {
             s.paint_run(self.key.clone(), self.text.clone(), bounds, Some(body))
         });
         for note in &self.noted {
-            paint_noted(note, &layout, bounds, self.highlight, window);
+            paint_noted(note, &self.text, &layout, bounds, self.highlight, window);
         }
         paint_highlight(&layout, range, bounds, self.highlight, window);
         if strips.is_empty() {

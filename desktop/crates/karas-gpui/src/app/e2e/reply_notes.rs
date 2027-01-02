@@ -500,10 +500,21 @@ fn notes_on_a_reply_go_with_those_on_pictures_but_not_with_changes_to_them() {
 fn notes_on_code_and_tables_are_below_them_and_sent_with_whole_lines() {
     let mixed = |core: &FakeCore| {
         let address = core.add_session("omp", "bakery");
-        core.reply(&address, "Run it:\n\n```sh\ncargo build --release\n```\n\n| Step | Takes |\n|---|---|\n| Knead | 12 min |\n| Bake | 40 min |\n\n> Keep it warm.\n\nThat is all.");
+        core.reply(&address, "Run it:\n\n```sh\ncargo build --release\ncargo test\n```\n\n| Step | Takes |\n|---|---|\n| Knead | 12 min |\n| Bake | 40 min |\n\n> Keep it warm.\n\nThat is all.");
     };
     e2e(mixed, |t| {
         t.open_session("t1");
+        t.until_text("cargo build");
+        t.run(900);
+        // In the first line of the code: below its words, and right of them.
+        let code = t.text_bounds("cargo build");
+        let line = code.top() + code.size.height / 2.0 - px(1.5);
+        let places = [code.left() + px(20.0), code.right() - px(20.0)];
+        let look = |t: &mut E2e| {
+            let picture = t.picture();
+            places.map(|x| *picture.get_pixel((f32::from(x) * 2.0) as u32, (f32::from(line) * 2.0) as u32))
+        };
+        let plain = look(t);
         for (on, next, says) in [
             ("cargo build", "Knead", "Without release"),
             ("40 min", "Keep it warm", "Too long"),
@@ -516,6 +527,8 @@ fn notes_on_code_and_tables_are_below_them_and_sent_with_whole_lines() {
             let at = t.bounds(&format!("reply-note-{id}"));
             assert!(at.top() >= t.text_bounds(on).bottom() && at.bottom() <= t.text_bounds(next).top(), "{on}");
         }
+        let noted = look(t);
+        assert!(noted[0] != plain[0] && noted[1] == plain[1], "{plain:?} {noted:?}");
         t.shot("blocks");
         t.core.fail_next("terminal.send", "no room");
         t.click("composer-input");
@@ -535,7 +548,7 @@ fn notes_on_code_and_tables_are_below_them_and_sent_with_whole_lines() {
         // The first is the one that failed.
         t.until("the message", |t| sent(t).len() == 3);
         let message = sent(t).remove(2);
-        for part in ["\n> cargo build --release\n", "\n> | Step | Takes |\n", "\n> | Bake | 40 min |\n", "\n> Keep it warm.\n"] {
+        for part in ["\n> cargo build --release\n> cargo test\n", "\n> | Step | Takes |\n", "\n> | Bake | 40 min |\n", "\n> Keep it warm.\n"] {
             assert!(message.contains(part), "{part:?} isn't in {message}");
         }
         assert!(!message.contains("Knead"), "{message}");

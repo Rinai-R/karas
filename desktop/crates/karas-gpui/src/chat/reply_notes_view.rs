@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use gpui::{ScrollHandle, AnyElement, CursorStyle, Entity, MouseButton, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, CursorStyle, Entity, MouseButton, ScrollHandle, SharedString, div, prelude::*, px};
 use karas_core::review::review_drafts::PassageNote;
 use karas_core::system::i18n::{Lang, tr};
 
