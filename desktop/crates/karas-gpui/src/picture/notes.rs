@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::{Drawn, LONGEST, Part, View};
 use crate::content::image_cache::load_local_file_image;
 use crate::content::rich_media::{Drawing, LightboxItem, resolve_svg_theme_vars};
+use crate::ui::note_field;
 use crate::ui::theme::KarasTheme;
 
 /// The same in every picture, whatever the theme, and as on the phone.
@@ -95,17 +96,9 @@ pub struct Mark {
     pub number: Option<usize>,
 }
 
-/// What a note says that only asks for the thing to go. It is known by its words, whatever the
-/// language was when it was made.
-const REMOVE: (&str, &str) = ("Remove this.", "去掉这个。");
-
-pub fn remove_this(lang: Lang) -> &'static str {
-    tr(lang, REMOVE.0, REMOVE.1)
-}
-
 impl Mark {
     pub fn is_removal(&self) -> bool {
-        [REMOVE.0, REMOVE.1].contains(&self.note.trim())
+        note_field::is_removal(&self.note)
     }
 
     pub fn colour(&self) -> u32 {

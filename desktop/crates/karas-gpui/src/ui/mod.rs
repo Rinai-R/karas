@@ -12,6 +12,7 @@ pub mod glide;
 pub mod mark;
 pub mod mascot;
 pub mod motion;
+pub mod note_field;
 pub mod notice_bar;
 pub mod status;
 pub mod theme;
