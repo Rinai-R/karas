@@ -896,11 +896,12 @@ impl FakeCore {
                 })
             }
             "terminal.keys" => {
-                if self.terminal(&address)["foreground"]["name"] == "sh" {
+                if self.terminal(&address)["status"]["app"] == "karas" {
+                    if params["keys"] == json!(["enter"]) {
+                        self.start_again(&address);
+                    }
+                } else if self.terminal(&address)["foreground"]["name"] == "sh" {
                     self.set(&address, "foreground", json!({ "name": "zsh", "argv": ["/bin/zsh", "-l"] }));
-                }
-                if params["keys"] == json!(["enter"]) && self.terminal(&address)["status"]["app"] == "karas" {
-                    self.start_again(&address);
                 }
                 // An agent leaves at the second.
                 if params["keys"] == json!(["ctrl+c"]) {
