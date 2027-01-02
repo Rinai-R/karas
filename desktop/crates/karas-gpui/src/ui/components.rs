@@ -1,15 +1,19 @@
+use std::borrow::Cow;
 use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle,
-    Div, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
-    Focusable, Font, GlobalElementId, Hsla, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, SharedString,
-    Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*,
-    px, relative, size, svg,
+    DispatchPhase, Div, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
+    FocusHandle, Focusable, Font, GlobalElementId, HighlightStyle, Hsla, KeyBinding, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine,
+    SharedString, Style, Subscription, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div,
+    fill, point, prelude::*, px, relative, size, svg,
 };
 
 use crate::app::text_menu::{Edit, TextMenu};
+use crate::content::chat_selection::edge_step;
 use crate::content::markdown::highlight_code_syntect_cached;
 use crate::picture::notes::copied;
 use crate::ui::assets::agent_icon_asset;
@@ -28,6 +32,8 @@ actions!(
         InputDown,
         InputSelectLeft,
         InputSelectRight,
+        InputSelectUp,
+        InputSelectDown,
         InputSelectAll,
         InputHome,
         InputEnd,
@@ -45,6 +51,8 @@ actions!(
         InputDeleteLineEnd,
         InputDocStart,
         InputDocEnd,
+        InputSelectDocStart,
+        InputSelectDocEnd,
         InputUndo,
         InputRedo,
         InputPaste,
@@ -69,6 +77,8 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("down", InputDown, Some("KarasInput")),
         KeyBinding::new("shift-left", InputSelectLeft, Some("KarasInput")),
         KeyBinding::new("shift-right", InputSelectRight, Some("KarasInput")),
+        KeyBinding::new("shift-up", InputSelectUp, Some("KarasInput")),
+        KeyBinding::new("shift-down", InputSelectDown, Some("KarasInput")),
         KeyBinding::new("cmd-a", InputSelectAll, Some("KarasInput")),
         KeyBinding::new("home", InputHome, Some("KarasInput")),
         KeyBinding::new("end", InputEnd, Some("KarasInput")),
@@ -88,6 +98,10 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("ctrl-k", InputDeleteLineEnd, Some("KarasInput")),
         KeyBinding::new("cmd-up", InputDocStart, Some("KarasInput")),
         KeyBinding::new("cmd-down", InputDocEnd, Some("KarasInput")),
+        KeyBinding::new("shift-cmd-up", InputSelectDocStart, Some("KarasInput")),
+        KeyBinding::new("shift-cmd-down", InputSelectDocEnd, Some("KarasInput")),
+        KeyBinding::new("shift-home", InputSelectDocStart, Some("KarasInput")),
+        KeyBinding::new("shift-end", InputSelectDocEnd, Some("KarasInput")),
         KeyBinding::new("cmd-z", InputUndo, Some("KarasInput")),
         KeyBinding::new("shift-cmd-z", InputRedo, Some("KarasInput")),
         KeyBinding::new("cmd-z", InputUndo, Some("KarasPicture")),
@@ -248,7 +262,8 @@ pub(crate) fn line_start_at(s: &str, offset: usize) -> usize {
 
 pub(crate) fn line_end_at(s: &str, offset: usize) -> usize {
     let off = clamp_char_boundary(s, offset);
-    s[off..].find('\n').map(|i| off + i).unwrap_or(s.len())
+    let Some(len) = s[off..].find('\n') else { return s.len() };
+    off + s[off..off + len].strip_suffix('\r').map_or(len, str::len)
 }
 
 #[derive(Debug, Clone)]
@@ -276,7 +291,7 @@ pub enum InputEvent {
 struct InputRow {
     /// Where in the text it begins.
     start: usize,
-    line: ShapedLine,
+    line: Rc<ShapedLine>,
     /// The next row goes on with the same line.
     wraps: bool,
 }
@@ -306,23 +321,26 @@ fn row_of(rows: &[InputRow], offset: usize) -> usize {
     rows.iter().rposition(|row| row.start <= offset).unwrap_or(0)
 }
 
+/// Adds the rows of some whole lines, which begin at `from` in the text they are of.
 fn layout_rows(
-    text: &str,
-    font_size: Pixels,
-    wrap: Option<Pixels>,
+    rows: &mut Vec<InputRow>,
+    lines: &str,
+    from: usize,
+    look: &Look,
     mut runs_of: impl FnMut(Range<usize>) -> Vec<TextRun>,
     window: &Window,
-) -> Vec<InputRow> {
+) {
     let system = window.text_system();
-    let mut rows = Vec::new();
-    let mut line_start = 0;
-    for line in text.split('\n') {
+    let mut line_start = from;
+    for whole in lines.split('\n') {
+        // The caret doesn't get between the two characters of a line break.
+        let line = whole.strip_suffix('\r').unwrap_or(whole);
         let runs = runs_of(line_start..line_start + line.len());
         let line_text = SharedString::from(line.to_string());
-        let mut rest = system.shape_line(line_text.clone(), font_size, &runs, None);
+        let mut rest = system.shape_line(line_text.clone(), look.size, &runs, None);
         let mut start = line_start;
-        if let Some(width) = wrap.filter(|width| rest.width() > *width)
-            && let Ok(wrapped) = system.shape_text(line_text, font_size, &runs, Some(width), None)
+        if let Some(width) = look.wrap.filter(|width| rest.width() > *width)
+            && let Ok(wrapped) = system.shape_text(line_text, look.size, &runs, Some(width), None)
         {
             for wrapped in &wrapped {
                 for at in wrapped.wrap_boundaries() {
@@ -330,30 +348,142 @@ fn layout_rows(
                     let next = line_start + glyph.index;
                     if next > start {
                         let (row, after) = rest.split_at(next - start);
-                        rows.push(InputRow { start, line: row, wraps: true });
+                        rows.push(InputRow { start, line: Rc::new(row), wraps: true });
                         (rest, start) = (after, next);
                     }
                 }
             }
         }
-        rows.push(InputRow { start, line: rest, wraps: false });
-        line_start += line.len() + 1;
+        rows.push(InputRow { start, line: Rc::new(rest), wraps: false });
+        line_start += whole.len() + 1;
     }
-    rows
 }
 
-fn text_run(len: usize, font: &Font, color: Hsla) -> Vec<TextRun> {
-    if len == 0 {
-        return Vec::new();
+/// What the rows of a text depend on besides the text.
+#[derive(Clone, PartialEq)]
+struct Look {
+    font: Font,
+    size: Pixels,
+    wrap: Option<Pixels>,
+    color: Hsla,
+    syntax: Option<&'static str>,
+    dark: bool,
+}
+
+/// The rows last laid out. Long text is drawn many times over, and changes in few lines at once.
+#[derive(Default)]
+struct LaidOut {
+    text: String,
+    marked: Option<Range<usize>>,
+    look: Option<Look>,
+    rows: Vec<InputRow>,
+}
+
+/// The lines in which two texts differ, or what is marked in them: where these begin, and where
+/// the lines after them do in either text, which is past its end if there are none.
+fn changed_lines(
+    (old, old_marked): (&str, Option<&Range<usize>>),
+    (new, new_marked): (&str, Option<&Range<usize>>),
+) -> (usize, usize, usize) {
+    let marks = || old_marked.into_iter().chain(new_marked);
+    let (a, b) = (old.as_bytes(), new.as_bytes());
+    let same = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+    let same = marks().fold(same, |same, marked| same.min(marked.start));
+    let start = b[..same].iter().rposition(|b| *b == b'\n').map_or(0, |at| at + 1);
+    let (a_rest, b_rest) = (&a[same..], &b[same..]);
+    let mut after = a_rest.iter().rev().zip(b_rest.iter().rev()).take_while(|(a, b)| a == b).count();
+    for (text, marked) in [(a, old_marked), (b, new_marked)] {
+        after = marked.map_or(after, |marked| after.min(text.len().saturating_sub(marked.end)));
     }
-    vec![TextRun {
-        len,
-        font: font.clone(),
-        color,
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    }]
+    let left = b[b.len() - after..].iter().position(|b| *b == b'\n').map(|at| after - at - 1);
+    match left {
+        Some(left) => (start, old.len() - left, new.len() - left),
+        None => (start, old.len() + 1, new.len() + 1),
+    }
+}
+
+impl LaidOut {
+    /// Lays out `text`, if that isn't done. `colors` are those of its syntax.
+    fn lay_out(
+        &mut self,
+        text: Cow<str>,
+        marked: Option<Range<usize>>,
+        look: Look,
+        colors: impl FnOnce() -> Option<Arc<Vec<(Range<usize>, HighlightStyle)>>>,
+        window: &Window,
+    ) {
+        let same_look = self.look.as_ref() == Some(&look);
+        if same_look && self.text == *text && self.marked == marked {
+            return;
+        }
+        // A change may colour lines far from it.
+        let (from, old_to, to) = if same_look && look.syntax.is_none() {
+            changed_lines((&self.text, self.marked.as_ref()), (&text, marked.as_ref()))
+        } else {
+            (0, self.text.len() + 1, text.len() + 1)
+        };
+        let colors = colors();
+        let colors = colors.as_deref().map_or(&[][..], Vec::as_slice);
+        let mut next_color = 0usize;
+        let runs = |line: Range<usize>| {
+            let mut runs = Vec::new();
+            let mut at = line.start;
+            while at < line.end {
+                let (mut end, mut color, mut underline) = (line.end, look.color, None);
+                while colors.get(next_color).is_some_and(|(r, _)| r.end <= at) {
+                    next_color += 1;
+                }
+                if let Some((r, style)) = colors.get(next_color) {
+                    if r.start <= at {
+                        end = end.min(r.end);
+                        color = style.color.unwrap_or(look.color);
+                    } else {
+                        end = end.min(r.start);
+                    }
+                }
+                if let Some(marked) = &marked {
+                    if at < marked.start {
+                        end = end.min(marked.start);
+                    } else if at < marked.end {
+                        end = end.min(marked.end);
+                        underline = Some(UnderlineStyle {
+                            color: Some(color),
+                            thickness: px(1.0),
+                            wavy: false,
+                        });
+                    }
+                }
+                runs.push(TextRun {
+                    len: end - at,
+                    font: look.font.clone(),
+                    color,
+                    background_color: None,
+                    underline,
+                    strikethrough: None,
+                });
+                at = end;
+            }
+            runs
+        };
+        let mut rows = Vec::new();
+        layout_rows(&mut rows, &text[from..to - 1], from, &look, runs, window);
+        let first = self.rows.partition_point(|row| row.start < from);
+        let last = self.rows.partition_point(|row| row.start < old_to);
+        for row in &mut self.rows[last..] {
+            row.start = row.start - old_to + to;
+        }
+        self.rows.splice(first..last, rows);
+        self.text = text.into_owned();
+        (self.marked, self.look) = (marked, Some(look));
+    }
+}
+
+/// A selection that is being dragged.
+struct Drag {
+    /// Where the mouse is.
+    at: Point<Pixels>,
+    /// It ends when the keyboard goes elsewhere, which it does with the window too.
+    _ends: Subscription,
 }
 
 /// Room for the caret after the last character of a full row.
@@ -377,7 +507,9 @@ pub struct KarasTextInput {
     pub submit_on_cmd_enter: bool,
     /// Pasted files go with what is written.
     pub takes_files: bool,
-    pub max_visible_lines: Option<usize>,
+    pub max_visible_lines: usize,
+    /// A text it is given shows from its start. Otherwise one writes on at its end.
+    pub opens_at_start: bool,
     pub font_size: f32,
     pub text_color: Hsla,
     pub placeholder_color: Hsla,
@@ -386,13 +518,16 @@ pub struct KarasTextInput {
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
-    last_lines: Vec<InputRow>,
+    laid_out: LaidOut,
     /// How far its content is scrolled, when there is more than it shows.
     scroll: Point<Pixels>,
+    max_scroll: Point<Pixels>,
     /// The caret and text length last shown. When they change, the caret is scrolled to.
     shown_caret: Option<(usize, usize)>,
+    /// A key was pressed that goes to the caret, which is scrolled to though it may not have moved.
+    reveals_caret: bool,
     last_bounds: Option<Bounds<Pixels>>,
-    is_selecting: bool,
+    drag: Option<Drag>,
     undo_stack: Vec<(String, Range<usize>)>,
     redo_stack: Vec<(String, Range<usize>)>,
 }
@@ -425,7 +560,8 @@ impl KarasTextInput {
             submit_on_enter,
             submit_on_cmd_enter: false,
             takes_files: false,
-            max_visible_lines: Some(10),
+            max_visible_lines: 10,
+            opens_at_start: false,
             font_size: 13.0,
             text_color: gpui::rgb(0xededf1).into(),
             placeholder_color: gpui::rgba(0x8b8b94cc).into(),
@@ -434,11 +570,13 @@ impl KarasTextInput {
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
-            last_lines: Vec::new(),
+            laid_out: LaidOut::default(),
             scroll: Point::default(),
+            max_scroll: Point::default(),
             shown_caret: None,
+            reveals_caret: false,
             last_bounds: None,
-            is_selecting: false,
+            drag: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
         }
@@ -467,10 +605,11 @@ impl KarasTextInput {
 
     pub fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         self.content = text.into();
-        let len = self.content.len();
-        self.selected_range = len..len;
+        let caret = if self.opens_at_start { 0 } else { self.content.len() };
+        self.selected_range = caret..caret;
         self.selection_reversed = false;
         self.marked_range = None;
+        self.drag = None;
         self.undo_stack.clear();
         self.redo_stack.clear();
         cx.notify();
@@ -487,10 +626,16 @@ impl KarasTextInput {
         self.selected_range = 0..0;
         self.selection_reversed = false;
         self.marked_range = None;
+        self.drag = None;
         self.undo_stack.clear();
         self.redo_stack.clear();
         cx.emit(InputEvent::Changed(String::new()));
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn selection(&self) -> Range<usize> {
+        self.selected_range.clone()
     }
 
     fn cursor_offset(&self) -> usize {
@@ -502,20 +647,20 @@ impl KarasTextInput {
     }
 
     fn prev_char_boundary(&self, offset: usize) -> usize {
-        self.content[..offset.min(self.content.len())]
-            .char_indices()
-            .next_back()
-            .map(|(i, _)| i)
-            .unwrap_or(0)
+        let before = &self.content[..offset.min(self.content.len())];
+        if before.ends_with("\r\n") {
+            return before.len() - 2;
+        }
+        before.char_indices().next_back().map_or(0, |(i, _)| i)
     }
 
     fn next_char_boundary(&self, offset: usize) -> usize {
         let off = offset.min(self.content.len());
-        self.content[off..]
-            .chars()
-            .next()
-            .map(|c| off + c.len_utf8())
-            .unwrap_or(self.content.len())
+        let after = &self.content[off..];
+        if after.starts_with("\r\n") {
+            return off + 2;
+        }
+        after.chars().next().map_or(self.content.len(), |c| off + c.len_utf8())
     }
 
     fn offset_from_utf16(&self, offset: usize) -> usize {
@@ -556,11 +701,19 @@ impl KarasTextInput {
         let off = offset.min(self.content.len());
         self.selected_range = off..off;
         self.selection_reversed = false;
+        self.reveals_caret = true;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.extend_to(offset);
+        self.reveals_caret = true;
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    fn extend_to(&mut self, offset: usize) {
         let off = offset.min(self.content.len());
         if self.selection_reversed {
             self.selected_range.start = off;
@@ -571,23 +724,142 @@ impl KarasTextInput {
             self.selection_reversed = !self.selection_reversed;
             self.selected_range = self.selected_range.end..self.selected_range.start;
         }
-        window.notify_text_selection_changed(&self.focus_handle);
-        cx.notify();
     }
 
-    fn index_for_mouse_position(&self, pos: Point<Pixels>, line_h: Pixels) -> usize {
-        if self.content.is_empty() {
-            return 0;
-        }
-        let Some(bounds) = self.last_bounds else {
-            return 0;
+    fn line_h(&self) -> Pixels {
+        px(self.font_size * 1.45)
+    }
+
+    /// The rows on screen. Those of a placeholder are nothing to move in.
+    fn rows(&self) -> &[InputRow] {
+        if self.content.is_empty() { &[] } else { &self.laid_out.rows }
+    }
+
+    /// Lays out what it shows, for this much room.
+    fn lay_out(&mut self, font: Font, wrap: Option<Pixels>, window: &Window) {
+        let (syntax, dark) = (self.syntax, self.dark);
+        let (size, mut color) = (px(self.font_size), self.text_color);
+        let mut marked = self.marked_range.clone();
+        let text = if self.content.is_empty() {
+            (color, marked) = (self.placeholder_color, None);
+            Cow::Borrowed(&*self.placeholder)
+        } else if self.secret {
+            // As long in bytes as the text, so that the caret and clicks land where they should.
+            Cow::Owned("*".repeat(self.content.len()))
+        } else {
+            Cow::Borrowed(&*self.content)
         };
-        if self.last_lines.is_empty() {
-            return 0;
+        let look = Look { font, size, wrap, color, syntax, dark };
+        let content = &self.content;
+        let colors = || {
+            let lang = syntax.filter(|_| !content.is_empty())?;
+            Some(highlight_code_syntect_cached(content, lang, dark))
+        };
+        self.laid_out.lay_out(text, marked, look, colors, window);
+    }
+
+    /// Places what shows within `bounds`. Returns too whether a drag goes on scrolling it.
+    fn place(&mut self, bounds: Bounds<Pixels>, window: &Window) -> (InputPrepaint, bool) {
+        let (line_h, font) = (self.line_h(), self.font(window));
+        let wrap = self.multiline.then_some(bounds.size.width - CARET_W);
+        self.lay_out(font, wrap, window);
+        let rows = &self.laid_out.rows;
+        let widest = match wrap {
+            Some(_) => px(0.0),
+            None => rows.iter().fold(px(0.0), |widest, row| widest.max(row.line.width())) + CARET_W,
+        };
+        self.max_scroll = point(
+            (widest - bounds.size.width).max(px(0.0)),
+            (line_h * rows.len() as f32 - bounds.size.height).max(px(0.0)),
+        );
+        self.last_bounds = Some(bounds);
+        let goes_on = self.scroll_drag(bounds);
+
+        let (rows, cursor) = (&self.laid_out.rows, self.cursor_offset());
+        let caret_row = row_of(rows, cursor);
+        let caret_at = point(rows[caret_row].x_of(cursor), line_h * caret_row as f32);
+        let shown_caret = Some((cursor, self.content.len()));
+        let moved = self.shown_caret != shown_caret && self.drag.is_none();
+        if std::mem::take(&mut self.reveals_caret) || moved {
+            let reach = |scroll: Pixels, at: Pixels, len: Pixels, shown: Pixels| {
+                scroll.min(at).max(at + len - shown)
+            };
+            self.scroll.x = reach(self.scroll.x, caret_at.x, CARET_W, bounds.size.width);
+            self.scroll.y = reach(self.scroll.y, caret_at.y, line_h, bounds.size.height);
         }
-        let at = pos - bounds.origin + self.scroll;
-        let row = ((at.y.max(px(0.0)) / line_h).floor() as usize).min(self.last_lines.len() - 1);
-        self.last_lines[row].offset_at(at.x.max(px(0.0))).min(self.content.len())
+        self.shown_caret = shown_caret;
+        self.scroll = self.scroll.clamp(&Point::default(), &self.max_scroll);
+
+        let origin = bounds.origin - self.scroll;
+        let first = (self.scroll.y / line_h).floor() as usize;
+        let last = ((self.scroll.y + bounds.size.height) / line_h).ceil() as usize;
+        let selected = &self.selected_range;
+        let (mut shown, mut selections) = (Vec::new(), Vec::new());
+        for (ix, row) in rows.iter().enumerate().take(last).skip(first) {
+            let at = origin + point(px(0.0), line_h * ix as f32);
+            let (from, to) = (selected.start.max(row.start), selected.end.min(row.end()));
+            if from < to {
+                let (from, to) = (point(row.x_of(from), px(0.0)), point(row.x_of(to), line_h));
+                selections.push(fill(Bounds::from_corners(at + from, at + to), self.selection_color));
+            }
+            shown.push((at, row.line.clone()));
+        }
+        let caret = selected.is_empty().then(|| {
+            let at = origin + caret_at + point(px(0.0), px(1.0));
+            fill(Bounds::new(at, size(CARET_W, line_h - px(2.0))), self.caret_color)
+        });
+        (InputPrepaint { rows: shown, selections, caret, line_h }, goes_on)
+    }
+
+    /// The row at a point, and how far right in it that is.
+    fn row_at(&self, pos: Point<Pixels>) -> Option<(&InputRow, Pixels)> {
+        let at = pos - self.last_bounds?.origin + self.scroll;
+        let row = (at.y.max(px(0.0)) / self.line_h()).floor() as usize;
+        let rows = self.rows();
+        Some((rows.get(row).or(rows.last())?, at.x.max(px(0.0))))
+    }
+
+    fn index_for_mouse_position(&self, pos: Point<Pixels>) -> usize {
+        let at = self.row_at(pos).map_or(0, |(row, x)| row.offset_at(x));
+        clamp_char_boundary(&self.content, at)
+    }
+
+    /// Selects to where the mouse is, or to the edge it is past. Returns whether that is elsewhere.
+    fn drag_on(&mut self) -> bool {
+        let (Some(drag), Some(bounds)) = (&self.drag, self.last_bounds) else { return false };
+        let last = bounds.bottom_right() - point(px(0.0), px(1.0));
+        let Some((row, x)) = self.row_at(drag.at.clamp(&bounds.origin, &last)) else { return false };
+        // All of a row, also where it wraps.
+        let to = clamp_char_boundary(&self.content, row.start + row.line.closest_index_for_x(x));
+        let before = self.cursor_offset();
+        self.extend_to(to);
+        to != before
+    }
+
+    /// Scrolls while the mouse is held past an edge. Returns whether it did, and has to go on.
+    fn scroll_drag(&mut self, bounds: Bounds<Pixels>) -> bool {
+        let Some(at) = self.drag.as_ref().map(|drag| drag.at) else { return false };
+        let step = point(
+            edge_step(at.x, bounds.left()..bounds.right()),
+            edge_step(at.y, bounds.top()..bounds.bottom()),
+        );
+        let scrolled = self.scroll_by(step);
+        if scrolled {
+            self.drag_on();
+        }
+        scrolled
+    }
+
+    /// Returns whether there was any further to go.
+    fn scroll_by(&mut self, step: Point<Pixels>) -> bool {
+        let to = (self.scroll + step).clamp(&Point::default(), &self.max_scroll);
+        std::mem::replace(&mut self.scroll, to) != to
+    }
+
+    fn end_drag(&mut self, window: &Window) {
+        if self.drag.take().is_some() {
+            window.notify_text_selection_changed(&self.focus_handle);
+        }
     }
 
     fn push_undo_snapshot(&mut self) {
@@ -675,17 +947,17 @@ impl KarasTextInput {
         self.content.starts_with('/') || !self.content.contains('\n')
     }
 
-    fn move_to_row(&mut self, row: usize, window: &Window, cx: &mut Context<Self>) {
-        let cursor = self.cursor_offset();
-        let x = self.last_lines[row_of(&self.last_lines, cursor)].x_of(cursor);
-        let target = clamp_char_boundary(&self.content, self.last_lines[row].offset_at(x));
-        self.move_to(target, window, cx);
+    /// Where the caret gets to a row up or down, if there is one.
+    fn a_row_on(&self, down: bool) -> Option<usize> {
+        let (rows, cursor) = (self.rows(), self.cursor_offset());
+        let row = row_of(rows, cursor);
+        let to = rows.get(if down { row + 1 } else { row.checked_sub(1)? })?;
+        Some(clamp_char_boundary(&self.content, to.offset_at(rows[row].x_of(cursor))))
     }
 
     fn on_up(&mut self, _: &InputUp, window: &mut Window, cx: &mut Context<Self>) {
-        let row = row_of(&self.last_lines, self.cursor_offset());
-        if row > 0 {
-            self.move_to_row(row - 1, window, cx);
+        if let Some(to) = self.a_row_on(false) {
+            self.move_to(to, window, cx);
         } else if self.recalls() {
             cx.emit(InputEvent::HistoryPrev);
         } else if self.selected_range == (0..0) {
@@ -696,9 +968,8 @@ impl KarasTextInput {
     }
 
     fn on_down(&mut self, _: &InputDown, window: &mut Window, cx: &mut Context<Self>) {
-        let row = row_of(&self.last_lines, self.cursor_offset());
-        if row + 1 < self.last_lines.len() {
-            self.move_to_row(row + 1, window, cx);
+        if let Some(to) = self.a_row_on(true) {
+            self.move_to(to, window, cx);
         } else if self.recalls() {
             cx.emit(InputEvent::HistoryNext);
         } else {
@@ -719,6 +990,14 @@ impl KarasTextInput {
     ) {
         let n = self.next_char_boundary(self.cursor_offset());
         self.select_to(n, window, cx);
+    }
+
+    fn on_select_up(&mut self, _: &InputSelectUp, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(self.a_row_on(false).unwrap_or(0), window, cx);
+    }
+
+    fn on_select_down(&mut self, _: &InputSelectDown, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(self.a_row_on(true).unwrap_or(self.content.len()), window, cx);
     }
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
@@ -856,7 +1135,11 @@ impl KarasTextInput {
             self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
         } else {
             let cur = self.cursor_offset();
-            let start = line_start_at(&self.content, cur);
+            let mut start = line_start_at(&self.content, cur);
+            if start == cur {
+                // Nothing of the line is left, so it goes on with the one above.
+                start = self.prev_char_boundary(cur);
+            }
             if start < cur {
                 self.replace_range_utf8(start..cur, "", window, cx);
             }
@@ -873,11 +1156,12 @@ impl KarasTextInput {
             self.replace_range_utf8(self.selected_range.clone(), "", window, cx);
         } else {
             let cur = self.cursor_offset();
-            let end = line_end_at(&self.content, cur);
+            let mut end = line_end_at(&self.content, cur);
+            if end == cur {
+                end = self.next_char_boundary(cur);
+            }
             if end > cur {
                 self.replace_range_utf8(cur..end, "", window, cx);
-            } else if cur < self.content.len() && self.content.as_bytes()[cur] == b'\n' {
-                self.replace_range_utf8(cur..cur + 1, "", window, cx);
             }
         }
     }
@@ -888,6 +1172,24 @@ impl KarasTextInput {
 
     fn on_doc_end(&mut self, _: &InputDocEnd, window: &mut Window, cx: &mut Context<Self>) {
         self.move_to(self.content.len(), window, cx);
+    }
+
+    fn on_select_doc_start(
+        &mut self,
+        _: &InputSelectDocStart,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_to(0, window, cx);
+    }
+
+    fn on_select_doc_end(
+        &mut self,
+        _: &InputSelectDocEnd,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_to(self.content.len(), window, cx);
     }
 
     fn on_undo(&mut self, _: &InputUndo, window: &mut Window, cx: &mut Context<Self>) {
@@ -1029,27 +1331,25 @@ impl KarasTextInput {
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
-        let lh = px(self.font_size * 1.45);
-        let idx = self.index_for_mouse_position(ev.position, lh);
+        let idx = self.index_for_mouse_position(ev.position);
+        self.drag = None;
         if ev.click_count >= 3 {
-            self.is_selecting = false;
             let start = line_start_at(&self.content, idx);
-            let mut end = line_end_at(&self.content, idx);
-            if end < self.content.len() && self.content.as_bytes()[end] == b'\n' {
-                end += 1;
-            }
+            let end = self.next_char_boundary(line_end_at(&self.content, idx));
             self.selected_range = start..end;
             self.selection_reversed = false;
             window.notify_text_selection_changed(&self.focus_handle);
             cx.notify();
         } else if ev.click_count == 2 {
-            self.is_selecting = false;
             self.selected_range = word_range_at(&self.content, idx);
             self.selection_reversed = false;
             window.notify_text_selection_changed(&self.focus_handle);
             cx.notify();
         } else {
-            self.is_selecting = true;
+            let ends = cx.on_focus_out(&self.focus_handle, window, |input, _, window, _| {
+                input.end_drag(window);
+            });
+            self.drag = Some(Drag { at: ev.position, _ends: ends });
             if ev.modifiers.shift {
                 self.select_to(idx, window, cx);
             } else {
@@ -1084,24 +1384,34 @@ impl KarasTextInput {
         None
     }
 
-    fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _cx: &mut Context<Self>) {
-        self.is_selecting = false;
+    fn on_mouse_up(&mut self, _: &MouseUpEvent, window: &mut Window, _cx: &mut Context<Self>) {
+        self.end_drag(window);
     }
 
-    fn on_mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_selecting {
-            let lh = px(self.font_size * 1.45);
-            let idx = self.index_for_mouse_position(ev.position, lh);
-            self.select_to(idx, window, cx);
+    /// The mouse moved during a drag, wherever it is.
+    fn on_drag(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // It was let go where the window didn't hear of it.
+        if ev.pressed_button != Some(MouseButton::Left) {
+            return self.end_drag(window);
         }
+        let Some(drag) = &mut self.drag else { return };
+        drag.at = ev.position;
+        if self.drag_on() {
+            window.notify_text_selection_changed(&self.focus_handle);
+        } else if self.last_bounds.is_some_and(|bounds| bounds.contains(&ev.position)) {
+            return;
+        }
+        cx.notify();
     }
 
-    fn on_scroll(&mut self, ev: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let line_h = px(self.font_size * 1.45);
-        let shown = self.last_bounds.map_or(px(0.0), |b| b.size.height);
-        let max = line_h * self.last_lines.len() as f32 - shown;
-        if max > px(0.5) {
-            self.scroll.y = (self.scroll.y - ev.delta.pixel_delta(line_h).y).clamp(px(0.0), max);
+    fn on_scroll(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let turned = ev.delta.pixel_delta(self.line_h());
+        let sideways = self.max_scroll.x > px(0.5) && turned.x != px(0.0);
+        if self.max_scroll.y > px(0.5) || sideways {
+            self.scroll_by(-turned);
+            if self.drag_on() {
+                window.notify_text_selection_changed(&self.focus_handle);
+            }
             cx.stop_propagation();
             cx.notify();
         }
@@ -1231,12 +1541,12 @@ impl EntityInputHandler for KarasTextInput {
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let range = self.range_from_utf16(&range_utf16);
-        let lh = px(self.font_size * 1.45);
-        if self.last_lines.is_empty() {
+        let lh = self.line_h();
+        let rows = self.rows();
+        let row_ix = row_of(rows, range.start);
+        let Some(row) = rows.get(row_ix) else {
             return Some(Bounds::new(bounds.origin, size(px(2.0), lh)));
-        }
-        let row_ix = row_of(&self.last_lines, range.start);
-        let row = &self.last_lines[row_ix];
+        };
         let origin = bounds.origin - self.scroll + point(px(0.0), lh * row_ix as f32);
         Some(Bounds::from_corners(
             origin + point(row.x_of(range.start), px(0.0)),
@@ -1262,8 +1572,7 @@ impl EntityInputHandler for KarasTextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        let lh = px(self.font_size * 1.45);
-        let utf8 = self.index_for_mouse_position(pos, lh);
+        let utf8 = self.index_for_mouse_position(pos);
         Some(self.offset_to_utf16(utf8))
     }
 }
@@ -1273,8 +1582,8 @@ struct InputTextElement {
 }
 
 struct InputPrepaint {
-    lines: Vec<InputRow>,
-    scroll: Point<Pixels>,
+    /// Those on screen, and where.
+    rows: Vec<(Point<Pixels>, Rc<ShapedLine>)>,
     selections: Vec<PaintQuad>,
     caret: Option<PaintQuad>,
     line_h: Pixels,
@@ -1300,28 +1609,26 @@ impl gpui::Element for InputTextElement {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let input = self.input.read(cx);
-        let line_h = px(input.font_size * 1.45);
+        let line_h = input.line_h();
         let mut style = Style::default();
         style.size.width = relative(1.0).into();
         if !input.multiline {
             style.size.height = line_h.into();
             return (window.request_layout(style, [], cx), ());
         }
-        let text = if input.content.is_empty() {
-            input.placeholder.clone()
-        } else {
-            SharedString::from(input.content.clone())
-        };
-        let (font, font_size) = (input.font(window), px(input.font_size));
-        let most = input.max_visible_lines.unwrap_or(usize::MAX);
-        let id = window.request_measured_layout(style, move |known, available, window, _| {
+        let (font, most) = (input.font(window), input.max_visible_lines);
+        let input = self.input.clone();
+        let id = window.request_measured_layout(style, move |known, available, window, cx| {
             let width = known.width.or(match available.width {
                 AvailableSpace::Definite(width) => Some(width),
                 _ => None,
             });
-            let runs = |range: Range<usize>| text_run(range.len(), &font, gpui::black());
-            let wrap = width.map(|width| width - CARET_W);
-            let rows = layout_rows(&text, font_size, wrap, runs, window).len();
+            let rows = input.update(cx, |input, _| {
+                // Only asked for how wide it would like to be, which is as wide as there is room.
+                let Some(width) = width else { return input.content.split('\n').count() };
+                input.lay_out(font.clone(), Some(width - CARET_W), window);
+                input.laid_out.rows.len()
+            });
             size(width.unwrap_or_default(), line_h * rows.min(most) as f32)
         });
         (id, ())
@@ -1336,127 +1643,11 @@ impl gpui::Element for InputTextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let input = self.input.read(cx);
-        let font_size = px(input.font_size);
-        let line_h = px(input.font_size * 1.45);
-        let font = input.font(window);
-        let selected = input.selected_range.clone();
-        let cursor = input.cursor_offset();
-        let (text_color, caret_color) = (input.text_color, input.caret_color);
-        let wrap = input.multiline.then_some(bounds.size.width - CARET_W);
-
-        let lines = if input.content.is_empty() {
-            let runs = |range: Range<usize>| text_run(range.len(), &font, input.placeholder_color);
-            layout_rows(&input.placeholder, font_size, wrap, runs, window)
-        } else {
-            let colors = input
-                .syntax
-                .map(|lang| highlight_code_syntect_cached(&input.content, lang, input.dark));
-            let colors = colors.as_deref().map_or(&[][..], Vec::as_slice);
-            let mut next_color = 0usize;
-            let runs = |line: Range<usize>| {
-                let mut runs = Vec::new();
-                let mut at = line.start;
-                while at < line.end {
-                    let (mut end, mut color, mut underline) = (line.end, text_color, None);
-                    while colors.get(next_color).is_some_and(|(r, _)| r.end <= at) {
-                        next_color += 1;
-                    }
-                    if let Some((r, style)) = colors.get(next_color) {
-                        if r.start <= at {
-                            end = end.min(r.end);
-                            color = style.color.unwrap_or(text_color);
-                        } else {
-                            end = end.min(r.start);
-                        }
-                    }
-                    if let Some(marked) = &input.marked_range {
-                        if at < marked.start {
-                            end = end.min(marked.start);
-                        } else if at < marked.end {
-                            end = end.min(marked.end);
-                            underline = Some(UnderlineStyle {
-                                color: Some(color),
-                                thickness: px(1.0),
-                                wavy: false,
-                            });
-                        }
-                    }
-                    runs.push(TextRun {
-                        len: end - at,
-                        font: font.clone(),
-                        color,
-                        background_color: None,
-                        underline,
-                        strikethrough: None,
-                    });
-                    at = end;
-                }
-                runs
-            };
-            if input.secret {
-                // As long in bytes as the text, so that the caret and clicks land where they should.
-                layout_rows(&"*".repeat(input.content.len()), font_size, wrap, runs, window)
-            } else {
-                layout_rows(&input.content, font_size, wrap, runs, window)
-            }
-        };
-
-        let caret_row = row_of(&lines, cursor);
-        let caret_at = point(lines[caret_row].x_of(cursor), line_h * caret_row as f32);
-        let widest = match wrap {
-            Some(_) => px(0.0),
-            None => {
-                lines.iter().fold(px(0.0), |widest, row| widest.max(row.line.width())) + CARET_W
-            }
-        };
-        let most = point(
-            (widest - bounds.size.width).max(px(0.0)),
-            (line_h * lines.len() as f32 - bounds.size.height).max(px(0.0)),
-        );
-        let mut scroll = input.scroll;
-        let shown_caret = Some((cursor, input.content.len()));
-        if input.shown_caret != shown_caret {
-            let reach = |scroll: Pixels, at: Pixels, len: Pixels, shown: Pixels| {
-                scroll.min(at).max(at + len - shown)
-            };
-            scroll.x = reach(scroll.x, caret_at.x, CARET_W, bounds.size.width);
-            scroll.y = reach(scroll.y, caret_at.y, line_h, bounds.size.height);
+        let (prepaint, goes_on) = self.input.update(cx, |input, _| input.place(bounds, window));
+        if goes_on {
+            window.request_animation_frame();
         }
-        scroll.x = scroll.x.clamp(px(0.0), most.x);
-        scroll.y = scroll.y.clamp(px(0.0), most.y);
-
-        let origin = bounds.origin - scroll;
-        let mut selections = Vec::new();
-        for (ix, row) in lines.iter().enumerate() {
-            let (from, to) = (selected.start.max(row.start), selected.end.min(row.end()));
-            if from < to {
-                let top = origin.y + line_h * ix as f32;
-                selections.push(fill(
-                    Bounds::from_corners(
-                        point(origin.x + row.x_of(from), top),
-                        point(origin.x + row.x_of(to), top + line_h),
-                    ),
-                    input.selection_color,
-                ));
-            }
-        }
-        let caret = selected.is_empty().then(|| {
-            let at = origin + caret_at + point(px(0.0), px(1.0));
-            fill(Bounds::new(at, size(CARET_W, line_h - px(2.0))), caret_color)
-        });
-        self.input.update(cx, |input, _| {
-            input.scroll = scroll;
-            input.shown_caret = shown_caret;
-        });
-
-        InputPrepaint {
-            lines,
-            scroll,
-            selections,
-            caret,
-            line_h,
-        }
+        prepaint
     }
 
     fn paint(
@@ -1479,10 +1670,8 @@ impl gpui::Element for InputTextElement {
             for q in prepaint.selections.drain(..) {
                 window.paint_quad(q);
             }
-            let lh = prepaint.line_h;
-            for (ix, row) in prepaint.lines.iter().enumerate() {
-                let origin = bounds.origin - prepaint.scroll + point(px(0.0), lh * ix as f32);
-                let _ = row.line.paint(origin, lh, gpui::TextAlign::Left, None, window, cx);
+            for (at, line) in &prepaint.rows {
+                let _ = line.paint(*at, prepaint.line_h, gpui::TextAlign::Left, None, window, cx);
             }
             if focus_handle.is_focused(window)
                 && let Some(caret) = prepaint.caret.take()
@@ -1490,11 +1679,18 @@ impl gpui::Element for InputTextElement {
                 window.paint_quad(caret);
             }
         });
-        let lines = std::mem::take(&mut prepaint.lines);
-        self.input.update(cx, |input, _| {
-            // The rows of a placeholder are nothing to move in.
-            input.last_lines = if input.content.is_empty() { Vec::new() } else { lines };
-            input.last_bounds = Some(bounds);
+        // The mouse is followed beyond the input as well, and even beyond the window.
+        let input = self.input.clone();
+        window.on_mouse_event(move |ev: &MouseMoveEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && input.read(cx).drag.is_some() {
+                input.update(cx, |input, cx| input.on_drag(ev, window, cx));
+            }
+        });
+        let input = self.input.clone();
+        window.on_mouse_event(move |ev: &ScrollEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && input.read(cx).drag.is_some() {
+                input.update(cx, |input, cx| input.on_scroll(ev, window, cx));
+            }
         });
     }
 }
@@ -1516,6 +1712,8 @@ impl Render for KarasTextInput {
             .on_action(cx.listener(Self::on_down))
             .on_action(cx.listener(Self::on_select_left))
             .on_action(cx.listener(Self::on_select_right))
+            .on_action(cx.listener(Self::on_select_up))
+            .on_action(cx.listener(Self::on_select_down))
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_home))
             .on_action(cx.listener(Self::on_end))
@@ -1533,6 +1731,8 @@ impl Render for KarasTextInput {
             .on_action(cx.listener(Self::on_delete_line_end))
             .on_action(cx.listener(Self::on_doc_start))
             .on_action(cx.listener(Self::on_doc_end))
+            .on_action(cx.listener(Self::on_select_doc_start))
+            .on_action(cx.listener(Self::on_select_doc_end))
             .on_action(cx.listener(Self::on_undo))
             .on_action(cx.listener(Self::on_redo))
             .on_action(cx.listener(Self::on_copy))
@@ -1546,7 +1746,6 @@ impl Render for KarasTextInput {
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_press))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_scroll(cx.listener(Self::on_scroll))
             .child(InputTextElement {
                 input: cx.entity().clone(),
@@ -1784,6 +1983,44 @@ mod tests {
         // End of string selects last word
         assert_eq!(&s[word_range_at(s, s.len())], "next");
         assert_eq!(word_range_at("", 0), 0..0);
+    }
+
+    /// Keeps the lines around a change, and lays out the others anew.
+    #[test]
+    fn a_change_leaves_only_lines_as_they_were_that_it_did_not_touch() {
+        let mut seed = 7u32;
+        let mut below = |n: usize| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) as usize % n
+        };
+        let parts = ["a", "b", "\n", "\n", "\r\n", "行", "aa\na"];
+        let (mut old, mut old_marked) = (String::new(), None::<Range<usize>>);
+        for _ in 0..5000 {
+            let at = |s: &str, n: usize| clamp_char_boundary(s, n);
+            let mut new = old.clone();
+            let from = at(&old, below(old.len() + 1));
+            let to = at(&old, (from + below(6)).min(old.len()));
+            new.replace_range(from..to, &(0..below(4)).map(|_| parts[below(7)]).collect::<String>());
+            if new.len() > 60 {
+                new.truncate(at(&new, 20));
+            }
+            let start = at(&new, below(new.len() + 1));
+            let marked = (below(2) == 0).then(|| start..at(&new, (start + below(5)).min(new.len())));
+
+            let (start, old_to, to) =
+                changed_lines((&old, old_marked.as_ref()), (&new, marked.as_ref()));
+            let what = format!("{old:?} {old_marked:?}, then {new:?} {marked:?}: {start} {old_to} {to}");
+            assert!(old[..start] == new[..start] && old.get(old_to..) == new.get(to..), "{what}");
+            for (text, to, marked) in [(&old, old_to, &old_marked), (&new, to, &marked)] {
+                assert!(start == 0 || text.as_bytes()[start - 1] == b'\n', "{what}");
+                assert!(to == text.len() + 1 || text.as_bytes()[to - 1] == b'\n', "{what}");
+                assert!(start < to, "{what}");
+                if let Some(marked) = marked {
+                    assert!(start <= marked.start && marked.end < to, "{what}");
+                }
+            }
+            (old, old_marked) = (new, marked);
+        }
     }
 
     #[test]
