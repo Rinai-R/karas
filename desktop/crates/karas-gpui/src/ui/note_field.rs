@@ -83,7 +83,7 @@ impl NoteField {
         let text = if removal.is_some() { "" } else { note };
         let input = cx.new(|cx| {
             let mut input = KarasTextInput::new(cx, kind.ask, true, true);
-            input.max_visible_lines = Some(kind.rows);
+            input.max_visible_lines = kind.rows;
             input.set_text(text, cx);
             input
         });
