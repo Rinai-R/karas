@@ -274,6 +274,8 @@ impl KarasApp {
             }
         } else if self.active_modal != ActiveModal::None {
             self.close_modal();
+        } else if let Some(browser) = self.browser.clone().filter(|b| b.read(cx).noting_has_keys(window, cx)) {
+            browser.update(cx, |browser, cx| browser.step_back(cx));
         } else if self.spaces.open.is_some() {
             self.step_back_in_space_menu(cx);
         } else if self.scopes.menu.take().is_some() {

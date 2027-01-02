@@ -37,13 +37,21 @@ impl KarasApp {
         match &self.browser {
             None if shown => {
                 let (theme, lang) = (self.theme, self.lang);
-                self.browser = Some(cx.new(|cx| BrowserPane::new(theme, lang, window, cx)));
+                let browser = cx.new(|cx| BrowserPane::new(theme, lang, window, cx));
+                let hear = |app: &mut Self, browser: &_, event: &_, window: &mut Window, cx: &mut Context<Self>| {
+                    app.hear_browser(browser, event, window, cx);
+                };
+                cx.subscribe_in(&browser, window, hear).detach();
+                self.browser = Some(browser);
             }
             Some(browser) if !shown && browser.read(cx).holds_keys(window, cx) => {
                 let composer = self.composer_input.read(cx).focus_handle(cx);
                 window.focus(&composer, cx);
             }
             _ => {}
+        }
+        if let Some(browser) = self.browser.clone() {
+            self.sync_page_notes(&browser, shown, cx);
         }
     }
 

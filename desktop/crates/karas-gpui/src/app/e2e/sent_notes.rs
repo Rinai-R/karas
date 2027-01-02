@@ -73,13 +73,13 @@ fn text(t: &mut E2e) -> String {
     t.app(|app, cx| app.composer_input.read(cx).text().to_string())
 }
 
-fn sent(t: &E2e) -> Vec<String> {
+pub fn sent(t: &E2e) -> Vec<String> {
     let calls = t.core.calls("terminal.send");
     calls.iter().map(|c| c["text"].as_str().unwrap().to_string()).collect()
 }
 
 /// The reviews of the conversation, with how many images came with each.
-fn cards(t: &mut E2e) -> Vec<(Review, usize)> {
+pub fn cards(t: &mut E2e) -> Vec<(Review, usize)> {
     t.app(|app, _| {
         let items = app.feed.snapshot.items.iter();
         let review = |kind: &ChatItemKind| match kind {
