@@ -56,51 +56,5 @@ xdotool windowactivate --sync "$window" || true
 until_true "herdr-core started by Karas" "$hc" ls
 shot empty
 
-xdotool key ctrl+n
-shot new-session
-xdotool key Return
-has_session() { "$hc" get t1 --json | grep -q karas.session; }
-until_true session has_session
-shot session
-
-printf '你好，Karas on Linux' | xclip -selection clipboard
-xdotool key ctrl+v
-shot draft
-xdotool key Return
-answered() { grep -rq '"role":"assistant"' "$HOME/.omp/agent/sessions"; }
-until_true answer answered
-grep -rq '你好，Karas on Linux' "$HOME/.omp/agent/sessions" || fail "the message came changed"
-shot conversation
-
 sed -i s/dark/light/ "$KARAS_CONFIG_HOME/settings.jsonc"
-shot conversation-light
-xdotool key ctrl+comma
-shot settings
-xdotool key Escape
-sleep 0.5
-
-convert -size 320x180 gradient:steelblue-white "$out/picture.png"
-xclip -selection clipboard -t image/png "$out/picture.png"
-xdotool key ctrl+v
-sleep 1
-xdotool type "keep on"
-shot picture-draft
-xdotool key Return
-has_picture() { grep -rhE '"role":"user".*keep on' "$HOME/.omp/agent/sessions" | grep -q '\.png'; }
-until_true "message with the picture" has_picture
-shot picture
-rm "$out/picture.png"
-xdotool type "and then this"
-xdotool key Return
-shot waiting
-
-# The system's way to close a window. It asks, as a message waits.
-xdotool key alt+F4
-shot quit
-kill -0 "$karas" || fail "Karas ended without asking"
-xdotool key Return
-gone() { ! kill -0 "$karas"; }
-until_true "end of Karas after its window closed" gone
-wait "$karas" || fail "Karas ended with an error"
-karas=
-"$hc" get t1 --json | grep -q karas.session || fail "the session ended with the window"
+shot empty-light

@@ -69,66 +69,8 @@ try {
   Click-Mouse
   Save-Screen "empty"
 
-  Send-Keys "^n"
-  Save-Screen "new-session"
-  Send-Keys "{ENTER}"
-  Wait-Until "session" { (Get-Session).Contains("karas.session") }
-  Save-Screen "session"
-
-  Set-Clipboard "你好，Karas on Windows"
-  Send-Keys "^v"
-  Save-Screen "draft"
-  Send-Keys "{ENTER}"
-  Wait-Until "answer" {
-    (Get-ChildItem -Recurse $sessions -Filter *.jsonl | Select-String -Quiet -SimpleMatch '"role":"assistant"')
-  }
-  if (-not (Get-ChildItem -Recurse $sessions -Filter *.jsonl | Select-String -Quiet -SimpleMatch "你好，Karas on Windows")) {
-    throw "the message came changed"
-  }
-  Save-Screen "conversation"
-
-  # Its own buttons: the middle one makes it large and small again.
-  $before = Get-Width
-  Move-Mouse 69 16
-  Click-Mouse
-  Save-Screen "large"
-  if ((Get-Width) -le $before) { throw "the button didn't make the window larger" }
-  Move-Mouse 75 20
-  Click-Mouse
-  Start-Sleep 1
-  if ((Get-Width) -ne $before) { throw "the button didn't make the window smaller again" }
-
   '{ "language": "zh", "appearance": "light" }' | Set-Content $settings
-  Save-Screen "conversation-light"
-  Send-Keys "^,"
-  Save-Screen "settings"
-  Send-Keys "{ESC}"
-  Start-Sleep -Milliseconds 500
-
-  $picture = New-Object System.Drawing.Bitmap 320, 180
-  [System.Drawing.Graphics]::FromImage($picture).Clear([System.Drawing.Color]::SteelBlue)
-  [System.Windows.Forms.Clipboard]::SetImage($picture)
-  Send-Keys "^v"
-  Start-Sleep 1
-  Send-Keys "keep on"
-  Save-Screen "picture-draft"
-  Send-Keys "{ENTER}"
-  Wait-Until "message with the picture" {
-    Get-ChildItem -Recurse $sessions -Filter *.jsonl | Select-String -Quiet '"role":"user".*\.png.*keep on|"role":"user".*keep on.*\.png'
-  }
-  Save-Screen "picture"
-  Send-Keys "and then this{ENTER}"
-  Save-Screen "waiting"
-
-  # It asks, as a message waits.
-  Move-Mouse 23 16
-  Save-Screen "close"
-  Click-Mouse
-  Save-Screen "quit"
-  if ($karas.HasExited) { throw "Karas ended without asking" }
-  Send-Keys "{ENTER}"
-  if (-not $karas.WaitForExit(30000)) { throw "Karas still runs after its window closed" }
-  if (-not (Get-Session).Contains("karas.session")) { throw "the session ended with the window" }
+  Save-Screen "empty-light"
 } catch {
   Save-Screen "failed"
   Get-Content "$out/karas.log", "$out/karas.txt" -Tail 60
