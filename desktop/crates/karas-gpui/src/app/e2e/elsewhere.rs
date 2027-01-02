@@ -37,7 +37,7 @@ fn a_bots_worker_on_another_computer_is_listed_below_it_and_its_report_gets_ther
     e2e(with_box, |t| {
         working_bot(t);
         let run = |args: &[&str]| karas(&[&["run", "alpha", "--on", "box"], args].concat());
-        let why = |args: &[&str]| run(args).unwrap_err().to_string();
+        let why = |args: &[&str]| format!("{:#}", run(args).unwrap_err());
         assert!(why(&["--folder", "~/alpha", "Fix."]).contains("no folder ~/alpha on box"));
         std::fs::create_dir_all(t.home.join("box/alpha")).unwrap();
         assert!(why(&["--folder", "~/alpha", "--agent", "codex", "Fix."]).contains("codex isn't installed on box"));
@@ -107,6 +107,8 @@ fn a_session_that_is_cut_off_says_so_instead_of_working_on() {
         assert!(err.to_string().contains("3 minutes ago"), "{err:#}");
 
         // A message waits for the computer.
+        let hint = t.app(|app, cx| app.composer_input.read(cx).placeholder.clone());
+        assert!(hint.contains("connected again"), "{hint}");
         let sent = |t: &E2e| t.core.calls("terminal.send").iter().filter(|s| s["terminal"] == "box/t4").count();
         t.send("And the gutter?");
         t.run(1500);
