@@ -1041,13 +1041,18 @@ impl Shared {
             ..Default::default()
         };
         ensure!(start.agent != "shell", "a phone only starts agents");
+        let begun = chrono::Utc::now().timestamp_millis();
         let pane = client.run_agent(&start)?;
         if let Some(bot) = bot {
+            let live = self.now.borrow().sessions.panes.clone();
             let mut session =
                 KarasProfileSession::of_bot(&bot.id, &bot.base_prompt, home, &pane.address);
             session.agent = start.agent;
             update_workspace(|file| {
-                file.sessions.push(session);
+                match home {
+                    true => file.add_main(session, begun, &live),
+                    false => file.sessions.push(session),
+                }
                 Ok(())
             })?;
         }

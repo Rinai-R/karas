@@ -15,6 +15,30 @@ pub(super) const OFFLINE: Trouble = Trouble("herdr is offline", "herdr 未连接
 const NOT_STARTED: Trouble = Trouble("The session didn't start", "会话没有启动");
 
 impl KarasApp {
+    /// Shows the main session of the open bot once it has one that wasn't started here, as a trigger
+    /// or a phone may do. What is sent from its empty page would start another.
+    pub(super) fn follow_bot(&mut self, cx: &mut Context<Self>) {
+        let bot = self.active_bot_id.as_ref().filter(|_| self.active_pane_id.is_none() && !self.topics.is_shown());
+        let has_main = |bot: &&String| self.partition.home_pane_by_bot.contains_key(*bot);
+        let bot = bot.filter(has_main).filter(|bot| !self.starting_bots.contains_key(*bot)).cloned();
+        if let Some(bot) = bot {
+            self.select_bot(bot, cx);
+        }
+    }
+
+    /// What was written on the empty page of a bot goes to its session.
+    pub(super) fn move_bot_draft(&mut self, bot_id: &str, pane_id: &str, cx: &mut Context<Self>) {
+        let key = bot_key(bot_id);
+        if self.composer_key().as_ref() == Some(&key) {
+            self.stash_draft(cx);
+            self.composer_input.update(cx, |input, cx| input.clear(cx));
+        }
+        let draft = self.composer_mem.take_draft(&key);
+        if !draft.is_empty() {
+            self.composer_mem.save_draft(pane_id, draft);
+        }
+    }
+
     /// Starts the bot's session with what is in the composer.
     pub(super) fn start_bot_chat(&mut self, bot_id: String, text: String, cx: &mut Context<Self>) {
         if self.starting_bots.contains_key(&bot_id) {
@@ -52,22 +76,21 @@ impl KarasApp {
         let key = bot_key(&bot_id);
         let bot = bot_id.clone();
         let main_of = if home { bot_id.clone() } else { String::new() };
+        let begun = chrono::Utc::now().timestamp_millis();
         let record = move |app: &mut Self, address: &str, cx: &mut Context<Self>| {
             let session = KarasProfileSession::of_bot(&bot, &base_prompt, home, address);
-            app.change_workspace(cx, |wf| wf.sessions.push(session));
+            let live = app.sessions.snapshot().panes.clone();
+            app.change_workspace(cx, |wf| match home {
+                true => wf.add_main(session, begun, &live),
+                false => wf.sessions.push(session),
+            });
             if !home {
                 app.expanded_bots.insert(bot);
                 return;
             }
             app.starting_bots.remove(&bot);
             // What was written meanwhile goes to the session.
-            let key = bot_key(&bot);
-            if app.composer_key().as_ref() == Some(&key) {
-                app.stash_draft(cx);
-                app.composer_input.update(cx, |input, cx| input.clear(cx));
-            }
-            let draft = app.composer_mem.take_draft(&key);
-            app.composer_mem.save_draft(&format!("hc:{address}"), draft);
+            app.move_bot_draft(&bot, &format!("hc:{address}"), cx);
         };
         let message = task.clone();
         let then = move |app: &mut Self, started: anyhow::Result<&str>, cx: &mut Context<Self>| {

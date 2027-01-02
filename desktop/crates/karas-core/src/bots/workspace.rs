@@ -193,6 +193,18 @@ pub struct KarasWorkspaceFile {
 }
 
 impl KarasWorkspaceFile {
+    /// Lists what was just started as the main session of its bot. If the bot got another one since
+    /// `begun`, or has one among `live`, it goes under the bot: of two main ones only one is shown.
+    pub fn add_main(&mut self, mut started: KarasProfileSession, begun: i64, live: &[HerdrPane]) {
+        let is_other = |s: &&KarasProfileSession| s.home && s.owner == started.owner && s.address != started.address;
+        let is_there = |s: &KarasProfileSession| s.created >= begun || live.iter().any(|p| p.address == s.address);
+        if self.sessions.iter().filter(is_other).any(is_there) {
+            started.home = false;
+            started.title = "Worker".to_string();
+        }
+        self.sessions.push(started);
+    }
+
     /// Where the bot's main sessions were started, the latest first.
     pub fn homes_of(&self, bot: &str) -> Vec<&str> {
         let mut homes: Vec<_> = self.sessions.iter().filter(|s| s.home && s.owner == bot).collect();
@@ -422,6 +434,23 @@ mod tests {
 
     fn temp_dir(label: &str) -> PathBuf {
         std::env::temp_dir().join(format!("karas-core-ws-{label}-{}", Uuid::new_v4()))
+    }
+
+    #[test]
+    fn of_two_main_sessions_started_at_once_one_goes_under_the_bot() {
+        let main = |address: &str, created: i64| {
+            KarasProfileSession { created, ..KarasProfileSession::of_bot("a", "", true, address) }
+        };
+        let homes = |before: &str, created: i64, live: &[HerdrPane]| {
+            let mut file = KarasWorkspaceFile { sessions: vec![main(before, created)], ..Default::default() };
+            file.add_main(main("t2", 200), 100, live);
+            file.sessions.iter().filter(|s| s.home).count()
+        };
+        assert_eq!(homes("t1", 150, &[]), 1);
+        assert_eq!(homes("t1", 50, &[pane("t1", &[])]), 1);
+        // One that is over is no reason, nor is one whose address the core has given again.
+        assert_eq!(homes("t1", 50, &[pane("t3", &[])]), 2);
+        assert_eq!(homes("t2", 50, &[pane("t2", &[])]), 2);
     }
 
     #[test]

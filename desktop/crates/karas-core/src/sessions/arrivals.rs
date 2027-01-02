@@ -8,7 +8,7 @@ use chrono::DateTime;
 use crate::herdr::HerdrPane;
 use crate::review::Review;
 use crate::sessions::outbox::asks;
-use crate::transcript::{ChatItem, ChatItemKind};
+use crate::transcript::{ChatItem, ChatItemKind, SentBy};
 
 /// How a message went to its session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +51,7 @@ impl Arrivals {
         let at = |item: &ChatItem| Some(DateTime::parse_from_rfc3339(&item.time).ok()?.timestamp_millis());
         let user = |item: &ChatItem| match &item.kind {
             ChatItemKind::User { text, sender: None, .. } => Some((at(item)?, text.clone())),
+            ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => Some((at(item)?, event.message())),
             _ => None,
         };
         self.read = items.iter().filter_map(user).collect();

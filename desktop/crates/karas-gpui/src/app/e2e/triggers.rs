@@ -15,7 +15,7 @@ const DEPLOYS: &str = r#"{ "triggers": [
     { "name": "Reviews", "bot": "Ben", "prompt": "Look at it." }
 ] }"#;
 
-fn config(name: &str) -> PathBuf {
+pub(super) fn config(name: &str) -> PathBuf {
     karas_core::system::config::karas_config_dir().join(name)
 }
 
@@ -44,17 +44,17 @@ fn two_bots(core: &FakeCore) {
 }
 
 /// What a script does. Karas doesn't notice but by the files and the core.
-fn emit(words: &[&str]) -> Result<String, String> {
+pub(super) fn emit(words: &[&str]) -> Result<String, String> {
     emit_or_code(words).map_err(|(said, _)| said)
 }
 
 /// As [`emit`]. What fails also has the code it exits with.
-fn emit_or_code(words: &[&str]) -> Result<String, (String, i32)> {
+pub(super) fn emit_or_code(words: &[&str]) -> Result<String, (String, i32)> {
     let args: Vec<String> = ["emit"].iter().chain(words).map(|word| word.to_string()).collect();
     karas_core::bots::triggers::run(&args).map_err(|err| (format!("{err:#}"), karas_core::bots::triggers::exit_code(&err)))
 }
 
-fn runs(core: &FakeCore) -> Vec<Value> {
+pub(super) fn runs(core: &FakeCore) -> Vec<Value> {
     core.calls("terminal.run")
 }
 

@@ -19,7 +19,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::herdr::live::Update;
-use crate::herdr::{HerdrClient, HerdrPane, RpcError, SESSION_OVER, Stop};
+use crate::herdr::{HerdrClient, HerdrPane, Room, RpcError, SESSION_OVER, Stop};
 use crate::sessions::arrivals::Went;
 use crate::sessions::asks::ASKS;
 use crate::sessions::message::{Message, is_media};
@@ -143,6 +143,10 @@ pub struct Queued {
     /// It may have arrived, so it only goes again if someone says so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
+    /// Nobody is there to see it, so it isn't added to what someone writes in the terminal, nor typed
+    /// into a dialog there, however long that takes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alone: bool,
     /// It doesn't wait for the session to be done, nor for those before it.
     #[serde(skip)]
     pub now: bool,
@@ -152,6 +156,11 @@ impl Queued {
     pub fn new(text: String, attachments: Vec<Attachment>) -> Self {
         let id = format!("q-{}", uuid::Uuid::new_v4());
         Self { id, text, attachments, ..Self::default() }
+    }
+
+    /// As one that was on its way when who sent it was quit.
+    pub(crate) fn may_be_there(self) -> Self {
+        Self { unsure: true, why: Some(UNSURE.into()), ..self }
     }
 
     /// Whether the window has what it takes to change it.
@@ -448,6 +457,16 @@ impl Outbox {
         self.0._lock.is_some()
     }
 
+    /// Gives the queue as long as someone has it.
+    pub(crate) fn downgrade(&self) -> impl Fn() -> Option<Self> + Send + use<> {
+        let weak = Arc::downgrade(&self.0);
+        move || weak.upgrade().map(Self)
+    }
+
+    pub(crate) fn client(&self) -> Option<HerdrClient> {
+        self.0.state.lock().client.clone()
+    }
+
     /// Hears what herdr-core tells.
     pub fn take(&self, update: &Update) {
         let mut state = self.0.state.lock();
@@ -527,7 +546,7 @@ impl Outbox {
             ensure!(line.end != End::Over, SESSION_OVER);
             if !line.knows(&message.id) {
                 let free = |p: &HerdrPane| !p.is_working() && !asks(p) && !line.is_told(Some(p));
-                message.now = line.held && pane.is_some_and(free);
+                message.now = !message.unsure && line.held && pane.is_some_and(free);
                 line.waiting.push(message);
             }
             Ok(())
@@ -768,8 +787,8 @@ impl Line {
 
 enum Trip {
     Arrived(Went),
-    /// The session isn't free after all.
-    NotYet,
+    /// The session isn't free after all, or someone writes in its terminal.
+    NotYet(Option<Slow>),
     /// Pictures and videos may be in the input of the agent already.
     Failed(anyhow::Error, bool),
 }
@@ -895,11 +914,12 @@ impl Inner {
                     line.arrived.extend(message.extra.is_some().then(|| message.clone()));
                     event = Some(Event::Arrived { address: address.to_string(), message });
                 }
-                Trip::NotYet => {
+                Trip::NotYet(slow) => {
                     line.land(None);
                     line.waiting.insert(0, message);
                     line.starts = None;
-                    line.again = Some(Instant::now() + TICK);
+                    line.slow = slow;
+                    line.again = Some(Instant::now() + if slow.is_some() { SEEN_WITHIN } else { TICK });
                 }
                 Trip::Failed(err, false)
                     if starts(&err)
@@ -941,7 +961,10 @@ impl Inner {
         let pane = client.session_at(address)?;
         ensure!(pane.has_agent(), PLAIN_TERMINAL);
         if asks(&pane) || pane.is_working() && !message.now {
-            return Ok(Trip::NotYet);
+            return Ok(Trip::NotYet(None));
+        }
+        if message.alone && !pane.asleep && client.room_at(address) != Room::Empty {
+            return Ok(Trip::NotYet(Some(Slow::Draft)));
         }
         ensure!(are_there(client, &pane, &message.attachments), FILE_GONE);
         let (id, message) = (message.id.clone(), message.message(Some(&pane)));
@@ -1010,7 +1033,7 @@ fn read(dir: &Path) -> (BTreeMap<String, Line>, Option<Why>) {
         Ok(mut lines) => {
             for line in lines.values_mut() {
                 if let Some(sending) = line.sending.take() {
-                    line.waiting.insert(0, Queued { unsure: true, why: Some(UNSURE.into()), ..sending });
+                    line.waiting.insert(0, sending.may_be_there());
                 }
                 line.held = !line.waiting.is_empty();
             }
