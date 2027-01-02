@@ -43,7 +43,7 @@ shot() { sleep 1.5; import -window root "$out/$1.png"; }
 
 until_true "X server" xdpyinfo
 # It lets windows draw their own frame, as most desktops do and small window managers don't.
-dbus-run-session -- xfwm4 --compositor=on > "$out/xfwm4.log" 2>&1 &
+dbus-run-session -- xfwm4 --compositor=on --vblank=off > "$out/xfwm4.log" 2>&1 &
 until_true "window manager" eval 'xprop -root _NET_SUPPORTED | grep -q _GTK_FRAME_EXTENTS'
 sleep 1
 
