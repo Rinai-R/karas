@@ -6,6 +6,7 @@ use chrono::Utc;
 use gpui::{CursorStyle, Div, div, prelude::*, px};
 use karas_core::herdr::HerdrPane;
 use karas_core::system::i18n::{Lang, tr};
+use karas_core::system::reason::short;
 use karas_core::work::{Off, Why};
 
 use crate::sidebar::panes::ago;
@@ -35,9 +36,7 @@ pub fn cut_off_text(name: &str, off: &Off, far: bool, now_ms: i64, lang: Lang) -
         (Some(ago), Lang::En) => format!("{name} disconnected {ago} ago"),
         (None, Lang::En) => format!("{name} just disconnected"),
     };
-    // What was tried comes first, and what went wrong last.
-    let last = why.rsplit(": ").next().unwrap_or_default().trim_end_matches('.');
-    let said = if last.is_empty() { said } else { format!("{said} · {last}") };
+    let said = if why.is_empty() { said } else { format!("{said} · {}", short(why, lang)) };
     (said, why.to_string())
 }
 

@@ -489,7 +489,7 @@ fn stepper_row(
 
 pub fn render_settings_modal(mut p: SettingsModalProps<'_>) -> AnyElement {
     if p.page == SettingsPage::Remote {
-        p.theme = on_card(p.clear, p.theme);
+        p.theme = on_card(p.theme);
     }
     let th = p.theme;
     let lang = p.lang;
@@ -530,7 +530,6 @@ pub fn render_settings_modal(mut p: SettingsModalProps<'_>) -> AnyElement {
         page_dir,
         page_content,
     );
-    let clear = p.clear && p.page == SettingsPage::Remote;
 
     let header = div()
         .w_full()
@@ -589,7 +588,7 @@ pub fn render_settings_modal(mut p: SettingsModalProps<'_>) -> AnyElement {
 
     let look = div().key("settings-modal-card");
     let is_sheet = p.page == SettingsPage::Remote;
-    let card = if is_sheet { card(look, clear, th) } else { floating(look, 16.0, th) };
+    let card = if is_sheet { card(look, th) } else { floating(look, 16.0, th) };
     let card = card
         .max_h(px(640.0))
         .flex()

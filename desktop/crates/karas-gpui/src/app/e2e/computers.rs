@@ -333,13 +333,16 @@ fn what_cant_be_added_says_why() {
         open_page(t);
         paste(t, "eyJhIjoxfQ");
         t.click("remote-add");
-        let why = |t: &mut E2e| t.app(|app, _| app.remote.trouble.clone());
+        let why = |t: &mut E2e| t.app(|app, _| app.remote.trouble.as_ref().map(|why| why.text.clone()));
         t.until("why", |t| why(t).as_deref() == Some("Not a pairing code"));
         t.bounds("remote-trouble");
-        t.core.fail_next("machine.add", "no route to host");
+        t.core.fail_next("machine.add", "ssh: connect to host 192.168.1.20 port 22: Operation timed out");
         paste(t, "me@192.168.1.20");
         t.click("remote-add");
-        t.until("the reason of ssh", |t| why(t).is_some_and(|why| why.contains("no route to host")));
+        t.until("the reason of ssh", |t| why(t).as_deref() == Some("SSH timed out: 192.168.1.20:22"));
+        // All of it is there to be read, too.
+        let whole = t.app(|app, _| app.remote.trouble.as_ref().and_then(|why| why.whole.clone()));
+        assert!(whole.is_some_and(|whole| whole.contains("Operation timed out")));
         t.shot("why");
     });
 }

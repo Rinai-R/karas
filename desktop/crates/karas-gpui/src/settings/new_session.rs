@@ -9,6 +9,7 @@ use gpui::{
 };
 use karas_core::cli::topic_cli::agent_name;
 use karas_core::system::i18n::{Lang, tr};
+use karas_core::system::reason::Reason;
 
 use crate::app::exits::Exits;
 use crate::app::launch::{AgentRow, Choice, NewAct, NewSession, Place};
@@ -19,7 +20,7 @@ use crate::ui::glide::ListOrigin;
 use crate::ui::mark::Key;
 use crate::ui::motion::{TAB_SPRING, modal_backdrop_fade, modal_card_glide, turning_chevron};
 use crate::ui::sheet::{
-    EDGE, Field, Ghost, INSET, alert, card, dim, divider, dot, faint, ghost, icon_button, on_card, tag, title,
+    EDGE, Field, Ghost, INSET, alert, card, dim, divider, dot, faint, ghost, icon_button, on_card, tag, tell_all, title,
 };
 use crate::ui::theme::KarasTheme;
 
@@ -337,13 +338,13 @@ fn missing(p: &NewSessionProps<'_>) -> Div {
     div().pl(px(EDGE)).pr(px(INSET)).child(alert("new-missing", text, th.warning, buttons))
 }
 
-fn failed(p: &NewSessionProps<'_>, why: &str) -> Div {
+fn failed(p: &NewSessionProps<'_>, why: &Reason) -> Div {
     let (th, lang) = (p.theme, p.lang);
-    let text = format!("{} · {why}", tr(lang, "Not started", "启动失败"));
+    let text = format!("{} · {}", tr(lang, "Not started", "启动失败"), why.text);
     let again = ghost("new-retry", None, tr(lang, "Retry", "重试"), Ghost::Sure, th, Some(p.act(NewAct::Retry)));
     let close = icon_button("new-failed-close", "icons/x.svg", 24.0, th, p.act(NewAct::Dismiss));
     let buttons = [again.into_any_element(), close.into_any_element()];
-    div().pl(px(EDGE)).pr(px(INSET)).pb(px(4.0)).child(alert("new-failed", text, th.danger, buttons))
+    div().pl(px(EDGE)).pr(px(INSET)).pb(px(4.0)).child(tell_all(alert("new-failed", text, th.danger, buttons), why, th))
 }
 
 /// What a computer that can't be used says instead of what could be started there.
@@ -415,7 +416,7 @@ fn keys(p: &NewSessionProps<'_>, is_blocked: bool) -> Option<Div> {
 }
 
 pub fn render_new_session(mut p: NewSessionProps<'_>) -> AnyElement {
-    p.theme = on_card(p.clear, p.theme);
+    p.theme = on_card(p.theme);
     let (th, lang) = (p.theme, p.lang);
     let now = p.choices.iter().find(|choice| choice.place == p.state.place);
     let is_blocked = now.is_some_and(|choice| !choice.is_ready);
@@ -444,7 +445,7 @@ pub fn render_new_session(mut p: NewSessionProps<'_>) -> AnyElement {
             .child(p.exits.new_folders.reveal("new-folders", |()| folder_list(&p)))
             .when(p.state.missing, |d| d.child(missing(&p)))
             .child(agent_rows(&p))
-            .children(p.state.failed.as_deref().map(|why| failed(&p, why)))
+            .children(p.state.failed.as_ref().map(|why| failed(&p, why)))
             .into_any_element()
     };
     let body = div()
@@ -456,7 +457,7 @@ pub fn render_new_session(mut p: NewSessionProps<'_>) -> AnyElement {
         .flex_col()
         .child(p.exits.new_blocked.reveal("new-blocked-fold", |choice| blocked(&p, choice)))
         .child(p.exits.new_form.reveal("new-form-fold", form));
-    let sheet = card(div().key("new-chat-card"), p.clear, th)
+    let sheet = card(div().key("new-chat-card"), th)
         .w(px(480.0))
         .max_w_full()
         .max_h_full()

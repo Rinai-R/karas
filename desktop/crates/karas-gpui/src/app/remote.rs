@@ -18,7 +18,8 @@ use karas_core::remote::computers::{Computer, Computers, computers_dir};
 use karas_core::remote::desk::{Desk, phones_dir};
 use karas_core::remote::pairing::{Binding, EXPIRED, Invite, Join, Offer, SignIn, explain, relay_origin};
 use karas_core::remote::phones::{Phone, Phones, Power};
-use karas_core::system::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, Trouble, tr};
+use karas_core::system::reason::Reason;
 
 use super::computers::FarChat;
 use super::telling::About;
@@ -31,6 +32,7 @@ use crate::ui::copy_button::{Copied, write_text};
 use crate::ui::motion::FOLD;
 use crate::ui::theme::KarasTheme;
 
+const NO_CORE: Trouble = Trouble("herdr-core isn't running", "herdr-core 未运行");
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// herdr-core doesn't tell when the line to a computer changes.
 const ASK_EVERY: Duration = Duration::from_secs(2);
@@ -134,10 +136,10 @@ pub struct RemoteState {
     /// Those herdr-core reaches with ssh, as last told while the page was open.
     pub machines: Vec<Machine>,
     /// Why no device can connect.
-    pub blocked: Option<String>,
+    pub blocked: Option<Reason>,
     pub pairing: Pairing,
     pub joining: Joining,
-    pub trouble: Option<String>,
+    pub trouble: Option<Reason>,
     /// What was asked to be removed, until that is confirmed.
     pub removing: Option<String>,
     /// The device whose permissions are shown.
@@ -160,6 +162,12 @@ pub struct RemoteState {
 }
 
 impl RemoteState {
+    /// Says on the page why something failed.
+    fn tell(&mut self, err: &anyhow::Error, lang: Lang) {
+        log::warn!("remote control: {err:#}");
+        self.trouble = Some(explain(err, lang));
+    }
+
     pub fn new(theme: &KarasTheme, window: &mut Window, cx: &mut Context<KarasApp>) -> Self {
         let mut input = |placeholder: &'static str| {
             cx.new(|cx| {
@@ -315,7 +323,7 @@ impl KarasApp {
             Ok(computers) => self.remote.computers = Some(computers),
             Err(err) => {
                 log::warn!("no other computer can be worked with: {err:#}");
-                self.remote.trouble = Some(explain(&err, self.lang));
+                self.remote.tell(&err, self.lang);
                 return;
             }
         }
@@ -462,7 +470,7 @@ impl KarasApp {
             RemoteAct::AllowJobs(id, on) => {
                 let allowed = self.remote.phones.as_ref().map(|phones| phones.allow(&id, Power::Jobs, on));
                 if let Some(Err(err)) = allowed {
-                    self.remote.trouble = Some(explain(&err, self.lang));
+                    self.remote.tell(&err, self.lang);
                 }
             }
             RemoteAct::Remove(id) => {
@@ -532,7 +540,7 @@ impl KarasApp {
         cx.notify();
         let relay = match relay_origin(self.remote.relay.read(cx).text()) {
             Ok(relay) => relay,
-            Err(err) => return self.remote.trouble = Some(explain(&err, self.lang)),
+            Err(err) => return self.remote.tell(&err, self.lang),
         };
         self.remote.trouble = None;
         self.remote.relay_open = false;
@@ -619,7 +627,7 @@ impl KarasApp {
         let made = made.and_then(|offer| Ok((QrImage::new(&offer.invite.code())?, offer)));
         let (image, offer) = match made {
             Ok(made) => made,
-            Err(err) => return self.remote.trouble = Some(explain(&err, self.lang)),
+            Err(err) => return self.remote.tell(&err, self.lang),
         };
         self.remote.password.update(cx, |input, cx| input.clear(cx));
         let relay = offer.invite.server.clone();
@@ -668,7 +676,7 @@ impl KarasApp {
         }
         let over = chrono::Utc::now().timestamp_millis() >= offer.invite.expires_at;
         if over {
-            self.remote.trouble = Some(explain(&EXPIRED.into(), self.lang));
+            self.remote.tell(&EXPIRED.into(), self.lang);
         }
         if over || !shown {
             self.cancel_pairing(cx);
@@ -722,7 +730,7 @@ impl KarasApp {
         if let Err(err) = added
             && current
         {
-            self.remote.trouble = Some(explain(&err, self.lang));
+            self.remote.tell(&err, self.lang);
         }
         cx.notify();
     }
@@ -752,7 +760,7 @@ impl KarasApp {
             let removed = removed.await;
             let _ = this.update(cx, |app, cx| {
                 if let Err(err) = removed {
-                    app.remote.trouble = Some(explain(&err, app.lang));
+                    app.remote.tell(&err, app.lang);
                 }
                 app.take_far_sessions(cx);
             });
@@ -789,7 +797,7 @@ impl KarasApp {
         self.remote.joining = Joining::None;
         let join = match claimed {
             Ok(join) => Arc::new(join),
-            Err(err) => return self.remote.trouble = Some(explain(&err, self.lang)),
+            Err(err) => return self.remote.tell(&err, self.lang),
         };
         self.remote.address.update(cx, |input, cx| input.clear(cx));
         self.remote.joining = Joining::Shown(Shown {
@@ -842,7 +850,7 @@ impl KarasApp {
         if let Err(err) = added
             && current
         {
-            self.remote.trouble = Some(explain(&err, self.lang));
+            self.remote.tell(&err, self.lang);
         }
         cx.notify();
     }
@@ -857,7 +865,7 @@ impl KarasApp {
     fn add_machine(&mut self, target: String, cx: &mut Context<Self>) {
         let Some(client) = self.herdr.clone() else {
             self.remote.joining = Joining::None;
-            self.remote.trouble = Some(tr(self.lang, "herdr-core isn't running", "herdr-core 未运行").into());
+            self.remote.tell(&NO_CORE.into(), self.lang);
             return;
         };
         let asked = target.clone();
@@ -879,7 +887,7 @@ impl KarasApp {
                         app.remote.address.update(cx, |input, cx| input.clear(cx));
                         app.ask_about_machine(MachineAsk::Add(target), cx);
                     }
-                    Err(Refusal::Other(err)) => app.remote.trouble = Some(explain(&err, app.lang)),
+                    Err(Refusal::Other(err)) => app.remote.tell(&err, app.lang),
                 }
             });
         })
@@ -907,7 +915,7 @@ impl KarasApp {
                     app.select_pane(id, cx);
                 }
                 Err(err) if app.shows_remote_page() => {
-                    app.remote.trouble = Some(explain(&err, app.lang));
+                    app.remote.tell(&err, app.lang);
                     cx.notify();
                 }
                 Err(err) => {

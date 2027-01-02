@@ -114,7 +114,7 @@ fn a_session_that_is_cut_off_says_so_instead_of_working_on() {
             })
         };
         let whole = "connect to host box port 22: Connection refused";
-        assert_eq!(said(t), ("box disconnected 3 min ago · Connection refused".into(), whole.into()));
+        assert_eq!(said(t), ("box disconnected 3 min ago · SSH refused: box:22".into(), whole.into()));
 
         // A message waits for the computer.
         let hint = t.app(|app, cx| app.composer_input.read(cx).placeholder.clone());

@@ -8,8 +8,11 @@ use gpui::{
     div, prelude::*, px, relative,
 };
 
+use karas_core::system::reason::Reason;
+
 use crate::ui::components::{KarasTextInput, floating, svg_icon};
 use crate::ui::mark::Key;
+use crate::ui::motion::tooltip_view;
 use crate::ui::theme::{KarasTheme, with_alpha};
 
 /// How far everything is from the edges, and a list with rows of their own room less so.
@@ -20,12 +23,11 @@ pub const GHOST_PAD: f32 = 8.0;
 
 /// The theme for what is in a dialog: its card has nearly the color that lines and what is under the
 /// pointer have in the window.
-pub fn on_card(clear: bool, th: KarasTheme) -> KarasTheme {
+pub fn on_card(th: KarasTheme) -> KarasTheme {
     KarasTheme {
-        hover: with_alpha(th.fg, if clear { 0.085 } else { 0.06 }),
-        selected: if clear { with_alpha(th.fg, 0.13) } else { th.selected },
-        divider: with_alpha(th.fg, if clear { 0.11 } else { 0.08 }),
-        border: with_alpha(th.fg, if clear { 0.20 } else { 0.13 }),
+        hover: with_alpha(th.fg, 0.06),
+        divider: with_alpha(th.fg, 0.08),
+        border: with_alpha(th.fg, 0.13),
         ..th
     }
 }
@@ -35,10 +37,9 @@ pub fn faint(th: KarasTheme) -> Hsla {
     with_alpha(th.muted_fg, if th.dark { 0.78 } else { 0.86 })
 }
 
-/// The card of a dialog. `clear` lets a little of what is behind it through, as the window does.
-pub fn card<E: Styled>(el: E, clear: bool, th: KarasTheme) -> E {
-    let el = floating(el, 16.0, th).line_height(relative(1.4));
-    if clear { el.bg(with_alpha(th.popover, 0.78)) } else { el }
+/// The card of a dialog.
+pub fn card<E: Styled>(el: E, th: KarasTheme) -> E {
+    floating(el, 16.0, th).line_height(relative(1.4))
 }
 
 /// What dims the window behind a dialog.
@@ -199,6 +200,11 @@ pub fn alert(
         .child(svg_icon("icons/info.svg", 14.0, color))
         .child(div().flex_1().min_w_0().child(text.into()))
         .child(div().flex().flex_shrink_0().items_center().gap(px(2.0)).children(buttons))
+}
+
+/// Has an [`alert`] say all there is to know once the pointer rests on it.
+pub fn tell_all(alert: Stateful<Div>, why: &Reason, th: KarasTheme) -> Stateful<Div> {
+    alert.when_some(why.whole.clone(), |alert, whole| alert.tooltip(tooltip_view(whole, None, th)))
 }
 
 pub fn field_label(text: &'static str, th: KarasTheme) -> Div {

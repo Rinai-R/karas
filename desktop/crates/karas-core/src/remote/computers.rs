@@ -872,7 +872,7 @@ mod tests {
     #[test]
     fn pairing_says_what_went_wrong() {
         let two = Two::new(false);
-        let why = |err: anyhow::Error| explain(&err, Lang::Zh);
+        let why = |err: anyhow::Error| explain(&err, Lang::Zh).text;
         for no_code in ["", "hello", "me@192.168.1.20", "eyJhIjoxfQ"] {
             assert_eq!(why(Join::claim(no_code, "x").err().unwrap()), "配对码无效", "{no_code}");
         }

@@ -95,7 +95,7 @@ fn a_session_that_didnt_start_says_why_in_the_dialog_and_can_be_tried_again() {
         t.core.fail_next("terminal.run", "no room left on the disk");
         t.keys("enter");
         t.until("why", |t| t.sees("new-failed"));
-        let why = t.app(|app, _| app.new_session.failed.clone().unwrap());
+        let why = t.app(|app, _| app.new_session.failed.clone().unwrap().text);
         assert!(why.contains("o room left on the disk"), "{why}");
         t.run(300);
         t.shot("failed");
