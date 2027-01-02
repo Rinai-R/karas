@@ -394,8 +394,12 @@ pub(super) fn render_bots(
                     .copied()
                     .unwrap_or(0)
                     > 1;
+                let kept_by = data.kept_by.get(&wp.address).map(|what| {
+                    format!("{}{}", tr(lang, "Not archived: ", "没有归档："), what.in_lang(lang))
+                });
                 scroll_children.push_or_fold(wp.id.clone(), folds, render_pane_row(
                     wp,
+                    kept_by,
                     PaneRowKind::of(wp),
                     PaneRowFlags {
                         active: is_w_active,
