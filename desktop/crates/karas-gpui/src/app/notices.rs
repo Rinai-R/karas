@@ -29,7 +29,7 @@ fn ended_note(ended: &Ended, lang: Lang) -> String {
 }
 
 /// Brings the window in front of everything, also when it was put away.
-pub(super) fn come_forward(window: &Window, cx: &App) {
+pub(crate) fn come_forward(window: &Window, cx: &App) {
     cx.activate(true);
     window.activate_window();
 }

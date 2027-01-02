@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use gpui::Context;
 use karas_core::system::i18n::{Lang, tr};
-use karas_core::system::updates::{Fetched, Installed, Release, newer};
+use karas_core::system::updates::{Fetched, Installed, ONLY_TELLS, Release, newer};
 
 use super::KarasApp;
 use crate::platform::opening::{self, Kind};
@@ -81,7 +81,11 @@ impl KarasApp {
     pub(super) fn act_on_update(&mut self, cx: &mut Context<Self>) {
         match &self.update {
             Update::Ready(_) => cx.restart(),
-            Update::Out(release) => opening::open(Kind::Link, &release.page),
+            Update::Out(release) => {
+                // A file that installs itself needs no words, unlike what is built from source.
+                let what = if ONLY_TELLS { &release.archive } else { &release.page };
+                opening::open(Kind::Link, what)
+            }
             _ => self.look_for_update(true, cx),
         }
     }
@@ -100,8 +104,8 @@ impl KarasApp {
         self.look_for_update_of(Installed::this, asked, cx);
     }
 
-    /// Looks for a newer Karas and fetches it. Unless it was `asked` for, only a build that can be
-    /// replaced does, and nothing is said if it fails.
+    /// Looks for a newer Karas, and fetches it where it can take the place of this one. Unless it was
+    /// `asked` for, a build from source doesn't, and nothing is said if it fails.
     pub(super) fn look_for_update_of(
         &mut self,
         app: impl FnOnce() -> Option<Installed> + Send + 'static,
@@ -115,7 +119,7 @@ impl KarasApp {
         cx.notify();
         let look = cx.background_executor().spawn(async move {
             let installed = app();
-            if installed.is_none() && !asked {
+            if installed.is_none() && !asked && !ONLY_TELLS {
                 return Ok(Update::Unknown);
             }
             let Some(release) = newer()? else { return Ok(Update::Latest) };

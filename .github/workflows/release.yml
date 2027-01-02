@@ -53,6 +53,9 @@ jobs:
           path: desktop/dist/Karas-macOS-*.zip
           if-no-files-found: error
 
+  packages:
+    uses: ./.github/workflows/packages.yml
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -94,15 +97,17 @@ jobs:
           path: mobile/Karas-Android.apk
           if-no-files-found: error
 
-  # Only once all of it is there, as Karas on a Mac takes the latest release for an update.
+  # Only once all of it is there, as Karas looks in the latest release for an update.
   publish:
-    needs: [macos, android]
+    needs: [macos, packages, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v5
         with:
+          # Not the pictures of the tests.
+          pattern: "{macos,android,package-*}"
           path: dist
           merge-multiple: true
       - env:

@@ -11,6 +11,9 @@ pub(crate) const LOGIN_SHELL: &str = "/bin/sh";
 /// How the names of networks begin that virtual machines and containers are in.
 pub(crate) const BRIDGES: &[&str] = &["docker", "br-", "virbr", "veth", "lxc", "podman", "cni"];
 
+/// What downloads are fetched with, which the system has.
+pub(crate) const CURL: &str = "curl";
+
 /// Where the core of this session listens. `state` is where it would without a folder for sockets.
 pub(crate) fn core_socket(session: &str, state: Option<PathBuf>) -> Option<PathBuf> {
     let given = std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()).map(PathBuf::from);

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Opens the window in an X server of its own, sends a message to a stand-in for omp, and leaves
 # pictures in target/smoke. For CI: it puts the stand-in where programs are found.
+# The program is the built one, unless another is given.
 set -euo pipefail
+program=$(realpath "${1:-$(dirname "$0")/../target/debug/Karas}")
 cd "$(dirname "$0")/.."
 
 out=$PWD/target/smoke
@@ -47,9 +49,9 @@ openbox > "$out/openbox.log" 2>&1 &
 picom --backend xrender > "$out/picom.log" 2>&1 &
 sleep 1
 
-target/debug/Karas > "$out/karas.log" 2>&1 &
+"$program" > "$out/karas.log" 2>&1 &
 karas=$!
-window() { xdotool search --onlyvisible --pid "$karas"; }
+window() { xdotool search --onlyvisible --name "^Karas"; }
 until_true window window
 window=$(window | tail -n 1)
 xdotool windowactivate --sync "$window" || true
@@ -78,6 +80,11 @@ xdotool key ctrl+comma
 shot settings
 xdotool key Escape
 sleep 0.5
+
+# Started again, it only tells the window that is open.
+timeout 20 "$program" || fail "a second start doesn't end"
+timeout 20 "$program" app split-view || fail "the window can't be told what to do"
+shot split
 
 # The system's way to close a window.
 xdotool key alt+F4

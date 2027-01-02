@@ -1,5 +1,7 @@
 # As linux.sh, on the desktop of the computer it runs on. For CI: it types into the window in front.
+param($Program = "$PSScriptRoot/../target/debug/Karas.exe")
 $ErrorActionPreference = "Stop"
+$Program = (Resolve-Path $Program).Path
 Set-Location "$PSScriptRoot/.."
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -57,7 +59,7 @@ function Get-Width {
   $rect.Right - $rect.Left
 }
 
-$karas = Start-Process target/debug/Karas.exe -PassThru -RedirectStandardOutput "$out/karas.txt" -RedirectStandardError "$out/karas.log"
+$karas = Start-Process $Program -PassThru -RedirectStandardOutput "$out/karas.txt" -RedirectStandardError "$out/karas.log"
 try {
   Wait-Until "window" { $karas.Refresh(); $karas.MainWindowHandle -ne 0 }
   Wait-Until "herdr-core started by Karas" { & $hc ls *>$null; $LASTEXITCODE -eq 0 }
@@ -101,6 +103,13 @@ try {
   Save-Screen "settings"
   Send-Keys "{ESC}"
   Start-Sleep -Milliseconds 500
+
+  # Started again, it only tells the window that is open.
+  $second = Start-Process $Program -PassThru
+  if (-not $second.WaitForExit(20000)) { Stop-Process -Id $second.Id; throw "a second start doesn't end" }
+  & (Join-Path (Split-Path $Program) "karas-cli.exe") app split-view
+  if ($LASTEXITCODE) { throw "the window can't be told what to do" }
+  Save-Screen "split"
 
   Move-Mouse 23 16
   Save-Screen "close"

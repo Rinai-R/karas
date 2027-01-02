@@ -201,18 +201,16 @@ impl Write for Stream {
     }
 }
 
-#[cfg(test)]
 pub(crate) use listener::CoreListener;
 
-/// What tests listen with.
-#[cfg(test)]
+/// Listens as a socket does.
 mod listener {
     use std::collections::VecDeque;
 
     use parking_lot::Mutex;
     use windows_sys::Win32::Foundation::ERROR_PIPE_CONNECTED;
     use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
-    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_UNLIMITED_INSTANCES};
+    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES};
 
     use super::*;
 
@@ -268,7 +266,7 @@ mod listener {
         // stays where it is until the pipe is closed.
         unsafe {
             let mode = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
-            let pipe = CreateNamedPipeW(name.as_ptr(), mode, 0, PIPE_UNLIMITED_INSTANCES, ROOM, ROOM, 0, null());
+            let pipe = CreateNamedPipeW(name.as_ptr(), mode, PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, ROOM, ROOM, 0, null());
             if pipe == INVALID_HANDLE_VALUE {
                 return Err(io::Error::last_os_error());
             }

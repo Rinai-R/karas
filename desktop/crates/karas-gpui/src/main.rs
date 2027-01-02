@@ -21,14 +21,15 @@ use gpui::{
 use gpui_platform::application;
 use karas_core::cli;
 
-use crate::app::{KarasApp, Quit};
+use crate::app::{KarasApp, Quit, come_forward};
 use crate::command::Command;
 use crate::platform::console::use_console_of_caller;
 use crate::platform::frame::first_size;
 use crate::platform::macos_chrome::{
     ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
 };
-use crate::ui::assets::{KarasAssets, bundled_fonts};
+use crate::platform::one_window::{SHOW, has_told_another};
+use crate::ui::assets::{KarasAssets, bundled_fonts, window_icon};
 use crate::ui::components::register_input_keybindings;
 
 /// As in `package-macos.sh`.
@@ -41,6 +42,7 @@ fn main() {
     }
     let answer = cli::run(&args).or_else(|| match args.first().map(String::as_str) {
         Some("app") => Some(command::run_for_agent(&args[1..])),
+        Some(link) if Command::of_link(link).is_some() => None,
         // macOS has arguments of its own for apps, with one dash.
         Some(other) if other.starts_with("--") || !other.starts_with('-') => {
             Some(Err(anyhow::anyhow!("unknown command {other:?}\n\n{}", cli::HELP)))
@@ -51,9 +53,12 @@ fn main() {
         return cli::tell(answer);
     }
     karas_core::system::logging::init();
+    let (tell, mut links) = futures::channel::mpsc::unbounded();
+    if has_told_another(&args, tell.clone()) {
+        return;
+    }
     std::thread::spawn(karas_core::herdr::far::remove_left_behind);
     let app = application().with_assets(KarasAssets);
-    let (tell, mut links) = futures::channel::mpsc::unbounded();
     app.on_open_urls(move |urls| {
         for url in urls {
             // Nobody listens once the window is gone.
@@ -95,6 +100,7 @@ fn main() {
             // Only on Linux, where a desktop may draw a title bar of its own otherwise.
             window_decorations: Some(WindowDecorations::Client),
             app_id: Some(APP_ID.to_string()),
+            icon: window_icon(),
             ..Default::default()
         };
         let window =
@@ -108,6 +114,7 @@ fn main() {
             })?;
             while let Some(link) = links.next().await {
                 match Command::of_link(&link) {
+                    None if link == SHOW => window.update(cx, |_, window, cx| come_forward(window, cx))?,
                     Some(command) => {
                         window.update(cx, |app, window, cx| app.follow_link(command, window, cx))?;
                     }
