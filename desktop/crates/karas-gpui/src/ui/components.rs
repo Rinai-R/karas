@@ -11,6 +11,7 @@ use gpui::{
     SharedString, Style, Subscription, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div,
     fill, point, prelude::*, px, relative, size, svg,
 };
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 use crate::app::text_menu::{Edit, TextMenu};
 use crate::content::chat_selection::edge_step;
@@ -217,7 +218,7 @@ pub(crate) fn word_range_at(s: &str, offset: usize) -> Range<usize> {
     }
     let off = clamp_char_boundary(s, offset);
     let (anchor, ch) = if let Some(c) = s[off..].chars().next() {
-        if c == '\n' {
+        if c == '\n' || s[off..].starts_with("\r\n") {
             if let Some((prev_i, prev_c)) = s[..off].char_indices().next_back()
                 && prev_c != '\n'
             {
@@ -247,7 +248,7 @@ pub(crate) fn word_range_at(s: &str, offset: usize) -> Range<usize> {
     }
     let mut end = anchor + ch.len_utf8();
     for (rel_i, c) in s[end..].char_indices() {
-        if c == '\n' || char_class(c) != cls {
+        if matches!(c, '\r' | '\n') || char_class(c) != cls {
             break;
         }
         end = anchor + ch.len_utf8() + rel_i + c.len_utf8();
@@ -305,13 +306,28 @@ impl InputRow {
         self.line.x_for_index(offset.clamp(self.start, self.end()) - self.start)
     }
 
+    /// The edge of a character that is nearest to `x`, which may be the end of the row.
+    fn edge_at(&self, x: Pixels) -> usize {
+        let (text, at) = (&self.line.text, self.line.closest_index_for_x(x));
+        let is_edge = GraphemeCursor::new(at, text.len(), true).is_boundary(text, 0) != Ok(false);
+        // One that is drawn in parts is still one.
+        let at = if is_edge { at } else { text[..at].grapheme_indices(true).next_back().map_or(0, |(i, _)| i) };
+        self.start + at
+    }
+
+    /// The character that is drawn at `x`, or the end of the row.
+    fn char_at(&self, x: Pixels) -> usize {
+        self.start + self.line.index_for_x(x).unwrap_or(self.line.text.len())
+    }
+
+    /// Where the caret goes at `x`.
     fn offset_at(&self, x: Pixels) -> usize {
-        let at = self.line.closest_index_for_x(x);
+        let at = self.edge_at(x);
         // Where a row wraps, its end is the start of the next one.
-        if self.wraps && at == self.line.text.len() {
-            self.start + self.line.text.char_indices().next_back().map_or(0, |(i, _)| i)
+        if self.wraps && at == self.end() {
+            self.start + self.line.text.grapheme_indices(true).next_back().map_or(0, |(i, _)| i)
         } else {
-            self.start + at
+            at
         }
     }
 }
@@ -478,10 +494,21 @@ impl LaidOut {
     }
 }
 
+/// What a drag selects by, which is how often the mouse was pressed for it.
+#[derive(Clone, Copy, PartialEq)]
+enum By {
+    Character,
+    Word,
+    Line,
+}
+
 /// A selection that is being dragged.
 struct Drag {
     /// Where the mouse is.
     at: Point<Pixels>,
+    by: By,
+    /// The word or the line it began with, which stays selected.
+    from: Range<usize>,
     /// It ends when the keyboard goes elsewhere, which it does with the window too.
     _ends: Subscription,
 }
@@ -527,6 +554,8 @@ pub struct KarasTextInput {
     /// A key was pressed that goes to the caret, which is scrolled to though it may not have moved.
     reveals_caret: bool,
     last_bounds: Option<Bounds<Pixels>>,
+    /// Where up or down left the caret, and how far right they want it, past shorter lines too.
+    column: Option<(usize, Pixels)>,
     drag: Option<Drag>,
     undo_stack: Vec<(String, Range<usize>)>,
     redo_stack: Vec<(String, Range<usize>)>,
@@ -576,6 +605,7 @@ impl KarasTextInput {
             shown_caret: None,
             reveals_caret: false,
             last_bounds: None,
+            column: None,
             drag: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
@@ -648,19 +678,12 @@ impl KarasTextInput {
 
     fn prev_char_boundary(&self, offset: usize) -> usize {
         let before = &self.content[..offset.min(self.content.len())];
-        if before.ends_with("\r\n") {
-            return before.len() - 2;
-        }
-        before.char_indices().next_back().map_or(0, |(i, _)| i)
+        before.grapheme_indices(true).next_back().map_or(0, |(i, _)| i)
     }
 
     fn next_char_boundary(&self, offset: usize) -> usize {
         let off = offset.min(self.content.len());
-        let after = &self.content[off..];
-        if after.starts_with("\r\n") {
-            return off + 2;
-        }
-        after.chars().next().map_or(self.content.len(), |c| off + c.len_utf8())
+        self.content[off..].graphemes(true).next().map_or(self.content.len(), |c| off + c.len())
     }
 
     fn offset_from_utf16(&self, offset: usize) -> usize {
@@ -701,6 +724,7 @@ impl KarasTextInput {
         let off = offset.min(self.content.len());
         self.selected_range = off..off;
         self.selection_reversed = false;
+        self.column = None;
         self.reveals_caret = true;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
@@ -708,6 +732,7 @@ impl KarasTextInput {
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
         self.extend_to(offset);
+        self.column = None;
         self.reveals_caret = true;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
@@ -798,8 +823,11 @@ impl KarasTextInput {
         for (ix, row) in rows.iter().enumerate().take(last).skip(first) {
             let at = origin + point(px(0.0), line_h * ix as f32);
             let (from, to) = (selected.start.max(row.start), selected.end.min(row.end()));
-            if from < to {
-                let (from, to) = (point(row.x_of(from), px(0.0)), point(row.x_of(to), line_h));
+            // An empty line has only its end to select.
+            let is_empty = row.start == row.end() && from == row.start && selected.end > row.start;
+            if from < to || is_empty {
+                let end = if is_empty { px(self.font_size * 0.4) } else { row.x_of(to) };
+                let (from, to) = (point(row.x_of(from), px(0.0)), point(end, line_h));
                 selections.push(fill(Bounds::from_corners(at + from, at + to), self.selection_color));
             }
             shown.push((at, row.line.clone()));
@@ -829,11 +857,28 @@ impl KarasTextInput {
         let (Some(drag), Some(bounds)) = (&self.drag, self.last_bounds) else { return false };
         let last = bounds.bottom_right() - point(px(0.0), px(1.0));
         let Some((row, x)) = self.row_at(drag.at.clamp(&bounds.origin, &last)) else { return false };
-        // All of a row, also where it wraps.
-        let to = clamp_char_boundary(&self.content, row.start + row.line.closest_index_for_x(x));
-        let before = self.cursor_offset();
-        self.extend_to(to);
-        to != before
+        let before = (self.selected_range.clone(), self.selection_reversed);
+        if drag.by == By::Character {
+            // All of a row, also where it wraps.
+            self.extend_to(clamp_char_boundary(&self.content, row.edge_at(x)));
+        } else {
+            let (to, from) = (self.around(row.char_at(x), drag.by), drag.from.clone());
+            self.selection_reversed = to.start < from.start;
+            self.selected_range = from.start.min(to.start)..from.end.max(to.end).min(self.content.len());
+        }
+        before != (self.selected_range.clone(), self.selection_reversed)
+    }
+
+    /// The word or the line at an offset, with what ends the line.
+    fn around(&self, offset: usize, by: By) -> Range<usize> {
+        match by {
+            By::Character => offset..offset,
+            By::Word => word_range_at(&self.content, offset),
+            By::Line => {
+                let end = self.next_char_boundary(line_end_at(&self.content, offset));
+                line_start_at(&self.content, offset)..end
+            }
+        }
     }
 
     /// Scrolls while the mouse is held past an edge. Returns whether it did, and has to go on.
@@ -947,17 +992,20 @@ impl KarasTextInput {
         self.content.starts_with('/') || !self.content.contains('\n')
     }
 
-    /// Where the caret gets to a row up or down, if there is one.
-    fn a_row_on(&self, down: bool) -> Option<usize> {
+    /// Where the caret gets to a row up or down, if there is one, and the column it keeps to.
+    fn a_row_on(&self, down: bool) -> Option<(usize, Pixels)> {
         let (rows, cursor) = (self.rows(), self.cursor_offset());
         let row = row_of(rows, cursor);
         let to = rows.get(if down { row + 1 } else { row.checked_sub(1)? })?;
-        Some(clamp_char_boundary(&self.content, to.offset_at(rows[row].x_of(cursor))))
+        let kept = self.column.filter(|(at, _)| *at == cursor).map(|(_, x)| x);
+        let x = kept.unwrap_or_else(|| rows[row].x_of(cursor));
+        Some((clamp_char_boundary(&self.content, to.offset_at(x)), x))
     }
 
     fn on_up(&mut self, _: &InputUp, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(to) = self.a_row_on(false) {
+        if let Some((to, x)) = self.a_row_on(false) {
             self.move_to(to, window, cx);
+            self.column = Some((to, x));
         } else if self.recalls() {
             cx.emit(InputEvent::HistoryPrev);
         } else if self.selected_range == (0..0) {
@@ -968,8 +1016,9 @@ impl KarasTextInput {
     }
 
     fn on_down(&mut self, _: &InputDown, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(to) = self.a_row_on(true) {
+        if let Some((to, x)) = self.a_row_on(true) {
             self.move_to(to, window, cx);
+            self.column = Some((to, x));
         } else if self.recalls() {
             cx.emit(InputEvent::HistoryNext);
         } else {
@@ -993,11 +1042,15 @@ impl KarasTextInput {
     }
 
     fn on_select_up(&mut self, _: &InputSelectUp, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_to(self.a_row_on(false).unwrap_or(0), window, cx);
+        let to = self.a_row_on(false);
+        self.select_to(to.map_or(0, |(to, _)| to), window, cx);
+        self.column = to;
     }
 
     fn on_select_down(&mut self, _: &InputSelectDown, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_to(self.a_row_on(true).unwrap_or(self.content.len()), window, cx);
+        let to = self.a_row_on(true);
+        self.select_to(to.map_or(self.content.len(), |(to, _)| to), window, cx);
+        self.column = to;
     }
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
@@ -1331,31 +1384,34 @@ impl KarasTextInput {
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
-        let idx = self.index_for_mouse_position(ev.position);
-        self.drag = None;
-        if ev.click_count >= 3 {
-            let start = line_start_at(&self.content, idx);
-            let end = self.next_char_boundary(line_end_at(&self.content, idx));
-            self.selected_range = start..end;
-            self.selection_reversed = false;
-            window.notify_text_selection_changed(&self.focus_handle);
-            cx.notify();
-        } else if ev.click_count == 2 {
-            self.selected_range = word_range_at(&self.content, idx);
-            self.selection_reversed = false;
-            window.notify_text_selection_changed(&self.focus_handle);
-            cx.notify();
-        } else {
-            let ends = cx.on_focus_out(&self.focus_handle, window, |input, _, window, _| {
-                input.end_drag(window);
-            });
-            self.drag = Some(Drag { at: ev.position, _ends: ends });
-            if ev.modifiers.shift {
-                self.select_to(idx, window, cx);
-            } else {
-                self.move_to(idx, window, cx);
+        let by = match ev.click_count {
+            0 | 1 => By::Character,
+            2 => By::Word,
+            _ => By::Line,
+        };
+        let from = match by {
+            By::Character => {
+                let idx = self.index_for_mouse_position(ev.position);
+                if ev.modifiers.shift {
+                    self.select_to(idx, window, cx);
+                } else {
+                    self.move_to(idx, window, cx);
+                }
+                self.selected_range.clone()
             }
-        }
+            By::Word | By::Line => {
+                let at = self.row_at(ev.position).map_or(0, |(row, x)| row.char_at(x));
+                self.selected_range = self.around(at, by);
+                self.selection_reversed = false;
+                window.notify_text_selection_changed(&self.focus_handle);
+                cx.notify();
+                self.selected_range.clone()
+            }
+        };
+        let ends = cx.on_focus_out(&self.focus_handle, window, |input, _, window, _| {
+            input.end_drag(window);
+        });
+        self.drag = Some(Drag { at: ev.position, by, from, _ends: ends });
     }
 
     fn on_right_press(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
