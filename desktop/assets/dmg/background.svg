@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+  <!-- Finder shows no SVG: background.png and background@2x.png are drawn from this. It is white in
+       dark mode, too, as Finder always writes black names on a picture. -->
+  <rect width="600" height="400" fill="#fff"/>
+  <path d="M262 180h76m-26-26 26 26-26 26" fill="none" stroke="#76767c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
