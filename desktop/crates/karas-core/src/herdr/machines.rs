@@ -37,7 +37,13 @@ impl Machine {
             "connecting" | "" => Line::Connecting,
             "needs_login" => off(Why::NeedsLogin),
             "needs_update" => off(Why::NeedsUpdate),
-            _ => off(Why::Lost(text("why"))),
+            _ => {
+                // It begins with what was tried, which is no news to who reads it.
+                let why = text("why");
+                let tried = format!("cannot reach {}: ", text("target"));
+                let why = why.strip_prefix(&tried).unwrap_or(&why);
+                off(Why::Lost(why.strip_prefix("ssh: ").unwrap_or(why).to_string()))
+            }
         };
         let ends = record["keeps_running_after_logout"] == false;
         Some(Self {
@@ -168,7 +174,8 @@ mod tests {
     #[test]
     fn a_line_that_is_only_just_lost_isnt_told_as_off() {
         let read = |state: &str| {
-            Machine::read(&json!({ "name": "mini", "state": state, "since_ms": 7, "why": "no route" })).unwrap()
+            Machine::read(&json!({ "name": "mini", "state": state, "since_ms": 7, "target": "me@mini",
+                "why": "cannot reach me@mini: ssh: no route" })).unwrap()
         };
         assert_eq!(read("connected").off(), None);
         assert_eq!(read("connecting").off(), None);

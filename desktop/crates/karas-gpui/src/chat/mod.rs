@@ -5,6 +5,7 @@ pub mod chat_view;
 pub mod column;
 pub mod composer;
 pub mod composer_extras;
+pub mod cut_off;
 pub mod empty;
 pub mod ended;
 pub mod feed;

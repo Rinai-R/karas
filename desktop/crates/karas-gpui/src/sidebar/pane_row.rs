@@ -9,7 +9,11 @@ use gpui::{
 };
 use karas_core::herdr::HerdrPane;
 use karas_core::system::i18n::{Lang, tr};
-use crate::sidebar::panes::{format_relative_time, pane_is_working, pane_needs_attention};
+use karas_core::work::Why;
+
+use crate::sidebar::panes::{
+    cut_off_label, format_relative_time, pane_is_working, pane_needs_attention,
+};
 use crate::ui::avatar::render_agent_mark;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
@@ -120,6 +124,8 @@ pub(super) fn render_pane_row(
     let title = pane.conversation_title();
     let addr_suffix =
         (flags.show_address_tag && !pane.address.is_empty()).then(|| pane.address.clone());
+    // The address has it already.
+    let machine = pane.machine().filter(|_| addr_suffix.is_none()).map(str::to_string);
     let is_dim = kind == PaneRowKind::Working && !flags.active;
     // The row cuts its title off and has no room for where the session runs.
     let row_detail = (!pane.cwd.is_empty()).then(|| {
@@ -129,7 +135,11 @@ pub(super) fn render_pane_row(
             (None, Some(rest)) if !home.is_empty() => format!("~{rest}"),
             _ => pane.cwd.clone(),
         };
-        let error: String = pane.error.chars().take(240).collect();
+        let why = match pane.cut_off.as_ref().map(|off| &off.why) {
+            Some(Why::Lost(why)) => why,
+            _ => &pane.error,
+        };
+        let error: String = why.chars().take(240).collect();
         let gap = if error.is_empty() { "" } else { "\n" };
         SharedString::from(format!("{error}{gap}{agent} · {cwd}"))
     });
@@ -159,6 +169,14 @@ pub(super) fn render_pane_row(
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(th.primary)
             .child(format!("⌘{num}"))
+            .into_any_element()
+    } else if let Some(off) = &pane.cut_off {
+        div()
+            .key(SharedString::from(format!("sb-cut-off-{}", pane.id)))
+            .text_size(px(11.0))
+            .text_color(with_alpha(th.muted_fg, 0.85))
+            .whitespace_nowrap()
+            .child(cut_off_label(off, now_ms, lang))
             .into_any_element()
     } else {
         match kind {
@@ -309,6 +327,20 @@ pub(super) fn render_pane_row(
                         10.5,
                         with_alpha(th.muted_fg, 0.65),
                     ))
+                })
+                .when_some(machine, |d, machine| {
+                    d.child(
+                        div()
+                            .key(SharedString::from(format!("sb-machine-{}", pane.id)))
+                            .flex_shrink_0()
+                            .max_w(px(84.0))
+                            .text_size(px(11.0))
+                            .text_color(with_alpha(th.muted_fg, 0.6))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .child(machine),
+                    )
                 })
                 .when_some(addr_suffix, |d, addr| {
                     d.child(

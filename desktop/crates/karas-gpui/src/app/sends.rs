@@ -215,7 +215,8 @@ impl KarasApp {
     pub(super) fn has_to_wait(&self, pane: &HerdrPane) -> bool {
         let queue = self.outbox.view(&pane.address);
         let others_first = !queue.held && !queue.waiting.is_empty();
-        pane.is_working() || asks(pane) || self.outbox.is_told(pane) || others_first
+        let is_away = pane.cut_off.is_some();
+        is_away || pane.is_working() || asks(pane) || self.outbox.is_told(pane) || others_first
     }
 
     /// Sends a message to the session at `address`. If that fails it goes back to its origin.

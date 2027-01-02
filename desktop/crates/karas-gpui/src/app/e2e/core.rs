@@ -41,6 +41,10 @@ struct State {
     late: Option<Vec<(String, String)>>,
     /// Files are really put, and omp has the pictures it was given in its transcript.
     keeps_files: bool,
+    /// The other computers, as the core tells of them.
+    machines: Vec<Value>,
+    /// The next call of this is done, and its answer is lost with the line to the computer.
+    answer_lost: Option<String>,
     screens: HashMap<String, Screen>,
     /// How often the screen of each terminal was read.
     reads: HashMap<String, usize>,
@@ -157,6 +161,7 @@ impl FakeCore {
         let listener = UnixListener::bind(socket).expect("bind the fake core's socket");
         let core = Self(Arc::new(Mutex::new(State {
             home: home.to_path_buf(),
+            machines: ["win", "linux"].map(machine).to_vec(),
             ..Default::default()
         })));
         let serving = core.clone();
@@ -183,8 +188,51 @@ impl FakeCore {
         self.start(&json!({ "argv": [agent], "cwd": cwd, "parent": parent }))
     }
 
-    /// A session on another machine called `box`, whose home is the folder `box` of this one.
+    /// Another computer called `box`, whose home is the folder `box` of this one.
+    pub fn add_box(&self) {
+        let mut state = self.0.lock();
+        fs::create_dir_all(state.home.join("box")).unwrap();
+        if !state.machines.iter().any(|m| m["name"] == "box") {
+            state.machines.push(machine("box"));
+        }
+    }
+
+    /// The line to `box` is lost, and has been for so long. The core says nothing of it unless it
+    /// is asked.
+    pub fn cut_box(&self, minutes: i64, state: &str) {
+        self.set_box(&json!({
+            "state": state,
+            "since_ms": chrono::Utc::now().timestamp_millis() - minutes * 60_000,
+            "why": "cannot reach me@box: ssh: connect to host box port 22: Connection refused",
+        }));
+    }
+
+    pub fn box_is_back(&self) {
+        self.set_box(&json!({ "state": "connected", "since_ms": null, "why": null }));
+    }
+
+    fn set_box(&self, new: &Value) {
+        let mut state = self.0.lock();
+        let known = state.machines.iter_mut().find(|m| m["name"] == "box").unwrap();
+        for (key, value) in new.as_object().unwrap() {
+            known[key] = value.clone();
+        }
+    }
+
+    fn is_cut_off(&self, address: &str) -> bool {
+        let name = address.split_once('/').map(|(name, _)| name);
+        let state = self.0.lock();
+        state.machines.iter().any(|m| Some(m["name"].as_str().unwrap()) == name && m["state"] != "connected")
+    }
+
+    /// The next call of `method` is done, and nobody hears that it was.
+    pub fn lose_answer_of(&self, method: &str) {
+        self.0.lock().answer_lost = Some(method.to_string());
+    }
+
+    /// A session on `box`.
     pub fn add_far_session(&self, agent: &str, folder: &str) -> String {
+        self.add_box();
         let cwd = self.0.lock().home.join("box").join(folder);
         fs::create_dir_all(&cwd).unwrap();
         self.start(&json!({ "argv": [agent], "cwd": cwd, "on": "box" }))
@@ -207,7 +255,7 @@ impl FakeCore {
             "agent": agent,
             "cwd": params["cwd"],
             "labels": params.get("labels").cloned().unwrap_or(json!({})),
-            "parent": params["parent"],
+            "parent": if params["on"].is_null() { &params["parent"] } else { &params["caller"] },
             "state": "live",
             "status": { "state": "idle" },
             "turn": 0,
@@ -728,6 +776,13 @@ impl FakeCore {
         if !address.is_empty() && self.terminal(&address).is_null() {
             return error("not_found", "no such terminal");
         }
+        let elsewhere = match params["on"].as_str() {
+            Some(name) => format!("{name}/"),
+            None => address.clone(),
+        };
+        if self.is_cut_off(&elsewhere) {
+            return error("unavailable", "box is unreachable: cannot reach me@box: no route");
+        }
         let result = match method {
             "hello" => json!({
                 "core": { "id": "fake", "name": "test-mac" },
@@ -735,8 +790,21 @@ impl FakeCore {
                 "generation": 1,
                 "methods": karas_core::herdr::core_setup::METHODS,
             }),
-            "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
-            "machine.list" => json!({ "machines": [{ "name": "win" }, { "name": "linux" }] }),
+            // Unlike who follows what happens, who asks for the list isn't told of those cut off.
+            "terminal.list" => {
+                let mut terminals = self.0.lock().terminals.clone();
+                terminals.retain(|t| !self.is_cut_off(t["address"].as_str().unwrap()));
+                json!({ "terminals": terminals })
+            }
+            "machine.list" => json!({ "machines": self.0.lock().machines }),
+            "machine.connect" => {
+                let state = self.0.lock();
+                state.machines.iter().find(|m| m["name"] == params["machine"]).cloned().unwrap()
+            }
+            // The core there looks for a parent among its own.
+            "terminal.run" if !params["on"].is_null() && !params["parent"].is_null() => {
+                return error("not_found", "no such terminal");
+            }
             "terminal.get" => self.terminal(&address),
             "terminal.run" => {
                 let address = self.start(params);
@@ -844,8 +912,15 @@ impl FakeCore {
             }
             _ => return error("unknown_method", method),
         };
+        if self.0.lock().answer_lost.take_if(|lost| lost == method).is_some() {
+            return error("unavailable", "lost the line to box during the call");
+        }
         json!({ "result": result })
     }
+}
+
+fn machine(name: &str) -> Value {
+    json!({ "name": name, "id": format!("id-{name}"), "target": format!("me@{name}"), "state": "connected" })
 }
 
 fn size(cols: u16, rows: u16) -> [u8; 4] {

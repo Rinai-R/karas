@@ -227,6 +227,13 @@ impl ActivityTracker {
         let first = !std::mem::replace(&mut self.initialized, true);
         let prior = std::mem::take(&mut self.prior_states);
         for pane in &snapshot.panes {
+            // Nothing is news until it is known again, and then only what is new since.
+            if pane.cut_off.is_some()
+                && let Some(known) = prior.get(&pane.id)
+            {
+                self.prior_states.insert(pane.id.clone(), known.clone());
+                continue;
+            }
             let mut current = snapshot_state(pane);
             if self.noted.get(&pane.id) == pane.seen.as_ref() {
                 self.noted.remove(&pane.id);

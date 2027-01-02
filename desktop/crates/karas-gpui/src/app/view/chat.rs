@@ -288,6 +288,7 @@ impl KarasApp {
                         })
                     },
                     on_close_notice: cb_app(KarasApp::close_notice),
+                    on_get_back: cb_app(KarasApp::get_computer_back),
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),
                     on_core_action: cb_app(KarasApp::run_core_action),
                     on_open_terminal: {
@@ -456,7 +457,7 @@ impl KarasApp {
                 let composer_has_text = !self.composer_input.read(cx).text().trim().is_empty();
                 let composer_focused = self.composer_input.read(cx).focus_handle(cx).is_focused(window);
                 let working_elapsed_secs = active_pane.as_ref().and_then(|pn| {
-                    if pn.status == "working" {
+                    if pn.is_working() {
                         Some(
                             self.sessions
                                 .working_since(&pn.id)
@@ -497,6 +498,7 @@ impl KarasApp {
                     transcript: &self.feed.snapshot,
                     sent: &sent,
                     transcript_loading: self.feed.loading(),
+                    dialing: active_pane.as_ref().and_then(|p| p.machine()).is_some_and(|m| self.dialing.contains(m)),
                     shown_seq: self.feed.shown_seq,
                     launch: &launch,
                     chat_scroll_handle: self.chat_scroll_handle.clone(),
