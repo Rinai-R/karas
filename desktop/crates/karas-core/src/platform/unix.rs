@@ -16,7 +16,7 @@ pub(crate) type CoreListener = std::os::unix::net::UnixListener;
 
 /// Where the window of the Karas with these settings is reached.
 pub(crate) fn window_socket(settings: &Path) -> PathBuf {
-    settings.join("window.sock")
+    settings.join("w.sock")
 }
 
 /// The user's folder.
@@ -69,7 +69,7 @@ pub(crate) fn own_program() -> io::Result<PathBuf> {
     // What is in an AppImage is only there while it runs.
     let image = |name| std::env::var_os(name).filter(|path| !path.is_empty());
     match (image("APPDIR"), image("APPIMAGE")) {
-        (Some(inside), Some(image)) if exe.starts_with(inside) => Ok(image.into()),
+        (Some(inside), Some(image)) if exe.starts_with(&inside) => Ok(image.into()),
         _ => Ok(exe),
     }
 }
