@@ -885,7 +885,7 @@ impl Shared {
                 let get = json!({ "terminal": pane.address });
                 let record = client.call("terminal.get", get, Duration::from_secs(5))?;
                 let folder = std::fs::canonicalize(&pane.cwd).ok();
-                let folder = folder.filter(|f| !dirs::home_dir().is_some_and(|home| home.starts_with(f)));
+                let folder = folder.filter(|f| !crate::platform::home_dir().is_some_and(|home| home.starts_with(f)));
                 let root = record["pid"].as_i64().and_then(|pid| pid.try_into().ok());
                 let ports = of_session(root, folder.as_deref())?;
                 let ports = ports.iter().map(|(port, program)| json!({ "port": port, "program": program }));
@@ -1059,7 +1059,7 @@ impl Shared {
 fn start_folder(sessions: &HerdrSnapshot) -> String {
     let first = sessions.panes.iter().find_map(|pane| pane.local_folder());
     first.map(str::to_string).unwrap_or_else(|| {
-        dirs::home_dir().map_or_else(|| "/".to_string(), |home| home.to_string_lossy().into_owned())
+        crate::platform::home_dir().map_or_else(|| "/".to_string(), |home| home.to_string_lossy().into_owned())
     })
 }
 

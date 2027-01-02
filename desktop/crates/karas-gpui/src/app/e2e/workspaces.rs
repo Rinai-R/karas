@@ -15,7 +15,7 @@ pub(super) const SETTLES: u64 = 900;
 /// A bot at work in two workspaces, beside chats, a topic and archived sessions in both. Its main
 /// session `t1` is in neither: `t2` and `t4` are in the shop, `t3` and `t5` in the blog.
 pub(super) fn two_workspaces(core: &FakeCore) {
-    let home = dirs::home_dir().unwrap();
+    let home = karas_core::platform::home_dir().unwrap();
     let folder = |name: &str| home.join(name).to_string_lossy().into_owned();
     core.add_session("omp", "");
     core.add_child("t1", "omp", "商城");

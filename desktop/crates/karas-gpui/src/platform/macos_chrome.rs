@@ -15,6 +15,7 @@ mod imp {
     use std::time::{Duration, Instant};
 
     use block2::RcBlock;
+    use gpui::{Pixels, Point, Window};
     use objc2::rc::Retained;
     use objc2_core_graphics::{CGEvent, CGEventField};
     use objc2::{AnyThread, MainThreadMarker, msg_send};
@@ -87,6 +88,11 @@ mod imp {
         tile.setBadgeLabel(label.map(|label| NSString::from_str(&label)).as_deref());
     }
 
+    /// Where the system draws the buttons of the window.
+    pub fn place_window_buttons(window: &mut Window, at: Point<Pixels>) {
+        window.set_traffic_light_position(at);
+    }
+
     /// Hides Karas as ⌘H does in other apps, so whatever leads to an app brings its window back.
     /// False where there is no such thing.
     pub fn hide_app() -> bool {
@@ -136,6 +142,9 @@ mod imp {
 
 #[cfg(not(target_os = "macos"))]
 mod imp {
+    use gpui::{Pixels, Point, Window};
+
+    pub fn place_window_buttons(_: &mut Window, _: Point<Pixels>) {}
     pub fn install_dock_and_tray_icons() {}
     pub fn wants_less_motion() -> bool {
         false
@@ -151,7 +160,7 @@ mod imp {
 }
 
 pub use imp::{
-    hide_app, install_dock_and_tray_icons, set_dock_badge, wants_less_motion, watch_menus,
+    hide_app, install_dock_and_tray_icons, place_window_buttons, set_dock_badge, wants_less_motion, watch_menus,
 };
 
 /// What tells who asked for a copy.

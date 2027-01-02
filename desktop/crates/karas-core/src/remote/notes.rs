@@ -40,7 +40,7 @@ struct Note {
 /// A picture the phone put beside the session at `address`.
 fn is_put_there(file: &Attachment, address: &str) -> bool {
     let path = Path::new(&file.path);
-    let is_plain = path.is_absolute() && !path.components().any(|part| part == Component::ParentDir);
+    let is_plain = path.has_root() && !path.components().any(|part| part == Component::ParentDir);
     // On another machine the session has its name without that of the machine.
     let beside = Path::new("files").join(address.rsplit('/').next().unwrap_or_default());
     let is_there = path.parent().is_some_and(|folder| folder.ends_with(beside));

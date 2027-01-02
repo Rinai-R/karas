@@ -59,11 +59,38 @@ fn check(done: BOOL) -> io::Result<()> {
     if done == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
 
-/// Where the core of this session listens, as herdr-core names it.
-pub(crate) fn core_socket(session: &str, _state: Option<PathBuf>) -> Option<PathBuf> {
+/// The user's folder, as agents find it too: by the environment, if that says so.
+pub fn home_dir() -> Option<PathBuf> {
+    std::env::home_dir()
+}
+
+/// The folder in which programs keep their state, unless the user said where.
+pub(crate) fn state_dir() -> Option<PathBuf> {
+    dirs::data_local_dir()
+}
+
+/// What the names of this user's cores begin with. They are of all users of the computer.
+fn core_prefix() -> String {
     let user = std::env::var("USERNAME").unwrap_or_default();
     let user: String = user.chars().filter(char::is_ascii_alphanumeric).collect();
-    Some(PathBuf::from(format!("{PIPES}herdr-core-{user}-{session}.sock")))
+    format!("herdr-core-{user}-")
+}
+
+/// Where the core of this session listens, as herdr-core names it.
+pub(crate) fn core_socket(session: &str, _state: Option<PathBuf>) -> Option<PathBuf> {
+    Some(PathBuf::from(format!("{PIPES}{}{session}.sock", core_prefix())))
+}
+
+/// The folder of the core that listens there, with the files that were put beside its sessions.
+pub(crate) fn core_folder(socket: &Path, state: Option<PathBuf>) -> Option<PathBuf> {
+    let name = socket.file_name()?.to_str()?;
+    #[cfg(test)]
+    if name.starts_with("karas-test-") {
+        // See `socket_in`.
+        return Some(std::env::temp_dir().join(name));
+    }
+    let session = name.strip_prefix(&core_prefix())?.strip_suffix(".sock")?;
+    Some(state?.join("herdr-core").join(session))
 }
 
 /// Whether there is something to connect to. Asking any other way would take up a connection.
@@ -305,6 +332,12 @@ fn own_sid() -> io::Result<String> {
 /// Keeps others from reading a file. It has the rights of its folder.
 pub(crate) fn keep_file_private(_: &Path) -> io::Result<()> {
     Ok(())
+}
+
+/// Notes when a file was written as finely as the clock goes. By itself Windows only does so every few
+/// milliseconds, and two changes in a row would look like one.
+pub(crate) fn date_finely(file: &Path) -> io::Result<()> {
+    File::options().write(true).open(file)?.set_modified(std::time::SystemTime::now())
 }
 
 /// How to open a file so that only this user can read it. It gets the rights of its folder.

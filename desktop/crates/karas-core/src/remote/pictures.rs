@@ -7,7 +7,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Cursor, Seek};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 
 use crate::agents::openui::resolve_image_path;
 use crate::bots::workspace::decode_data_url;
+use crate::review::is_file;
 use crate::system::i18n::Trouble;
 use crate::transcript::blobs::resolve_blob_path;
 use crate::transcript::embed::{is_web, pictures_in, pictures_in_letter};
@@ -172,8 +173,8 @@ fn refs_of(kind: &ChatItemKind) -> Vec<(Arc<str>, Option<String>)> {
 /// them there.
 fn attached(text: &str) -> impl Iterator<Item = (Arc<str>, Option<String>)> {
     let path = |line: &str| {
-        let path = line.strip_prefix('@').filter(|path| path.starts_with('/'))?;
-        let folder = path.rsplit('/').nth(2)?;
+        let path = Some(line).filter(|line| is_file(line))?.strip_prefix('@')?;
+        let folder = Path::new(path).parent()?.parent()?.file_name()?;
         (folder == "files").then(|| path.to_string())
     };
     let paths = text.lines().map_while(path).filter(|path| ImageFormat::from_path(path).is_ok());

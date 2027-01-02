@@ -960,7 +960,7 @@ fn are_there(client: &HerdrClient, pane: &HerdrPane, files: &[Attachment]) -> bo
 /// Deletes files that were put beside a session for a message that won't be sent. One the message
 /// only points to stays, and what is on another machine goes with its session.
 fn discard(client: Option<&HerdrClient>, address: &str, files: &[Attachment]) {
-    let folder = client.and_then(|client| client.socket().parent()).map(|dir| dir.join("files"));
+    let folder = client.and_then(HerdrClient::files);
     let Some(folder) = folder.filter(|_| !address.contains('/')) else { return };
     for file in files {
         let path = Path::new(&file.path);

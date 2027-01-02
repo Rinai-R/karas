@@ -89,7 +89,7 @@ pub fn find() -> Option<PathBuf> {
 /// Where installers put it. An app opened from the Dock doesn't get the shell's PATH.
 fn usual_dirs() -> Vec<PathBuf> {
     let mut dirs = vec![PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")];
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = crate::platform::home_dir() {
         dirs.insert(0, home.join(".local/bin"));
         dirs.extend(
             [".local/share/mise/shims", ".nix-profile/bin", ".cargo/bin"].map(|dir| home.join(dir)),

@@ -240,7 +240,7 @@ struct DiskCacheFile {
 /// `~/.pi/agent/settings.json`, `~/.grok/config.toml`).
 pub fn load_agent_models_cached(agent: &str, cwd: &str) -> AgentLaunch {
     let kind = agent.trim().to_ascii_lowercase();
-    let home = dirs::home_dir();
+    let home = crate::platform::home_dir();
     let home_ref = home.as_deref();
     let efforts = default_agent_efforts(&kind);
 
@@ -269,7 +269,7 @@ pub fn load_agent_models_cached(agent: &str, cwd: &str) -> AgentLaunch {
 /// persists the v2 disk cache atomically, and returns the updated `AgentLaunch`.
 pub fn refresh_agent_models(agent: &str, cwd: &str) -> AgentLaunch {
     let kind = agent.trim().to_ascii_lowercase();
-    let home = dirs::home_dir();
+    let home = crate::platform::home_dir();
     let home_ref = home.as_deref();
     let efforts = default_agent_efforts(&kind);
 
@@ -1681,7 +1681,7 @@ fn augmented_path_dirs() -> Vec<PathBuf> {
     for sys in PROGRAM_DIRS {
         push(PathBuf::from(sys));
     }
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = crate::platform::home_dir() {
         for rel in [
             ".local/bin",
             ".bun/bin",

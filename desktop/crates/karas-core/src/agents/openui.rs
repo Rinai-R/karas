@@ -446,9 +446,9 @@ pub fn resolve_image_path(src: &str, base_cwd: &str) -> Option<PathBuf> {
     }
 
     let candidate = if s == "~" {
-        dirs::home_dir()?
+        crate::platform::home_dir()?
     } else if let Some(rest) = s.strip_prefix("~/").or_else(|| s.strip_prefix("~\\")) {
-        dirs::home_dir()?.join(rest)
+        crate::platform::home_dir()?.join(rest)
     } else {
         let p = Path::new(s);
         if p.is_absolute() {
@@ -472,10 +472,10 @@ fn expand_base_cwd(base_cwd: &str) -> PathBuf {
         return PathBuf::new();
     }
     if b == "~" {
-        return dirs::home_dir().unwrap_or_else(|| PathBuf::from(b));
+        return crate::platform::home_dir().unwrap_or_else(|| PathBuf::from(b));
     }
     if let Some(rest) = b.strip_prefix("~/").or_else(|| b.strip_prefix("~\\"))
-        && let Some(home) = dirs::home_dir()
+        && let Some(home) = crate::platform::home_dir()
     {
         return home.join(rest);
     }
@@ -715,7 +715,7 @@ root = Card("Karas CI", [header, row, Divider()])
         assert_eq!(abs, Some(PathBuf::from("/opt/app/logo.webp")));
 
         // Tilde path expands to home directory
-        if let Some(home) = dirs::home_dir() {
+        if let Some(home) = crate::platform::home_dir() {
             assert_eq!(
                 resolve_image_path("~/Pictures/demo.png", "/work"),
                 Some(home.join("Pictures/demo.png"))

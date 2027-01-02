@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::io;
 use std::mem::size_of;
 use std::os::unix::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::Listener;
@@ -16,6 +16,16 @@ pub(crate) const BRIDGES: &[&str] = &["bridge"];
 /// Where the core of this session listens, in the folder with the state of programs.
 pub(crate) fn core_socket(session: &str, state: Option<PathBuf>) -> Option<PathBuf> {
     Some(state?.join("herdr-core").join(session).join(format!("{session}.sock")))
+}
+
+/// The folder of the core that listens there, with the files that were put beside its sessions.
+pub(crate) fn core_folder(socket: &Path, _state: Option<PathBuf>) -> Option<PathBuf> {
+    socket.parent().map(Path::to_path_buf)
+}
+
+/// Notes when a file was written as finely as the clock goes, as macOS does by itself.
+pub(crate) fn date_finely(_: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 // From <sys/proc_info.h>, as far as libc lacks it.

@@ -273,7 +273,7 @@ pub fn domain_name(name: &str) -> Result<String> {
 pub fn repository_of(folder: &Path) -> Option<String> {
     let root = folder.ancestors().find(|dir| dir.join(".git").exists())?;
     // A home folder kept in Git is no project.
-    if dirs::home_dir().is_some_and(|home| home == root) {
+    if crate::platform::home_dir().is_some_and(|home| home == root) {
         return None;
     }
     let mut own = root.to_path_buf();
@@ -1274,7 +1274,8 @@ mod tests {
         }
         memory.note("shop", &"long ".repeat(5000), today).unwrap();
         let told = memory.for_worker("Ann", "shop", today);
-        assert!(told.contains("notes/shop.md") && !told.contains("long long"));
+        let place = Path::new("notes").join("shop.md");
+        assert!(told.contains(place.to_str().unwrap()) && !told.contains("long long"));
         let brief = memory.brief(today).unwrap();
         let brief = [brief.rules, brief.lessons, brief.domains].concat().join("\n");
         for (text, most) in [(brief, 5_000), (told, 14_000)] {

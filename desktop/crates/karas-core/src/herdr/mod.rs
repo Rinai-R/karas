@@ -94,18 +94,23 @@ pub fn decode_frames(buf: &[u8]) -> (Vec<CoreFrame>, usize) {
     (frames, at)
 }
 
+/// What the environment says, unless it is empty.
+fn given(name: &str) -> Option<String> {
+    std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// The folder in which programs keep their state.
+fn state_dir() -> Option<PathBuf> {
+    match given("XDG_STATE_HOME") {
+        Some(dir) => Some(expand_tilde(&dir, platform::home_dir().as_deref())),
+        None => platform::state_dir(),
+    }
+}
+
 /// Where the core of this session listens: `HC_SESSION`'s, or the default one.
 pub fn session_socket() -> Option<PathBuf> {
-    let set = |name: &str| {
-        std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
-    };
-    let home = dirs::home_dir();
-    let state = match set("XDG_STATE_HOME") {
-        Some(dir) => Some(expand_tilde(&dir, home.as_deref())),
-        None => home.map(|home| home.join(".local/state")),
-    };
-    let session = set("HC_SESSION").unwrap_or_else(|| "default".to_string());
-    platform::core_socket(&session, state)
+    let session = given("HC_SESSION").unwrap_or_else(|| "default".to_string());
+    platform::core_socket(&session, state_dir())
 }
 
 /// Finds the socket of the `herdr-core` that runs, which on Windows is a named pipe.
@@ -115,7 +120,7 @@ pub fn session_socket() -> Option<PathBuf> {
 /// 2. [`session_socket`]
 /// 3. `~/.config/herdr/herdr.sock`
 pub fn discover_socket() -> Option<PathBuf> {
-    let home = dirs::home_dir();
+    let home = crate::platform::home_dir();
     let given = std::env::var("HC_TERMINAL_SOCKET").ok();
     let given = given.as_deref().map(str::trim).filter(|s| !s.is_empty());
     [
@@ -444,6 +449,11 @@ impl HerdrClient {
 
     pub fn socket(&self) -> &Path {
         &self.socket
+    }
+
+    /// Where the core keeps the files that were put beside its sessions.
+    pub(crate) fn files(&self) -> Option<PathBuf> {
+        platform::core_folder(&self.socket, state_dir()).map(|dir| dir.join("files"))
     }
 
     /// Performs a single newline-delimited JSON-RPC 2.0 request/response over its socket.
@@ -1010,7 +1020,7 @@ impl HerdrClient {
         if let Some(record) = started.as_object_mut() {
             record.remove("state");
         }
-        parse_terminal_pane(&started, dirs::home_dir().as_deref())
+        parse_terminal_pane(&started, crate::platform::home_dir().as_deref())
             .ok_or_else(|| anyhow!("herdr-core terminal.run returned no terminal address"))
     }
 
@@ -1555,7 +1565,7 @@ pub(crate) fn snapshot_of(
         let text = hello.pointer(at)?.as_str()?.trim();
         (!text.is_empty()).then(|| text.to_owned())
     };
-    let home = dirs::home_dir();
+    let home = crate::platform::home_dir();
     let mut panes = Vec::with_capacity(terminals.len());
     let mut workspaces = Vec::new();
     let mut seen_workspaces = HashSet::new();
@@ -2205,7 +2215,7 @@ fn instruction_args(agent: &str, instructions: &str, note: &str) -> Result<Vec<S
 fn codex_has_instructions() -> bool {
     let home = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|h| h.join(".codex")));
+        .or_else(|| crate::platform::home_dir().map(|h| h.join(".codex")));
     home.and_then(|h| std::fs::read_to_string(h.join("config.toml")).ok())
         .is_some_and(|text| text.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
@@ -2243,7 +2253,7 @@ pub(crate) fn augmented_path_dirs() -> Vec<PathBuf> {
         push_dir(PathBuf::from(sys));
     }
 
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = crate::platform::home_dir() {
         for rel in [
             ".local/bin",
             ".bun/bin",
@@ -2612,6 +2622,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn the_session_an_agent_has_open_counts_more_than_its_label() {
         let root = std::env::temp_dir().join(format!("karas-open-{}", uuid::Uuid::new_v4()));
         let dir = root.join("agent/sessions/-project");

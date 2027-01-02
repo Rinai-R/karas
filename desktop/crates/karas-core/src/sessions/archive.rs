@@ -412,7 +412,7 @@ fn services_of(path: &Path, session: &str) -> rusqlite::Result<Vec<(String, i64)
 fn runs_below(client: &HerdrClient, pane: &HerdrPane) -> Result<Option<String>> {
     let pid = client.agent_pid(&pane.address)?.context(UNKNOWN)?;
     let all = processes().context(UNKNOWN)?;
-    let kept = dirs::home_dir().map(|home| home.join(".omp/run/daemon/daemon.db"));
+    let kept = crate::platform::home_dir().map(|home| home.join(".omp/run/daemon/daemon.db"));
     let services = match kept.filter(|path| pane.display_agent() == "omp" && path.exists()) {
         Some(path) => services_of(&path, &pane.session_id).unwrap_or_else(|err| {
             log::warn!("what omp runs for {} isn't known: {err}", pane.address);

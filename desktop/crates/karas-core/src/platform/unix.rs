@@ -15,6 +15,16 @@ pub type Stream = std::os::unix::net::UnixStream;
 #[cfg(test)]
 pub(crate) type CoreListener = std::os::unix::net::UnixListener;
 
+/// The user's folder.
+pub fn home_dir() -> Option<PathBuf> {
+    dirs::home_dir()
+}
+
+/// The folder in which programs keep their state, unless the user said where.
+pub(crate) fn state_dir() -> Option<PathBuf> {
+    home_dir().map(|home| home.join(".local/state"))
+}
+
 /// Whether there is something to connect to.
 pub(crate) fn is_listening(socket: &Path) -> bool {
     fs::symlink_metadata(socket).is_ok()

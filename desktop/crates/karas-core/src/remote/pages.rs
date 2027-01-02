@@ -30,8 +30,8 @@ use super::guard::{Guard, Head, Piece, Refused};
 use super::link::Request;
 use super::streams::Message;
 use crate::agents::openui::{percent_decode, resolve_image_path};
-use crate::system::i18n::Trouble;
 use crate::platform::listeners;
+use crate::system::i18n::Trouble;
 
 const OPEN: u8 = 1;
 const DATA: u8 = 2;
@@ -94,7 +94,7 @@ pub(super) struct Files {
 impl Files {
     /// For the page `file`, as an agent in `folder` calls it. Also gives the path to ask for.
     pub fn open(folder: &str, file: &str) -> Result<(Self, String)> {
-        Self::open_for(folder, file, dirs::home_dir().as_deref())
+        Self::open_for(folder, file, crate::platform::home_dir().as_deref())
     }
 
     fn open_for(folder: &str, file: &str, home: Option<&Path>) -> Result<(Self, String)> {
@@ -677,7 +677,11 @@ mod tests {
             phone.asks(id, &get("/", ""));
             let (mut stream, _) = listener.accept().await.unwrap();
             let noise = noise.clone();
-            tokio::spawn(async move { stream.write_all(&noise).await });
+            tokio::spawn(async move {
+                // Else the connection ends with an error, and Windows drops what was sent.
+                hears(&mut stream).await;
+                stream.write_all(&noise).await
+            });
         }
         let total = |phone: &Phone| phone.came.values().sum::<usize>();
         let came = |phone: &Phone, id| phone.came.get(&id).copied().unwrap_or(0);

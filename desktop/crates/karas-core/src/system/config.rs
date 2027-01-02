@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::herdr::expand_tilde;
-use crate::platform::{keep_file_private, keep_private};
+use crate::platform::{date_finely, keep_file_private, keep_private};
 use crate::system::i18n::{Lang, tr};
 use crate::transcript::ToolKind;
 
@@ -344,7 +344,7 @@ pub struct TriggerConfig {
 impl TriggerConfig {
     /// Where its sessions start, if it says so by a whole path.
     pub fn folder(&self) -> Option<PathBuf> {
-        let folder = expand_tilde(self.cwd.as_deref()?, dirs::home_dir().as_deref());
+        let folder = expand_tilde(self.cwd.as_deref()?, crate::platform::home_dir().as_deref());
         folder.is_absolute().then_some(folder)
     }
 }
@@ -419,7 +419,7 @@ pub fn karas_config_dir() -> PathBuf {
     {
         return PathBuf::from(xdg).join(CONFIG_DIR_NAME);
     }
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = crate::platform::home_dir() {
         return home.join(".config").join(CONFIG_DIR_NAME);
     }
     PathBuf::from(".").join(CONFIG_DIR_NAME)
@@ -428,7 +428,7 @@ pub fn karas_config_dir() -> PathBuf {
 /// [`settings_path`] as it is shown.
 pub fn settings_path_label() -> String {
     let path = settings_path();
-    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(PathBuf::from)) {
+    match crate::platform::home_dir().and_then(|home| path.strip_prefix(home).ok().map(PathBuf::from)) {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
     }
@@ -938,6 +938,7 @@ fn replace_file(dir: &Path, file_name: &str, bytes: &[u8]) -> anyhow::Result<Opt
 
     fs::write(&tmp, bytes).with_context(|| format!("failed to write {}", tmp.display()))?;
     let _ = keep_file_private(&tmp);
+    let _ = date_finely(&tmp);
     // Once it is in place, another program may have replaced it already.
     let changed = fs::metadata(&tmp).ok().and_then(|m| m.modified().ok());
 

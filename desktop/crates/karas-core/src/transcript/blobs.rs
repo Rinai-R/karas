@@ -31,7 +31,7 @@ fn resolve_blob_hash_in(hash: &str, home: &Path) -> Option<PathBuf> {
 /// `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`).
 pub fn resolve_blob_path(blob_ref: &str) -> Option<PathBuf> {
     let hash = parse_blob_sha256(blob_ref)?;
-    let home = dirs::home_dir()?;
+    let home = crate::platform::home_dir()?;
     resolve_blob_hash_in(&hash, &home)
 }
 

@@ -12,7 +12,6 @@ path = "src/main.rs"
 anyhow.workspace = true
 base64.workspace = true
 chrono.workspace = true
-dirs.workspace = true
 futures = "0.3"
 ghostty-vt.workspace = true
 gpui.workspace = true

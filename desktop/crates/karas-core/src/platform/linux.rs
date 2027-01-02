@@ -24,6 +24,22 @@ pub(crate) fn core_socket(session: &str, state: Option<PathBuf>) -> Option<PathB
     Some(folder.join(format!("{session}.sock")))
 }
 
+/// The folder of the core that listens there, with the files that were put beside its sessions. It is
+/// the socket's own, unless that is in the folder for sockets.
+pub(crate) fn core_folder(socket: &Path, state: Option<PathBuf>) -> Option<PathBuf> {
+    let session = socket.file_stem()?.to_str()?;
+    if core_socket(session, None).as_deref() == Some(socket) {
+        return Some(state?.join("herdr-core").join(session));
+    }
+    socket.parent().map(Path::to_path_buf)
+}
+
+/// Notes when a file was written as finely as the clock goes. By itself Linux only does so every few
+/// milliseconds, and two changes in a row would look like one.
+pub(crate) fn date_finely(file: &Path) -> io::Result<()> {
+    fs::File::options().write(true).open(file)?.set_modified(std::time::SystemTime::now())
+}
+
 /// The files a process has open, `None` if the system doesn't tell.
 pub(crate) fn open_files(pid: i32) -> Option<impl Iterator<Item = PathBuf>> {
     Some(links_in(format!("/proc/{pid}/fd").as_ref()))
