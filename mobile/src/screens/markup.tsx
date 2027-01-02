@@ -232,7 +232,7 @@ export function useMarkup({ computer, session, web, view, size, name: nameOf }: 
 
   // The page tells where they are for as long as it is marked up.
   const mine = marks.filter(({ on: { url } }) => url === here)
-  const watched = JSON.stringify(mine.map(({ id, on: { selector } }) => ({ id, selector })))
+  const watched = JSON.stringify(mine.map(({ id, on: { selector, signs } }) => ({ id, selector, signs })))
   useEffect(() => {
     if (on) {
       run(markup.watch(JSON.parse(watched)))

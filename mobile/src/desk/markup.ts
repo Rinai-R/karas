@@ -27,7 +27,9 @@ const found = z.object({
   source: words(200),
   url: words(500),
   width: numbers,
-  place
+  place,
+  /** What it is known by when the page is made anew. It is only for the page, and not sent. */
+  signs: z.object({ name: words(60), own: words(200), around: words(200), alone: z.boolean() }).optional()
 })
 export type Found = z.infer<typeof found>
 
