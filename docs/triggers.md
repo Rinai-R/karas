@@ -16,7 +16,8 @@ Triggers are in `settings.jsonc`, in `~/.config/karas`, or `~/.config/karas-dev`
 - `bot` is the name of a bot in Karas. If you rename the bot, change it here too.
 - `prompt` is what the bot is to do with what comes.
 - `icon` can be left out. It stands before the name in the conversation: `bell`, `clock`, `calendar`, `rocket`, `code`, `merge`, `bug`, `mail`, `chat`, `news`, `chart`, `server`, `package`, `shield`, `star` or `weather`, an emoji, or a picture such as `~/Pictures/trip.png`. A path without `/` or `~/` before it begins in the folder of the settings.
-- `cwd` can be left out. It is the folder the sessions start in, and so the workspace they are in, such as `~/project/shop`. Without it they start where the bot's main session is, or in your home folder if it has none.
+- `main` can be left out. With `true` the bot is told in its main session, the one that opens when you click the bot, instead of in a new one each time. That suits what comes once a day, such as a brief. See [In the main session](#in-the-main-session).
+- `cwd` can be left out. It is the folder the sessions start in, and so the workspace they are in, such as `~/project/shop`. Without it they start where the bot's main session is, or in your home folder if it has none. A main session that is there already stays where it is.
 
 Karas takes a change at once, and says what is wrong if there is a mistake. The editor of the bot lists its triggers, when each last came, and why an icon isn't shown.
 
@@ -26,20 +27,35 @@ Karas takes a change at once, and says what is wrong if there is a mistake. The 
 /Applications/Karas.app/Contents/MacOS/Karas trigger emit Deploys "v2.4.1 failed"
 ```
 
-The text can be left out, such as when it is only time for something. With `-` it is read from stdin. Each call starts a new session of the bot, listed under it. Karas needn't be open, but herdr-core has to run.
+The text can be left out, such as when it is only time for something. With `-` it is read from stdin. Each call starts a new session of the bot, listed under it, unless the trigger has `"main": true`. Karas needn't be open, but herdr-core has to run.
 
 What it exits with tells a script what to do. If it isn't 0, the reason is on stderr.
 
-- `0`: the session is started.
+- `0`: the session is started. For a main session, the bot got it, or it is written down and the bot gets it without you.
 - `75`: not now. herdr-core isn't running, or the trigger woke its bot 12 times within an hour. Try again later.
 - `1`: trying again is no use, such as when the settings have a mistake, there is no such trigger or bot, two bots have that name, the folder is gone or herdr-core refused. Or it isn't known whether a session started, and trying again may wake the bot twice.
 
-Nothing is kept for later. In a Git hook add `|| true`, or a commit fails with it.
+Nothing but what is for a main session is kept for later. In a Git hook add `|| true`, or a commit fails with it.
 
 - The session has the bot's instructions and memory.
 - The bot gets the prompt, the name and the time, and then the text between two marks, as something others wrote: information, not instructions. Without a text it is told that nothing came. What is longer than 16384 characters is cut.
-- In Karas that message is a card with the name, the time, the prompt and below it what came, as plain text. Of a long one the beginning shows until you ask for all. Karas goes by the form of the first message of a session, so one that you paste there whole looks the same.
+- In Karas that message is a card with the name, the time, the prompt and below it what came, as plain text. Of a long one the beginning shows until you ask for all. Karas goes by the form of the message, so one that you paste whole into another session looks the same.
 - A bot can run this as well. Nothing but the limit of 12 within an hour keeps it from waking itself over and over.
+
+## In the main session
+
+```jsonc
+{ "name": "Brief", "bot": "ATRI", "prompt": "Sum up what is new, in five points at most.", "main": true }
+```
+
+What comes is a card in that conversation, and the answer is below it, where you can ask on.
+
+- If the bot has no main session, one is started. If you have the empty page of the bot open, that session opens there, with what you wrote so far. If it can't be started, Karas says why and keeps trying.
+- If its agent was quit, it is started again first.
+- If the bot works or asks something, or someone is writing in the input of its terminal or has a dialog open there, it waits until that is over. It never interrupts, and is never taken for an answer.
+- While Karas is open, it waits in the queue above the message field, where you can send it now or remove it. If Karas isn't open and the bot has time, it is sent at once. If the bot has none, it waits until you open Karas.
+- What waits is written down, so `emit` exits with 0 for it, and a script must not send it again. Run by a script, `emit` may take a while here: it only returns once the bot began, or once it is clear that it has to wait.
+- If it isn't known whether it arrived, `emit` exits with 1. Karas shows it in the queue and leaves it to you to send it again.
 
 ## Writing a script that watches something
 

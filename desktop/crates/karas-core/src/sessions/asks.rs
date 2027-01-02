@@ -120,7 +120,7 @@ pub(crate) mod tests {
     use std::sync::mpsc::Receiver;
 
     use super::*;
-    use crate::herdr::snapshot_of;
+    use crate::herdr::{Stop, snapshot_of};
     use crate::testing::Folder;
 
     // As Codex 0.155.1 draws them.
@@ -228,7 +228,9 @@ pub(crate) mod tests {
     fn nothing_is_typed_or_pasted_into_a_question() {
         let (client, typed, _folder) = holding(Arc::new(true.into()), Value::Null);
         assert!(client.send_text("t1", "hello").unwrap_err().is::<Trouble>());
-        assert!(client.paste_ahead("t1", (80, 24), &["'a.png'".into()]).unwrap_err().is::<Trouble>());
+        let stop = Stop::default();
+        let pasted = client.type_to("t1", &stop).and_then(|mut to| to.paste_media(&["'a.png'".into()]));
+        assert!(pasted.unwrap_err().is::<Trouble>());
         assert!(typed.try_recv().is_err());
     }
 }

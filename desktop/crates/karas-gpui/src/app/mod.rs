@@ -163,6 +163,11 @@ pub struct KarasApp {
     /// Sessions that ask something and don't say so, as a message to them found out. Only their
     /// screens tell when that is over. By address.
     unsaid: HashSet<String>,
+    /// Sessions, or bots that only start theirs, that are stopped as soon as they are at work, and until
+    /// when that counts.
+    stops: HashMap<String, Instant>,
+    /// Sessions whose message goes back to the composer if it is stopped on its way.
+    takes_back: HashSet<String>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
@@ -604,6 +609,23 @@ impl KarasApp {
         let phones = PhonesState::new(&theme, window, cx);
         let archive = ArchiveState::default();
         let (outbox, outbox_events) = Outbox::open();
+        let (tell_lost, mut lost) = futures::channel::mpsc::unbounded();
+        karas_core::bots::inbox::watch(&outbox, move |title, err| {
+            // Nobody listens once the window is gone.
+            let _ = tell_lost.unbounded_send((title, err));
+        });
+        cx.spawn(async move |this, cx| {
+            while let Some((title, err)) = lost.next().await {
+                let told = this.update(cx, |app, cx| {
+                    let failed = tr(app.lang, "A trigger didn't reach its bot", "触发器没有送到机器人");
+                    app.show_error(About::Other, &format!("{failed} · {title}"), &err, cx);
+                });
+                if told.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let transcripts: Arc<TranscriptStore> = Arc::default();
         let (tell_start, mut started) = futures::channel::mpsc::unbounded();
         let starts = Starts::open(transcripts.clone(), move || {
@@ -660,6 +682,8 @@ impl KarasApp {
             chat_visible_limit: 80,
             asked: None,
             unsaid: HashSet::new(),
+            stops: HashMap::new(),
+            takes_back: HashSet::new(),
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             activity,
@@ -1110,6 +1134,7 @@ impl KarasApp {
         self.workspace_mtime = mtime;
         self.sessions.arrange(&self.workspace.workspaces);
         self.recompute_partition();
+        self.follow_bot(cx);
         self.forget_gone_workspace();
         self.follow_open_archived(cx);
         self.heed_archive_asks(cx);
@@ -1199,9 +1224,11 @@ impl KarasApp {
         self.side_pending
             .retain(|_, p| p.address.as_ref().is_none_or(|a| sessions.is_side_chat(a)));
         self.note_activity(cx);
+        self.stop_those_at_work(cx);
         let panes = &self.sessions.snapshot().panes;
         set_dock_badge(panes.iter().filter(|p| pane_needs_attention(p)).count());
         self.recompute_partition();
+        self.follow_bot(cx);
         self.forget_gone_workspace();
         self.follow_open_archived(cx);
         self.leave_gone_session(cx);
@@ -1502,6 +1529,7 @@ impl KarasApp {
     fn select_bot(&mut self, bot_id: String, cx: &mut Context<Self>) {
         self.leave_topic(cx);
         if let Some(home) = self.partition.home_pane_by_bot.get(&bot_id).cloned() {
+            self.move_bot_draft(&bot_id, &home, cx);
             self.select_pane(home, cx);
         } else {
             self.stash_draft(cx);

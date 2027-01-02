@@ -815,10 +815,10 @@ impl Shared {
             "stop" => {
                 let (pane, client) = session()?;
                 // As on the computer. An older phone couldn't have it go on.
-                if params["hold"] == true {
-                    self.outbox.hold(&pane.address);
+                let takes_back = params["hold"] == true && self.outbox.stop(&pane.address);
+                if !takes_back || pane.is_working() {
+                    client.interrupt(&pane.address)?;
                 }
-                client.interrupt(&pane.address)?;
                 Ok(Value::Null)
             }
             "queue.resume" => {
@@ -1041,13 +1041,18 @@ impl Shared {
             ..Default::default()
         };
         ensure!(start.agent != "shell", "a phone only starts agents");
+        let begun = chrono::Utc::now().timestamp_millis();
         let pane = client.run_agent(&start)?;
         if let Some(bot) = bot {
+            let live = self.now.borrow().sessions.panes.clone();
             let mut session =
                 KarasProfileSession::of_bot(&bot.id, &bot.base_prompt, home, &pane.address);
             session.agent = start.agent;
             update_workspace(|file| {
-                file.sessions.push(session);
+                match home {
+                    true => file.add_main(session, begun, &live),
+                    false => file.sessions.push(session),
+                }
                 Ok(())
             })?;
         }

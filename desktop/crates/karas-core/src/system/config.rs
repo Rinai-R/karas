@@ -338,6 +338,9 @@ pub struct TriggerConfig {
     /// Where the session starts, instead of where the bot itself is at work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// It is told to the main session of the bot, instead of a new one each time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub main: bool,
 }
 
 impl TriggerConfig {

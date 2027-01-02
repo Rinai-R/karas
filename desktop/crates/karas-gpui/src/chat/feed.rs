@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use gpui::{AnyElement, CursorStyle, FontWeight, SharedString, div, prelude::*, px, relative};
+use karas_core::bots::triggers::Event;
 use karas_core::herdr::HerdrPane;
 use karas_core::review::Review;
 use karas_core::sessions::sender::Sender;
@@ -138,36 +139,7 @@ pub(super) fn render_feed(
                 }
                 FeedBlock::Single(item) => match &item.kind {
                     ChatItemKind::User { sender: Some(SentBy::Trigger(event)), .. } => {
-                        let is_found = find_state != FindMatchState::None;
-                        let actions = render_msg_actions(
-                            &item.id,
-                            // The card tells it.
-                            "",
-                            &event.text,
-                            trigger_group(&item.id),
-                            p.copied(&item.id),
-                            th,
-                            lang,
-                            p.cb.on_quote_message.clone(),
-                            None,
-                            None,
-                            false,
-                        );
-                        let card = TriggerCard {
-                            id: &item.id,
-                            event,
-                            icon: p.cfg.triggers.iter().find(|t| event.is_from(t)).and_then(|t| t.icon.as_deref()),
-                            came: full_msg_time(&event.at, tr(lang, "Today %H:%M", "今天 %H:%M"), lang),
-                            size: chat_font,
-                            found: found_fill(find_state, th),
-                            is_found_inside: is_found && event.text.to_lowercase().contains(&find_needle),
-                            open_state: p.open_state,
-                            on_set_open: p.cb.on_set_open.clone(),
-                            actions: actions.into_any_element(),
-                            th,
-                            lang,
-                        };
-                        feed_els.push(card.render());
+                        feed_els.push(trigger_card(p, &item.id, event, find_state, find_needle, chat_font));
                     }
                     ChatItemKind::User {
                         text, images, sender: Some(SentBy::Session { terminal, is_task }), ..
@@ -278,6 +250,8 @@ pub(super) fn render_feed(
         let id = format!("sent-{id}");
         let message = if let Some((review, text)) = Review::told(text, |s| s.trim().to_string()) {
             review_message(p, &id, &Arc::new(review), (&text, &[]), &changed, chat_font, None, None)
+        } else if let Some(event) = Event::sent(text) {
+            trigger_card(p, &id, &event, FindMatchState::None, find_needle, chat_font)
         } else {
             render_user_message(
                 &id,
@@ -298,6 +272,47 @@ pub(super) fn render_feed(
         feed_els.push(div().w_full().opacity(0.72).child(message).into_any_element());
     }
     (feed_els, gaps, step_tells)
+}
+
+fn trigger_card(
+    p: &ChatBodyProps<'_>,
+    id: &str,
+    event: &Event,
+    find_state: FindMatchState,
+    find_needle: &str,
+    chat_font: f32,
+) -> AnyElement {
+    let (th, lang) = (p.theme, p.lang);
+    let is_found = find_state != FindMatchState::None;
+    let actions = render_msg_actions(
+        id,
+        // The card tells it.
+        "",
+        &event.text,
+        trigger_group(id),
+        p.copied(id),
+        th,
+        lang,
+        p.cb.on_quote_message.clone(),
+        None,
+        None,
+        false,
+    );
+    let card = TriggerCard {
+        id,
+        event,
+        icon: p.cfg.triggers.iter().find(|t| event.is_from(t)).and_then(|t| t.icon.as_deref()),
+        came: full_msg_time(&event.at, tr(lang, "Today %H:%M", "今天 %H:%M"), lang),
+        size: chat_font,
+        found: found_fill(find_state, th),
+        is_found_inside: is_found && event.text.to_lowercase().contains(find_needle),
+        open_state: p.open_state,
+        on_set_open: p.cb.on_set_open.clone(),
+        actions: actions.into_any_element(),
+        th,
+        lang,
+    };
+    card.render()
 }
 
 fn render_load_earlier(p: &ChatBodyProps<'_>, older_count: usize) -> AnyElement {

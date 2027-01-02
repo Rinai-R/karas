@@ -153,10 +153,11 @@ impl Sessions for Runner {
         let bot = bot.with_context(|| format!("the bot {} is gone", member.name))?;
         start.bot = bot.id.clone();
         start.instructions = bot.base_prompt.clone();
+        let begun = chrono::Utc::now().timestamp_millis();
         let address = self.client.run_agent(&start)?.address;
         let session = KarasProfileSession::of_bot(&bot.id, &bot.base_prompt, true, &address);
         update_workspace(|wf| {
-            wf.sessions.push(session);
+            wf.add_main(session, begun, &[]);
             Ok(())
         })?;
         Ok(address)

@@ -32,7 +32,9 @@ mod core_host;
 mod diff;
 mod exits;
 mod input_habits;
+mod long_messages;
 mod long_text;
+mod main_triggers;
 mod memory;
 mod notices;
 mod page_notes;
@@ -137,6 +139,13 @@ fn e2e_and_again<B: Fn(&FakeCore), S: Fn(&mut E2e)>(
         let mut t = E2e::open(core, home, name);
         later(&mut t);
         t.shot("end");
+    });
+}
+
+/// For what happens while Karas isn't open. `scenario` can open it with [`E2e::open`].
+fn in_own_process_with_core<S: Fn(FakeCore, PathBuf, &str)>(scenario: S) {
+    in_own_process::<S>(true, |home, name| {
+        scenario(FakeCore::listen(&home.join("s"), &home), home.clone(), name);
     });
 }
 

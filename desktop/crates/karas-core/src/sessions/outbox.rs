@@ -19,7 +19,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::herdr::live::Update;
-use crate::herdr::{HerdrClient, HerdrPane, RpcError, SESSION_OVER};
+use crate::herdr::{HerdrClient, HerdrPane, Room, RpcError, SESSION_OVER, Stop};
 use crate::sessions::arrivals::Went;
 use crate::sessions::asks::ASKS;
 use crate::sessions::message::{Message, is_media};
@@ -31,9 +31,9 @@ const FILE: &str = "queue.json";
 const VERSION: u64 = 1;
 /// How long a session that was told something may take to be seen working on it.
 const SEEN_WITHIN: Duration = Duration::from_secs(3);
-/// A message that takes longer waits for what someone typed in the terminal. The core also waits a few
-/// seconds until an agent at work draws nothing.
-const HELD_UP: Duration = Duration::from_secs(9);
+/// A message that takes longer waits for what someone typed in the terminal. It also takes ten seconds
+/// until it is clear that an agent doesn't start on one.
+const HELD_UP: Duration = Duration::from_secs(12);
 /// How long a session that only starts is tried again and again.
 const STARTS_WITHIN: Duration = Duration::from_secs(60);
 /// How long a phone holds a message it changes without a word from it.
@@ -143,6 +143,10 @@ pub struct Queued {
     /// It may have arrived, so it only goes again if someone says so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
+    /// Nobody is there to see it, so it isn't added to what someone writes in the terminal, nor typed
+    /// into a dialog there, however long that takes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alone: bool,
     /// It doesn't wait for the session to be done, nor for those before it.
     #[serde(skip)]
     pub now: bool,
@@ -152,6 +156,11 @@ impl Queued {
     pub fn new(text: String, attachments: Vec<Attachment>) -> Self {
         let id = format!("q-{}", uuid::Uuid::new_v4());
         Self { id, text, attachments, ..Self::default() }
+    }
+
+    /// As one that was on its way when who sent it was quit.
+    pub(crate) fn may_be_there(self) -> Self {
+        Self { unsure: true, why: Some(UNSURE.into()), ..self }
     }
 
     /// Whether the window has what it takes to change it.
@@ -240,6 +249,9 @@ struct Line {
     /// How many messages are on their way, those from elsewhere included, and since when.
     #[serde(skip)]
     under_way: usize,
+    /// Each takes one of those back.
+    #[serde(skip)]
+    stops: Vec<Stop>,
     #[serde(skip)]
     since: Option<Instant>,
     /// Since when the session was seen to only start.
@@ -445,6 +457,16 @@ impl Outbox {
         self.0._lock.is_some()
     }
 
+    /// Gives the queue as long as someone has it.
+    pub(crate) fn downgrade(&self) -> impl Fn() -> Option<Self> + Send + use<> {
+        let weak = Arc::downgrade(&self.0);
+        move || weak.upgrade().map(Self)
+    }
+
+    pub(crate) fn client(&self) -> Option<HerdrClient> {
+        self.0.state.lock().client.clone()
+    }
+
     /// Hears what herdr-core tells.
     pub fn take(&self, update: &Update) {
         let mut state = self.0.state.lock();
@@ -501,6 +523,11 @@ impl Outbox {
         self.0.state.lock().lines.get(address).is_some_and(|line| line.under_way > 0)
     }
 
+    /// What is on its way to the session is being taken back.
+    pub fn is_stopping(&self, address: &str) -> bool {
+        self.0.state.lock().lines.get(address).is_some_and(|line| line.stops.iter().any(Stop::is_asked))
+    }
+
     /// The session has something to do that its status may not show yet.
     pub fn is_told(&self, pane: &HerdrPane) -> bool {
         self.0.state.lock().lines.get(&pane.address).is_some_and(|line| line.is_told(Some(pane)))
@@ -519,7 +546,7 @@ impl Outbox {
             ensure!(line.end != End::Over, SESSION_OVER);
             if !line.knows(&message.id) {
                 let free = |p: &HerdrPane| !p.is_working() && !asks(p) && !line.is_told(Some(p));
-                message.now = line.held && pane.is_some_and(free);
+                message.now = !message.unsure && line.held && pane.is_some_and(free);
                 line.waiting.push(message);
             }
             Ok(())
@@ -626,6 +653,16 @@ impl Outbox {
         Ok(())
     }
 
+    /// Takes back what is on its way to a session, and has what waits wait on until [`Self::resume`].
+    /// One that is there already is stopped. False if nothing is on its way.
+    pub fn stop(&self, address: &str) -> bool {
+        self.hold(address);
+        let stops = self.0.state.lock().lines.get(address).map(|line| line.stops.clone());
+        let stops = stops.unwrap_or_default();
+        stops.iter().for_each(Stop::ask);
+        !stops.is_empty()
+    }
+
     /// Has what waits for a session wait on until [`Self::resume`].
     pub fn hold(&self, address: &str) {
         let held = self.0.change(address, |line, _| {
@@ -694,16 +731,16 @@ impl Outbox {
 
     /// Has the queue of the session at `address` wait for a message that goes there past it.
     pub fn ride(&self, address: &str) -> Ride {
-        self.0.set_out(address, |_| true);
-        Ride { inner: self.0.clone(), address: address.to_string(), turn: None }
+        let stop = self.0.set_out(address, |_| true).unwrap_or_default();
+        Ride { inner: self.0.clone(), address: address.to_string(), turn: None, stop }
     }
 
     /// As [`Self::ride`], but only if the session [is free](Self::is_free). Nothing can come first
     /// after that was looked at.
     pub fn ride_if_free(&self, pane: &HerdrPane) -> Option<Ride> {
         let address = pane.address.clone();
-        let goes = self.0.set_out(&address, |line| line.is_free(pane));
-        goes.then(|| Ride { inner: self.0.clone(), address, turn: None })
+        let stop = self.0.set_out(&address, |line| line.is_free(pane))?;
+        Some(Ride { inner: self.0.clone(), address, turn: None, stop })
     }
 }
 
@@ -712,12 +749,13 @@ pub struct Ride {
     inner: Arc<Inner>,
     address: String,
     turn: Option<u64>,
+    stop: Stop,
 }
 
 impl Ride {
     /// As [`Message::send`], which blocks.
     pub fn send(&mut self, client: &HerdrClient, message: &Message) -> (Result<u64>, bool) {
-        let (sent, pasted) = message.send(client, &self.address);
+        let (sent, pasted) = message.send(client, &self.address, &self.stop);
         self.turn = sent.as_ref().ok().copied();
         (sent, pasted)
     }
@@ -738,6 +776,7 @@ impl Line {
     fn land(&mut self, turn: Option<u64>) {
         self.under_way = self.under_way.saturating_sub(1);
         if self.under_way == 0 {
+            self.stops.clear();
             (self.since, self.slow) = (None, None);
         }
         if let Some(turn) = turn {
@@ -748,8 +787,8 @@ impl Line {
 
 enum Trip {
     Arrived(Went),
-    /// The session isn't free after all.
-    NotYet,
+    /// The session isn't free after all, or someone writes in its terminal.
+    NotYet(Option<Slow>),
     /// Pictures and videos may be in the input of the agent already.
     Failed(anyhow::Error, bool),
 }
@@ -795,17 +834,19 @@ impl Inner {
     }
 
     /// Counts a message as on its way, if it `goes`.
-    fn set_out(&self, address: &str, goes: impl FnOnce(&Line) -> bool) -> bool {
+    fn set_out(&self, address: &str, goes: impl FnOnce(&Line) -> bool) -> Option<Stop> {
         let mut state = self.state.lock();
         let line = state.lines.entry(address.to_string()).or_default();
         if !goes(line) {
-            return false;
+            return None;
         }
         line.under_way += 1;
+        let stop = Stop::default();
+        line.stops.push(stop.clone());
         line.since.get_or_insert_with(Instant::now);
         drop(state);
         self.tell();
-        true
+        Some(stop)
     }
 
     /// Sends every session that is free the next message that waits for it, and gives how long
@@ -832,7 +873,9 @@ impl Inner {
                 line.under_way += 1;
                 line.since = Some(now);
                 line.slow = (pane.asleep || line.starts.is_some()).then_some(Slow::Wakes);
-                going.push((client.clone(), address.clone(), message));
+                let stop = Stop::default();
+                line.stops.push(stop.clone());
+                going.push((client.clone(), address.clone(), message, stop));
             }
             restless |= !line.waiting.is_empty() || line.under_way > 0;
         }
@@ -842,9 +885,9 @@ impl Inner {
         }
         drop(state);
         changed |= !going.is_empty();
-        for (client, address, message) in going {
+        for (client, address, message, stop) in going {
             let inner = self.clone();
-            std::thread::spawn(move || inner.deliver(&client, &address, message));
+            std::thread::spawn(move || inner.deliver(&client, &address, message, &stop));
         }
         if changed {
             self.changed.send_modify(|n| *n += 1);
@@ -853,8 +896,8 @@ impl Inner {
         if restless { TICK } else { Duration::MAX }
     }
 
-    fn deliver(&self, client: &HerdrClient, address: &str, mut message: Queued) {
-        let trip = self.travel(client, address, &message).unwrap_or_else(|err| Trip::Failed(err, false));
+    fn deliver(&self, client: &HerdrClient, address: &str, mut message: Queued, stop: &Stop) {
+        let trip = self.travel(client, address, &message, stop).unwrap_or_else(|err| Trip::Failed(err, false));
         let (mut event, mut left) = (None, Vec::new());
         let landed = self.change(address, |line, _| {
             line.sending = None;
@@ -871,11 +914,12 @@ impl Inner {
                     line.arrived.extend(message.extra.is_some().then(|| message.clone()));
                     event = Some(Event::Arrived { address: address.to_string(), message });
                 }
-                Trip::NotYet => {
+                Trip::NotYet(slow) => {
                     line.land(None);
                     line.waiting.insert(0, message);
                     line.starts = None;
-                    line.again = Some(Instant::now() + TICK);
+                    line.slow = slow;
+                    line.again = Some(Instant::now() + if slow.is_some() { SEEN_WITHIN } else { TICK });
                 }
                 Trip::Failed(err, false)
                     if starts(&err)
@@ -912,18 +956,21 @@ impl Inner {
         }
     }
 
-    fn travel(&self, client: &HerdrClient, address: &str, message: &Queued) -> Result<Trip> {
+    fn travel(&self, client: &HerdrClient, address: &str, message: &Queued, stop: &Stop) -> Result<Trip> {
         // What was told of it last may be old by now.
         let pane = client.session_at(address)?;
         ensure!(pane.has_agent(), PLAIN_TERMINAL);
         if asks(&pane) || pane.is_working() && !message.now {
-            return Ok(Trip::NotYet);
+            return Ok(Trip::NotYet(None));
+        }
+        if message.alone && !pane.asleep && client.room_at(address) != Room::Empty {
+            return Ok(Trip::NotYet(Some(Slow::Draft)));
         }
         ensure!(are_there(client, &pane, &message.attachments), FILE_GONE);
         let (id, message) = (message.id.clone(), message.message(Some(&pane)));
         let went = Went::now(message.shown(), pane.turns);
         let _ = self.events.send(Event::Went { address: address.to_string(), id, went: went.clone() });
-        Ok(match message.send(client, address) {
+        Ok(match message.send(client, address, stop) {
             (Ok(turn), _) => Trip::Arrived(Went { arrived: Instant::now(), turn, ..went }),
             (Err(err), pasted) => Trip::Failed(err, pasted),
         })
@@ -986,7 +1033,7 @@ fn read(dir: &Path) -> (BTreeMap<String, Line>, Option<Why>) {
         Ok(mut lines) => {
             for line in lines.values_mut() {
                 if let Some(sending) = line.sending.take() {
-                    line.waiting.insert(0, Queued { unsure: true, why: Some(UNSURE.into()), ..sending });
+                    line.waiting.insert(0, sending.may_be_there());
                 }
                 line.held = !line.waiting.is_empty();
             }
