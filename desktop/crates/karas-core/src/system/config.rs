@@ -25,6 +25,7 @@ const ALLOWED_TOP_KEYS: &[&str] = &[
     "voice",
     "skills",
     "archive",
+    "sleep",
     "updates",
     "relay",
     "triggers",
@@ -323,6 +324,21 @@ impl Default for ArchiveConfig {
     }
 }
 
+/// When the agents of sessions are quit that nobody uses. The next message starts them again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SleepConfig {
+    pub enabled: bool,
+    /// How long nothing has happened in them by then.
+    pub after_hours: u32,
+}
+
+impl Default for SleepConfig {
+    fn default() -> Self {
+        Self { enabled: true, after_hours: 2 }
+    }
+}
+
 /// What wakes a bot, by `Karas trigger emit <name>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -364,6 +380,7 @@ pub struct KarasConfig {
     pub voice: VoiceConfig,
     pub skills: SkillsConfig,
     pub archive: ArchiveConfig,
+    pub sleep: SleepConfig,
     /// Karas looks for new versions of itself and installs them.
     pub updates: bool,
     /// The DSH relay that phones are paired through.
@@ -387,6 +404,7 @@ impl Default for KarasConfig {
             voice: VoiceConfig::default(),
             skills: SkillsConfig::default(),
             archive: ArchiveConfig::default(),
+            sleep: SleepConfig::default(),
             updates: true,
             relay: "https://dsh.r2049.cn".to_string(),
             triggers: Vec::new(),
@@ -692,6 +710,14 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
             lang,
             "archive.afterHours expects 1–8760",
             "archive.afterHours 应为 1–8760",
+        )
+        .to_string());
+    }
+    if !(1..=8760).contains(&cfg.sleep.after_hours) {
+        return Err(tr(
+            lang,
+            "sleep.afterHours expects 1–8760",
+            "sleep.afterHours 应为 1–8760",
         )
         .to_string());
     }

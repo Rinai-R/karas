@@ -49,6 +49,7 @@ mod sent_notes;
 mod sessions;
 mod settings;
 mod shown_pictures;
+mod sleep;
 mod status;
 mod steps;
 mod telling;

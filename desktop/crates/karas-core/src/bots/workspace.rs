@@ -215,6 +215,15 @@ impl KarasWorkspaceFile {
         })
     }
 
+    /// The session at `old` is in another terminal now.
+    pub fn goes_on_at(&mut self, old: &str, new: &str) {
+        let is_it = |s: &&mut KarasProfileSession| s.address.strip_prefix("hc:").unwrap_or(&s.address) == old;
+        for session in self.sessions.iter_mut().filter(is_it) {
+            session.address = new.to_string();
+            session.was.push(old.to_string());
+        }
+    }
+
     /// Removes a bot. Its sessions stay, among the chats: without a bot they would show nowhere.
     pub fn remove_bot(&mut self, bot: &str) {
         self.bots.retain(|b| b.id != bot);

@@ -197,6 +197,17 @@ impl Reviews {
         let _ = save_state(VIEWED_FILE, &self.viewed);
     }
 
+    /// The session that was the pane `from` is `to` now.
+    pub(super) fn goes_on_as(&mut self, from: &str, to: &str) {
+        if let Some(draft) = self.drafts.remove(from) {
+            self.drafts.insert(to.to_string(), draft);
+        }
+        if let Some(viewed) = self.viewed.remove(from) {
+            self.viewed.insert(to.to_string(), viewed);
+            self.keep_viewed();
+        }
+    }
+
     /// Something was written for this session and isn't sent.
     pub(super) fn has_unsent(&self, pane: &str) -> bool {
         !self.written(pane).is_empty()

@@ -15,7 +15,7 @@ use super::*;
 const HOUR: i64 = 3_600_000;
 
 /// Stands for an agent that runs nothing. It ends with the test, whose pipe it reads from.
-static AT_REST: LazyLock<Child> =
+pub(super) static AT_REST: LazyLock<Child> =
     LazyLock::new(|| Command::new("/bin/cat").stdin(Stdio::piped()).spawn().unwrap());
 
 /// A worker of the bot in `t3` that did something `hours` ago.
@@ -51,7 +51,7 @@ pub(super) fn look(t: &mut E2e) {
         let wall = chrono::Utc::now().timestamp_millis() - long.as_millis() as i64;
         app.archive.steady = Default::default();
         app.archive.steady.is_steady(Instant::now() - long, wall);
-        app.archive_quiet(cx);
+        app.look_for_quiet(cx);
     });
 }
 
@@ -94,7 +94,7 @@ fn record(address: &str) -> Option<KarasProfileSession> {
     sessions.into_iter().find(|s| s.address == address)
 }
 
-fn is_archived(address: &str) -> bool {
+pub(super) fn is_archived(address: &str) -> bool {
     record(address).is_some_and(|s| s.kept().is_some())
 }
 
@@ -106,7 +106,7 @@ pub(super) fn told_to_leave(t: &E2e) -> Vec<Value> {
     all
 }
 
-fn menu(t: &mut E2e, address: &str, item: &str) {
+pub(super) fn menu(t: &mut E2e, address: &str, item: &str) {
     t.until("its row", |t| t.row(address).is_some());
     // The rows glide to their places.
     t.run(600);

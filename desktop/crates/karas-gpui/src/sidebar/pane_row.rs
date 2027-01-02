@@ -122,7 +122,7 @@ pub(super) fn render_pane_row(
     let title = pane.conversation_title();
     let addr_suffix =
         (flags.show_address_tag && !pane.address.is_empty()).then(|| pane.address.clone());
-    let is_dim = kind == PaneRowKind::Working && !flags.active;
+    let is_dim = (kind == PaneRowKind::Working || pane.asleep) && !flags.active;
     // The row cuts its title off and has no room for where the session runs.
     let row_detail = (!pane.cwd.is_empty()).then(|| {
         let home = std::env::var("HOME").unwrap_or_default();
@@ -134,7 +134,8 @@ pub(super) fn render_pane_row(
         let error: String = pane.error.chars().take(240).collect();
         let gap = if error.is_empty() { "" } else { "\n" };
         let note = note.map(|note| format!("\n{note}")).unwrap_or_default();
-        SharedString::from(format!("{error}{gap}{agent} · {cwd}{note}"))
+        let asleep = if pane.asleep { tr(lang, "\nAsleep", "\n休眠") } else { "" };
+        SharedString::from(format!("{error}{gap}{agent} · {cwd}{asleep}{note}"))
     });
 
     let title_color = if flags.active || flags.unread {
@@ -205,7 +206,11 @@ pub(super) fn render_pane_row(
                         .whitespace_nowrap()
                         .child(rel),
                 )
-                .when(flags.unread, |d| d.child(mark(Status::Done)))
+                .map(|d| match (flags.unread, pane.asleep) {
+                    (true, _) => d.child(mark(Status::Done)),
+                    (_, true) => d.child(mark(Status::Asleep)),
+                    _ => d,
+                })
                 .into_any_element()
         }
         }

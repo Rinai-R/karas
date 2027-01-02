@@ -24,7 +24,7 @@ use crate::sessions::arrivals::Went;
 use crate::sessions::asks::ASKS;
 use crate::sessions::message::{Message, is_media};
 use crate::system::config::{karas_config_dir, write_file_atomic};
-use crate::system::i18n::{Lang, Trouble};
+use crate::system::i18n::{Lang, Trouble, TroubleWith};
 use crate::system::lock::Lock;
 
 const FILE: &str = "queue.json";
@@ -94,6 +94,9 @@ pub struct Why {
 
 impl Why {
     pub fn of(err: &anyhow::Error) -> Self {
+        if let Some(trouble) = err.downcast_ref::<TroubleWith>() {
+            return Self { en: sentence(&trouble.in_lang(Lang::En)), zh: trouble.in_lang(Lang::Zh) };
+        }
         match err.downcast_ref::<Trouble>() {
             Some(trouble) => (*trouble).into(),
             None => Self { en: sentence(&format!("{err:#}")), zh: format!("{err:#}") },
@@ -690,6 +693,26 @@ impl Outbox {
             Ok(())
         });
         debug_assert!(forgotten.is_ok());
+    }
+
+    /// What waits for the session at `old` waits for the one at `new`. False if something is on its way
+    /// to the old one, which may come back.
+    pub fn goes_on_at(&self, old: &str, new: &str) -> bool {
+        let mut state = self.0.state.lock();
+        if let Some(line) = state.lines.get_mut(old) {
+            if line.under_way > 0 {
+                return false;
+            }
+            let (mut waiting, held) = (std::mem::take(&mut line.waiting), line.held);
+            let line = state.lines.entry(new.to_string()).or_default();
+            waiting.append(&mut line.waiting);
+            line.waiting = waiting;
+            line.held |= held;
+            self.0.keep(&mut state);
+        }
+        drop(state);
+        self.0.tell();
+        true
     }
 
     /// Has the queue of the session at `address` wait for a message that goes there past it.

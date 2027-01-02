@@ -117,6 +117,20 @@ impl ActivityTracker {
         self.save();
     }
 
+    /// What is kept of a session by its id goes on under another.
+    pub fn goes_on_as(&mut self, old: &str, new: &str) {
+        for id in self.prefs.pinned_panes.iter_mut().filter(|id| *id == old) {
+            *id = new.to_string();
+        }
+        if self.prefs.muted_panes.remove(old) {
+            self.prefs.muted_panes.insert(new.to_string());
+        }
+        if self.unread.remove(old) {
+            self.unread.insert(new.to_string());
+        }
+        self.save();
+    }
+
     pub fn is_muted(&self, pane_id: &str) -> bool {
         self.prefs.muted_panes.contains(pane_id)
     }
