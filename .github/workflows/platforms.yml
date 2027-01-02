@@ -41,7 +41,7 @@ jobs:
           sudo apt-get install -qy --no-install-recommends \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev \
             libvulkan1 mesa-vulkan-drivers fonts-noto-cjk \
-            xvfb openbox picom xdotool xclip x11-utils imagemagick
+            xvfb xfwm4 xfconf dbus xdotool xclip x11-utils imagemagick
       # There is no prebuilt libghostty-vt for Linux.
       - uses: mlugg/setup-zig@v2
         with:

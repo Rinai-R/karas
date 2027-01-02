@@ -136,6 +136,8 @@ impl Render for KarasApp {
         let mut root = div()
             .key("karas-root-window")
             .track_focus(&self.focus_handle)
+            // Shortcuts that stop at a terminal need something else they count in.
+            .key_context("Karas")
             .size_full()
             .relative()
             .flex()
