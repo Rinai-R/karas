@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::bots::briefing::with_memory;
-use crate::herdr::{HerdrClient, HerdrPane};
+use crate::herdr::{HerdrClient, HerdrPane, Stop};
 
 pub struct Message {
     text: String,
@@ -13,8 +13,6 @@ pub struct Message {
     media: Vec<String>,
     /// Mentioned in the text, for the agent to read.
     files: Vec<String>,
-    /// The size of the terminal they are pasted into.
-    size: Option<(u16, u16)>,
     /// The session, if it is omp's, which may be a bot's with a memory.
     omp: Option<HerdrPane>,
 }
@@ -33,10 +31,9 @@ impl Message {
     /// `files` are paths on the machine of the session.
     pub fn new(pane: Option<&HerdrPane>, text: &str, files: Vec<String>) -> Self {
         let omp = pane.filter(|p| p.display_agent() == "omp").cloned();
-        let size = omp.as_ref().filter(|p| p.blocked_kind.is_empty()).map(|p| (p.cols, p.rows));
-        let (media, files) =
-            files.into_iter().partition(|path| size.is_some() && is_media(path));
-        Self { text: text.to_string(), media, files, size, omp }
+        let attaches = omp.as_ref().is_some_and(|p| p.blocked_kind.is_empty());
+        let (media, files) = files.into_iter().partition(|path| attaches && is_media(path));
+        Self { text: text.to_string(), media, files, omp }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -60,11 +57,15 @@ impl Message {
     }
 
     /// Sends it to the session at `address`, and gives the turn that was in then. Also tells
-    /// whether pictures and videos are in the agent's input already, even if the rest failed.
-    pub fn send(&self, client: &HerdrClient, address: &str) -> (Result<u64>, bool) {
+    /// whether pictures and videos are in the agent's input already, even if the rest failed. `stop`
+    /// takes it back until it is there.
+    pub fn send(&self, client: &HerdrClient, address: &str, stop: &Stop) -> (Result<u64>, bool) {
+        let mut typing = match client.type_to(address, stop) {
+            Ok(typing) => typing,
+            Err(err) => return (Err(err), false),
+        };
         let quoted: Vec<_> = self.media.iter().map(|p| quote_path(p)).collect();
-        let pasted = !quoted.is_empty()
-            && self.size.is_some_and(|size| client.paste_ahead(address, size, &quoted).is_ok());
+        let pasted = !quoted.is_empty() && typing.paste_media(&quoted).is_ok();
         let text = if pasted {
             let text = self.mentioning(self.files.iter());
             // Without a message something still has to submit them.
@@ -76,6 +77,6 @@ impl Message {
             Some(pane) => with_memory(pane, &text),
             None => text.into(),
         };
-        (client.send_text(address, &text), pasted)
+        (typing.submit("", &text), typing.has_media())
     }
 }

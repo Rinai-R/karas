@@ -386,6 +386,19 @@ impl KarasApp {
         self.archive.waking.get(self.open_record()?).map(String::as_str)
     }
 
+    /// The message that woke the open session goes back to the composer, and the session just wakes. False
+    /// if none did.
+    pub(super) fn keep_from_waking(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(record) = self.open_record().map(str::to_string) else { return false };
+        let Some(text) = self.archive.waking.get_mut(&record) else { return false };
+        text.clear();
+        let told = self.composer_mem.take_draft(&waking_key(&record));
+        self.put_back_draft(&KarasProfileSession::stand_in_id(&record), told, cx);
+        let back = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+        self.flash_banner(back.to_string(), cx);
+        true
+    }
+
     /// False if the open session is archived, which it says. Its terminal is gone.
     pub(super) fn is_awake(&mut self, cx: &mut Context<Self>) -> bool {
         if self.open_record().is_some() {

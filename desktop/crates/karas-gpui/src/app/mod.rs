@@ -163,6 +163,11 @@ pub struct KarasApp {
     /// Sessions that ask something and don't say so, as a message to them found out. Only their
     /// screens tell when that is over. By address.
     unsaid: HashSet<String>,
+    /// Sessions, or bots that only start theirs, that are stopped as soon as they are at work, and until
+    /// when that counts.
+    stops: HashMap<String, Instant>,
+    /// Sessions whose message goes back to the composer if it is stopped on its way.
+    takes_back: HashSet<String>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
@@ -659,6 +664,8 @@ impl KarasApp {
             chat_visible_limit: 80,
             asked: None,
             unsaid: HashSet::new(),
+            stops: HashMap::new(),
+            takes_back: HashSet::new(),
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             activity,
@@ -1198,6 +1205,7 @@ impl KarasApp {
         self.side_pending
             .retain(|_, p| p.address.as_ref().is_none_or(|a| sessions.is_side_chat(a)));
         self.note_activity(cx);
+        self.stop_those_at_work(cx);
         let panes = &self.sessions.snapshot().panes;
         set_dock_badge(panes.iter().filter(|p| pane_needs_attention(p)).count());
         self.recompute_partition();

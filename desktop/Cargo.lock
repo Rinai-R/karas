@@ -3197,6 +3197,7 @@ dependencies = [
  "sys-locale",
  "tokio",
  "tokio-tungstenite",
+ "unicode-width",
  "ureq",
  "uuid",
  "x25519-dalek",

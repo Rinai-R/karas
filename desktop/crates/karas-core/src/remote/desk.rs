@@ -815,10 +815,10 @@ impl Shared {
             "stop" => {
                 let (pane, client) = session()?;
                 // As on the computer. An older phone couldn't have it go on.
-                if params["hold"] == true {
-                    self.outbox.hold(&pane.address);
+                let takes_back = params["hold"] == true && self.outbox.stop(&pane.address);
+                if !takes_back || pane.is_working() {
+                    client.interrupt(&pane.address)?;
                 }
-                client.interrupt(&pane.address)?;
                 Ok(Value::Null)
             }
             "queue.resume" => {

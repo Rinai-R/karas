@@ -16,6 +16,7 @@ use crate::chat::composer_extras::{
     render_slash_popover,
 };
 use crate::chat::ended::{render_ended_card, render_unsent};
+use crate::chat::live_line::Way;
 use crate::chat::model_picker::{active_effort, active_model, render_effort_menu, render_model_menu};
 use crate::chat::notes_view::{composer_notes, removed_notes};
 use crate::chat::prompt_card::render_pending_prompt_card;
@@ -151,7 +152,11 @@ pub(super) fn render_composer(
         div().w_full().flex().justify_center().child(card).into_any_element()
     });
 
-    let stop_btn = (is_working && p.pending_prompt.is_none()).then(|| {
+    let tip = match p.told {
+        Some(Way::Sending) if !is_working => tr(lang, "Don't send it", "不发了"),
+        _ => tr(lang, "Stop current turn", "停止当前任务"),
+    };
+    let stop_btn = ((is_working || p.told.is_some()) && p.pending_prompt.is_none()).then(|| {
         div()
             .key("cmp-stop-btn")
             .size(px(26.0))
@@ -163,7 +168,7 @@ pub(super) fn render_composer(
             .cursor(CursorStyle::PointingHand)
             .hover(move |s| s.bg(with_alpha(th.fg, 0.20)))
             .active(|s| s.opacity(0.68))
-            .tooltip(tooltip_view(tr(lang, "Stop current turn", "停止当前任务"), None, th))
+            .tooltip(tooltip_view(tip, None, th))
             .on_click(move |_, _, _| on_interrupt())
             .child(div().size(px(9.0)).rounded(px(2.0)).bg(th.fg))
     });

@@ -31,6 +31,7 @@ mod core;
 mod core_host;
 mod diff;
 mod exits;
+mod long_messages;
 mod memory;
 mod notices;
 mod page_notes;

@@ -66,6 +66,25 @@ impl KarasApp {
         cx.notify();
     }
 
+    /// Takes a message into the composer of its session that was stopped on its way there. One that can't
+    /// be changed here stays in the queue, which is held.
+    pub(super) fn take_stopped(&mut self, address: &str, id: &str, cx: &mut Context<Self>) {
+        let pane_id = format!("hc:{address}");
+        let message = self.outbox.view(address).waiting.into_iter().find(|q| q.id == id && q.can_change());
+        let Some(message) = message else { return };
+        let Some(draft) = ComposerDraft::of(&message) else {
+            if self.active_pane_id.as_ref() == Some(&pane_id) {
+                self.edit_queued_review(id, cx);
+            }
+            return;
+        };
+        if self.outbox.take_out(address, id, |_| Ok(())).is_ok() {
+            self.put_back_draft(&pane_id, draft, cx);
+            let back = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+            self.flash_banner(back.to_string(), cx);
+        }
+    }
+
     /// Takes the last queued message. `false` if none of them can be taken.
     pub(super) fn edit_last_queued(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !self.is_composer_shown() {

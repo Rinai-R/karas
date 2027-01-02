@@ -30,7 +30,11 @@ use crate::system::i18n::Trouble;
 pub mod core_setup;
 pub mod far;
 pub mod live;
+mod typing;
 pub mod watch;
+
+pub(crate) use typing::LEFT_IN_INPUT;
+pub use typing::{Room, STOPPED, Stop};
 
 /// Framed binary stream frame types spoken by `herdr-core`.
 pub const FRAME_DATA: u8 = 0;
@@ -400,13 +404,6 @@ enum Role<'a> {
     Other,
 }
 
-/// Why a message counts as not sent though it was typed. Sent again, it would be there twice.
-pub const LEFT_IN_INPUT: Trouble = Trouble(
-    "the agent didn't start on it. It may still be in the input of its terminal, so look there \
-     before you send it again",
-    "智能体没有开始处理。内容可能还留在它终端的输入框里，重发前请先看一下",
-);
-
 pub(crate) const SESSION_OVER: Trouble = Trouble("this session is over", "这个会话已经结束");
 const WORKS_AGAIN: Trouble = Trouble("it has just been told something", "它刚刚收到了新消息");
 const NOT_STARTED: Trouble = Trouble("its agent didn't start", "它的智能体没能启动");
@@ -537,32 +534,7 @@ impl HerdrClient {
     /// The same, from the session at `caller`, which the agent is told. Without one it takes the
     /// text for the user's.
     pub(crate) fn send_from(&self, caller: &str, address: &str, text: &str) -> Result<u64> {
-        let submit = |line| Self::submit_on(line, caller, address, text);
-        if self.wake(address)? {
-            // Nor does it tell whether it started on it.
-            return Ok(turn_of(&self.unless_it_asks(address, submit)?));
-        }
-        let sent = submit(self.connect()?)?;
-        if sent["started"] == false && !is_command(text) {
-            self.expect_reaction(address, &sent)?;
-        }
-        Ok(turn_of(&sent))
-    }
-
-    /// Fails if the agent still is as it was when the message `sent` went in. The core watched it
-    /// for a few seconds before.
-    fn expect_reaction(&self, address: &str, sent: &Value) -> Result<()> {
-        const LIMIT: Duration = Duration::from_secs(5);
-        let since = Instant::now();
-        while since.elapsed() < LIMIT {
-            let get = json!({ "terminal": address });
-            let now = self.call("terminal.get", get, Duration::from_secs(5))?;
-            if now["turn"] != sent["turn"] || now["status"]["state"] != sent["status"] {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(250));
-        }
-        bail!(LEFT_IN_INPUT)
+        self.type_to(address, &Stop::default())?.submit(caller, text)
     }
 
     /// Whether the program in the foreground of a terminal started a while ago, going by its
@@ -587,9 +559,10 @@ impl HerdrClient {
 
     /// Starts the agent of a session again if only a shell is left of it, which would run what the
     /// agent is told. Alma wakes the ones it put to sleep the same way, and notices when one is
-    /// awake again. Also waits for an agent that is starting to take input. True if its agent
-    /// doesn't report what it does, so that only its screen tells whether it asks something.
-    fn wake(&self, address: &str) -> Result<bool> {
+    /// awake again. Also waits for an agent that is starting to take input. Gives its record then, and
+    /// true if its agent doesn't report what it does, so that only its screen tells whether it asks
+    /// something.
+    fn wake(&self, address: &str, stop: &Stop) -> Result<(bool, Value)> {
         /// One at a time: a second command would be typed into the agent that the first starts.
         static WAKING: Mutex<()> = Mutex::new(());
         let look = || -> Result<(Value, Option<HerdrPane>)> {
@@ -602,6 +575,7 @@ impl HerdrClient {
             let started = Instant::now();
             while started.elapsed() < Duration::from_secs(limit) {
                 std::thread::sleep(Duration::from_millis(200));
+                stop.check()?;
                 let (record, pane) = look()?;
                 if done(&record, pane) {
                     return Ok(true);
@@ -635,17 +609,17 @@ impl HerdrClient {
         if is_starting(&now.0, &now.1) {
             // Telling its status can be off in omp's settings.
             if self.runs_for_long(&now.0) {
-                return Ok(true);
+                return Ok((true, now.0));
             }
             wait_for_input()?;
         } else if !now.1.as_ref().is_some_and(|pane| pane.asleep) {
-            return Ok(silent(&now));
+            return Ok((silent(&now), now.0));
         }
         let _waking = WAKING.lock();
         let now = look()?;
         let says_nothing = silent(&now);
         let (record, pane) = now;
-        let Some(pane) = asleep(pane) else { return Ok(says_nothing) };
+        let Some(pane) = asleep(pane) else { return Ok((says_nothing, record)) };
         let agent = pane.display_agent();
         let mut argv = resume_argv(agent, &pane.session_id)
             .with_context(|| format!("{agent} isn't running in this session anymore"))?;
@@ -664,7 +638,8 @@ impl HerdrClient {
         let up = wait(30, &|_, pane| pane.is_some_and(|p| !p.asleep && !p.agent.is_empty()))?;
         ensure!(up, "{agent} was quit in this session and didn't start again");
         wait_for_input()?;
-        Ok(silent(&look()?))
+        let now = look()?;
+        Ok((silent(&now), now.0))
     }
 
     fn submit_on(line: UnixStream, caller: &str, address: &str, text: &str) -> Result<Value> {
@@ -688,10 +663,7 @@ impl HerdrClient {
     ///
     /// The core drops what it hasn't read yet once it can't write to a connection anymore, so this
     /// one stays open until the core has answered the close that follows the pieces.
-    pub fn paste_ahead(&self, address: &str, size: (u16, u16), pieces: &[String]) -> Result<()> {
-        if self.wake(address)? {
-            self.ensure_asks_nothing(address)?;
-        }
+    fn paste_ahead(&self, address: &str, size: (u16, u16), pieces: &[String]) -> Result<()> {
         let (reader, writer) = open_attach_link(&self.socket)?;
         reader.set_read_timeout(Some(Duration::from_secs(5))).ok();
         let params = json!({
@@ -720,7 +692,7 @@ impl HerdrClient {
             LinkEvent::Frame(..) => true,
         });
         writer.lock().shutdown();
-        if pasted { Ok(()) } else { bail!("herdr-core didn't take the attachments") }
+        if pasted { Ok(()) } else { bail!("herdr-core didn't take all of it") }
     }
 
     /// Sends named keys (e.g. `["enter"]`, `["ctrl+c"]`, `["esc"]`) to a terminal.

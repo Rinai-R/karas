@@ -42,6 +42,24 @@ pub(super) fn live_label(status: Status, lang: Lang) -> &'static str {
     }
 }
 
+/// Where a message is that the status of its session doesn't show yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    Sending,
+    Arrived,
+    Stopping,
+}
+
+impl Way {
+    pub(super) fn label(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Sending => tr(lang, "Sending…", "正在发送…"),
+            Self::Arrived => live_label(Status::Work, lang),
+            Self::Stopping => tr(lang, "Stopping…", "正在停止…"),
+        }
+    }
+}
+
 pub(super) fn waiting_label(background: usize, lang: Lang) -> SharedString {
     match (background, lang) {
         (n, Lang::Zh) => format!("等待 {n} 个后台任务").into(),
