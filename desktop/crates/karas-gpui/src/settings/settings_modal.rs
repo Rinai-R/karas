@@ -489,7 +489,7 @@ fn stepper_row(
 
 pub fn render_settings_modal(mut p: SettingsModalProps<'_>) -> AnyElement {
     if p.page == SettingsPage::Remote {
-        p.theme = on_card(p.theme);
+        p.theme = on_card(p.clear, p.theme);
     }
     let th = p.theme;
     let lang = p.lang;
@@ -587,7 +587,10 @@ pub fn render_settings_modal(mut p: SettingsModalProps<'_>) -> AnyElement {
                 .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
         );
 
-    let card = card(div().key("settings-modal-card"), clear, th)
+    let look = div().key("settings-modal-card");
+    let is_sheet = p.page == SettingsPage::Remote;
+    let card = if is_sheet { card(look, clear, th) } else { floating(look, 16.0, th) };
+    let card = card
         .max_h(px(640.0))
         .flex()
         .flex_col()
@@ -600,6 +603,7 @@ pub fn render_settings_modal(mut p: SettingsModalProps<'_>) -> AnyElement {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .when(is_sheet, |d| d.track_scroll(&p.remote.scroll))
                 .child(animated_page),
         );
 

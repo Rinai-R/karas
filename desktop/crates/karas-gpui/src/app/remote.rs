@@ -4,12 +4,12 @@
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use futures::StreamExt;
 use futures::channel::mpsc;
-use gpui::{Context, Entity, Focusable, Task, Window, prelude::*};
+use gpui::{Context, Entity, Focusable, ScrollHandle, Task, Window, prelude::*};
 use karas_core::herdr::HerdrPane;
 use karas_core::herdr::machines::{Ask, Machine, Refusal};
 use karas_core::remote::computers::{Computer, Computers, computers_dir};
@@ -26,6 +26,7 @@ use crate::settings::remote_page::QrImage;
 use crate::settings::settings_modal::SettingsPage;
 use crate::ui::components::{InputEvent, KarasTextInput};
 use crate::ui::copy_button::{Copied, write_text};
+use crate::ui::motion::FOLD;
 use crate::ui::theme::KarasTheme;
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -148,6 +149,7 @@ pub struct RemoteState {
     /// The lists are there again after another part.
     pub came_back: bool,
     asks_machines: Option<Task<()>>,
+    pub scroll: ScrollHandle,
     pub address: Entity<KarasTextInput>,
     pub relay: Entity<KarasTextInput>,
     pub account: Entity<KarasTextInput>,
@@ -224,6 +226,7 @@ impl RemoteState {
             digits_copied: false,
             came_back: false,
             asks_machines: None,
+            scroll: ScrollHandle::new(),
             address,
             relay,
             account,
@@ -436,6 +439,7 @@ impl KarasApp {
                 for input in [&state.account, &state.password] {
                     input.update(cx, |input, cx| input.clear(cx));
                 }
+                self.show_end_of_page(cx);
             }
             RemoteAct::SaveRelay => self.save_relay(window, cx),
             RemoteAct::Keep => self.remote.removing = None,
@@ -480,6 +484,24 @@ impl KarasApp {
         }
         self.remote.came_back = before != Part::Lists && self.remote.part() == Part::Lists;
         cx.notify();
+    }
+
+    /// The fields for the relay unfold at the end of the page, where they may be out of sight.
+    fn show_end_of_page(&mut self, cx: &mut Context<Self>) {
+        if !self.remote.relay_open {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let since = Instant::now();
+            while since.elapsed() < FOLD {
+                let _ = this.update(cx, |app, cx| {
+                    app.remote.scroll.scroll_to_bottom();
+                    cx.notify();
+                });
+                cx.background_executor().timer(Duration::from_millis(16)).await;
+            }
+        })
+        .detach();
     }
 
     /// Goes back to the lists, and gives up what is under way.

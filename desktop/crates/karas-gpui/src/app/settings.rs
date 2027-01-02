@@ -107,6 +107,8 @@ impl KarasApp {
                 tr(lang, "Optional default instructions…", "可选默认指令…"),
             ),
             (&self.remote.address, tr(lang, "Pairing code or SSH address", "配对码或 SSH 地址")),
+            (&self.remote.account, tr(lang, "Anonymous if empty", "留空则匿名")),
+            (&self.remote.password, tr(lang, "Optional", "可选")),
             (&self.chat_find_input, tr(lang, "Find in conversation…", "在会话中查找…")),
             (&self.palette_input, self.palette_hint()),
         ] {

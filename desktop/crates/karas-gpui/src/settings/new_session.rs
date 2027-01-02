@@ -415,7 +415,7 @@ fn keys(p: &NewSessionProps<'_>, is_blocked: bool) -> Option<Div> {
 }
 
 pub fn render_new_session(mut p: NewSessionProps<'_>) -> AnyElement {
-    p.theme = on_card(p.theme);
+    p.theme = on_card(p.clear, p.theme);
     let (th, lang) = (p.theme, p.lang);
     let now = p.choices.iter().find(|choice| choice.place == p.state.place);
     let is_blocked = now.is_some_and(|choice| !choice.is_ready);

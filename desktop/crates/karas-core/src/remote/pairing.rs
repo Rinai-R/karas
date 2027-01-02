@@ -18,6 +18,7 @@ use ureq::Agent;
 
 use super::noise::new_key;
 use super::wire::{decode_bytes, encode_bytes};
+use crate::herdr::RpcError;
 use crate::system::i18n::{Lang, Trouble};
 
 /// The version of the protocol's client, not of Karas.
@@ -183,7 +184,9 @@ pub fn explain(err: &anyhow::Error, lang: Lang) -> String {
             return why.zh();
         }
     }
-    let text = trouble.map_or_else(|| format!("{err:#}"), Trouble::to_string);
+    // Which method of herdr-core it was says nothing to who reads it.
+    let told = || err.downcast_ref::<RpcError>().map(|err| err.message.clone());
+    let text = trouble.map(Trouble::to_string).or_else(told).unwrap_or_else(|| format!("{err:#}"));
     let mut rest = text.chars();
     rest.next().map(|first| first.to_uppercase().chain(rest).collect()).unwrap_or_default()
 }
@@ -681,6 +684,13 @@ pub fn forget(binding: &Binding) -> Result<(), Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reason_is_told_without_what_was_called() {
+        let (method, kind) = ("machine.add".to_string(), "failed".to_string());
+        let err = RpcError { method, kind, message: "no route to host".into() };
+        assert_eq!(explain(&err.into(), Lang::En), "No route to host");
+    }
 
     #[test]
     fn secrets_only_go_to_relays_with_tls_or_on_this_computer() {
