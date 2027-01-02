@@ -15,20 +15,24 @@ mod ui;
 
 use futures::StreamExt;
 use gpui::{
-    AppContext, Bounds, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds, WindowOptions,
-    px, size,
+    AppContext, Bounds, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds,
+    WindowDecorations, WindowOptions, px, size,
 };
 use gpui_platform::application;
 use karas_core::cli;
 
 use crate::app::{KarasApp, Quit};
 use crate::command::Command;
+use crate::platform::frame::first_size;
 use crate::platform::macos_chrome::{
     ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
 };
 use crate::platform::console::use_console_of_caller;
 use crate::ui::assets::{KarasAssets, bundled_fonts};
 use crate::ui::components::register_input_keybindings;
+
+/// As in `package-macos.sh`.
+const APP_ID: &str = if karas_core::STABLE { "cn.rinai.karas.gpui" } else { "cn.rinai.karas.gpui.dev" };
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -61,6 +65,9 @@ fn main() {
         if let Err(err) = cx.text_system().add_fonts(bundled_fonts()) {
             log::error!("the bundled fonts can't be used: {err:#}");
         }
+        // macOS has it from the package.
+        #[cfg(windows)]
+        cx.set_app_identity(APP_ID, karas_core::APP_NAME);
         register_input_keybindings(cx);
         command::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
@@ -77,7 +84,7 @@ fn main() {
             px(init_gap + init_border + 14.5),
         );
 
-        let bounds = Bounds::centered(None, size(px(1440.0), px(900.0)), cx);
+        let bounds = Bounds::centered(None, first_size(size(px(1440.0), px(900.0)), cx), cx);
         let window_opts = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
@@ -85,6 +92,9 @@ fn main() {
                 appears_transparent: true,
                 traffic_light_position: Some(tl_pos),
             }),
+            // Only on Linux, where a desktop may draw a title bar of its own otherwise.
+            window_decorations: Some(WindowDecorations::Client),
+            app_id: Some(APP_ID.to_string()),
             ..Default::default()
         };
         let window =

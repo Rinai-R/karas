@@ -9,6 +9,7 @@ use gpui::{
 };
 use karas_core::herdr::HerdrPane;
 use karas_core::system::i18n::{Lang, tr};
+use crate::platform::keys;
 use crate::sidebar::panes::{format_relative_time, pane_is_working, pane_needs_attention};
 use crate::ui::avatar::render_agent_mark;
 use crate::ui::components::svg_icon;
@@ -161,7 +162,7 @@ pub(super) fn render_pane_row(
             .font_family(th.fonts.mono)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(th.primary)
-            .child(format!("⌘{num}"))
+            .child(keys::shown(&format!("cmd-{num}")))
             .into_any_element()
     } else {
         match kind {

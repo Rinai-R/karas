@@ -31,6 +31,7 @@ use crate::inspector::changes::{By, GitChange, InspectorSnapshot, Note, RepoChan
 use crate::inspector::review_view::{
     Placed, ReviewAct, ReviewProps, Toolbar, framed, head_ground, note as noted,
 };
+use crate::platform::frame;
 use crate::platform::opening::{self, Kind};
 use crate::sidebar::topic_view::clock;
 use crate::ui::components::{context_menu, menu_row, svg_icon};
@@ -1724,16 +1725,11 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
         .flex_shrink_0()
         .pl(px(10.0))
         // The button that folds the panel lies over the end.
-        .pr(px(44.0))
+        .pr(px(44.0 + frame::right()))
         .flex()
         .items_center()
         .gap(px(2.0))
-        .window_control_area(gpui::WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |ev, window, _| {
-            if ev.click_count == 2 {
-                window.titlebar_double_click();
-            }
-        })
+        .map(frame::moves_window)
         .child(segmented_pill_control(
             "insp-tab-thumb",
             TABS.iter()

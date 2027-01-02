@@ -28,6 +28,7 @@ use crate::inspector::changes::{GitChange, Viewed};
 use crate::inspector::files_panel::{
     CodeRow, FILE_HEAD_H, Gutter, RowKind, highlight_rows, icon_btn, selectable_rows,
 };
+use crate::platform::keys;
 use crate::sidebar::topic_view::clock;
 use crate::ui::components::{KarasTextInput, svg_icon};
 use crate::ui::mark::Key;
@@ -331,7 +332,7 @@ fn button(id: &'static str, label: impl IntoElement, weight: Weight, th: KarasTh
 
 /// The keys beside what a green button does.
 fn main_label(label: &'static str) -> Div {
-    let keys = div().text_size(px(10.5)).opacity(0.72).child("⌘↵");
+    let keys = div().text_size(px(10.5)).opacity(0.72).child(keys::on_mac_or_else("⌘↵", "Ctrl+Enter"));
     div().flex().items_center().gap(px(6.0)).child(label).child(keys)
 }
 

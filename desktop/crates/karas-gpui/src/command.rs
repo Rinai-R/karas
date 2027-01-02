@@ -8,7 +8,7 @@ use gpui::{Action, App, KeyBinding, Menu, MenuItem, OsAction};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::Quit;
-use crate::platform::opening;
+use crate::platform::{keys, opening};
 use crate::ui::components::{
     InputCopy, InputCut, InputPaste, InputRedo, InputSelectAll, InputUndo,
 };
@@ -103,15 +103,6 @@ impl Def {
     pub fn about(&self, lang: Lang) -> &'static str {
         tr(lang, self.about.0, self.about.1)
     }
-
-    /// Whether it needs shift and alt, and its key.
-    fn chord(&self) -> Option<(bool, bool, &'static str)> {
-        let (held, key) = match self.keys.strip_suffix("--") {
-            Some(held) => (held, "-"),
-            None => self.keys.rsplit_once('-')?,
-        };
-        Some((held.contains("shift"), held.contains("alt"), key))
-    }
 }
 
 /// In the order the palette and the composer list them.
@@ -201,21 +192,12 @@ pub static COMMANDS: &[Def] = &[
 
 /// The shortcuts as they are shown, in the order of `COMMANDS`.
 static SHOWN: LazyLock<Vec<String>> = LazyLock::new(|| {
-    let show = |def: &Def| {
-        let Some((shift, alt, key)) = def.chord() else { return String::new() };
-        let key = match key {
-            "up" => "↑".to_string(),
-            "down" => "↓".to_string(),
-            "=" => "+".to_string(),
-            key => key.to_uppercase(),
-        };
-        format!("⌘{}{}{key}", if shift { "⇧" } else { "" }, if alt { "⌥" } else { "" })
-    };
+    let show = |def: &Def| if def.keys.is_empty() { String::new() } else { keys::shown(def.keys) };
     COMMANDS.iter().map(show).collect()
 });
 
 impl Command {
-    /// Its shortcut as it is shown, such as `⌘⇧T`; empty if it has none.
+    /// Its shortcut as it is shown, such as `⌘⇧T` or `Ctrl+Shift+T`; empty if it has none.
     pub fn shortcut(self) -> &'static str {
         let at = COMMANDS.iter().position(|def| def.command == self);
         at.map_or("", |at| SHOWN[at].as_str())
@@ -276,9 +258,12 @@ pub fn bind_keys(cx: &mut App) {
     ];
     // The menu bar shows the first of a command.
     let own = COMMANDS.iter().filter(|def| !def.keys.is_empty()).map(|def| (def.keys, def.command));
-    let all = own.chain(shifted).map(|(keys, command)| KeyBinding::new(keys, Run(command), None));
-    cx.bind_keys(all);
-    cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+    let taken: Vec<&str> = own.clone().map(|(keys, _)| keys).collect();
+    cx.bind_keys(own.chain(shifted).flat_map(|(keys, command)| keys::bind(keys, Run(command), &taken)));
+    // Elsewhere the window's own button and the system's shortcut for it do.
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+    }
 }
 
 /// What the menu bar has besides quitting and editing, `None` being a line between.
@@ -378,13 +363,6 @@ pub fn matching_slash_commands(input: &str) -> Vec<&'static Def> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shortcuts_are_shown_as_on_a_keyboard() {
-        assert_eq!(Command::SideChat.shortcut(), "⌘⌥S");
-        assert_eq!((Command::EditConfig.shortcut(), Command::Clear.shortcut()), ("⌘⇧,", ""));
-        assert_eq!(Command::LargerText.shortcut(), "⌘+");
-    }
 
     #[test]
     fn every_command_is_in_the_menu_bar_unless_it_belongs_to_the_composer() {

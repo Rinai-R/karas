@@ -667,7 +667,8 @@ impl HerdrClient {
             let back = wait(10, &|record, _| !is_resting(record))?;
             ensure!(back, "the shell of this session didn't start again");
         }
-        Self::submit_on(self.connect()?, "", address, &command_line(&argv))?;
+        let shell = record["foreground"]["name"].as_str().unwrap_or_default();
+        Self::submit_on(self.connect()?, "", address, &command_line(shell, &argv))?;
         let up = wait(30, &|_, pane| pane.is_some_and(|p| !p.asleep && !p.agent.is_empty()))?;
         ensure!(up, "{agent} was quit in this session and didn't start again");
         wait_for_input()?;
@@ -1504,8 +1505,18 @@ pub(crate) fn is_command(text: &str) -> bool {
 }
 
 fn is_shell(program: &str) -> bool {
-    let name = program.rsplit('/').next().unwrap_or(program).trim_start_matches('-');
-    matches!(name, "zsh" | "bash" | "fish" | "sh" | "dash" | "ksh" | "nu")
+    let name = program_name(program);
+    matches!(name.as_str(), "zsh" | "bash" | "fish" | "sh" | "dash" | "ksh" | "nu" | "cmd") || is_powershell(&name)
+}
+
+fn is_powershell(name: &str) -> bool {
+    matches!(name, "pwsh" | "powershell")
+}
+
+/// What a program is called, on whichever system it runs.
+fn program_name(program: &str) -> String {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or(program).trim_start_matches('-').to_ascii_lowercase();
+    name.strip_suffix(".exe").map(str::to_string).unwrap_or(name)
 }
 
 /// Whether Alma put the shell away, too. A script waits in its place, and brings it back at the
@@ -1544,7 +1555,16 @@ fn resume_argv(agent: &str, session: &str) -> Option<Vec<String>> {
 }
 
 /// A command line that a shell takes apart into just these arguments.
-fn command_line(argv: &[String]) -> String {
+fn command_line(shell: &str, argv: &[String]) -> String {
+    let shell = program_name(shell);
+    if is_powershell(&shell) {
+        let quoted = argv.iter().map(|arg| format!("'{}'", arg.replace('\'', "''")));
+        return format!("& {}", quoted.collect::<Vec<_>>().join(" "));
+    }
+    if shell == "cmd" {
+        let quoted = argv.iter().map(|arg| format!("\"{arg}\""));
+        return quoted.collect::<Vec<_>>().join(" ");
+    }
     let quoted = argv.iter().map(|arg| format!("'{}'", arg.replace('\'', r"'\''")));
     // Shells that ignore lines with a space in front keep it out of their history.
     format!(" {}", quoted.collect::<Vec<_>>().join(" "))
@@ -1870,13 +1890,15 @@ fn detect_pane_agent(
 
 fn normalize_agent_name(raw: &str) -> Option<&'static str> {
     let lower = raw.trim().to_ascii_lowercase();
+    // As programs are called on Windows.
+    let lower = lower.strip_suffix(".exe").or(lower.strip_suffix(".cmd")).unwrap_or(&lower);
     if lower.is_empty() {
         return None;
     }
     let first = lower
         .split(['-', '_', ' '])
         .next()
-        .unwrap_or(lower.as_str());
+        .unwrap_or(lower);
     match first {
         "omp" | "oh" if lower == "omp" || lower.starts_with("oh-my-pi") => Some("omp"),
         "claude" => Some("claude"),
@@ -2351,6 +2373,21 @@ mod tests {
         assert!(asleep(json!(["/bin/zsh", "-l"])));
         let script = "exec \"$1\" __resume \"$2\" --first";
         assert!(!asleep(json!(["/bin/zsh", "-lic", script, "/bin/zsh", "/hc", "/resume-1.json"])));
+    }
+
+    #[test]
+    fn an_agent_is_started_again_in_the_words_of_its_shell() {
+        let argv = ["omp".to_string(), "it's".to_string()];
+        for (shell, line) in [
+            ("-zsh", r" 'omp' 'it'\''s'"),
+            (r"C:\Program Files\PowerShell\7\pwsh.exe", "& 'omp' 'it''s'"),
+            ("powershell.exe", "& 'omp' 'it''s'"),
+            ("cmd.exe", "\"omp\" \"it's\""),
+        ] {
+            assert!(is_shell(shell));
+            assert_eq!(command_line(shell, &argv), line);
+        }
+        assert_eq!(normalize_agent_name("omp.exe"), Some("omp"));
     }
 
     /// Windows doesn't say which files a process has open.

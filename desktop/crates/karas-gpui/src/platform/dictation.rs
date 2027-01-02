@@ -7,6 +7,9 @@ use std::sync::mpsc::Sender;
 
 use karas_core::system::i18n::{Lang, tr};
 
+/// Whether there is any here. It goes through the speech recognition of macOS.
+pub const IS_THERE: bool = cfg!(target_os = "macos");
+
 #[derive(Debug)]
 pub enum DictationEvent {
     /// Speech recognition and the microphone may be used.

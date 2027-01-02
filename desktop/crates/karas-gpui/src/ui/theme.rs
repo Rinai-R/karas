@@ -6,6 +6,8 @@ use gpui::{
 use karas_core::system::config::KarasConfig;
 use parking_lot::Mutex;
 
+use crate::platform::frame;
+
 /// Complete design-token palette matching Karas's 7 authentic themes.
 #[derive(Debug, Clone, Copy)]
 #[allow(dead_code)]
@@ -506,7 +508,7 @@ impl KarasTheme {
     /// Whether the panes let what is behind them through: the desktop or a picture.
     pub fn is_see_through(cfg: &KarasConfig) -> bool {
         cfg.window.image.is_some()
-            || matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
+            || frame::has_glass() && matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
     }
 
     /// The ground of the window, around the main pane. The sidebar is part of it.

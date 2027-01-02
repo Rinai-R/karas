@@ -2,6 +2,9 @@
 
 pub mod console;
 pub mod dictation;
+pub mod fonts;
+pub mod frame;
+pub mod keys;
 pub mod macos_chrome;
 pub mod opening;
 pub mod pasteboard;

@@ -10,6 +10,7 @@ use karas_core::bots::workspace::KarasBot;
 use karas_core::herdr::HerdrPane;
 use karas_core::system::i18n::{Lang, tr};
 use crate::command::Command;
+use crate::platform::frame;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
 use crate::ui::motion::{SegmentedItem, segmented_pill_control, tooltip_view, with_fold};
@@ -149,12 +150,7 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
         .items_center()
         .justify_between()
         .gap(px(16.0))
-        .window_control_area(gpui::WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |ev, window, _| {
-            if ev.click_count == 2 {
-                window.titlebar_double_click();
-            }
-        })
+        .map(frame::moves_window)
         .child(
             div()
                 .flex()

@@ -21,6 +21,7 @@ use smallvec::SmallVec;
 
 use crate::command::{Command, Run};
 use crate::content::rich_media::{LightboxItem, rasterize_svg_cached, resolve_svg_theme_vars};
+use crate::platform::frame;
 use crate::platform::opening::{self, Kind};
 use crate::ui::components::{InputRedo, InputUndo, floating, svg_icon};
 use crate::ui::mark::Key;
@@ -1035,7 +1036,7 @@ impl PictureViewer {
             .key("viewer-controls")
             .absolute()
             .top(px(12.0))
-            .right(px(12.0))
+            .right(px(12.0 + frame::right()))
             .occlude()
             .p(px(2.0))
             .flex()
@@ -1255,7 +1256,7 @@ impl Render for PictureViewer {
             .absolute()
             .top(px(12.0))
             .left(px(left))
-            .right(px(right))
+            .right(px(right + frame::right()))
             // As high as the controls beside it.
             .h(px(if has_bar { 32.0 } else { 30.0 }))
             .flex()
