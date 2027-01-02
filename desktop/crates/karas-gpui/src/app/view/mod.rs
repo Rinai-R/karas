@@ -94,6 +94,10 @@ impl KarasApp {
 
 impl Render for KarasApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let hint = self.composer_hint();
+        if self.composer_input.read(cx).placeholder != hint {
+            self.composer_input.update(cx, |input, _| input.placeholder = hint.into());
+        }
         let end = self.chat_scroll_handle.max_offset().y;
         let grew = std::mem::replace(&mut self.chat_end, end) != end;
         if self.chat_follow_until.get().is_some_and(|until| Instant::now() < until) {

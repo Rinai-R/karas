@@ -300,7 +300,7 @@ fn a_bot_finds_archives_and_wakes_its_workers() {
         assert_eq!((&run["parent"], &run["outlive_parent"]), (&json!("t3"), &json!(true)));
         let sent = t.core.calls("terminal.send").pop().unwrap();
         assert!(sent["terminal"] == new && sent["text"].as_str().unwrap().starts_with("And the chimney?"));
-        assert!(sent["text"].as_str().unwrap().contains("hc send t3"));
+        assert!(sent["text"].as_str().unwrap().contains("workspace tell t3"));
         assert!(karas(t, &["wake", &id]).is_err());
     });
 }

@@ -21,15 +21,19 @@ use crate::agents::hooks;
 use crate::agents::skills::{agent_note, bot_note};
 use crate::bots::triggers::plain_title;
 use crate::bots::workspace::load_workspace;
+use crate::cli::workspace_cli::own_command;
 use crate::herdr::core_setup::CoreFit;
 use crate::sessions::asks::{ASKS, is_silent, title_asks};
 use crate::sessions::open_session;
 use crate::system::config::load_config;
 use crate::system::i18n::Trouble;
+use crate::work::Off;
 
+pub mod computer;
 pub mod core_setup;
 pub mod far;
 pub mod live;
+pub mod machines;
 pub mod watch;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
@@ -139,10 +143,15 @@ const WORKSPACE_LABEL: &str = "karas.workspace";
 const TOPIC_LABEL: &str = "karas.topic";
 /// Terminal label naming the domain a session looks after for its bot.
 const DOMAIN_LABEL: &str = "karas.domain";
+/// Terminal label with the id of the job a session was started for.
+const JOB_LABEL: &str = "karas.job";
 /// Terminal label naming the space Herdr shows a terminal in. It shows none without.
 const SPACE_LABEL: &str = "herdr.space";
 /// Terminal label with the last turn a person looked at. Herdr's own apps share it.
 const SEEN_LABEL: &str = "herdr.seen";
+
+/// As much of what a session was asked first is enough to know its conversation by.
+const ASKED: usize = 200;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrPane {
@@ -197,8 +206,18 @@ pub struct HerdrPane {
     pub ended: Option<Ended>,
     /// It only stands in for the archived session with this record. There is no terminal.
     pub away: String,
+    /// The process of its agent, 0 if that isn't known.
+    #[serde(skip)]
+    pub pid: i64,
+    /// How the first thing it was told when it was started begins, empty if it was told nothing.
+    #[serde(skip)]
+    pub asked: String,
     /// It was started to go on with an earlier conversation, by an agent that may never say which.
     pub picks_up: bool,
+    /// The job it was started for on another computer, empty if it wasn't.
+    pub job: String,
+    /// Its computer can't be reached. Everything else is as it was then.
+    pub cut_off: Option<Off>,
 }
 
 /// How a session's program ended.
@@ -224,7 +243,7 @@ impl HerdrPane {
     }
 
     pub fn is_working(&self) -> bool {
-        matches!(self.status.as_str(), "working" | "running")
+        self.cut_off.is_none() && matches!(self.status.as_str(), "working" | "running")
     }
 
     /// It runs a coding agent, as opposed to a plain shell or another program.
@@ -239,9 +258,11 @@ impl HerdrPane {
 
     /// It goes no further without the user: it asks something, or its last turn failed.
     pub fn needs_attention(&self) -> bool {
-        !self.blocked_kind.is_empty()
-            || matches!(self.status.as_str(), "blocked" | "waiting")
-            || !self.error.is_empty()
+        // Nobody can answer it then, and it may not be so anymore.
+        self.cut_off.is_none()
+            && (!self.blocked_kind.is_empty()
+                || matches!(self.status.as_str(), "blocked" | "waiting")
+                || !self.error.is_empty())
     }
 
     /// Returns the effective agent identifier for display and command routing.
@@ -388,6 +409,11 @@ pub struct AgentStart {
     pub resume: String,
     /// What the agent is asked right away.
     pub task: String,
+    /// The name of the computer to start it on, empty for this one. Nothing of Karas is there, so
+    /// the agent is told nothing of it.
+    pub on: String,
+    /// As in [`HerdrPane::job`].
+    pub job: String,
 }
 
 /// Who an agent is, which decides what it is told.
@@ -522,10 +548,26 @@ impl HerdrClient {
 
     /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.
     pub fn fetch_snapshot(&self) -> Result<HerdrSnapshot> {
-        let list = self.call("terminal.list", json!({ "all": true }), Duration::from_secs(5))?;
+        let terminals = self.terminals()?;
         let hello = self.call("hello", json!({}), Duration::from_secs(2)).unwrap_or_default();
-        let terminals = list["terminals"].as_array().map(Vec::as_slice).unwrap_or_default();
-        Ok(snapshot_of(terminals, &hello, detect_installed_agents()))
+        let mut snapshot = snapshot_of(&terminals, &hello, detect_installed_agents());
+        // An older core has no other computers.
+        mark_cut_off(&mut snapshot.panes, &self.machines().unwrap_or_default());
+        Ok(snapshot)
+    }
+
+    /// The records of all terminals, also of those that are over and of computers that are cut off.
+    /// Those are only told to who follows what happens, so this begins to and leaves it at that.
+    fn terminals(&self) -> Result<Vec<Value>> {
+        const LIMIT: Duration = Duration::from_secs(5);
+        let mut told = match self.call("events.subscribe", json!({}), LIMIT) {
+            Err(err) if err.is::<RpcError>() => self.call("terminal.list", json!({ "all": true }), LIMIT)?,
+            told => told?,
+        };
+        Ok(match told["terminals"].take() {
+            Value::Array(terminals) => terminals,
+            _ => Vec::new(),
+        })
     }
 
     /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`). Returns the
@@ -859,17 +901,17 @@ impl HerdrClient {
         self.set_label(address, SEEN_LABEL, &turn.to_string())
     }
 
-    /// What a bot is told of the machines added to this core, as it can't know of them otherwise.
+    /// What a bot is told of the other computers, as it can't know of them otherwise.
     fn machines_note(&self) -> Option<String> {
-        let list = self.call("machine.list", json!({}), Duration::from_secs(5)).ok()?;
-        let names: Vec<&str> =
-            list["machines"].as_array()?.iter().filter_map(|m| m["name"].as_str()).collect();
+        let machines = self.machines().ok()?;
+        let names: Vec<&str> = machines.iter().map(|m| m.name.as_str()).collect();
+        let karas = own_command()?;
         (!names.is_empty()).then(|| {
             format!(
-                "Other machines are connected to this computer: {}. `hc exec --on <machine> <command>` \
-                 runs a command there, `hc run --bg --on <machine> <agent> \"<task>\"` starts an agent \
-                 there, and `hc wait --children all` waits for those you started. `hc machine ls` \
-                 lists the machines as they are now, `hc --skill` has the rest.",
+                "Other computers are connected to this computer: {}. `{karas} workspace run <workspace> --on \
+                 <computer> --folder <dir there> - <<'EOF'` starts a worker there, whose report gets to you \
+                 like that of any other. `{karas} workspace computers` says which can be reached now. Use one \
+                 if the work needs its system or what is on it, or if the user says so.",
                 names.join(", ")
             )
         })
@@ -910,7 +952,11 @@ impl HerdrClient {
             "" => Role::Member,
             bot => Role::Bot(bot),
         };
-        argv.extend(self.told_args(&start.agent, &start.instructions, role)?);
+        // What else it is told names files and programs of this computer.
+        match start.on.as_str() {
+            "" => argv.extend(self.told_args(&start.agent, &start.instructions, role)?),
+            on => ensure!(start.instructions.is_empty(), "instructions can't be given to a session on {on}"),
+        }
         let task = start.task.trim();
         if !task.is_empty() {
             if argv.is_empty() {
@@ -937,10 +983,20 @@ impl HerdrClient {
         if !start.name.is_empty() {
             labels.insert(TITLE_LABEL.to_string(), json!(start.name));
         }
+        if !start.job.is_empty() {
+            labels.insert(JOB_LABEL.to_string(), json!(start.job));
+        }
         let mut params = json!({ "argv": argv, "labels": labels });
         if !start.parent.is_empty() {
-            params["parent"] = json!(start.parent);
+            // The core there would look for a parent by that address among its own.
+            let parent = if start.on.is_empty() { "parent" } else { "caller" };
+            params[parent] = json!(start.parent);
             params["outlive_parent"] = json!(true);
+        }
+        if !start.on.is_empty() {
+            params["on"] = json!(start.on);
+            // Karas tells its parent what becomes of it.
+            params["no_notify"] = json!(true);
         }
         self.run_terminal(params, &start.cwd)
     }
@@ -1597,6 +1653,16 @@ pub(crate) fn snapshot_of(
     }
 }
 
+/// Notes which of these are on a computer that can't be reached. Some are on computers that
+/// herdr-core doesn't know of, of which this says nothing.
+fn mark_cut_off(panes: &mut [HerdrPane], machines: &[machines::Machine]) {
+    for pane in panes {
+        if let Some(machine) = machines.iter().find(|m| pane.machine() == Some(&m.name)) {
+            pane.cut_off = machine.off().cloned();
+        }
+    }
+}
+
 fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
     let obj = term.as_object()?;
     if let Some(state) = obj.get("state").and_then(Value::as_str) {
@@ -1697,6 +1763,10 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         "codex" => arg == "resume",
         _ => false,
     });
+    // An agent takes it as its last argument, and options have no spaces in them.
+    let asked = argv_of(fg, obj).skip(1).last().and_then(|arg| arg.trim().lines().next());
+    let asked = asked.filter(|arg| !arg.starts_with('-') && arg.contains(' ')).unwrap_or_default();
+    let asked = asked.chars().take(ASKED).collect();
     let permission_mode = detect_permission_mode(&agent, fg, obj, labels);
     // What is left of a session whose agent was quit is the shell it was started from. Alma does
     // that to idle ones, for example.
@@ -1783,7 +1853,11 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         background: 0,
         ended: None,
         away: String::new(),
+        pid: pid.unwrap_or(0),
+        asked,
         picks_up,
+        job: label_str(JOB_LABEL),
+        cut_off: None,
     })
 }
 

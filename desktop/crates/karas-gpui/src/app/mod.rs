@@ -39,6 +39,7 @@ mod composer;
 pub mod core_host;
 #[cfg(test)]
 mod e2e;
+mod elsewhere;
 pub mod exits;
 mod feed;
 mod inspector;
@@ -140,6 +141,8 @@ pub struct KarasApp {
     transcripts: Arc<TranscriptStore>,
     /// Where the turns of all sessions began.
     starts: Arc<Starts>,
+    /// Passes on what is said on other computers.
+    _work: karas_core::work::Following,
     scopes: Scopes,
     feed: Feed,
     side_feed: Feed,
@@ -163,6 +166,8 @@ pub struct KarasApp {
     /// Sessions that ask something and don't say so, as a message to them found out. Only their
     /// screens tell when that is over. By address.
     unsaid: HashSet<String>,
+    /// The computers that are being connected again because the user said so.
+    dialing: HashSet<String>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     activity: ActivityTracker,
@@ -642,6 +647,7 @@ impl KarasApp {
             active_bot_id: None,
             surface: ActiveSurface::Chat,
             starts,
+            _work: elsewhere::follow_work(transcripts.clone()),
             scopes: Scopes::default(),
             transcripts,
             feed: Feed::default(),
@@ -660,6 +666,7 @@ impl KarasApp {
             chat_visible_limit: 80,
             asked: None,
             unsaid: HashSet::new(),
+            dialing: HashSet::new(),
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             activity,

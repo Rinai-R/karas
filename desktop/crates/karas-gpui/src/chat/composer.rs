@@ -15,6 +15,7 @@ use crate::chat::composer_extras::{
     render_attachment_strip, render_file_mention_popover, render_prompt_queue_strip,
     render_slash_popover,
 };
+use crate::chat::cut_off::cut_off_line;
 use crate::chat::ended::{render_ended_card, render_unsent};
 use crate::chat::model_picker::{active_effort, active_model, render_effort_menu, render_model_menu};
 use crate::chat::notes_view::{composer_notes, removed_notes};
@@ -83,6 +84,7 @@ pub(super) fn render_composer(
     glide: &impl Fn(&str) -> SharedString,
 ) -> Div {
     let (th, lang) = (p.theme, p.lang);
+    let waits = is_working || pane.cut_off.is_some();
     let (todo_line, todo_list, todo_mark) = render_todos(p, pane, is_working);
     // Current Model & Effort labels for Composer toolbar.
     let active_model_id = active_model(p.transcript, p.launch);
@@ -225,6 +227,7 @@ pub(super) fn render_composer(
                 .children(todo_line)
                 .child(todo_list)
                 .children(queue_strip)
+                .children(cut_off_line(pane, p.dialing, th, lang, p.cb.on_get_back.clone()))
                 .child(p.exits.here.banner.reveal("chat-banner", |notice| {
                     let bar = notice_bar(notice, false, th, lang, p.cb.on_close_notice.clone());
                     div().key("chat-notice").pb(px(6.0)).child(bar).into_any_element()
@@ -450,7 +453,7 @@ pub(super) fn render_composer(
                                                         .active(|s| s.opacity(0.68))
                                                 })
                                                 .tooltip(tooltip_view(
-                                                    if is_working {
+                                                    if waits {
                                                         tr(lang, "Queue message", "排队发送")
                                                     } else {
                                                         tr(lang, "Send message", "发送消息")
@@ -514,7 +517,7 @@ pub(super) fn render_composer(
                             div()
                                 .text_size(px(10.5))
                                 .text_color(with_alpha(th.muted_fg, 0.52))
-                                .child(if is_working {
+                                .child(if waits {
                                     tr(lang, "↵ queue · ⇧↵ newline", "↵ 排队发送 · ⇧↵ 换行")
                                 } else {
                                     tr(lang, "↵ send · ⇧↵ newline", "↵ 发送 · ⇧↵ 换行")

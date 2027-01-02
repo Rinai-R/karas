@@ -19,6 +19,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::herdr::live::Update;
+use crate::herdr::machines::may_have_happened;
 use crate::herdr::{HerdrClient, HerdrPane, RpcError, SESSION_OVER};
 use crate::sessions::arrivals::Went;
 use crate::sessions::asks::ASKS;
@@ -268,7 +269,10 @@ impl Line {
     }
 
     fn is_free(&self, pane: &HerdrPane) -> bool {
-        self.waiting.is_empty() && !self.is_told(Some(pane)) && self.end == End::None
+        self.waiting.is_empty()
+            && !self.is_told(Some(pane))
+            && self.end == End::None
+            && pane.cut_off.is_none()
     }
 
     fn is_edited(&self, id: &str) -> bool {
@@ -292,7 +296,7 @@ impl Line {
     /// Which one goes next to `pane`. One that is being changed waits, and so do those behind it.
     fn next(&self, pane: &HerdrPane) -> Option<usize> {
         let rests = self.again.is_some_and(|again| Instant::now() < again);
-        if asks(pane) || self.under_way > 0 || rests || self.end != End::None {
+        if asks(pane) || self.under_way > 0 || rests || self.end != End::None || pane.cut_off.is_some() {
             return None;
         }
         let free = |q: &Queued| !self.is_edited(&q.id);
@@ -508,7 +512,8 @@ impl Outbox {
 
     /// Nothing waits for the session or is on its way there, so what comes next passes nothing.
     pub fn is_free(&self, pane: &HerdrPane) -> bool {
-        self.0.state.lock().lines.get(&pane.address).is_none_or(|line| line.is_free(pane))
+        pane.cut_off.is_none()
+            && self.0.state.lock().lines.get(&pane.address).is_none_or(|line| line.is_free(pane))
     }
 
     /// Takes a message for the session at `address`, unless it was taken before. It goes when it is
@@ -939,9 +944,10 @@ fn starts(err: &anyhow::Error) -> bool {
 /// Whether it is certain that what was asked, such as to send a message, wasn't done if it failed like
 /// this. It isn't if the core was told and then said nothing.
 pub fn is_certain(err: &anyhow::Error) -> bool {
-    !err.chain().filter_map(|cause| cause.downcast_ref::<std::io::Error>()).any(|io| {
-        !matches!(io.kind(), ErrorKind::ConnectionRefused | ErrorKind::NotFound)
-    })
+    !may_have_happened(err)
+        && !err.chain().filter_map(|cause| cause.downcast_ref::<std::io::Error>()).any(|io| {
+            !matches!(io.kind(), ErrorKind::ConnectionRefused | ErrorKind::NotFound)
+        })
 }
 
 /// Whether the files are still on the machine of the session. Also true if that can't be told.

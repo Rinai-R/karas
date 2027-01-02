@@ -9,7 +9,11 @@ use gpui::{
 };
 use karas_core::herdr::HerdrPane;
 use karas_core::system::i18n::{Lang, tr};
-use crate::sidebar::panes::{format_relative_time, pane_is_working, pane_needs_attention};
+use karas_core::work::Why;
+
+use crate::sidebar::panes::{
+    cut_off_label, format_relative_time, pane_is_working, pane_needs_attention,
+};
 use crate::ui::avatar::render_agent_mark;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
@@ -18,6 +22,7 @@ use crate::ui::status::{Status, status_mark, terracotta};
 use crate::ui::theme::{KarasTheme, with_alpha};
 
 pub(super) const PANE_ROW_H: f32 = 32.0;
+const TEXT_H: f32 = 20.0;
 
 /// A session dragged by its row, and what follows the pointer meanwhile.
 #[derive(Clone)]
@@ -120,8 +125,11 @@ pub(super) fn render_pane_row(
     let grp_actions = grp_name.clone();
     let agent = pane.display_agent();
     let title = pane.conversation_title();
-    let addr_suffix =
-        (flags.show_address_tag && !pane.address.is_empty()).then(|| pane.address.clone());
+    let address = (flags.show_address_tag && !pane.address.is_empty()).then_some(&pane.address);
+    let here = address.filter(|_| pane.machine().is_none()).cloned();
+    let far = pane.machine().map(|machine| {
+        (machine.to_string(), address.map(|address| address[machine.len()..].to_string()))
+    });
     let is_dim = kind == PaneRowKind::Working && !flags.active;
     // The row cuts its title off and has no room for where the session runs.
     let row_detail = (!pane.cwd.is_empty()).then(|| {
@@ -131,7 +139,11 @@ pub(super) fn render_pane_row(
             (None, Some(rest)) if !home.is_empty() => format!("~{rest}"),
             _ => pane.cwd.clone(),
         };
-        let error: String = pane.error.chars().take(240).collect();
+        let why = match pane.cut_off.as_ref().map(|off| &off.why) {
+            Some(Why::Lost(why)) => why,
+            _ => &pane.error,
+        };
+        let error: String = why.chars().take(240).collect();
         let gap = if error.is_empty() { "" } else { "\n" };
         let note = note.map(|note| format!("\n{note}")).unwrap_or_default();
         SharedString::from(format!("{error}{gap}{agent} · {cwd}{note}"))
@@ -162,6 +174,14 @@ pub(super) fn render_pane_row(
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(th.primary)
             .child(format!("⌘{num}"))
+            .into_any_element()
+    } else if let Some(off) = &pane.cut_off {
+        div()
+            .key(SharedString::from(format!("sb-cut-off-{}", pane.id)))
+            .text_size(px(11.0))
+            .text_color(with_alpha(th.muted_fg, 0.85))
+            .whitespace_nowrap()
+            .child(cut_off_label(off, now_ms, lang))
             .into_any_element()
     } else {
         match kind {
@@ -275,52 +295,84 @@ pub(super) fn render_pane_row(
                 .child(render_agent_mark(agent, color_mark, 14.5, th)),
         )
         .child(
+            // What doesn't fit beside the title gets to a second line, which is cut off.
             div()
                 .flex_1()
                 .min_w_0()
+                .h(px(TEXT_H))
                 .flex()
-                .items_center()
+                .flex_wrap()
+                .content_start()
                 .gap(px(5.0))
                 .overflow_hidden()
                 .child(
                     div()
                         .min_w_0()
-                        .flex_shrink(1.0)
-                        .text_size(px(13.0))
-                        // Only unread is bold, so bold means news. The open one has its highlight.
-                        .font_weight(if flags.unread {
-                            FontWeight::SEMIBOLD
-                        } else {
-                            FontWeight::NORMAL
+                        .h(px(TEXT_H))
+                        .flex()
+                        .items_center()
+                        .gap(px(5.0))
+                        .child(
+                            div()
+                                .key(SharedString::from(format!("sb-title-{}", pane.id)))
+                                .min_w_0()
+                                .flex_shrink(1.0)
+                                .text_size(px(13.0))
+                                // Only unread is bold, so bold means news. The open one has its
+                                // highlight.
+                                .font_weight(if flags.unread {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .text_color(title_color)
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .child(title),
+                        )
+                        .when(flags.muted, |d| {
+                            d.child(svg_icon("icons/bell-off.svg", 10.5, with_alpha(th.muted_fg, 0.45)))
                         })
-                        .text_color(title_color)
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .child(title),
+                        .when(flags.has_draft, |d| {
+                            d.child(svg_icon("icons/pencil.svg", 10.5, with_alpha(th.muted_fg, 0.65)))
+                        })
+                        .when_some(here, |d, address| {
+                            d.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_size(px(11.0))
+                                    .font_family(th.fonts.mono)
+                                    .text_color(with_alpha(th.muted_fg, 0.5))
+                                    .child(address),
+                            )
+                        }),
                 )
-                .when(flags.muted, |d| {
-                    d.child(svg_icon(
-                        "icons/bell-off.svg",
-                        10.5,
-                        with_alpha(th.muted_fg, 0.45),
-                    ))
-                })
-                .when(flags.has_draft, |d| {
-                    d.child(svg_icon(
-                        "icons/pencil.svg",
-                        10.5,
-                        with_alpha(th.muted_fg, 0.65),
-                    ))
-                })
-                .when_some(addr_suffix, |d, addr| {
+                .when_some(far, |d, (machine, number)| {
+                    // With less room than this its name tells nothing.
+                    let least = if number.is_some() { 48.0 } else { 30.0 };
                     d.child(
                         div()
-                            .flex_shrink_0()
+                            .key(SharedString::from(format!("sb-machine-{}", pane.id)))
+                            .flex_basis(px(least))
+                            .flex_grow(1.0)
+                            .min_w_0()
+                            .h(px(TEXT_H))
+                            .flex()
+                            .items_center()
                             .text_size(px(11.0))
-                            .font_family(th.fonts.mono)
-                            .text_color(with_alpha(th.muted_fg, 0.5))
-                            .child(addr),
+                            .text_color(with_alpha(th.muted_fg, 0.6))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .whitespace_nowrap()
+                                    .child(machine),
+                            )
+                            .when_some(number, |d, number| {
+                                d.child(div().flex_shrink_0().font_family(th.fonts.mono).child(number))
+                            }),
                     )
                 }),
         )

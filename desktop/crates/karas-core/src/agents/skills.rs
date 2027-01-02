@@ -92,8 +92,8 @@ pub(crate) fn bot_note(on: &SkillsConfig) -> Option<String> {
          you pass --model and --effort, and are told to report to you. Your own subagents don't \
          replace them: the user can't see those.\n\
          - Start independent work at the same time, each in a git worktree you make for it. What \
-         follows from earlier work goes to the worker that knows it: `hc send <terminal> '<text>'` \
-         (it doesn't read stdin). One that was quiet for long is archived: when the user names one \
+         follows from earlier work goes to the worker that knows it: `{karas} workspace tell <terminal> \
+         - <<'EOF'`, the text and `EOF`. One that was quiet for long is archived: when the user names one \
          you don't see, or work goes on that one did, look with `{karas} workspace archived` and \
          have it go on with `{karas} workspace wake <id> - <<'EOF'`, the task and `EOF`.\n\
          - A worker knows nothing of this conversation. Tell it the goal, what you know, what to \

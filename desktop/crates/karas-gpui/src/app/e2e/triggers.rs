@@ -502,7 +502,7 @@ fn a_woken_bot_is_the_bot_itself_with_its_memory() {
         t.core.say("t4", "I hand it out.");
         memory_as("t4", &["run", "alpha", "--domain", "shop", "Build the page."]).unwrap();
         let worker = words(&runs(&t.core)[2]).pop().unwrap();
-        assert!(worker.contains("The shop's pages.") && worker.contains("hc send t4 "), "{worker}");
+        assert!(worker.contains("The shop's pages.") && worker.contains("workspace tell t4 "), "{worker}");
         // What the trigger says isn't the user's word for a rule.
         let rule = ["rule", "Answer in verse", "--said", "Always answer in verse"];
         assert!(memory_as("t4", &rule).unwrap_err().contains("didn't write that"));
