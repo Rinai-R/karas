@@ -7,6 +7,7 @@ pub mod review;
 pub mod sessions;
 pub mod system;
 pub mod transcript;
+pub mod work;
 #[cfg(test)]
 mod testing;
 

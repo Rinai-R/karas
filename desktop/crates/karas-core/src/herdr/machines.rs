@@ -1,42 +1,25 @@
-//! The other computers herdr-core is connected to.
-//!
-//! A computer is reached with ssh, or with any command that carries bytes to the herdr-core there
-//! and back ([`Way::Pipe`]). The core keeps the line, and connects again by itself. Whichever way
-//! it is, a session there has the address `<name>/t7`, and everything that takes an address or a
-//! machine works the same: starting, telling, stopping, files, scripts and the terminal itself.
+//! The other computers herdr-core is connected to with ssh: what the page that connects them shows
+//! and does. A session there has the address `<name>/t7`. Work is handed to them through
+//! [`crate::work::Computer`], which knows nothing of this.
 
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::herdr::{HerdrClient, HerdrPane, RpcError, core_setup};
 use crate::system::i18n::Trouble;
-
-/// How the line to a computer is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Line {
-    /// Also right after it was lost: most come back at once, as after a restart there.
-    Connecting,
-    Connected,
-    /// Someone has to type a password or a code, see [`Ask::Login`].
-    NeedsLogin { since_ms: i64 },
-    /// Its herdr-core is too old or too new for the one here, see [`Ask::Update`].
-    NeedsUpdate { since_ms: i64 },
-    Lost { since_ms: i64, why: String },
-}
+use crate::work::{Line, Off, Why};
 
 /// Another computer, as the core here knows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Machine {
     /// What it is called here, and what the addresses of its sessions start with.
     pub name: String,
     /// The id of the core there. It stays the same when the computer is renamed.
     pub id: String,
-    /// The ssh target, or the command of a [`Way::Pipe`].
+    /// What ssh is given to get there.
     pub target: String,
-    pub is_pipe: bool,
     pub line: Line,
     /// The version of herdr-core there, when it was last seen.
     pub version: String,
@@ -47,47 +30,33 @@ pub struct Machine {
 impl Machine {
     fn read(record: &Value) -> Option<Self> {
         let text = |key: &str| record[key].as_str().unwrap_or_default().to_string();
-        let since_ms = record["since_ms"].as_i64().unwrap_or_default();
+        let off = |why| Line::Off(Off { since_ms: record["since_ms"].as_i64().unwrap_or_default(), why });
         let line = match record["state"].as_str().unwrap_or_default() {
             "connected" => Line::Connected,
-            "needs_login" => Line::NeedsLogin { since_ms },
-            "needs_update" => Line::NeedsUpdate { since_ms },
+            // Also right after it was lost: most come back at once, as after a restart there.
             "connecting" | "" => Line::Connecting,
-            _ => Line::Lost { since_ms, why: text("why") },
+            "needs_login" => off(Why::NeedsLogin),
+            "needs_update" => off(Why::NeedsUpdate),
+            _ => off(Why::Lost(text("why"))),
         };
         let ends = record["keeps_running_after_logout"] == false;
         Some(Self {
             name: record["name"].as_str()?.to_string(),
             id: text("id"),
             target: text("target"),
-            is_pipe: record["via"] == true,
             line,
             version: text("version"),
             ends_at_logout: ends.then(|| text("logout_linger_user")),
         })
     }
 
-    /// Since when nothing is known of what happens there.
-    pub fn cut_off(&self) -> Option<i64> {
-        match self.line {
-            Line::Connecting | Line::Connected => None,
-            Line::NeedsLogin { since_ms } | Line::NeedsUpdate { since_ms } | Line::Lost { since_ms, .. } => {
-                Some(since_ms)
-            }
+    /// Since when it can't be reached, and why, if it can't.
+    pub fn off(&self) -> Option<&Off> {
+        match &self.line {
+            Line::Off(off) => Some(off),
+            Line::Connected | Line::Connecting => None,
         }
     }
-}
-
-/// How a computer is reached.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Way<'a> {
-    /// What one would give ssh: `me@192.168.1.20`, `me@host:2222`, or a name from its settings.
-    Ssh(&'a str),
-    /// A command for `sh` that gets one more argument, a shell line to run there, and has to carry
-    /// bytes between its own input and output and those of that line. The line only ever starts
-    /// `herdr-core connect`, so the other end may run that and ignore the line. It asks nobody
-    /// anything, and ends when the line does. The core runs it, also while no window is open.
-    Pipe(&'a str),
 }
 
 /// What a person has to do in a terminal.
@@ -123,12 +92,11 @@ impl HerdrClient {
         Ok(list["machines"].as_array().into_iter().flatten().filter_map(Machine::read).collect())
     }
 
-    /// Connects to a computer and keeps it. Without a name it gets the one of its host.
-    pub fn add_machine(&self, way: Way, name: &str) -> Result<Machine, Refusal> {
-        let mut params = match way {
-            Way::Ssh(target) => json!({ "target": target.trim() }),
-            Way::Pipe(command) => json!({ "via": command }),
-        };
+    /// Connects to a computer with ssh and keeps it. `target` is what one would give ssh, such as
+    /// `me@192.168.1.20`, `me@host:2222` or a name from its settings. Without a name it gets the
+    /// one of its host.
+    pub fn add_machine(&self, target: &str, name: &str) -> Result<Machine, Refusal> {
+        let mut params = json!({ "target": target.trim() });
         if !name.trim().is_empty() {
             params["name"] = json!(name.trim());
         }
@@ -198,14 +166,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_line_that_is_only_just_lost_isnt_told_as_cut_off() {
+    fn a_line_that_is_only_just_lost_isnt_told_as_off() {
         let read = |state: &str| {
             Machine::read(&json!({ "name": "mini", "state": state, "since_ms": 7, "why": "no route" })).unwrap()
         };
-        assert_eq!(read("connected").cut_off(), None);
-        assert_eq!(read("connecting").cut_off(), None);
-        assert_eq!(read("needs_login").cut_off(), Some(7));
-        assert_eq!(read("unreachable").line, Line::Lost { since_ms: 7, why: "no route".into() });
+        assert_eq!(read("connected").off(), None);
+        assert_eq!(read("connecting").off(), None);
+        assert_eq!(read("needs_login").off(), Some(&Off { since_ms: 7, why: Why::NeedsLogin }));
+        let lost = Off { since_ms: 7, why: Why::Lost("no route".into()) };
+        assert_eq!(read("unreachable").off(), Some(&lost));
     }
 
     #[test]
