@@ -58,6 +58,7 @@ mod topics;
 mod triggers;
 mod typed_size;
 mod viewer;
+mod waiting;
 mod window;
 mod workspaces;
 

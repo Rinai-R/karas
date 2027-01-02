@@ -1,11 +1,12 @@
 //! What sessions are up to, whose they are, and their order.
 
-use std::collections::HashSet;
+use std::cmp::Reverse;
 
 use chrono::TimeZone;
 use karas_core::bots::workspace::BotPartition;
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::system::i18n::{Lang, tr};
+use crate::sidebar::pane_row::PaneRowKind;
 
 pub fn pane_needs_attention(pane: &HerdrPane) -> bool {
     pane.needs_attention()
@@ -28,10 +29,8 @@ pub fn is_in_view(pane: &HerdrPane, selected: Option<&str>, partition: &BotParti
     })
 }
 
-/// Deterministic priority ordering matching sidebar visual order (`Cmd+1..9`):
-/// 1. `Needs you` (blocked / waiting), newest first.
-/// 2. `Working`, newest first.
-/// 3. `Settled` (remaining unassigned live panes), newest first.
+/// The chats as the sidebar lists them, for `Cmd+1..9`: first those that need the user, then those
+/// at work, then the rest, each newest first. What is below a bot or in a topic is no chat.
 ///
 /// Only those in the workspace `selected`, if one is.
 pub fn ordered_quick_jump_panes<'a>(
@@ -39,33 +38,25 @@ pub fn ordered_quick_jump_panes<'a>(
     partition: &BotPartition,
     selected: Option<&str>,
 ) -> Vec<&'a HerdrPane> {
-    let panes: Vec<&HerdrPane> =
-        snapshot.panes.iter().filter(|p| is_in_view(p, selected, partition)).collect();
-    let mut needs: Vec<&HerdrPane> =
-        panes.iter().copied().filter(|p| pane_needs_attention(p)).collect();
-    needs.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+    by_urgency(snapshot.panes.iter().filter(|p| {
+        !partition.owned_panes.contains(&p.id) && is_in_view(p, selected, partition)
+    }))
+}
 
-    let mut seen: HashSet<&str> = needs.iter().map(|p| p.id.as_str()).collect();
-    let mut working: Vec<&HerdrPane> = panes
-        .iter()
-        .copied()
-        .filter(|p| {
-            !partition.owned_panes.contains(&p.id)
-                && pane_is_working(p)
-                && seen.insert(p.id.as_str())
-        })
-        .collect();
-    working.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
+/// The chats, and whatever else needs the user wherever the sidebar lists it.
+pub fn chats_and_waiting<'a>(
+    snapshot: &'a HerdrSnapshot,
+    partition: &BotPartition,
+) -> Vec<&'a HerdrPane> {
+    by_urgency(snapshot.panes.iter().filter(|p| {
+        !partition.owned_panes.contains(&p.id) || pane_needs_attention(p)
+    }))
+}
 
-    let mut settled: Vec<&HerdrPane> = panes
-        .into_iter()
-        .filter(|p| !partition.owned_panes.contains(&p.id) && seen.insert(p.id.as_str()))
-        .collect();
-    settled.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms));
-
-    needs.extend(working);
-    needs.extend(settled);
-    needs
+fn by_urgency<'a>(panes: impl Iterator<Item = &'a HerdrPane>) -> Vec<&'a HerdrPane> {
+    let mut panes: Vec<&HerdrPane> = panes.collect();
+    panes.sort_by_key(|p| (PaneRowKind::of(p), Reverse(p.last_active_ms)));
+    panes
 }
 
 pub fn workspace_label_for_pane(pane: &HerdrPane) -> String {

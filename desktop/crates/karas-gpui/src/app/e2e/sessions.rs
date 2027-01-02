@@ -313,9 +313,6 @@ fn a_bots_workers_stand_by_what_they_are_up_to_and_stay_while_they_are() {
         t.until("the one that asks", |t| t.sees(&asks));
         // The rows glide to their places.
         t.run(600);
-        // Else it would show among the chats, too.
-        t.keys("cmd-k");
-        t.type_text("Ann");
         let order = |t: &E2e| -> Vec<usize> {
             let top = |n: usize| {
                 let row = t.row(&workers[n]).and_then(|row| t.find(&row));
