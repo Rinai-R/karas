@@ -25,7 +25,7 @@ use crate::ui::copy_button::CopyButton;
 use crate::ui::mark::Key;
 use crate::ui::motion::{rotating_chevron, toggle_switch};
 use crate::ui::sheet::{
-    Dot, EDGE, Field, Ghost, INSET, alert, divider, dot, field_label, foot, ghost, icon_button, tag,
+    Dot, EDGE, Field, Ghost, INSET, alert, divider, dot, field_label, foot, ghost, icon_button, tag, tell_all,
 };
 use crate::ui::theme::KarasTheme;
 
@@ -539,13 +539,14 @@ fn relay(p: &SettingsModalProps<'_>) -> Div {
 }
 
 fn trouble(p: &SettingsModalProps<'_>, closes: bool) -> Option<AnyElement> {
-    let text = p.remote.trouble.as_ref()?;
+    let why = p.remote.trouble.as_ref()?;
     let on_remote = p.cb.on_remote.clone();
     let close = closes.then(|| {
         let close = Arc::new(move || on_remote(RemoteAct::Dismiss));
         icon_button("remote-trouble-close", "icons/x.svg", 24.0, p.theme, close).into_any_element()
     });
-    Some(alert("remote-trouble", text.clone(), p.theme.danger, close).into_any_element())
+    let line = alert("remote-trouble", why.text.clone(), p.theme.danger, close);
+    Some(tell_all(line, why, p.theme).into_any_element())
 }
 
 fn lists(p: &SettingsModalProps<'_>) -> Div {
@@ -566,7 +567,9 @@ fn lists(p: &SettingsModalProps<'_>) -> Div {
                 page.child(section(p, tr(lang, "Can control this Mac", "可控制本机"), allow, nothing, rows))
             })
     };
-    let blocked = state.blocked.as_ref().map(|why| alert("remote-blocked", why.clone(), th.danger, []));
+    let blocked = state.blocked.as_ref().map(|why| {
+        tell_all(alert("remote-blocked", why.text.clone(), th.danger, []), why, th)
+    });
     page.children(blocked.map(|line| div().px(px(EDGE)).child(line)))
         .child(apart())
         .child(relay(p))

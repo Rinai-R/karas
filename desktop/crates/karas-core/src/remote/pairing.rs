@@ -18,8 +18,8 @@ use ureq::Agent;
 
 use super::noise::new_key;
 use super::wire::{decode_bytes, encode_bytes};
-use crate::herdr::RpcError;
-use crate::system::i18n::{Lang, Trouble};
+use crate::system::i18n::{Lang, Trouble, tr};
+use crate::system::reason::{Reason, capitalized, short};
 
 /// The version of the protocol's client, not of Karas.
 pub(super) const CLIENT_VERSION: &str = "1.0.0";
@@ -173,22 +173,20 @@ const CANCELLED: Trouble = Trouble("pairing was cancelled", "配对已取消");
 const WRONG_CLOCK: Trouble =
     Trouble("the clock of this computer or of the relay is wrong", "这台电脑或中继的时间不对");
 
-/// Tells the user why pairing failed, as a sentence of its own.
-pub fn explain(err: &anyhow::Error, lang: Lang) -> String {
-    let trouble = err.downcast_ref::<Trouble>();
-    if lang == Lang::Zh {
-        if let Some(Trouble(_, zh)) = trouble {
-            return zh.to_string();
-        }
-        if let Some(why) = err.downcast_ref::<Refusal>() {
-            return why.zh();
-        }
+/// Tells the user why something with other computers failed, as a sentence of its own.
+pub fn explain(err: &anyhow::Error, lang: Lang) -> Reason {
+    let known = match (err.downcast_ref::<Trouble>(), err.downcast_ref::<Refusal>()) {
+        (Some(Trouble(en, zh)), _) => Some(tr(lang, en, zh).to_string()),
+        (None, Some(why)) if lang == Lang::Zh => Some(why.zh()),
+        (None, why) => why.map(Refusal::to_string),
+    };
+    if let Some(text) = known {
+        return Reason { text: capitalized(&text), whole: None };
     }
-    // Which method of herdr-core it was says nothing to who reads it.
-    let told = || err.downcast_ref::<RpcError>().map(|err| err.message.clone());
-    let text = trouble.map(Trouble::to_string).or_else(told).unwrap_or_else(|| format!("{err:#}"));
-    let mut rest = text.chars();
-    rest.next().map(|first| first.to_uppercase().chain(rest).collect()).unwrap_or_default()
+    let whole = format!("{err:#}");
+    let text = short(&whole, lang);
+    let is_all = text == capitalized(&whole);
+    Reason { text, whole: (!is_all).then_some(whole) }
 }
 
 /// The address of a relay, without a path. Only one on this computer may do without TLS.
@@ -684,13 +682,6 @@ pub fn forget(binding: &Binding) -> Result<(), Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_reason_is_told_without_what_was_called() {
-        let (method, kind) = ("machine.add".to_string(), "failed".to_string());
-        let err = RpcError { method, kind, message: "no route to host".into() };
-        assert_eq!(explain(&err.into(), Lang::En), "No route to host");
-    }
 
     #[test]
     fn secrets_only_go_to_relays_with_tls_or_on_this_computer() {

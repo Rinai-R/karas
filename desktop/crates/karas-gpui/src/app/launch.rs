@@ -7,6 +7,7 @@ use karas_core::herdr::{AgentStart, HerdrPane, KNOWN_AGENT_CLIS};
 use karas_core::remote::computers::Told;
 use karas_core::remote::pairing::explain;
 use karas_core::system::i18n::{Trouble, tr};
+use karas_core::system::reason::Reason;
 use serde_json::json;
 
 use super::remote::RemoteAct;
@@ -113,7 +114,7 @@ pub struct NewSession {
     pub missing: bool,
     pub starting: bool,
     /// Why it wasn't started.
-    pub failed: Option<String>,
+    pub failed: Option<Reason>,
     pub names: Picked,
     /// What was found on the computer reached with ssh that is picked.
     agents: Option<Vec<String>>,
@@ -607,12 +608,13 @@ impl KarasApp {
         let pane = match started {
             Ok(pane) => pane,
             Err(err) => {
-                let err = self.told_by_far(err);
-                if !shown {
-                    return self.show_error(About::Other, tr(self.lang, NOT_STARTED.0, NOT_STARTED.1), &err, cx);
-                }
                 log::warn!("a session wasn't started: {err:#}");
-                self.new_session.failed = Some(explain(&err, self.lang));
+                let why = explain(&self.told_by_far(err), self.lang);
+                if !shown {
+                    let failed = tr(self.lang, NOT_STARTED.0, NOT_STARTED.1);
+                    return self.show_error(About::Other, failed, &anyhow::anyhow!(why.text), cx);
+                }
+                self.new_session.failed = Some(why);
                 return;
             }
         };
