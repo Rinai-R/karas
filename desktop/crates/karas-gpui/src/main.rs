@@ -23,11 +23,14 @@ use karas_core::cli;
 
 use crate::app::{KarasApp, Quit};
 use crate::command::Command;
+use crate::platform::console::use_console_of_caller;
 use crate::platform::frame::first_size;
 use crate::platform::macos_chrome::{
     ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
 };
-use crate::platform::console::use_console_of_caller;
+use crate::platform::macos_chrome::{
+    ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
+};
 use crate::ui::assets::{KarasAssets, bundled_fonts};
 use crate::ui::components::register_input_keybindings;
 
