@@ -84,7 +84,7 @@ fn field(lines: usize, theme: &KarasTheme, cx: &mut Context<KarasApp>) -> Entity
     cx.new(|cx| {
         let mut input = KarasTextInput::new(cx, "", true, false);
         input.submit_on_cmd_enter = true;
-        input.max_visible_lines = Some(lines);
+        input.max_visible_lines = lines;
         input.font_size = 12.5;
         input.apply_theme(theme);
         input

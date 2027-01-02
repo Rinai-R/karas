@@ -2059,7 +2059,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
     // Monospace settings.jsonc editor
     page = page.child(
         div()
-            .id("set-jsonc-scroll")
+            .key("set-jsonc-scroll")
             .w_full()
             .h(px(300.0))
             .p(px(10.0))
@@ -2067,7 +2067,6 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
             .bg(th.code_bg)
             .border_1()
             .border_color(th.border)
-            .overflow_y_scroll()
             .child(p.jsonc_input.clone()),
     );
 

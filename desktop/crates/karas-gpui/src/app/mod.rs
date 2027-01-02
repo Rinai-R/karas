@@ -379,7 +379,8 @@ impl KarasApp {
             let mut inp = KarasTextInput::new(cx, "{}", true, false);
             inp.monospace = true;
             inp.syntax = Some("json");
-            inp.max_visible_lines = None;
+            inp.max_visible_lines = 16;
+            inp.opens_at_start = true;
             inp.font_size = 12.0;
             inp.apply_theme(&theme);
             inp
