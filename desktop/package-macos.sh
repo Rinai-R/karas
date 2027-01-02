@@ -51,6 +51,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Karas listens while you dictate a message.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Karas turns what you dictate into text.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Karas connects to your other computers and phones on the same network.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
