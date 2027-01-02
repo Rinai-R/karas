@@ -290,7 +290,9 @@ mod tests {
     fn sh(folder: &Path, script: &str) -> String {
         let who = "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@a GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@a";
         let set = format!("set -e; {who}; {script}");
-        let done = Command::new("sh").args(["-c", &set]).current_dir(folder).output().unwrap();
+        // What the test does itself runs no hooks.
+        let hooks = [("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", "core.hooksPath"), ("GIT_CONFIG_VALUE_0", "/dev/null")];
+        let done = Command::new("sh").args(["-c", &set]).envs(hooks).current_dir(folder).output().unwrap();
         assert!(done.status.success(), "{script}: {}", String::from_utf8_lossy(&done.stderr));
         String::from_utf8(done.stdout).unwrap().trim().to_string()
     }
