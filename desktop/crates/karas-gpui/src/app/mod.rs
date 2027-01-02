@@ -21,6 +21,7 @@ use karas_core::herdr::core_setup;
 use karas_core::herdr::live;
 use karas_core::herdr::watch;
 use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
+use karas_core::review::starts::Starts;
 use karas_core::sessions::activity::ActivityTracker;
 use karas_core::sessions::outbox::{Attachment, Events, Outbox};
 use karas_core::sessions::{Field, Sessions};
@@ -46,6 +47,7 @@ pub mod phones;
 mod picture_notes;
 mod queue_edit;
 mod reviews;
+mod scopes;
 mod sends;
 mod settings;
 mod space_menu;
@@ -65,6 +67,7 @@ use core_host::CoreHost;
 use exits::Exits;
 use feed::{Feed, FeedSlot, SidePending};
 use reviews::Reviews;
+use scopes::Scopes;
 use sends::{Asked, Origin, says_it_asks};
 use telling::{About, Told};
 use phones::PhonesState;
@@ -82,7 +85,8 @@ use crate::command::matching_slash_commands;
 use crate::content::chat_selection::clear_selection;
 use crate::content::markdown::openui_cards;
 use crate::inspector::browser::BrowserPane;
-use crate::inspector::files_panel::{InspectorSnapshot, InspectorTab, PickedLines};
+use crate::inspector::changes::InspectorSnapshot;
+use crate::inspector::files_panel::{InspectorTab, PickedLines};
 use crate::picture::notes::{Desk, Mark};
 use crate::picture::PictureViewer;
 use crate::platform::macos_chrome::{hide_app, set_dock_badge};
@@ -131,6 +135,9 @@ pub struct KarasApp {
     surface: ActiveSurface,
 
     transcripts: Arc<TranscriptStore>,
+    /// Where the turns of all sessions began.
+    starts: Arc<Starts>,
+    scopes: Scopes,
     feed: Feed,
     side_feed: Feed,
     /// Conversations shown recently, by pane id, so switching back is instant.
@@ -589,6 +596,25 @@ impl KarasApp {
         let phones = PhonesState::new(&theme, window, cx);
         let archive = ArchiveState::default();
         let (outbox, outbox_events) = Outbox::open();
+        let transcripts: Arc<TranscriptStore> = Arc::default();
+        let (tell_start, mut started) = futures::channel::mpsc::unbounded();
+        let starts = Starts::open(transcripts.clone(), move || {
+            // Nobody listens once the window is gone.
+            let _ = tell_start.unbounded_send(());
+        });
+        let starts = Arc::new(starts);
+        cx.spawn(async move |this, cx| {
+            while started.next().await.is_some() {
+                let noted = this.update(cx, |app, cx| {
+                    app.inspector_stale = true;
+                    app.refresh_stale_inspector(cx);
+                });
+                if noted.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             lang,
@@ -607,7 +633,9 @@ impl KarasApp {
             active_pane_id,
             active_bot_id: None,
             surface: ActiveSurface::Chat,
-            transcripts: Arc::default(),
+            starts,
+            scopes: Scopes::default(),
+            transcripts,
             feed: Feed::default(),
             side_feed: Feed::default(),
             feed_cache: HashMap::new(),
@@ -877,6 +905,7 @@ impl KarasApp {
                                 live::Update::Lost => {
                                     sessions = None;
                                     app.sessions.lost();
+                                    app.starts.lost();
                                 }
                             }
                         }
@@ -1147,6 +1176,8 @@ impl KarasApp {
         ended: Vec<HerdrPane>,
         cx: &mut Context<Self>,
     ) {
+        let put_away = self.workspace.sessions.iter().filter_map(|s| Some(s.kept()?.session.as_str()));
+        self.starts.follow(&told.panes, &put_away.collect(), chrono::Utc::now().timestamp_millis());
         self.sessions.take(told, ended);
         self.sessions_changed(cx);
     }
@@ -1361,6 +1392,7 @@ impl KarasApp {
                         || self.focus_handle.is_focused(window)
                             && self.sidebar_context_menu.is_none()
                             && self.spaces.open.is_none()
+                            && self.scopes.menu.is_none()
                 }
                 ActiveSurface::Chat => terminal.is_focused(window),
                 ActiveSurface::Split => false,
@@ -1379,7 +1411,9 @@ impl KarasApp {
         ]
         .iter()
         .any(|(open, input)| !open && input.read(cx).focus_handle(cx).is_focused(window));
-        let menu_closed = self.spaces.open.is_none() && std::mem::take(&mut self.spaces.has_keys);
+        let spaces_closed = self.spaces.open.is_none() && std::mem::take(&mut self.spaces.has_keys);
+        let scopes_closed = self.scopes.menu.is_none() && std::mem::take(&mut self.scopes.has_keys);
+        let menu_closed = spaces_closed || scopes_closed;
         let stranded = misplaced
             || menu_closed && self.focus_handle.is_focused(window)
             || in_closed_field
@@ -1438,6 +1472,8 @@ impl KarasApp {
         self.sync_terminal(cx);
         // Another session's files; what it edited is known once its transcript is read.
         self.inspector_snap = InspectorSnapshot::default();
+        self.scopes.picked = None;
+        self.scopes.menu = None;
         self.picked = None;
         self.inspector_file = None;
         self.inspector_diffs_open.clear();

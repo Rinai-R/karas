@@ -34,7 +34,7 @@ use crate::content::image_cache::{
 };
 use crate::content::rich_media::LightboxItem;
 use crate::inspector::files_panel::{
-    CodeRow, RowKind, code_rows, counts, edited_files, highlight_rows, render_code_row,
+    CodeRow, RowKind, code_rows, counts, highlight_rows, render_code_row,
 };
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
@@ -203,7 +203,7 @@ fn tool_object(tc: &ToolCall, cwd: &str) -> (String, bool) {
     let object = match tc.kind() {
         ToolKind::Bash => command_of(tc).filter(|(_, fits)| *fits).map(|(c, _)| c.to_string()),
         ToolKind::Edit => {
-            let files = edited_files(tc);
+            let files = tc.edited_files();
             match files.as_slice() {
                 [] => None,
                 [one] => Some(shown_path(one, cwd).to_string()),
@@ -368,7 +368,7 @@ fn changes_of(tc: &ToolCall, dark: bool) -> Option<Arc<Changes>> {
 }
 
 fn read_changes(tc: &ToolCall, from_result: Option<&str>) -> Changes {
-    let named = edited_files(tc).first().copied().unwrap_or_default();
+    let named = tc.edited_files().first().copied().unwrap_or_default();
     let mut parts: Vec<(String, Vec<CodeRow>)> = Vec::new();
     for diff in &tc.diffs {
         // That it is another file is said by its path, which the diff itself may lack.

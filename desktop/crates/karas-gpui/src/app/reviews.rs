@@ -14,10 +14,11 @@ use gpui::{
 };
 use karas_core::herdr::HerdrPane;
 use karas_core::review::review_drafts::{
-    DraftComment, OpenComment, Outgoing, REVIEW_DRAFTS_FILE, REVIEW_HISTORY_FILE, ReviewDraft,
+    Compared, DraftComment, OpenComment, Outgoing, REVIEW_DRAFTS_FILE, REVIEW_HISTORY_FILE, ReviewDraft,
     SentReview, VIEWED_FILE, keep_sent, load_reviews,
 };
-use karas_core::review::{Anchor, Review, Verdict};
+use karas_core::review::starts::Scope;
+use karas_core::review::{Anchor, Hole, Line, LineKind, Review, Verdict};
 use karas_core::sessions::outbox::Queued;
 use karas_core::system::config::save_state;
 use karas_core::system::i18n::tr;
@@ -28,9 +29,10 @@ use super::{ActiveModal, KarasApp, address_in, defer_app, defer_win};
 use crate::chat::composer_extras::ComposerDraft;
 use crate::chat::open_state::OpenState;
 use crate::content::chat_selection::{clear_selection, selected_change};
+use crate::inspector::changes::{AllSeen, InspectorSnapshot, Seen, Viewed, load_diff_again, rows_beyond};
 use crate::inspector::files_panel::{
-    CodeRow, InspectorSnapshot, InspectorTab, change_key, code_key, file_print, load_diff,
-    same_lines, selected_rows,
+    CodeRow, InspectorTab, change_key, code_key, file_print, others_key, same_lines, scopes_of,
+    selected_rows,
 };
 use crate::inspector::review_view::{
     ClosedForm, Field, Finish, Jump, Look, OnReview, ReviewAct, ReviewPage, ReviewProps, ReviewText,
@@ -60,7 +62,7 @@ pub(super) struct Reviews {
     saved: HashMap<String, ReviewDraft>,
     pub(super) history: Vec<SentReview>,
     /// The files that were looked at, by pane id, with what they were then.
-    viewed: HashMap<String, HashMap<PathBuf, u64>>,
+    viewed: HashMap<String, Viewed>,
     /// The session whose draft the fields have.
     shown_for: Option<String>,
     form: Option<Form>,
@@ -70,7 +72,7 @@ pub(super) struct Reviews {
     trouble: Option<String>,
     /// The session whose changes are looked at once more before its review goes.
     preparing: Option<String>,
-    page: Option<ReviewPage>,
+    pub(super) page: Option<ReviewPage>,
     motion: OpenState,
     /// Comments that are folding away, and since when.
     gone: Vec<(DraftComment, Instant)>,
@@ -155,17 +157,36 @@ impl Reviews {
         self.viewed.get(pane).into_iter().flat_map(HashMap::keys)
     }
 
-    /// Forgets that files were looked at once they are something else, or no change any more.
+    #[cfg(test)]
+    pub(super) fn viewed_of(&self, pane: &str) -> Viewed {
+        self.viewed.get(pane).cloned().unwrap_or_default()
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_gone_to(&self) -> bool {
+        self.jump.is_some()
+    }
+
+    /// Forgets that files were looked at once they are something else.
     pub(super) fn follow_files(&mut self, pane: &str, snap: &InspectorSnapshot) {
         let Some(viewed) = self.viewed.get_mut(pane) else { return };
-        let count = viewed.len();
-        let changes: HashSet<_> =
-            snap.repos.iter().flat_map(|repo| &repo.changes).map(|change| &change.path).collect();
-        viewed.retain(|path, was| {
+        let before = viewed.clone();
+        for (path, AllSeen(all)) in viewed.iter_mut() {
             // One that was marked since isn't among those that were read.
-            snap.prints.get(path).is_none_or(|now| now == was && changes.contains(path))
-        });
-        if viewed.len() != count {
+            if let Some(now) = snap.prints.get(path) {
+                all.retain(|seen| seen.to == *now);
+            }
+        }
+        if snap.scope == Scope::Uncommitted {
+            for change in snap.changes() {
+                let all = viewed.get_mut(&change.path).into_iter().flat_map(|all| &mut all.0);
+                for seen in all.filter(|seen| seen.from.is_empty()) {
+                    seen.from.clone_from(&change.from);
+                }
+            }
+        }
+        viewed.retain(|_, all| !all.0.is_empty());
+        if *viewed != before {
             self.keep_viewed();
         }
     }
@@ -267,20 +288,30 @@ impl Reviews {
     }
 
     /// Notes where the code of comments is now, to find it again from there.
-    pub(super) fn follow_code(&mut self, path: &Path, rows: &[CodeRow]) {
+    /// It is looked for in `all` of these, the first first.
+    pub(super) fn follow_code(&mut self, path: &Path, all: &[&[CodeRow]]) {
         let Some(draft) = self.draft_mut() else { return };
         let open = draft.open.iter_mut().map(|open| &mut open.comment);
         let mut comments = draft.comments.iter_mut().chain(open).filter(|c| c.path == path).peekable();
         if comments.peek().is_none() {
             return;
         }
-        let lines = lines_of(rows);
+        let all: Vec<_> = all.iter().map(|rows| lines_of(rows)).collect();
         for comment in comments {
-            let now = comment.anchor.find(&lines).and_then(|at| Anchor::new(&lines, at));
-            if let Some(now) = now {
+            let now = |lines: &Vec<_>| Anchor::new(lines, comment.anchor.find(lines)?);
+            if let Some(now) = all.iter().find_map(now) {
                 comment.anchor = now;
             }
         }
+    }
+}
+
+impl Reviews {
+    /// The files that what is shown is about, and what it was written on.
+    pub(super) fn commented(&self) -> Vec<(PathBuf, Option<Compared>)> {
+        let draft = self.draft().into_iter();
+        let all = draft.flat_map(|d| d.comments.iter().chain(d.open.iter().map(|open| &open.comment)));
+        all.map(|comment| (comment.path.clone(), comment.from.clone())).collect()
     }
 }
 
@@ -349,6 +380,7 @@ impl KarasApp {
             is_sending: reviews.preparing.is_some(),
             asks_to_delete: reviews.asks_to_delete,
             viewed: self.active_pane_id.as_ref().and_then(|pane| reviews.viewed.get(pane)),
+            beyond: &self.inspector_snap.beyond,
             history,
             page: reviews.page.as_ref(),
             jump: reviews.jump.as_ref(),
@@ -488,11 +520,14 @@ impl KarasApp {
         }
         let is_open = self.inspector_diffs_open.get(&change_key(&path)).is_some_and(|(open, _)| *open);
         let shown = self.inspector_snap.diffs.get(&path).filter(|_| is_open).cloned();
-        let dark = self.theme.dark;
+        let from = self.inspector_snap.changes().find(|change| change.path == path).map(|c| c.from.clone());
+        let Some(from) = from else { return };
+        let (between, starts, dark) = (self.inspector_snap.between(&path), self.starts.clone(), self.theme.dark);
         cx.spawn(async move |this, cx| {
             let read = async move {
                 let print = file_print(&path);
-                let is_same = shown.is_none_or(|shown| same_lines(&shown, &load_diff(&path, dark)));
+                let now = || load_diff_again(&between, starts.snapshots(), &path, dark);
+                let is_same = shown.is_none_or(|shown| same_lines(&shown, &now()));
                 (path, print, is_same)
             };
             let (path, print, is_same) = cx.background_executor().spawn(read).await;
@@ -504,7 +539,9 @@ impl KarasApp {
                     // It changed under the eyes of the user, who sees that now.
                     return app.refresh_inspector(cx);
                 }
-                app.reviews.viewed.entry(pane).or_default().insert(path.clone(), print);
+                let AllSeen(all) = app.reviews.viewed.entry(pane).or_default().entry(path.clone()).or_default();
+                all.retain(|seen| seen.from != from);
+                all.push(Seen { from, to: print });
                 app.reviews.keep_viewed();
                 app.set_diff_open(path, false, cx);
             });
@@ -590,6 +627,7 @@ impl KarasApp {
             path: path.to_path_buf(),
             file,
             anchor,
+            from: Some(self.inspector_snap.between(path).from),
             text: String::new(),
             at: chrono::Utc::now().timestamp_millis(),
             went_with: None,
@@ -727,20 +765,17 @@ impl KarasApp {
             self.reviews.trouble = Some(empty.to_string());
             return cx.notify();
         }
-        let comments = self.reviews.draft().into_iter().flat_map(|draft| &draft.comments);
         // The agent may have gone on with the code since it was last looked at.
-        let paths: HashSet<_> = comments.map(|c| c.path.clone()).collect();
+        let commented = self.reviews.commented();
         if self.review_must_wait(&pane, cx) {
             return;
         }
         self.reviews.trouble = None;
         self.reviews.preparing = Some(pane.id.clone());
         cx.notify();
-        let dark = self.theme.dark;
+        let (starts, dark) = (self.starts.clone(), self.theme.dark);
         cx.spawn(async move |this, cx| {
-            let read = move || -> HashMap<_, _> {
-                paths.into_iter().map(|path| (path.clone(), load_diff(&path, dark))).collect()
-            };
+            let read = move || rows_beyond(&commented, HashMap::new(), starts.snapshots(), dark);
             let now = cx.background_executor().spawn(async move { read() }).await;
             let _ = this.update(cx, |app, cx| {
                 app.reviews.preparing = None;
@@ -769,18 +804,23 @@ impl KarasApp {
     }
 
     /// As the panel lists them, by where their code is `now`.
-    fn put_in_order(&self, comments: &mut [DraftComment], now: &HashMap<PathBuf, Vec<CodeRow>>) {
-        let changes = self.inspector_snap.repos.iter().flat_map(|repo| &repo.changes);
-        let files = changes.map(|change| &change.path).chain(comments.iter().map(|c| &c.path));
+    fn put_in_order(&self, comments: &mut [DraftComment], now: &Rows) {
+        let files = self.inspector_snap.changes().map(|change| &change.path);
+        let files = files.chain(comments.iter().map(|c| &c.path));
         let files: Vec<PathBuf> = files.cloned().collect();
         comments.sort_by_cached_key(|comment| {
-            let lines = now.get(&comment.path).map(|rows| lines_of(rows));
-            let at = lines.and_then(|lines| comment.anchor.find(&lines));
-            (files.iter().position(|f| *f == comment.path), at.map_or(usize::MAX, |at| *at.end()))
+            // Rows count differently from one change of a file to another, numbers of lines don't.
+            let line = where_now(comment, now).map(|(lines, hole)| match hole {
+                Some(Hole::Above(line)) => (line, 0),
+                Some(Hole::Below(line)) => (line + 1, 0),
+                Some(Hole::Empty | Hole::Gone) => (0, 0),
+                None => (lines.iter().rev().find(|l| l.kind != LineKind::Removed).and_then(|l| l.number).unwrap_or(0), 1),
+            });
+            (files.iter().position(|f| *f == comment.path), line.unwrap_or((usize::MAX, 0)))
         });
     }
 
-    fn send_review(&mut self, now: &HashMap<PathBuf, Vec<CodeRow>>, cx: &mut Context<Self>) {
+    fn send_review(&mut self, now: &Rows, cx: &mut Context<Self>) {
         // It ended or asks something by now.
         let Some(pane) = self.active_pane().filter(|_| self.can_review()).cloned() else { return };
         if self.review_must_wait(&pane, cx) {
@@ -793,14 +833,10 @@ impl KarasApp {
         let open = draft.open.take().map(|open| OpenComment { is_new: true, ..open });
         self.put_in_order(&mut draft.comments, now);
         let id = short_id();
-        let review = draft.review(&id, |comment| {
-            let Some(rows) = now.get(&comment.path) else {
-                // Added just now.
-                return Some(comment.anchor.lines.clone());
-            };
-            let lines = lines_of(rows);
-            let at = comment.anchor.find(&lines)?;
-            Some(lines[at].iter().flatten().map(|line| line.to_line()).collect())
+        let review = draft.review(&id, |comment| match now.contains_key(&comment.path) {
+            true => where_now(comment, now),
+            // Added just now.
+            false => Some((comment.anchor.lines.clone(), None)),
         });
         let places = draft.comments.iter().map(|c| (c.path.clone(), c.anchor.clone())).collect();
         let sent = SentReview {
@@ -1008,7 +1044,10 @@ impl KarasApp {
         if draft.comments.is_empty() {
             words.append(&draft.opinion, &[]);
         } else {
-            words.append(&draft.review("", |c| Some(c.anchor.lines.clone())).plain(), &[]);
+            // Where removed lines were is only known of the open session.
+            let beyond = &self.inspector_snap.beyond;
+            let now = |c: &DraftComment| where_now(c, beyond).or_else(|| Some((c.anchor.lines.clone(), None)));
+            words.append(&draft.review("", now).plain(), &[]);
         }
         words
     }
@@ -1023,7 +1062,7 @@ impl KarasApp {
     }
 
     /// Shows the code of a comment among the changes, or how it was if it isn't there any more.
-    fn go_to_comment(&mut self, review: &Arc<Review>, at: usize, cx: &mut Context<Self>) {
+    pub(super) fn go_to_comment(&mut self, review: &Arc<Review>, at: usize, cx: &mut Context<Self>) {
         let (Some(pane), Some(comment)) = (self.active_pane(), review.comments.get(at)) else { return };
         let known = self.reviews.history.iter().find(|sent| sent.review.id == review.id);
         // Only the message is left of it, if it was sent from elsewhere or long ago.
@@ -1045,27 +1084,71 @@ impl KarasApp {
         // Read with the others, but not unfolded before it is known to be of use.
         let was_open = self.inspector_diffs_open.get(&change_key(&path)).copied();
         self.inspector_diffs_open.insert(change_key(&path), (true, Instant::now()));
-        let then = move |app: &mut Self, cx: &mut Context<Self>| {
-            let snap = &app.inspector_snap;
-            let is_change = snap.repos.iter().any(|repo| repo.changes.iter().any(|c| c.path == path));
-            let rows = snap.diffs.get(&path).filter(|_| is_change);
-            let Some(rows) = rows.and_then(|rows| anchor.find(&lines_of(rows))) else {
-                match was_open {
-                    Some(was) => app.inspector_diffs_open.insert(change_key(&path), was),
-                    None => app.inspector_diffs_open.remove(&change_key(&path)),
-                };
-                return app.show_review_page(ReviewPage::Sent { sent: Box::new(sent), missing: Some(at) });
-            };
-            if app.reviews.page.take().is_some() {
-                app.reviews.scroll = ScrollHandle::new();
-            }
-            let seq = app.reviews.jump.as_ref().map_or(0, |jump| jump.seq + 1);
-            app.reviews.jump = Some(Jump { path, rows, seq, since: Instant::now() });
-            app.reviews.look.set(Look::lasting(REVEAL_CLOSE + Duration::from_millis(200)));
-            cx.notify();
-        };
-        self.refresh_inspector_then(then, cx);
+        let scope = self.shown_scope();
+        let wanted = Wanted { path, anchor, sent: Box::new(sent), at, was_open, scope, tried: vec![scope] };
+        self.refresh_inspector_then(|app, cx| app.show_wanted(wanted, cx), cx);
     }
+
+    /// Goes to the code of a comment if it is among the changes that were just read, and looks for
+    /// it in the other scopes if not. A turn that came after it has other changes.
+    fn show_wanted(&mut self, mut wanted: Wanted, cx: &mut Context<Self>) {
+        let (snap, path) = (&self.inspector_snap, &wanted.path);
+        let repo = snap.repos.iter().find(|repo| repo.changes.iter().chain(&repo.of_others).any(|c| c.path == *path));
+        let rows = snap.diffs.get(path).filter(|_| repo.is_some());
+        if let Some(rows) = rows.and_then(|rows| wanted.anchor.find(&lines_of(rows))) {
+            let folded = repo.filter(|repo| repo.of_others.iter().any(|c| c.path == *path));
+            if let Some(key) = folded.map(|repo| others_key(&repo.between.root)) {
+                self.inspector_diffs_open.insert(key, (true, Instant::now()));
+            }
+            if self.reviews.page.take().is_some() {
+                self.reviews.scroll = ScrollHandle::new();
+            }
+            let seq = self.reviews.jump.as_ref().map_or(0, |jump| jump.seq + 1);
+            self.reviews.jump = Some(Jump { path: wanted.path, rows, seq, since: Instant::now() });
+            self.reviews.look.set(Look::lasting(REVEAL_CLOSE + Duration::from_millis(200)));
+            return cx.notify();
+        }
+        let next = scopes_of(snap).into_iter().find(|scope| !wanted.tried.contains(scope));
+        if let Some(next) = next.filter(|_| !snap.elsewhere && !snap.no_git) {
+            wanted.tried.push(next);
+            return self.show_scope(next, |app, cx| app.show_wanted(wanted, cx), cx);
+        }
+        match wanted.was_open {
+            Some(was) => self.inspector_diffs_open.insert(change_key(&wanted.path), was),
+            None => self.inspector_diffs_open.remove(&change_key(&wanted.path)),
+        };
+        self.show_review_page(ReviewPage::Sent { sent: wanted.sent, missing: Some(wanted.at) });
+        if wanted.tried.len() > 1 {
+            self.show_scope(wanted.scope, |_, _| {}, cx);
+        }
+    }
+}
+
+/// The code of a comment that is looked for.
+struct Wanted {
+    path: PathBuf,
+    anchor: Anchor,
+    sent: Box<SentReview>,
+    /// Which comment of it.
+    at: usize,
+    /// Whether the file was unfolded before.
+    was_open: Option<(bool, Instant)>,
+    /// What was shown before.
+    scope: Scope,
+    tried: Vec<Scope>,
+}
+
+/// What the code of comments is looked for in, by file.
+type Rows = HashMap<PathBuf, Vec<Arc<Vec<CodeRow>>>>;
+
+/// The lines of a comment as they are `now`, and where they were if all of them were removed.
+fn where_now(comment: &DraftComment, now: &Rows) -> Option<(Vec<Line>, Option<Hole>)> {
+    now.get(&comment.path)?.iter().find_map(|rows| {
+        let lines = lines_of(rows);
+        let at = comment.anchor.find(&lines)?;
+        let hole = Hole::of(&lines, &at, !comment.path.exists());
+        Some((lines[at].iter().flatten().map(|line| line.to_line()).collect(), hole))
+    })
 }
 
 pub(super) fn short_id() -> String {

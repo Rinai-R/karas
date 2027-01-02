@@ -143,6 +143,16 @@ A trigger has a script wake a bot: from cron or launchd, a Git hook, CI on this 
 
 Then `Karas trigger emit Deploys "v2.4.1 failed"` starts a session of the bot, whether or not Karas is open, or says why not. Karas has no schedules itself. [Triggers](../../docs/triggers.md) has the rest, with examples for set times, and agents read the same page with `Karas skill triggers`.
 
+## Changes
+
+The panel at the right shows what changed since this turn began, since the last commit, or since the session began. The turn and the session include what is committed by now. A turn lasts from your message to the next one, so what it changed can still be looked at once the agent is done.
+
+- Karas notes how the files were when an agent starts on a message, with files Git doesn't know yet and without those it ignores. This is in `starts` beside `settings.jsonc`, readable only by you. Your index, branches, stash and files aren't touched, and no hook or filter runs.
+- Of each session there are at most two such notes. They go once the session is closed, or wasn't used for 30 days. Together they take up to 512 MB, after which the folders used longest ago lose theirs.
+- If that takes over 5 seconds, or there are over 20,000 files that Git doesn't know, nothing is noted. The changes then begin with the commit of that time, and the panel says so.
+- Git can't tell who changed a file. If other sessions worked in the same folder, the panel names them and goes by what the agents say they edited. What a command changed, nobody says.
+- Files that Git LFS or another filter takes care of are only in **Uncommitted**.
+
 ## Topics
 
 A topic is a group chat for the few jobs in which several agents have to know what the others found. Bots start topics when a job needs one, so ask a bot for it. A topic is listed under the bot that leads it.
@@ -167,7 +177,7 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 - `herdr`: the client of `herdr-core`, installing it, and computers reached over SSH
 - `sessions`: sessions, messages on their way to them, their questions, and the archive
 - `transcript`: what was said, read from the files of each agent
-- `review`: comments on changes of the code, and their drafts
+- `review`: comments on changes of the code and their drafts, and how the files were when turns began
 - `agents`: models, hooks, skills, and the forms agents can show
 - `bots`: bots, workspaces, memory, topics and triggers
 - `cli`: the `workspace`, `topic` and `memory` commands

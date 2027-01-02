@@ -112,6 +112,34 @@ impl ToolCall {
         }
     }
 
+    /// The files an edit names, in its input's order.
+    pub fn edited_files(&self) -> Vec<&str> {
+        let named = ["file_path", "path"]
+            .iter()
+            .filter_map(|k| self.input.get(k)?.as_str());
+        // Patches name their files on lines of their own.
+        let patched = ["input", "patch"]
+            .iter()
+            .filter_map(|k| self.input.get(k)?.as_str())
+            .flat_map(str::lines)
+            .filter_map(|line| {
+                line.strip_prefix('[')
+                    .and_then(|l| l.strip_suffix(']')?.rsplit_once('#'))
+                    .map(|(path, _)| path)
+                    .or_else(|| line.strip_prefix("*** Update File: "))
+                    .or_else(|| line.strip_prefix("*** Add File: "))
+                    .or_else(|| line.strip_prefix("*** Delete File: "))
+                    .or_else(|| line.strip_prefix("*** Move to: "))
+            });
+        let mut out = Vec::new();
+        for path in named.chain(patched).map(str::trim) {
+            if !path.is_empty() && !out.contains(&path) {
+                out.push(path);
+            }
+        }
+        out
+    }
+
     /// What a call answered, without what tells the model about pictures that are shown.
     pub fn said(&self) -> Option<Cow<'_, str>> {
         let text = self.result.as_deref()?;
@@ -997,6 +1025,37 @@ pub enum TranscriptLoad {
 }
 
 const MAX_OPEN_READERS: usize = 8;
+/// Of a session, the latest first, when it is looked up what they edited.
+const MAX_SUBAGENTS: usize = 24;
+const MAX_SUBAGENT_BYTES: u64 = 16 * 1024 * 1024;
+
+/// An edit that an agent tells of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edited {
+    pub path: PathBuf,
+    /// When it began, in milliseconds.
+    pub at: i64,
+}
+
+fn edits_of(items: &[ChatItem], cwd: &Path) -> Vec<Edited> {
+    let mut all = Vec::new();
+    for item in items {
+        let ChatItemKind::Tool(tool) = &item.kind else { continue };
+        if tool.kind() != ToolKind::Edit {
+            continue;
+        }
+        let Some(at) = tool.started_ms.or_else(|| ms_of(&item.time)) else { continue };
+        // Some edit what isn't a file of this machine.
+        let files = tool.edited_files().into_iter().filter(|file| !file.contains("://"));
+        all.extend(files.map(|file| Edited { path: cwd.join(file), at }));
+    }
+    all
+}
+
+/// The time of a [`ChatItem`] in milliseconds.
+pub fn ms_of(time: &str) -> Option<i64> {
+    Some(chrono::DateTime::parse_from_rfc3339(time).ok()?.timestamp_millis())
+}
 
 /// Keeps recently shown transcripts parsed, so switching back to one or polling it
 /// costs only its new lines. Blocks on file I/O: call it off the main thread.
@@ -1004,10 +1063,13 @@ const MAX_OPEN_READERS: usize = 8;
 pub struct TranscriptStore {
     /// Least recently used first.
     readers: Mutex<Vec<TranscriptReader>>,
+    reading: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     /// How each session's last turn ended, and since when it is settled.
     last_turns: Mutex<HashMap<String, (i64, LastTurn)>>,
     /// Which session each of OpenCode's panes has, by address.
     opencode: Mutex<HashMap<String, String>>,
+    /// What each subagent edited, by its transcript and how long that was.
+    subagents: Mutex<HashMap<PathBuf, (u64, Vec<Edited>)>>,
     far: Mirrors,
 }
 
@@ -1046,26 +1108,115 @@ impl TranscriptStore {
             return TranscriptLoad::Unchanged;
         }
 
-        // Taken out while parsing, so a slow first read never blocks another pane's.
+        let turn = self.turn(&path);
+        let _turn = turn.lock();
+        let Some((reader, len)) = self.read(&path, pane.display_agent()) else {
+            return TranscriptLoad::Missing;
+        };
+        let snapshot = reader.snapshot(limit, len, far);
+        self.keep(reader);
+        TranscriptLoad::Loaded(snapshot)
+    }
+
+    /// Each is read by one at a time. Another reader would begin at its start.
+    fn turn(&self, path: &Path) -> Arc<Mutex<()>> {
+        self.reading.lock().entry(path.to_path_buf()).or_default().clone()
+    }
+
+    /// Reads on in a transcript. Its reader is taken out meanwhile, so that a slow first read never
+    /// blocks another pane's.
+    fn read(&self, path: &Path, agent: &str) -> Option<(TranscriptReader, u64)> {
         let taken = {
             let mut readers = self.readers.lock();
             let at = readers.iter().position(|r| r.path == path);
             at.map(|i| readers.remove(i))
         };
-        let mut reader =
-            taken.unwrap_or_else(|| TranscriptReader::new(&path, pane.display_agent()));
-        let Ok(len) = reader.advance() else {
-            return TranscriptLoad::Missing;
-        };
-        let snapshot = reader.snapshot(limit, len, far);
+        let mut reader = taken.unwrap_or_else(|| TranscriptReader::new(path, agent));
+        let len = reader.advance().ok()?;
+        Some((reader, len))
+    }
 
+    fn keep(&self, reader: TranscriptReader) {
         let mut readers = self.readers.lock();
-        readers.retain(|r| r.path != path);
+        readers.retain(|r| r.path != reader.path);
         if readers.len() >= MAX_OPEN_READERS {
             readers.remove(0);
         }
         readers.push(reader);
-        TranscriptLoad::Loaded(snapshot)
+    }
+
+    /// Everything in the conversation of a session on this machine.
+    fn with_items<R>(&self, pane: &HerdrPane, see: impl FnOnce(&[ChatItem]) -> R) -> Option<R> {
+        if pane.machine().is_some() {
+            return None;
+        }
+        if opencode::is_opencode(pane) {
+            let home = dirs::home_dir()?;
+            return match opencode::load(opencode::database(&home), pane, 0, None) {
+                TranscriptLoad::Loaded(shown) => Some(see(&shown.items)),
+                _ => None,
+            };
+        }
+        let path = find_transcript_for_pane(pane)?;
+        let turn = self.turn(&path);
+        let _turn = turn.lock();
+        let (reader, _) = self.read(&path, pane.display_agent())?;
+        let seen = see(&reader.state.items);
+        self.keep(reader);
+        Some(seen)
+    }
+
+    /// When the last message was written to the agent, in milliseconds.
+    pub fn last_message(&self, pane: &HerdrPane) -> Option<i64> {
+        let at = |item: &ChatItem| match item.kind {
+            ChatItemKind::User { .. } => ms_of(&item.time),
+            _ => None,
+        };
+        self.with_items(pane, |items| items.iter().rev().find_map(at))?
+    }
+
+    /// The files that the agent says it edited since then, and when. Those of its subagents are
+    /// only known of omp and pi. What a command changes isn't told anywhere.
+    pub fn edits(&self, pane: &HerdrPane, since: i64) -> Vec<Edited> {
+        let cwd = Path::new(&pane.cwd);
+        let mut all = self.with_items(pane, |items| edits_of(items, cwd)).unwrap_or_default();
+        if matches!(pane.display_agent(), "omp" | "pi")
+            && let Some(path) = find_transcript_for_pane(pane)
+        {
+            all.extend(self.edits_of_subagents(&path.with_extension(""), cwd, since));
+        }
+        all.retain(|edit| edit.at >= since);
+        all
+    }
+
+    fn edits_of_subagents(&self, folder: &Path, cwd: &Path, since: i64) -> Vec<Edited> {
+        let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
+        let mut files: Vec<(i64, u64, PathBuf)> = entries
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
+            .filter_map(|entry| {
+                let about = entry.metadata().ok()?;
+                let at = about.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+                Some((at.as_millis() as i64, about.len(), entry.path()))
+            })
+            .filter(|(at, len, _)| *at >= since && *len <= MAX_SUBAGENT_BYTES)
+            .collect();
+        files.sort_by_key(|(at, ..)| std::cmp::Reverse(*at));
+        let mut all = Vec::new();
+        for (_, len, path) in files.into_iter().take(MAX_SUBAGENTS) {
+            let known = self.subagents.lock().get(&path).filter(|(was, _)| *was == len).cloned();
+            let (_, edits) = known.unwrap_or_else(|| {
+                let mut reader = TranscriptReader::new(&path, "omp");
+                let edits = match reader.advance() {
+                    Ok(_) => edits_of(&reader.state.items, cwd),
+                    Err(_) => Vec::new(),
+                };
+                self.subagents.lock().insert(path, (len, edits.clone()));
+                (len, edits)
+            });
+            all.extend(edits);
+        }
+        all
     }
 
     /// Notes on every settled pane whether its last turn ended in an error and what it left
@@ -3091,8 +3242,7 @@ fn non_empty_str(v: Option<&Value>) -> Option<String> {
 
 /// A record's RFC 3339 timestamp in Unix milliseconds.
 fn record_ms(v: Option<&Value>) -> Option<i64> {
-    let at = chrono::DateTime::parse_from_rfc3339(v?.as_str()?).ok()?;
-    Some(at.timestamp_millis())
+    ms_of(v?.as_str()?)
 }
 
 fn json_usize(v: Option<&Value>) -> usize {
@@ -3271,6 +3421,40 @@ mod tests {
         assert!(job.runs(&pane(began - 1), began + 299_000));
         assert!(!job.runs(&pane(began - 1), began + 300_000), "its time was up");
         assert!(!job.runs(&pane(began + 1), began + 2), "it was started in an earlier terminal");
+    }
+
+    #[test]
+    fn edits_are_known_of_every_agent_and_of_subagents_but_not_what_a_command_did() {
+        let dir = temp_dir("edits");
+        let omp = [
+            r#"{"type":"message","id":"a","timestamp":"2026-12-28T01:00:00.000Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"1","name":"edit","arguments":{"input":"[src/a.ts#1A2B]\nPUT 1.=1:\n+x\n[/abs/b.ts#1A2B]\nCUT 1.=1"}},{"type":"toolCall","id":"2","name":"write","arguments":{"path":"local://plan.md","content":"x"}},{"type":"toolCall","id":"3","name":"bash","arguments":{"command":"sed -i s/a/b/ src/c.ts"}}]}}"#,
+        ];
+        let claude = [
+            r#"{"type":"user","uuid":"u","sessionId":"s","timestamp":"2026-12-28T01:00:00.000Z","message":{"role":"user","content":"do"}}"#,
+            r#"{"type":"assistant","uuid":"a","sessionId":"s","timestamp":"2026-12-28T01:00:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"1","name":"Edit","input":{"file_path":"/work/src/a.ts","old_string":"a","new_string":"b"}}]}}"#,
+        ];
+        let codex = [
+            r#"{"type":"session_meta","timestamp":"2026-12-28T01:00:00.000Z","payload":{"id":"s","cwd":"/work"}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-28T01:00:01.000Z","payload":{"type":"custom_tool_call","call_id":"1","name":"apply_patch","input":"*** Begin Patch\n*** Update File: src/a.ts\n*** Move to: src/b.ts\n@@\n-a\n+b\n*** Delete File: src/c.ts\n*** End Patch"}}"#,
+        ];
+        let told = |agent: &str, lines: &[&str]| -> Vec<String> {
+            let file = dir.join(format!("{agent}.jsonl"));
+            fs::write(&file, lines.join("\n") + "\n").unwrap();
+            let mut reader = TranscriptReader::new(&file, agent);
+            reader.advance().unwrap();
+            let edits = edits_of(&reader.state.items, Path::new("/work"));
+            assert!(edits.iter().all(|edit| edit.at >= ms_of("2026-12-28T01:00:00.000Z").unwrap()));
+            edits.iter().map(|edit| edit.path.to_string_lossy().into_owned()).collect()
+        };
+        assert_eq!(told("omp", &omp), ["/work/src/a.ts", "/abs/b.ts"]);
+        assert_eq!(told("claude", &claude), ["/work/src/a.ts"]);
+        assert_eq!(told("codex", &codex), ["/work/src/a.ts", "/work/src/b.ts", "/work/src/c.ts"]);
+
+        let store = TranscriptStore::default();
+        let of = |since| store.edits_of_subagents(&dir, Path::new("/work"), since).len();
+        assert_eq!((of(0), of(0)), (6, 6));
+        assert_eq!(of(chrono::Utc::now().timestamp_millis() + 60_000), 0, "none was at work since");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -3891,6 +4075,7 @@ mod tests {
     fn a_review_is_known_again_unless_someone_quotes_or_changes_it() {
         let comment = crate::review::Comment {
             file: "index.html".into(),
+            hole: None,
             lines: vec![crate::review::Line {
                 kind: crate::review::LineKind::Added,
                 number: Some(1),
