@@ -209,6 +209,15 @@ enum There {
     Else,
 }
 
+/// The words at the bottom of a screen, where most agents have their input. Further up the
+/// conversation may say the same.
+fn low_rows(screen: &str) -> String {
+    const ROWS: usize = 8;
+    let clean = strip_ansi(screen);
+    let rows: Vec<_> = clean.lines().map(bare).filter(|row| !row.is_empty()).collect();
+    rows[rows.len().saturating_sub(ROWS)..].concat()
+}
+
 impl Input {
     /// From what the core paints for one who comes to a terminal: the rows, then where the cursor is.
     /// `None` if that isn't all there. A dialog hides the cursor, and then nobody can tell.
@@ -423,8 +432,8 @@ impl Typing<'_> {
     /// Looks for a message that ends with `tail` in the input, or for a part of `text`.
     fn look(&self, tail: &str, text: Option<&str>) -> Result<There> {
         if !self.is_omp() {
-            let screen = bare(&self.client.read_screen(self.address, 0)?);
-            let is_there = !tail.is_empty() && screen.contains(tail) || RE_FOLDED.is_match(&screen);
+            let low = low_rows(&self.client.read_screen(self.address, 0)?);
+            let is_there = !tail.is_empty() && low.contains(tail) || RE_FOLDED.is_match(&low);
             return Ok(if is_there { There::Ours } else { There::Else });
         }
         let now = self.client.input(self.address)?;
@@ -462,8 +471,9 @@ impl Typing<'_> {
             if self.stop.is_asked() {
                 return self.find_out(text, STOPPED.into());
             }
-            let now = self.now()?;
-            if now["turn"] != sent["turn"] || now["status"]["state"] != sent["status"] {
+            // The core may be gone for a moment.
+            let now = self.now();
+            if now.is_ok_and(|now| now["turn"] != sent["turn"] || now["status"]["state"] != sent["status"]) {
                 return Ok(turn_of(sent));
             }
             std::thread::sleep(Duration::from_millis(250));

@@ -304,3 +304,34 @@ fn what_a_restart_left_in_an_input_that_does_not_clear_holds_the_next_message_ba
         assert!(said(t).contains("is still in the input") && sent(t).is_empty(), "{}", said(t));
     });
 }
+
+/// Where the input of other agents is isn't known for sure, so nothing is cleared there.
+#[test]
+fn what_another_agent_leaves_in_its_input_holds_the_next_message_back() {
+    let claude = |core: &FakeCore| {
+        let address = core.add_session("claude", "work");
+        core.set(&address, "turn", json!(1));
+    };
+    e2e(claude, |t| {
+        t.open_session("t1");
+        t.core.set("t1", "screen", json!("● Hello.\n\n─────\n❯ Go on.\n─────\n  ? for shortcuts"));
+        t.core.ignore_next_message();
+        send(t, "Go on.");
+        t.until("it to come back", |t| written(t) == "Go on.");
+        assert!(said(t).contains("still be in the input"), "{}", said(t));
+        send(t, "Next.");
+        t.until("it to be held back", |t| said(t).contains("is still in the input"));
+        t.until("it to come back", |t| written(t) == "Next.");
+        assert_eq!(sent(t).len(), 1);
+        assert!(t.core.calls("terminal.keys").is_empty());
+
+        // Someone cleared it. That the conversation says the same is no reason to wait.
+        let talk = (1..=9).map(|n| format!("● Point {n}.\n")).collect::<String>();
+        t.core.set("t1", "screen", json!(format!("❯ Go on.\n{talk}\n─────\n❯\n─────\n  ? for shortcuts")));
+        t.core.empty_input("t1");
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("it to go", |t| sent(t).len() == 2);
+        assert_eq!(sent(t)[1], "Next.");
+    });
+}
