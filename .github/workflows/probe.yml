@@ -1,0 +1,54 @@
+name: Probe
+on:
+  push:
+    branches: ["probe/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends fuse3 libvulkan1 mesa-vulkan-drivers vulkan-tools fonts-noto-cjk xvfb openbox xfwm4 xfconf dbus xdotool xclip x11-utils x11-apps imagemagick
+          curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download 53307241202 -n package-linux-x86_64 -D dist && chmod +x dist/*
+      - run: |
+          set -x
+          export HC_SESSION=probe DISPLAY=:99 LANG=C.UTF-8 KARAS_CONFIG_HOME=$PWD/config RUST_LOG=info,wgpu_hal=info,gpui_renderer_wgpu=debug,gpui_platform_linux=debug
+          mkdir out config
+          vulkaninfo --summary > out/vulkan.txt 2>&1 || true
+          try() { # name, window manager
+            Xvfb :99 -screen 0 1600x1000x24 & x=$!
+            sleep 2
+            case $2 in
+              xfwm4) dbus-run-session -- xfwm4 --compositor=on --vblank=off & ;;
+              xfwm4-off) dbus-run-session -- xfwm4 --compositor=off & ;;
+              openbox) openbox & ;;
+            esac
+            sleep 4
+            dist/Karas*.AppImage > out/$1.log 2>&1 & k=$!
+            sleep 9
+            w=$(xdotool search --onlyvisible --name '^Karas' | tail -1)
+            import -window root out/$1-root.png
+            import -window "$w" out/$1-window.png
+            xwininfo -id "$w" > out/$1-info.txt
+            xwd -silent -id "$w" | convert xwd:- out/$1-xwd.png || true
+            kill $k $x; sleep 2
+          }
+          try xfwm4 xfwm4
+          try xfwm4-off xfwm4-off
+          try openbox openbox
+          xfwm4 --version || true
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.os }}", path: out }
