@@ -154,7 +154,7 @@ fn another_karas_in_applications_is_only_replaced_if_told_to_and_not_while_it_is
 #[test]
 fn who_may_not_move_karas_hears_why_and_a_closed_notice_stays_away_for_that_version() {
     use std::os::unix::fs::PermissionsExt;
-    const WHY: &str = "Move Karas to Applications. Only an administrator of this Mac can do that";
+    const WHY: &str = "Move Karas to Applications · Needs an administrator";
     let scenario = |t: &mut E2e| {
         let applications = t.home.join("Applications");
         std::fs::create_dir(&applications).unwrap();

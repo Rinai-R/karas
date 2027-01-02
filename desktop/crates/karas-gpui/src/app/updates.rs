@@ -61,7 +61,7 @@ impl Stuck {
     /// Why Karas doesn't do it itself.
     pub fn bar(&self, lang: Lang) -> Option<&'static str> {
         matches!(self.step, Step::Barred).then(|| {
-            tr(lang, "Only an administrator of this Mac can do that", "这个账户没有权限，要由管理员来移")
+            tr(lang, "Needs an administrator", "需要管理员权限")
         })
     }
 
@@ -126,7 +126,7 @@ impl Update {
         let Self::Stuck(stuck) = self else { return None };
         let asked = tr(lang, "Move Karas to Applications", "请移到「应用程序」");
         let text = match (&stuck.step, stuck.bar(lang)) {
-            (_, Some(why)) => format!("{asked}{}{why}", tr(lang, ". ", "。")),
+            (_, Some(why)) => format!("{asked} · {why}"),
             (Step::Offered, _) => asked.to_string(),
             _ => stuck.text(lang),
         };
