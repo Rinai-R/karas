@@ -15,6 +15,7 @@ use crate::bots::workspace::{
     KarasProfileSession, KarasWorkspaceFile, load_workspace, partition_bot_panes, update_workspace,
 };
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, can_resume, seconds_of};
+use crate::platform::processes;
 use crate::sessions::outbox::{Outbox, Ride};
 use crate::system::config::karas_config_dir;
 use crate::system::i18n::{Trouble, TroubleWith};
@@ -410,11 +411,8 @@ fn services_of(path: &Path, session: &str) -> rusqlite::Result<Vec<(String, i64)
 /// What the agent of `pane` has left running, if that would end with it.
 fn runs_below(client: &HerdrClient, pane: &HerdrPane) -> Result<Option<String>> {
     let pid = client.agent_pid(&pane.address)?.context(UNKNOWN)?;
-    let ps = std::process::Command::new("/bin/ps")
-        .args(["-axo", "pid=,ppid=,etime=,pcpu=,command="])
-        .output()
-        .context(UNKNOWN)?;
-    let kept = dirs::home_dir().map(|home| home.join(".omp/run/daemon/daemon.db"));
+    let all = processes().context(UNKNOWN)?;
+    let kept = crate::platform::home_dir().map(|home| home.join(".omp/run/daemon/daemon.db"));
     let services = match kept.filter(|path| pane.display_agent() == "omp" && path.exists()) {
         Some(path) => services_of(&path, &pane.session_id).unwrap_or_else(|err| {
             log::warn!("what omp runs for {} isn't known: {err}", pane.address);
@@ -422,7 +420,7 @@ fn runs_below(client: &HerdrClient, pane: &HerdrPane) -> Result<Option<String>> 
         }),
         None => vec![],
     };
-    left_running(&String::from_utf8_lossy(&ps.stdout), pid, &services)
+    left_running(&all, pid, &services)
 }
 
 /// What is needed to put sessions away.

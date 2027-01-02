@@ -177,7 +177,7 @@ fn file_of(img_ref: &str, cwd: &str) -> Option<PathBuf> {
         return resolve_blob_path(img_ref);
     }
     if let Some(rest) = img_ref.strip_prefix("~/") {
-        return Some(dirs::home_dir()?.join(rest));
+        return Some(karas_core::platform::home_dir()?.join(rest));
     }
     // An absolute one stays as it is.
     Some(Path::new(cwd).join(img_ref))

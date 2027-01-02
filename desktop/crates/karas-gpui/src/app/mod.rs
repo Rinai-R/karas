@@ -37,7 +37,8 @@ mod archive;
 mod commands;
 mod composer;
 pub mod core_host;
-#[cfg(test)]
+// What works it needs macOS, as its text system.
+#[cfg(all(test, target_os = "macos"))]
 mod e2e;
 pub mod exits;
 mod feed;
@@ -92,7 +93,7 @@ use crate::inspector::changes::InspectorSnapshot;
 use crate::inspector::files_panel::{InspectorTab, PickedLines};
 use crate::picture::notes::{Desk, Mark};
 use crate::picture::PictureViewer;
-use crate::platform::macos_chrome::{hide_app, set_dock_badge};
+use crate::platform::macos_chrome::{hide_app, place_window_buttons, set_dock_badge};
 use crate::platform::opening;
 use crate::settings::settings_modal::SettingsPage;
 use crate::sidebar::panes::{is_in_view, pane_needs_attention};
@@ -773,8 +774,12 @@ impl KarasApp {
         // Everything Karas does hangs on its window, also what goes on without anyone looking.
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
+            if !hide_app() {
+                // Nothing would lead back to a hidden window.
+                cx.quit();
+                return true;
+            }
             let _ = this.update(cx, |app, _| app.put_away = true);
-            hide_app();
             false
         });
         cx.observe_window_activation(window, |app, window, _| {
@@ -1024,7 +1029,7 @@ impl KarasApp {
     fn start_folder(&self) -> String {
         let first = self.sessions.snapshot().panes.iter().find_map(|p| p.local_folder());
         first.map(str::to_string).unwrap_or_else(|| {
-            dirs::home_dir().map_or_else(|| "/".to_string(), |p| p.to_string_lossy().into_owned())
+            karas_core::platform::home_dir().map_or_else(|| "/".to_string(), |p| p.to_string_lossy().into_owned())
         })
     }
 
@@ -1080,7 +1085,7 @@ impl KarasApp {
         let border = if pane_gap > 0.0 { 1.0 } else { 0.0 };
         let tl_x = pane_gap + border + 14.0;
         let tl_y = pane_gap + border + 14.5;
-        window.set_traffic_light_position(gpui::point(gpui::px(tl_x), gpui::px(tl_y)));
+        place_window_buttons(window, gpui::point(gpui::px(tl_x), gpui::px(tl_y)));
     }
 
     fn recompute_partition(&mut self) {

@@ -69,7 +69,7 @@ fn emit(name: &str, text: &str) -> Result<String> {
     // Else where the bot itself is at work, as it has no folder of its own.
     let mut homes = file.homes_of(&bot.id).into_iter();
     let main = homes.find_map(|home| snapshot.panes.iter().find(|pane| pane.address == home)?.local_folder());
-    let home = dirs::home_dir().unwrap_or_default();
+    let home = crate::platform::home_dir().unwrap_or_default();
     let (whose, cwd) = match trigger.folder() {
         Some(folder) => (name, folder.to_string_lossy().into_owned()),
         None => (bot.name.as_str(), main.map_or_else(|| home.to_string_lossy().into_owned(), str::to_string)),

@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use parking_lot::Mutex;
 
-use crate::herdr::core_setup::has_ended;
 use crate::herdr::HerdrPane;
+use crate::platform::{create_private_dir, has_ended, private_file};
 use crate::transcript::{Found, Places, pick_transcript};
 
 /// Of a longer transcript only its first line and this much of its end are copied.
@@ -167,19 +167,18 @@ impl Mirrors {
 
     /// Every copy that begins anew gets another name, so nobody takes it for the one before.
     fn new_file(&self) -> Result<PathBuf> {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
         let mut folder = self.folder.lock();
         let folder = match &*folder {
             Some(folder) => folder.clone(),
             None => {
                 let name = format!("{FOLDER}{}-{}", std::process::id(), uuid::Uuid::new_v4());
                 let new = std::env::temp_dir().join(name);
-                fs::DirBuilder::new().mode(0o700).create(&new)?;
+                create_private_dir(&new)?;
                 folder.insert(new).clone()
             }
         };
         let file = folder.join(format!("{}.jsonl", uuid::Uuid::new_v4()));
-        let _: File = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file)?;
+        let _: File = private_file().write(true).create_new(true).open(&file)?;
         Ok(file)
     }
 }
@@ -242,7 +241,9 @@ mod tests {
 
     use super::*;
 
+    /// A machine with a shell, as all are that have sessions of others.
     #[test]
+    #[cfg(unix)]
     fn a_far_transcript_is_found_and_followed() {
         const USUAL: &str = "/usr/bin:/bin";
         follow_with("/bin/sh", USUAL);
@@ -253,7 +254,7 @@ mod tests {
 
     #[test]
     fn only_copies_nobody_uses_anymore_are_removed() {
-        let mut ended = Command::new("/usr/bin/true").spawn().unwrap();
+        let mut ended = Command::new("git").arg("--version").stdout(std::process::Stdio::null()).spawn().unwrap();
         ended.wait().unwrap();
         let folder = |pid: u32| {
             let folder = std::env::temp_dir().join(format!("{FOLDER}{pid}-{}", uuid::Uuid::new_v4()));
@@ -266,6 +267,7 @@ mod tests {
         fs::remove_dir(used).unwrap();
     }
 
+    #[cfg(unix)]
     fn follow_with(shell: &str, tools: &str) {
         let home = std::env::temp_dir().join(format!("karas far {}", uuid::Uuid::new_v4()));
         let work = home.join("work");

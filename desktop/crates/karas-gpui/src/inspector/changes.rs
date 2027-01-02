@@ -7,10 +7,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use karas_core::herdr::HerdrPane;
+use karas_core::platform::command;
 use karas_core::review::review_drafts::Compared;
 use karas_core::review::snapshot::{Changed, Snapshots, Why, read_changed, worktree_of};
 use karas_core::review::starts::{Base, Scope, Starts};
@@ -197,7 +197,7 @@ const MAX_OTHERS: usize = 6;
 const SLACK_MS: i64 = 2000;
 
 fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
+    let out = command("git").arg("-C").arg(root).args(args).output().ok()?;
     out.status.success().then_some(out.stdout)
 }
 

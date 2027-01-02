@@ -28,9 +28,9 @@ use tokio::time::timeout;
 
 use super::guard::{Guard, Head, Piece, Refused};
 use super::link::Request;
-use super::ports::listeners;
 use super::streams::Message;
 use crate::agents::openui::{percent_decode, resolve_image_path};
+use crate::platform::listeners;
 use crate::system::i18n::Trouble;
 
 const OPEN: u8 = 1;
@@ -94,7 +94,7 @@ pub(super) struct Files {
 impl Files {
     /// For the page `file`, as an agent in `folder` calls it. Also gives the path to ask for.
     pub fn open(folder: &str, file: &str) -> Result<(Self, String)> {
-        Self::open_for(folder, file, dirs::home_dir().as_deref())
+        Self::open_for(folder, file, crate::platform::home_dir().as_deref())
     }
 
     fn open_for(folder: &str, file: &str, home: Option<&Path>) -> Result<(Self, String)> {
@@ -515,9 +515,8 @@ fn kind_of(path: &Path) -> &'static str {
 mod tests {
     use super::super::link::Waiting;
     use super::*;
-    use crate::testing::Folder;
+    use crate::testing::{Folder, link};
     use flate2::{Decompress, FlushDecompress};
-    use std::os::unix::fs::symlink;
     use tokio::net::{TcpListener, TcpSocket};
     use tokio::time::{Instant, sleep};
 
@@ -678,7 +677,11 @@ mod tests {
             phone.asks(id, &get("/", ""));
             let (mut stream, _) = listener.accept().await.unwrap();
             let noise = noise.clone();
-            tokio::spawn(async move { stream.write_all(&noise).await });
+            tokio::spawn(async move {
+                // Else the connection ends with an error, and Windows drops what was sent.
+                hears(&mut stream).await;
+                stream.write_all(&noise).await
+            });
         }
         let total = |phone: &Phone| phone.came.values().sum::<usize>();
         let came = |phone: &Phone, id| phone.came.get(&id).copied().unwrap_or(0);
@@ -718,9 +721,9 @@ mod tests {
         ] {
             std::fs::write(folder.join(file), file).unwrap();
         }
-        symlink(folder.join("beside"), root.join("docs/out")).unwrap();
-        symlink(root.join(".git"), root.join("docs/git")).unwrap();
-        symlink(root.join("notes.txt"), root.join(".notes")).unwrap();
+        link(folder.join("beside"), root.join("docs/out"));
+        link(root.join(".git"), root.join("docs/git"));
+        link(root.join("notes.txt"), root.join(".notes"));
         let at = root.to_str().unwrap();
         let open = |file: &str| Files::open_for(at, file, None);
         let why = |file: &str| *open(file).err().expect(file).downcast_ref::<Trouble>().unwrap();

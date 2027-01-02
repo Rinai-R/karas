@@ -15,6 +15,7 @@ use crate::bots::workspace::{
 };
 use crate::cli::memory_cli::from_memory;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::platform::own_program;
 use crate::sessions::archive::{ask_to_put_away, bring_back};
 use crate::system::config::karas_config_dir;
 use crate::transcript::{TranscriptLoad, TranscriptStore};
@@ -59,7 +60,7 @@ conversation. Only tell it something when the user asks for that.";
 
 /// How a shell runs this program.
 pub(crate) fn own_command() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
+    let exe = own_program().ok()?;
     Some(format!("'{}'", exe.to_string_lossy().replace('\'', "'\\''")))
 }
 

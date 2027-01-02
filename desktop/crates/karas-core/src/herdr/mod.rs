@@ -2,8 +2,6 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -22,8 +20,9 @@ use crate::agents::skills::{agent_note, bot_note};
 use crate::bots::triggers::plain_title;
 use crate::bots::workspace::load_workspace;
 use crate::herdr::core_setup::CoreFit;
+use crate::platform::{self, Stream, is_program, program_in};
 use crate::sessions::asks::{ASKS, is_silent, title_asks};
-use crate::sessions::open_session;
+use crate::sessions::open_session::{self, Told};
 use crate::system::config::load_config;
 use crate::system::i18n::Trouble;
 
@@ -95,28 +94,33 @@ pub fn decode_frames(buf: &[u8]) -> (Vec<CoreFrame>, usize) {
     (frames, at)
 }
 
-/// Where the core of this session listens: `HC_SESSION`'s, or the default one.
-pub fn session_socket() -> Option<PathBuf> {
-    let set = |name: &str| {
-        std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
-    };
-    let home = dirs::home_dir();
-    let state = match set("XDG_STATE_HOME") {
-        Some(dir) => expand_tilde(&dir, home.as_deref()),
-        None => home?.join(".local/state"),
-    };
-    let session = set("HC_SESSION").unwrap_or_else(|| "default".to_string());
-    Some(state.join("herdr-core").join(&session).join(format!("{session}.sock")))
+/// What the environment says, unless it is empty.
+fn given(name: &str) -> Option<String> {
+    std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
-/// Discovers the active `herdr-core` Unix domain socket path.
+/// The folder in which programs keep their state.
+fn state_dir() -> Option<PathBuf> {
+    match given("XDG_STATE_HOME") {
+        Some(dir) => Some(expand_tilde(&dir, platform::home_dir().as_deref())),
+        None => platform::state_dir(),
+    }
+}
+
+/// Where the core of this session listens: `HC_SESSION`'s, or the default one.
+pub fn session_socket() -> Option<PathBuf> {
+    let session = given("HC_SESSION").unwrap_or_else(|| "default".to_string());
+    platform::core_socket(&session, state_dir())
+}
+
+/// Finds the socket of the `herdr-core` that runs, which on Windows is a named pipe.
 ///
 /// Candidate order:
 /// 1. `$HC_TERMINAL_SOCKET`
 /// 2. [`session_socket`]
 /// 3. `~/.config/herdr/herdr.sock`
 pub fn discover_socket() -> Option<PathBuf> {
-    let home = dirs::home_dir();
+    let home = crate::platform::home_dir();
     let given = std::env::var("HC_TERMINAL_SOCKET").ok();
     let given = given.as_deref().map(str::trim).filter(|s| !s.is_empty());
     [
@@ -126,7 +130,7 @@ pub fn discover_socket() -> Option<PathBuf> {
     ]
     .into_iter()
     .flatten()
-    .find(|p| std::fs::symlink_metadata(p).is_ok())
+    .find(|p| platform::is_listening(p))
 }
 
 /// Terminal label naming the session a side chat was opened beside.
@@ -157,6 +161,8 @@ pub struct HerdrPane {
     pub agent: String,
     pub session_agent: String,
     pub session_id: String,
+    /// Nothing tells for sure which session its agent is in, so none is shown.
+    pub session_unknown: bool,
     pub title: String,
     pub turn_title: String,
     pub label: String,
@@ -445,19 +451,24 @@ impl HerdrClient {
         &self.socket
     }
 
-    /// Performs a single newline-delimited JSON-RPC 2.0 request/response over the Unix socket.
+    /// Where the core keeps the files that were put beside its sessions.
+    pub(crate) fn files(&self) -> Option<PathBuf> {
+        platform::core_folder(&self.socket, state_dir()).map(|dir| dir.join("files"))
+    }
+
+    /// Performs a single newline-delimited JSON-RPC 2.0 request/response over its socket.
     pub fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
         Self::call_on(self.connect()?, method, params, timeout)
     }
 
-    pub(crate) fn connect(&self) -> Result<UnixStream> {
-        UnixStream::connect(&self.socket).with_context(|| {
+    pub(crate) fn connect(&self) -> Result<Stream> {
+        Stream::connect(&self.socket).with_context(|| {
             format!("failed to connect to herdr-core socket {}", self.socket.display())
         })
     }
 
     /// The same over a connection someone else can hang up.
-    fn call_on(mut stream: UnixStream, method: &str, params: Value, timeout: Duration) -> Result<Value> {
+    fn call_on(mut stream: Stream, method: &str, params: Value, timeout: Duration) -> Result<Value> {
         stream.set_read_timeout(Some(timeout)).ok();
         stream.set_write_timeout(Some(timeout)).ok();
 
@@ -576,11 +587,7 @@ impl HerdrClient {
         let machine = record["address"].as_str().and_then(|a| a.split_once('/')).map(|(m, _)| m);
         let said = match machine {
             Some(machine) => self.run_script(machine, AGE, &[&pid]).ok(),
-            None => std::process::Command::new("/bin/sh")
-                .args(["-c", AGE, "sh", &pid])
-                .output()
-                .ok()
-                .map(|out| out.stdout),
+            None => platform::age_of(&pid).map(String::into_bytes),
         };
         said.and_then(|said| seconds_of(std::str::from_utf8(&said).ok()?)).is_some_and(|s| s >= LONG_SECS)
     }
@@ -667,7 +674,7 @@ impl HerdrClient {
         Ok(silent(&look()?))
     }
 
-    fn submit_on(line: UnixStream, caller: &str, address: &str, text: &str) -> Result<Value> {
+    fn submit_on(line: Stream, caller: &str, address: &str, text: &str) -> Result<Value> {
         let mut params = json!({ "terminal": address, "text": text });
         if !caller.is_empty() {
             params["caller"] = json!(caller);
@@ -1013,7 +1020,7 @@ impl HerdrClient {
         if let Some(record) = started.as_object_mut() {
             record.remove("state");
         }
-        parse_terminal_pane(&started, dirs::home_dir().as_deref())
+        parse_terminal_pane(&started, crate::platform::home_dir().as_deref())
             .ok_or_else(|| anyhow!("herdr-core terminal.run returned no terminal address"))
     }
 
@@ -1066,7 +1073,7 @@ pub enum AttachEvent {
 
 struct AttachWriter {
     /// `None` once closed or lost.
-    stream: Option<UnixStream>,
+    stream: Option<Stream>,
     /// This end let go of it.
     closed: bool,
     channel: Option<u32>,
@@ -1076,7 +1083,7 @@ struct AttachWriter {
 }
 
 impl AttachWriter {
-    fn new(stream: UnixStream) -> Self {
+    fn new(stream: Stream) -> Self {
         Self {
             stream: Some(stream),
             closed: false,
@@ -1326,8 +1333,8 @@ impl Drop for AttachSession {
     }
 }
 
-fn open_attach_link(socket: &Path) -> Result<(UnixStream, Arc<Mutex<AttachWriter>>)> {
-    let reader = UnixStream::connect(socket)
+fn open_attach_link(socket: &Path) -> Result<(Stream, Arc<Mutex<AttachWriter>>)> {
+    let reader = Stream::connect(socket)
         .with_context(|| format!("failed to connect to herdr-core socket {}", socket.display()))?;
     let writer = reader
         .try_clone()
@@ -1349,7 +1356,7 @@ enum LinkEvent {
 
 /// Runs one attach connection until it ends or `on_event` returns false.
 fn run_attach_link(
-    mut reader: UnixStream,
+    mut reader: Stream,
     writer: &Mutex<AttachWriter>,
     params: &Value,
     mut on_event: impl FnMut(LinkEvent) -> bool,
@@ -1558,7 +1565,7 @@ pub(crate) fn snapshot_of(
         let text = hello.pointer(at)?.as_str()?.trim();
         (!text.is_empty()).then(|| text.to_owned())
     };
-    let home = dirs::home_dir();
+    let home = crate::platform::home_dir();
     let mut panes = Vec::with_capacity(terminals.len());
     let mut workspaces = Vec::new();
     let mut seen_workspaces = HashSet::new();
@@ -1663,14 +1670,26 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
             }
         }
     }
+    let mut session_unknown = false;
     // The file it has open tells better than the label, which may be of a session it was in before.
     let pid = fg.and_then(|f| f.get("pid")).and_then(Value::as_i64);
     if matches!(agent.as_str(), "omp" | "pi")
         && !address.contains('/')
-        && let Some(open) = pid.and_then(|pid| open_session::of_process(i32::try_from(pid).ok()?))
+        && let Some(pid) = pid.and_then(|pid| i32::try_from(pid).ok())
     {
-        session_id = open;
-        session_agent = agent.clone();
+        match open_session::of_process(pid) {
+            Told::Is(open) => {
+                session_id = open;
+                session_agent = agent.clone();
+            }
+            Told::None => {}
+            // Then only what the agent itself said counts: better none than another's.
+            Told::Untold if open_session::is_of_now(&label_str("karas.session_pid")) => {}
+            Told::Untold => {
+                session_id.clear();
+                session_unknown = true;
+            }
+        }
     }
 
     let (status, blocked_kind, status_title) = parse_status_fields(obj, &agent);
@@ -1763,6 +1782,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         agent,
         session_agent,
         session_id,
+        session_unknown,
         title,
         turn_title,
         label,
@@ -2195,7 +2215,7 @@ fn instruction_args(agent: &str, instructions: &str, note: &str) -> Result<Vec<S
 fn codex_has_instructions() -> bool {
     let home = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|h| h.join(".codex")));
+        .or_else(|| crate::platform::home_dir().map(|h| h.join(".codex")));
     home.and_then(|h| std::fs::read_to_string(h.join("config.toml")).ok())
         .is_some_and(|text| text.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
@@ -2229,11 +2249,11 @@ pub(crate) fn augmented_path_dirs() -> Vec<PathBuf> {
         }
     }
 
-    for sys in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
+    for sys in platform::PROGRAM_DIRS {
         push_dir(PathBuf::from(sys));
     }
 
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = crate::platform::home_dir() {
         for rel in [
             ".local/bin",
             ".bun/bin",
@@ -2266,24 +2286,12 @@ pub(crate) fn find_executable_in_dirs(name: &str, dirs_list: &[PathBuf]) -> Opti
     if name == "agy" {
         if let Ok(explicit) = std::env::var("AGY_BIN") {
             let p = PathBuf::from(explicit.trim());
-            if is_executable_file(&p) {
+            if is_program(&p) {
                 return Some(p);
             }
         }
     }
-    for dir in dirs_list {
-        let cand = dir.join(name);
-        if is_executable_file(&cand) {
-            return Some(cand);
-        }
-    }
-    None
-}
-
-fn is_executable_file(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .map(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
-        .unwrap_or(false)
+    dirs_list.iter().find_map(|dir| program_in(dir, name))
 }
 
 pub(crate) fn expand_tilde(raw: &str, home: Option<&Path>) -> PathBuf {
@@ -2315,7 +2323,7 @@ fn local_host_name() -> String {
             return t.to_string();
         }
     }
-    std::process::Command::new("hostname")
+    platform::command("hostname")
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
@@ -2327,6 +2335,8 @@ fn local_host_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::{CoreListener, socket_in};
+    use crate::testing::Folder;
 
     #[test]
     fn a_shell_the_core_starts_an_agent_from_is_not_all_that_is_left_of_it() {
@@ -2341,6 +2351,25 @@ mod tests {
         assert!(asleep(json!(["/bin/zsh", "-l"])));
         let script = "exec \"$1\" __resume \"$2\" --first";
         assert!(!asleep(json!(["/bin/zsh", "-lic", script, "/bin/zsh", "/hc", "/resume-1.json"])));
+    }
+
+    /// Windows doesn't say which files a process has open.
+    #[test]
+    #[cfg(windows)]
+    fn a_label_only_counts_if_the_agent_that_wrote_it_still_runs() {
+        let pane = |writer: Value| {
+            let terminal = json!({
+                "address": "t1", "agent": "omp", "state": "live",
+                "labels": { "karas.session": "omp:id:s1", "karas.session_pid": writer },
+                "foreground": { "name": "omp.exe", "argv": ["omp"], "pid": std::process::id() },
+            });
+            let pane = parse_terminal_pane(&terminal, None).unwrap();
+            (pane.session_id, pane.session_unknown)
+        };
+        assert_eq!(pane(json!(std::process::id().to_string())), ("s1".to_string(), false));
+        for left in [Value::Null, json!("99999999")] {
+            assert_eq!(pane(left), (String::new(), true));
+        }
     }
 
     #[test]
@@ -2425,9 +2454,7 @@ mod tests {
 
     #[test]
     fn attach_session_keeps_replies_apart_from_typing_and_reports_foreign_sizes() {
-        use std::os::unix::net::UnixListener;
-
-        fn next_frame(s: &mut UnixStream) -> CoreFrame {
+        fn next_frame(s: &mut Stream) -> CoreFrame {
             let mut buf = vec![0u8; FRAME_HEADER_LEN];
             s.read_exact(&mut buf).unwrap();
             let len = u32::from_le_bytes([buf[5], buf[6], buf[7], buf[8]]) as usize;
@@ -2436,7 +2463,7 @@ mod tests {
             decode_frames(&buf).0.remove(0)
         }
         /// Answers hello and terminal.attach; returns the connection and its attach params.
-        fn serve(listener: &UnixListener, channel: u32) -> (UnixStream, Value) {
+        fn serve(listener: &CoreListener, channel: u32) -> (Stream, Value) {
             let (mut s, _) = listener.accept().unwrap();
             s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let mut b = [0u8; 1];
@@ -2456,8 +2483,9 @@ mod tests {
             (s, params)
         }
 
-        let path = std::env::temp_dir().join(format!("karas-{}.sock", uuid::Uuid::new_v4()));
-        let listener = UnixListener::bind(&path).unwrap();
+        let folder = Folder::new();
+        let path = socket_in(&folder);
+        let listener = CoreListener::bind(&path).unwrap();
         let session = AttachSession::attach(&path, "t1", 100, 30, 50).unwrap();
         session.write_automatic(b"\x1b[?1;2c");
         session.write_input(b"x");
@@ -2486,7 +2514,6 @@ mod tests {
                 AttachEvent::Data(b"paint".to_vec()),
             ]
         );
-        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
@@ -2595,6 +2622,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn the_session_an_agent_has_open_counts_more_than_its_label() {
         let root = std::env::temp_dir().join(format!("karas-open-{}", uuid::Uuid::new_v4()));
         let dir = root.join("agent/sessions/-project");

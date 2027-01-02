@@ -1,0 +1,88 @@
+name: Windows and Linux
+
+# Beside CI and not required, until these have proven to be steady.
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "mobile/src/desk/markup-page.ts", ".github/workflows/platforms.yml"]
+  pull_request:
+    paths: ["desktop/**", "mobile/src/desk/markup-page.ts", ".github/workflows/platforms.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: desktop
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x86_64, os: ubuntu-24.04 }
+          - { name: aarch64, os: ubuntu-24.04-arm }
+    name: Linux ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install what GPUI links
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev
+      # There is no prebuilt libghostty-vt for Linux.
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Test the core
+        run: cargo test --locked -p karas-core
+      - name: Build the app
+        if: ${{ !cancelled() }}
+        run: cargo build --locked --bin Karas
+      - name: Run a command
+        if: ${{ !cancelled() }}
+        run: target/debug/Karas workspace help
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Test the core
+        run: cargo test --locked -p karas-core
+      - name: Build the app
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --locked --bin Karas
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked -p karas-core --bin karas-cli --features cli
+      # The one answers a shell, the other only who started it with a pipe.
+      - name: Run a command
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($program in "karas-cli", "Karas") {
+            $said = & "target/debug/$program.exe" workspace help | Out-String
+            if (-not $said.Contains("Karas workspace")) { throw "$program says: $said" }
+          }
+          & target/debug/karas-cli.exe nonsense
+          if ($LASTEXITCODE -eq 0) { throw "a wrong command counts as done" }
+          exit 0

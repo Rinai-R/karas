@@ -17,8 +17,8 @@ const STORED_WITHIN_MS = 2000;
 
 const fileOf = (call) => path.join(dir, `${call.replace(/[^\w-]/g, "_")}.json`);
 
-// Sets a label of the terminal this runs in. Never fails, nor takes long.
-function label(name, value) {
+// Sets labels of the terminal this runs in. Never fails, nor takes long.
+function label(labels) {
 	const { HC_TERMINAL_ID: terminal, HC_TERMINAL_SOCKET: at } = process.env;
 	if (!terminal || !at) return Promise.resolve();
 	return new Promise((done) => {
@@ -30,7 +30,7 @@ function label(name, value) {
 		};
 		const limit = setTimeout(end, 1000);
 		for (const event of ["error", "data", "close"]) socket.once(event, end);
-		const params = { terminal, labels: { [name]: value } };
+		const params = { terminal, labels };
 		socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "terminal.label", params })}\n`);
 	});
 }
@@ -134,7 +134,9 @@ export default function (pi) {
 		if (id === session) return;
 		session = id;
 		// One after the other, so that the last one counts.
-		labelled = labelled.then(() => label("karas.session", id && `${agent}:id:${id}`));
+		// The process tells a label of now from one that was left behind, where nothing else does.
+		const labels = { "karas.session": id && `${agent}:id:${id}`, "karas.session_pid": id && `${process.pid}` };
+		labelled = labelled.then(() => label(labels));
 	};
 	const meet = (_event, ctx) =>
 		attempt(() => {

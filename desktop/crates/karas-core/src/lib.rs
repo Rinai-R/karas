@@ -2,6 +2,7 @@ pub mod agents;
 pub mod bots;
 pub mod cli;
 pub mod herdr;
+pub mod platform;
 pub mod remote;
 pub mod review;
 pub mod sessions;

@@ -1,15 +1,18 @@
 //! Opens files, folders and links in other apps, and tells the window of those that didn't open.
 //! What an agent named is only a click away, so nothing is opened from here in a way that could run it.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use karas_core::agents::openui::resolve_image_path;
+use karas_core::platform::is_program;
 use parking_lot::Mutex;
 
+pub use imp::tell_window;
+use imp::{RUNS_HERE, SOURCES_HERE, hand_over, takes_link};
+
 /// What macOS runs, installs or mounts when it is opened, though it may have no permission to run.
+/// Each other system has more of its own.
 const RUNS: [&str; 48] = [
     // Programs and what belongs to one.
     "app", "appex", "jar", "jnlp", "class", "exe", "msi", "bat", "cmd", "ipa",
@@ -78,9 +81,12 @@ pub fn open(kind: Kind, target: impl Into<String>) {
     }
     // Looking for a file may take long if its disk sleeps or is far away, and so may `open`.
     std::thread::spawn(move || {
-        let there = if kind == Kind::Link { Some(PathBuf::from(&target)) } else { present(&target) };
+        let is_link = kind == Kind::Link;
+        let there = if is_link { Some(PathBuf::from(&target)) } else { present(&target) };
+        // One that isn't taken counts as one that no app takes.
+        let may_open = !is_link || takes_link(&target);
         let how = |path: &Path| if kind == Kind::Link { How::Open } else { how_to_open(path) };
-        if there.as_deref().is_some_and(|there| hand_over(there, how(there))) {
+        if may_open && there.as_deref().is_some_and(|there| hand_over(there, how(there))) {
             return;
         }
         let is_missing = there.is_none();
@@ -102,11 +108,12 @@ fn how_to_open(path: &Path) -> How {
         let end = path.extension().and_then(|end| end.to_str()).unwrap_or_default();
         ends.iter().any(|one| end.eq_ignore_ascii_case(one))
     };
-    let is_source = is_any_of(&SOURCES, &real);
-    let can_run = file.is_file() && file.permissions().mode() & 0o111 != 0;
-    if is_any_of(&RUNS, path) || is_any_of(&RUNS, &real) || can_run && !is_source {
+    let runs = |path: &Path| is_any_of(&RUNS, path) || is_any_of(RUNS_HERE, path);
+    let may_be_source = |path: &Path| is_any_of(&SOURCES, path) || is_any_of(SOURCES_HERE, path);
+    let is_source = may_be_source(&real);
+    if runs(path) || runs(&real) || is_program(&real) && !is_source {
         How::Show
-    } else if !is_source && !is_any_of(&SOURCES, path) {
+    } else if !is_source && !may_be_source(path) {
         How::Open
     } else if file.is_file() && std::fs::File::open(&real).is_ok() {
         How::Edit
@@ -115,23 +122,200 @@ fn how_to_open(path: &Path) -> How {
     }
 }
 
-/// Whether an app took it.
-fn hand_over(target: &Path, how: How) -> bool {
-    let mut open = Command::new("open");
-    match how {
-        How::Open => {}
-        How::Edit => drop(open.arg("-t")),
-        How::Show => drop(open.arg("-R")),
+#[cfg(target_os = "macos")]
+mod imp {
+    use std::path::Path;
+    use std::process::Command;
+
+    use anyhow::{Result, ensure};
+
+    use super::How;
+
+    pub const RUNS_HERE: &[&str] = &[];
+    pub const SOURCES_HERE: &[&str] = &[];
+
+    pub fn takes_link(_: &str) -> bool {
+        true
     }
-    match open.arg(target).output() {
-        Ok(done) if done.status.success() => return true,
-        Ok(done) => {
-            let why = String::from_utf8_lossy(&done.stderr);
-            log::warn!("{} doesn't open: {}", target.display(), why.trim());
+
+    /// Gives the open window a link of Karas's own.
+    pub fn tell_window(link: &str) -> Result<()> {
+        let opened = Command::new("/usr/bin/open").args(["-g", link]).status()?;
+        ensure!(opened.success(), "{} can't be reached", karas_core::APP_NAME);
+        Ok(())
+    }
+
+    /// Whether an app took it.
+    pub fn hand_over(target: &Path, how: How) -> bool {
+        let mut open = Command::new("open");
+        match how {
+            How::Open => {}
+            How::Edit => drop(open.arg("-t")),
+            How::Show => drop(open.arg("-R")),
         }
-        Err(err) => log::warn!("{} doesn't open: {err}", target.display()),
+        match open.arg(target).output() {
+            Ok(done) if done.status.success() => return true,
+            Ok(done) => {
+                let why = String::from_utf8_lossy(&done.stderr);
+                log::warn!("{} doesn't open: {}", target.display(), why.trim());
+            }
+            Err(err) => log::warn!("{} doesn't open: {err}", target.display()),
+        }
+        false
     }
-    false
+}
+
+#[cfg(not(target_os = "macos"))]
+mod imp {
+    use std::io;
+    use std::path::Path;
+
+    use anyhow::{Result, bail};
+    use karas_core::platform::command;
+
+    use super::How;
+
+    /// What else the system runs or installs when it is opened.
+    #[cfg(target_os = "linux")]
+    pub const RUNS_HERE: &[&str] =
+        &["desktop", "appimage", "deb", "rpm", "run", "snap", "flatpak", "flatpakref", "flatpakrepo"];
+    #[cfg(windows)]
+    pub const RUNS_HERE: &[&str] = &[
+        // Programs and what belongs to one.
+        "com", "scr", "pif", "cpl", "msc", "application", "appref-ms", "gadget", "hta", "dll", "ocx", "xll", "vsto",
+        // Scripts.
+        "jse", "vbs", "vbe", "wsf", "wsh", "wsc", "sct", "ps1xml", "psc1", "psc2", "cdxml", "ws",
+        // What changes the system.
+        "msp", "mst", "msu", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "inf", "ins", "isp", "reg",
+        "settingcontent-ms", "theme", "themepack", "deskthemepack", "diagcab", "cab",
+        // Volumes, which have programs in them.
+        "vhd", "vhdx",
+        // Places to go on to, such as a program, and help that runs things.
+        "lnk", "scf", "library-ms", "search-ms", "searchconnector-ms", "rdp", "chm", "hlp", "shb", "shs",
+    ];
+
+    /// Scripts of which the system runs some when they are opened.
+    #[cfg(target_os = "linux")]
+    pub const SOURCES_HERE: &[&str] = &[];
+    #[cfg(windows)]
+    pub const SOURCES_HERE: &[&str] = &["js", "ps1", "psm1", "psd1"];
+
+    /// Any program can take links of its own kind here, and some do as the link says.
+    pub fn takes_link(link: &str) -> bool {
+        let kind = link.split_once(':').map_or("", |(kind, _)| kind);
+        ["http", "https", "mailto"].iter().any(|one| kind.eq_ignore_ascii_case(one))
+    }
+
+    /// Gives the open window a link of Karas's own.
+    pub fn tell_window(_: &str) -> Result<()> {
+        bail!("the window can't be told what to do on this system yet")
+    }
+
+    /// Whether an app took it.
+    pub fn hand_over(target: &Path, how: How) -> bool {
+        let done = match how {
+            How::Open => open(target),
+            How::Edit => edit(target),
+            How::Show => show(target),
+        };
+        done.inspect_err(|err| log::warn!("{} doesn't open: {err}", target.display())).is_ok()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<String> {
+        let out = command(program).args(args).output()?;
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(io::Error::other(format!("{program}: {why}")));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn open(target: &Path) -> io::Result<()> {
+        run("xdg-open", &[target.as_os_str()]).map(drop)
+    }
+
+    /// In the app for plain text. The one for scripts may be a terminal.
+    #[cfg(target_os = "linux")]
+    fn edit(target: &Path) -> io::Result<()> {
+        let editor = run("xdg-mime", &["query", "default", "text/plain"].map(AsRef::as_ref))
+            .and_then(|editor| run("gtk-launch", &[editor.as_ref(), target.as_os_str()]));
+        editor.map(drop).or_else(|err| {
+            log::info!("there is no text editor to open a script in: {err}");
+            show(target)
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn show(target: &Path) -> io::Result<()> {
+        use std::fmt::Write;
+
+        let target = std::path::absolute(target)?;
+        let mut files = "array:string:file://".to_string();
+        for byte in target.as_os_str().as_encoded_bytes() {
+            match byte {
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b'.' | b'-' | b'_' | b'~' => files.push(*byte as char),
+                _ => drop(write!(files, "%{byte:02X}")),
+            }
+        }
+        let manager = [
+            "--session",
+            "--print-reply",
+            "--dest=org.freedesktop.FileManager1",
+            "/org/freedesktop/FileManager1",
+            "org.freedesktop.FileManager1.ShowItems",
+            files.as_str(),
+            "string:",
+        ];
+        run("dbus-send", &manager.map(AsRef::as_ref)).map(drop).or_else(|err| {
+            log::info!("no file manager shows a file in its folder: {err}");
+            open(target.parent().unwrap_or(&target))
+        })
+    }
+
+    #[cfg(windows)]
+    fn open(target: &Path) -> io::Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        use std::ptr::{null, null_mut};
+
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+        /// What it gives is larger if it worked.
+        const WORKED: usize = 32;
+        let target: Vec<u16> = target.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: the text ends in a zero, and null stands for the usual everywhere else.
+        let done = unsafe { ShellExecuteW(null_mut(), null(), target.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+        if done as usize > WORKED { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+
+    #[cfg(windows)]
+    fn edit(target: &Path) -> io::Result<()> {
+        command("notepad.exe").arg(target).spawn().map(drop)
+    }
+
+    #[cfg(windows)]
+    fn show(target: &Path) -> io::Result<()> {
+        use std::os::windows::process::CommandExt;
+
+        // It takes no slashes, and a name can't have a quote in it. How it ends says nothing.
+        let target = std::path::absolute(target)?.to_string_lossy().replace('/', r"\");
+        command("explorer.exe").raw_arg(format!("/select,\"{target}\"")).spawn().map(drop)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_links_of_the_web_are_handed_to_others() {
+            assert!(takes_link("HTTPS://example.com") && takes_link("mailto:a@example.com"));
+            for link in ["ms-msdt:/id", r"C:\Windows\notepad.exe", r"\\server\a.exe", "file:///a", "notepad"] {
+                assert!(!takes_link(link), "{link}");
+            }
+        }
+    }
 }
 
 /// The file of this name, which a line and a column may follow.
@@ -182,9 +366,11 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn what_could_run_is_shown_and_the_source_of_a_script_goes_to_the_editor() {
         let dir = std::env::temp_dir().join(format!("karas-runs-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
+        use std::os::unix::fs::PermissionsExt;
         let file = |name: &str, mode: u32| {
             let path = dir.join(name);
             std::fs::write(&path, "text").unwrap();

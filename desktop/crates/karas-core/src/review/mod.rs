@@ -820,7 +820,7 @@ impl Review {
 }
 
 /// How `message.rs` puts a file before a message.
-fn is_file(line: &str) -> bool {
+pub(crate) fn is_file(line: &str) -> bool {
     let path = line.strip_prefix('@').unwrap_or_default();
     path.starts_with('/') || path.get(1..3) == Some(":\\")
 }

@@ -93,7 +93,7 @@ impl Sessions {
         let is_there = |pane: &&HerdrPane| pane.workspace_tag.is_empty() && pane.local_folder() == Some(folder);
         match self.shown.panes.iter().find(is_there) {
             Some(pane) => pane.workspace_label.clone(),
-            None => derive_workspace_label("", folder, dirs::home_dir().as_deref()),
+            None => derive_workspace_label("", folder, crate::platform::home_dir().as_deref()),
         }
     }
 

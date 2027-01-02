@@ -4,6 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "karas_core"
+
+# Only Windows needs it, see there.
+[[bin]]
+name = "karas-cli"
+path = "src/bin/karas-cli.rs"
+required-features = ["cli"]
+
+[features]
+cli = []
+
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
@@ -30,3 +42,23 @@ tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 ureq = "3"
 uuid.workspace = true
 x25519-dalek = "3"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+notify = { version = "9", default-features = false }
+# The other systems don't come with SQLite.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+[target.'cfg(windows)'.dependencies]
+sysinfo = { version = "0.40", default-features = false, features = ["network"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

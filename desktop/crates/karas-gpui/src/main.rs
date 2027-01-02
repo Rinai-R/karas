@@ -1,3 +1,6 @@
+// The commands are in a program of their own there, see `karas-cli`.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod app;
 mod chat;
 mod command;
@@ -16,52 +19,32 @@ use gpui::{
     px, size,
 };
 use gpui_platform::application;
+use karas_core::cli;
 
 use crate::app::{KarasApp, Quit};
 use crate::command::Command;
+use crate::platform::console::use_console_of_caller;
 use crate::platform::macos_chrome::{
     ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
 };
 use crate::ui::assets::{KarasAssets, bundled_fonts};
 use crate::ui::components::register_input_keybindings;
 
-const HELP: &str = "\
-Karas shows and starts sessions of coding agents. Without a command it opens its window.
-
-Usage: Karas <command>
-
-  workspace   arrange the sidebar's workspaces, and start sessions in one
-  topic       group chats of agents
-  memory      what a bot keeps between its sessions
-  trigger     wake a bot from a script
-  skill       what agents can learn about Karas
-  app         tell the open window to do something
-
-`Karas <command> help` has the rest.";
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let command = match args.first().map(String::as_str) {
-        Some("workspace") => Some(karas_core::cli::workspace_cli::run(&args[1..])),
-        Some("topic") => Some(karas_core::cli::topic_cli::run(&args[1..])),
-        Some("memory") => Some(karas_core::cli::memory_cli::run(&args[1..])),
-        Some("trigger") => Some(karas_core::bots::triggers::run(&args[1..])),
-        Some("skill") => Some(karas_core::agents::skills::run(&args[1..])),
+    if !args.is_empty() {
+        use_console_of_caller();
+    }
+    let answer = cli::run(&args).or_else(|| match args.first().map(String::as_str) {
         Some("app") => Some(command::run_for_agent(&args[1..])),
-        Some("help" | "--help" | "-h") => Some(Ok(HELP.to_string())),
         // macOS has arguments of its own for apps, with one dash.
         Some(other) if other.starts_with("--") || !other.starts_with('-') => {
-            Some(Err(anyhow::anyhow!("unknown command {other:?}\n\n{HELP}")))
+            Some(Err(anyhow::anyhow!("unknown command {other:?}\n\n{}", cli::HELP)))
         }
         _ => None,
-    };
-    match command {
-        Some(Ok(text)) => return println!("{text}"),
-        Some(Err(err)) => {
-            eprintln!("{err:#}");
-            std::process::exit(karas_core::bots::triggers::exit_code(&err));
-        }
-        None => {}
+    });
+    if let Some(answer) = answer {
+        return cli::tell(answer);
     }
     karas_core::system::logging::init();
     std::thread::spawn(karas_core::herdr::far::remove_left_behind);

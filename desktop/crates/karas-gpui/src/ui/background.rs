@@ -14,6 +14,8 @@ use karas_core::agents::openui::resolve_image_path;
 use karas_core::system::config::{BackgroundImage, karas_config_dir};
 use smallvec::SmallVec;
 
+use crate::platform::pictures::write_as_png;
+
 /// As large as a picture is kept, for its longer side.
 const MAX_SIDE: u32 = 3840;
 /// Small patterns are put together to blocks of this size, so that few have to be drawn.
@@ -263,14 +265,7 @@ fn decode(path: &Path) -> Option<DynamicImage> {
     read(path).or_else(|| {
         // HEIC, AVIF and TIFF, which macOS reads itself.
         let png = std::env::temp_dir().join(format!("karas-background-{}.png", uuid::Uuid::new_v4()));
-        let made = path.is_file()
-            && std::process::Command::new("/usr/bin/sips")
-                .args(["-s", "format", "png"])
-                .arg(path)
-                .arg("--out")
-                .arg(&png)
-                .output()
-                .is_ok_and(|out| out.status.success());
+        let made = path.is_file() && write_as_png(path, &png);
         let picture = made.then(|| read(&png)).flatten();
         let _ = std::fs::remove_file(&png);
         picture

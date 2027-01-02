@@ -7,7 +7,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Cursor, Seek};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 
 use crate::agents::openui::resolve_image_path;
 use crate::bots::workspace::decode_data_url;
+use crate::review::is_file;
 use crate::system::i18n::Trouble;
 use crate::transcript::blobs::resolve_blob_path;
 use crate::transcript::embed::{is_web, pictures_in, pictures_in_letter};
@@ -172,8 +173,8 @@ fn refs_of(kind: &ChatItemKind) -> Vec<(Arc<str>, Option<String>)> {
 /// them there.
 fn attached(text: &str) -> impl Iterator<Item = (Arc<str>, Option<String>)> {
     let path = |line: &str| {
-        let path = line.strip_prefix('@').filter(|path| path.starts_with('/'))?;
-        let folder = path.rsplit('/').nth(2)?;
+        let path = Some(line).filter(|line| is_file(line))?.strip_prefix('@')?;
+        let folder = Path::new(path).parent()?.parent()?.file_name()?;
         (folder == "files").then(|| path.to_string())
     };
     let paths = text.lines().map_while(path).filter(|path| ImageFormat::from_path(path).is_ok());
@@ -301,9 +302,8 @@ fn on_white(clear: &RgbaImage) -> RgbImage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::Folder;
+    use crate::testing::{Folder, link};
     use crate::transcript::ToolCall;
-    use std::os::unix::fs::symlink;
 
     impl Folder {
         fn save(&self, name: &str, (width, height): (u32, u32)) -> PathBuf {
@@ -428,12 +428,12 @@ mod tests {
         let secret = "-----BEGIN PRIVATE KEY-----";
         fs::write(at("key"), secret).unwrap();
         fs::write(at("fake.png"), secret).unwrap();
-        symlink(at("key"), at("link.png")).unwrap();
+        link(at("key"), at("link.png"));
         fs::create_dir(at("folder.png")).unwrap();
         // More than a picture, and one by another name.
         let real = folder.save("real.png", (8, 8));
         fs::write(&real, [fs::read(&real).unwrap(), secret.into()].concat()).unwrap();
-        symlink(&real, at("picture")).unwrap();
+        link(&real, at("picture"));
         // It says that it is huge, which would fill the memory.
         let mut huge = Vec::new();
         RgbImage::new(8, 8).write_to(&mut Cursor::new(&mut huge), ImageFormat::Bmp).unwrap();
@@ -452,6 +452,7 @@ mod tests {
             ("link.png", NO_PICTURE),
             ("key", NO_PICTURE),
             ("folder.png", NO_PICTURE),
+            #[cfg(unix)]
             ("/dev/zero", NO_PICTURE),
             ("missing.png", GONE),
             ("huge.bmp", TOO_LARGE),

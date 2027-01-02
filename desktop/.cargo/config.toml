@@ -1,0 +1,7 @@
+# The prebuilt libghostty-vt for Windows, which Microsoft's own linker doesn't take. Nothing of this
+# counts on other systems.
+[env]
+GHOSTTY_VT_PREBUILT_MSVC = "1"
+
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"

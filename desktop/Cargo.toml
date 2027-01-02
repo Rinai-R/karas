@@ -17,7 +17,7 @@ chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
 ghostty-vt = { version = "0.9.0", features = ["kitty-graphics", "png"] }
 gpui = "0.3.0"
-gpui_platform = { version = "0.3.0", features = ["runtime_shaders", "font-kit"] }
+gpui_platform = { version = "0.3.0", features = ["runtime_shaders", "font-kit", "wayland", "x11"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
 merman = { version = "0.14.0", default-features = false, features = [
     "svg",

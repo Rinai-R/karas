@@ -328,7 +328,7 @@ impl Host for PhoneHost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::Folder;
+    use crate::testing::{Folder, assert_private};
 
     struct Nothing;
 
@@ -446,7 +446,6 @@ mod tests {
 
     #[test]
     fn pairings_last_until_they_are_undone() {
-        use std::os::unix::fs::PermissionsExt;
         let folder = Folder::new();
         let dir = folder.join("phones");
         let open = || {
@@ -468,7 +467,7 @@ mod tests {
         let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()).collect();
         assert_eq!(files.len(), 2, "{files:?}");
         for file in &files {
-            assert_eq!(std::fs::metadata(file).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_private(file);
         }
         close(phones, ended);
 

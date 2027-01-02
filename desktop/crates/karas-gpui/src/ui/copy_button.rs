@@ -3,13 +3,12 @@
 use std::time::Duration;
 
 use gpui::{
-    App, ClipboardItem, CursorStyle, Div, ElementId, EntityId, FontWeight, Global, GlobalElementId,
+    App, CursorStyle, Div, ElementId, EntityId, FontWeight, Global, GlobalElementId,
     Hsla, SharedString, Task, Window, div, prelude::*, px,
 };
 use karas_core::system::i18n::{Lang, tr};
-use objc2_app_kit::NSPasteboard;
-use objc2_foundation::NSString;
 
+use crate::platform::pasteboard::copy_text;
 use crate::settings::settings_modal::pill;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
@@ -88,35 +87,9 @@ fn copy(text: &SharedString, button: GlobalElementId, view: EntityId, cx: &mut A
     cx.notify(view);
 }
 
-/// Whether the clipboard took it, which GPUI doesn't tell.
-#[cfg(not(test))]
+/// Copies text, and says whether that worked.
 pub fn write_text(text: &str, cx: &App) -> Copied {
-    let board = NSPasteboard::generalPasteboard();
-    let before = board.changeCount();
-    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
-    Copied::when(has_new_text(&board, before))
-}
-
-/// Tests have a clipboard of their own.
-#[cfg(test)]
-pub fn write_text(text: &str, cx: &App) -> Copied {
-    if !IS_STUCK.get() {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
-    }
-    Copied::when(cx.read_from_clipboard().and_then(|item| item.text()).as_deref() == Some(text))
-}
-
-/// Whether text was put there since it was changed `before` times. What it says isn't read: macOS
-/// would ask the user whether Karas may.
-fn has_new_text(board: &NSPasteboard, before: isize) -> bool {
-    let text = NSString::from_str("public.utf8-plain-text");
-    board.changeCount() != before && board.types().is_some_and(|types| types.containsObject(&text))
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Whether the clipboard takes nothing.
-    pub static IS_STUCK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    Copied::when(copy_text(text, cx))
 }
 
 enum Look {
@@ -213,26 +186,5 @@ impl RenderOnce for CopyButton {
                 }
                 copy(&text, button.clone(), view, cx);
             })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_pasteboard_has_new_text_only_once_it_took_some() {
-        // Not the one the user copies to.
-        let board = NSPasteboard::pasteboardWithUniqueName();
-        let before = board.changeCount();
-        assert!(!has_new_text(&board, before));
-        board.clearContents();
-        assert!(!has_new_text(&board, before), "it was only emptied");
-        let text = NSString::from_str("public.utf8-plain-text");
-        assert!(board.setString_forType(&NSString::from_str("a"), &text));
-        assert!(has_new_text(&board, before));
-        assert!(!has_new_text(&board, board.changeCount()), "that was there before");
-        // SAFETY: It takes nothing and returns nothing, and the board isn't used afterwards.
-        let () = unsafe { objc2::msg_send![&board, releaseGlobally] };
     }
 }

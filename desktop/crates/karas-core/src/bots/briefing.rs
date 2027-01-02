@@ -471,7 +471,9 @@ mod tests {
         fs::remove_dir_all(memory.dir()).unwrap();
     }
 
+    /// Windows has no file that whoever opens waits for.
     #[test]
+    #[cfg(unix)]
     fn a_folder_that_never_answers_does_not_hold_up_the_message() {
         let memory = memory();
         rule(&memory, "Answer in English", "");

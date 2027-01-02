@@ -9,7 +9,7 @@ use super::*;
 use crate::content::chat_selection::selected_text;
 use crate::platform::macos_chrome::{COPY_SIGNS, CopySigns, RELEASED};
 use crate::ui::components::{InputCopy, KarasTextInput};
-use crate::ui::copy_button::IS_STUCK;
+use crate::platform::pasteboard::IS_STUCK;
 
 const MENU: &str = "text-menu";
 const COPY: &str = "text-menu-copy";

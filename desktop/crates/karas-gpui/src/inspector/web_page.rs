@@ -1,16 +1,22 @@
 //! The `WKWebView` of the browser: where it goes, what runs in it, what it says and how it looks.
 //! WebKit only works on the main thread, so the tests of the app have a stand-in, see `stand_in`.
+//! There is none on Linux and Windows, where GPUI can't show the view of another program.
 
 use std::sync::{Arc, LazyLock};
 
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{Context, NativeView, RenderImage, Window};
 
-#[cfg(not(test))]
+#[cfg(all(not(test), not(target_os = "macos")))]
+use none as web;
+#[cfg(all(not(test), target_os = "macos"))]
 use real as web;
 #[cfg(test)]
 pub use stand_in as web;
 pub use web::WebPage;
+
+/// Whether pages can be shown here. Elsewhere links open in the user's own browser.
+pub const IS_THERE: bool = cfg!(target_os = "macos");
 
 /// What the page last reported.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -51,7 +57,7 @@ pub fn decoded(file: &[u8]) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new([image::Frame::new(picture)])))
 }
 
-#[cfg(not(test))]
+#[cfg(all(not(test), target_os = "macos"))]
 mod real {
     use std::ffi::c_void;
     use std::ptr::{self, NonNull};
@@ -258,6 +264,59 @@ mod real {
                 // SAFETY: An NSView on the main thread gets an event of its window.
                 let _: () = unsafe { msg_send![&*self.web, scrollWheel: &*event] };
             }
+        }
+    }
+}
+
+/// Where there are no pages, nothing ever opens one: the panel has no tab for it.
+#[cfg(all(not(test), not(target_os = "macos")))]
+mod none {
+    use futures::channel::oneshot;
+
+    use super::*;
+
+    #[derive(Clone)]
+    pub enum WebPage {}
+
+    impl WebPage {
+        pub fn open<T>(_: &mut Window, _: &mut Context<T>) -> Opened {
+            unreachable!("there is no tab for pages here")
+        }
+
+        pub fn go(&self, _: &str) -> bool {
+            match *self {}
+        }
+
+        pub fn back(&self) {
+            match *self {}
+        }
+
+        pub fn forward(&self) {
+            match *self {}
+        }
+
+        pub fn reload(&self) {
+            match *self {}
+        }
+
+        pub fn stop(&self) {
+            match *self {}
+        }
+
+        pub fn state(&self, _: &str) -> PageState {
+            match *self {}
+        }
+
+        pub fn run(&self, _: &str) {
+            match *self {}
+        }
+
+        pub fn picture(&self) -> oneshot::Receiver<Vec<u8>> {
+            match *self {}
+        }
+
+        pub fn hand_on_scroll(&self) {
+            match *self {}
         }
     }
 }

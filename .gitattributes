@@ -1,2 +1,2 @@
-# SVG bytes are embedded in the app.
-*.svg text eol=lf
+# The sources are the same everywhere: some are read by programs, which look for plain line ends.
+* text=auto eol=lf

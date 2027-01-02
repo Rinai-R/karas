@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::bots::briefing;
 use crate::cli::workspace_cli::own_command;
+use crate::platform::own_program;
 use crate::system::config::{karas_config_dir, load_config, write_file_atomic};
 use crate::system::i18n::{resolve_lang, tr};
 use crate::transcript::live_dir;
@@ -39,7 +40,7 @@ pub(crate) fn live_args(agent: &str) -> Vec<String> {
 /// The arguments that give `agent` the news of its topics.
 pub(crate) fn topic_args(agent: &str) -> Vec<String> {
     let args = match agent.trim().to_ascii_lowercase().as_str() {
-        "omp" => std::env::current_exe().context("this program can't be found").and_then(|karas| {
+        "omp" => own_program().context("this program can't be found").and_then(|karas| {
             let karas = json!(karas.to_string_lossy()).to_string();
             extension("omp-topics.js", &OMP_TOPICS.replace("\"KARAS\"", &karas))
         }),
@@ -59,7 +60,7 @@ pub(crate) fn memory_args(agent: &str, bot: &str) -> Vec<String> {
         return Vec::new();
     }
     let args = briefing::last_file(bot).and_then(|last| {
-        let karas = std::env::current_exe().context("this program can't be found")?;
+        let karas = own_program().context("this program can't be found")?;
         let lang = resolve_lang(&load_config().0.language);
         let text = MEMORY
             .replace("\"KARAS\"", &json!(karas.to_string_lossy()).to_string())
