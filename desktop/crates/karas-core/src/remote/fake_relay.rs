@@ -43,7 +43,7 @@ struct State {
 }
 
 #[derive(Clone)]
-pub(crate) struct FakeRelay {
+pub struct FakeRelay {
     pub address: String,
     state: Arc<Mutex<State>>,
 }
@@ -147,6 +147,14 @@ impl FakeRelay {
             let role = if state.members.iter().any(|(host, _)| host == device) { "host" } else { "client" };
             let known = json!({ "deviceId": device, "identityKey": key, "role": role, "membershipId": "m" });
             return (200, known);
+        }
+        // As dsh.r2049.cn answers, which sends whoever calls to the server the computer is on.
+        if let Some(host) = path.strip_prefix("routing/hosts/") {
+            if !state.members.contains(&(host.to_string(), caller.to_string())) {
+                let error = json!({ "code": "MEMBERSHIP_REQUIRED", "message": "m", "requestId": "r", "retryable": false });
+                return (403, json!({ "error": error }));
+            }
+            return if state.online.contains_key(host) { (200, json!({})) } else { (409, json!({})) };
         }
         if path == "device-pairing/sessions" {
             let id = uuid::Uuid::new_v4().to_string();

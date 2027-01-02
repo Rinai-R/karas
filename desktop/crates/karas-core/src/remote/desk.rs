@@ -60,6 +60,10 @@ const ITEMS: u64 = 60;
 const MOST_ITEMS: u64 = 2000;
 /// How many messages that are done with a phone is told of, so that it doesn't send them again.
 const DONE: usize = 30;
+/// Of a longer step a computer is only told what a phone is.
+const LONGEST_STEP: usize = 64 * 1024;
+/// How much of a conversation goes in one message, apart from its last item.
+const LONGEST_NEWS: usize = 1024 * 1024;
 const LARGEST_FILE: usize = 32 * 1024 * 1024;
 
 /// Everything as it is now.
@@ -331,6 +335,8 @@ impl Service for Desk {
                 } }));
                 return;
             }
+            // What goes on for long must not keep the connections when Karas closes them.
+            drop(phones);
             let done = match method.as_str() {
                 "home" => shared.home(&mut request).await,
                 "chat" => shared.chat(&mut request, &params).await,
@@ -429,6 +435,8 @@ impl Shared {
     async fn chat(self: &Arc<Self>, request: &mut Request, params: &Value) -> Result<()> {
         let address = text(params, "session")?.to_string();
         let mut limit = params["limit"].as_u64().unwrap_or(ITEMS).clamp(1, MOST_ITEMS) as usize;
+        // A computer shows all of a step without asking for it. A phone saves itself that.
+        let whole = params["whole"] == true;
         let mut now = self.now.subscribe();
         let (tell, mut written) = mpsc::unbounded_channel();
         let mut file: Option<(PathBuf, Option<Watch>)> = None;
@@ -447,10 +455,10 @@ impl Shared {
             let (shared, before) = (self.clone(), known.clone());
             let (load, read, writing, prompt, pane) = blocking(move || {
                 // Before the session, or a message that gets into it meanwhile would be in neither.
-                let writing = writing(&pane).map(|writing| shared.written(&pane, writing));
+                let writing = writing(&pane).map(|writing| shared.written(&pane, writing, whole));
                 let load = shared.load(&pane, client.as_ref(), limit, before.as_ref());
                 let read = match &load {
-                    TranscriptLoad::Loaded(snapshot) => shared.items(&pane, snapshot),
+                    TranscriptLoad::Loaded(snapshot) => shared.items(&pane, snapshot, whole),
                     _ => Vec::new(),
                 };
                 let screen = client.as_ref().filter(|_| asks(&pane));
@@ -502,9 +510,11 @@ impl Shared {
             }
             about["queue"] = queue;
             if about != shown || !items.is_null() {
-                let mut news = about.clone();
-                news["items"] = items;
-                request.say(&json!({ "ok": news }));
+                for items in in_parts(items) {
+                    let mut news = about.clone();
+                    news["items"] = items;
+                    request.say(&json!({ "ok": news }));
+                }
                 shown = about;
             }
 
@@ -630,7 +640,7 @@ impl Shared {
             shared.pictures.draw(&place, &id, full, || {
                 let load = shared.load(&pane, client.as_ref(), MOST_ITEMS as usize, None);
                 if let TranscriptLoad::Loaded(snapshot) = load {
-                    shared.items(&pane, &snapshot);
+                    shared.items(&pane, &snapshot, false);
                 }
             })
         });
@@ -678,9 +688,23 @@ impl Shared {
     }
 
     /// What the phone is told of a conversation's items. Looks at the files of their pictures.
-    fn items(&self, pane: &HerdrPane, snapshot: &TranscriptSnapshot) -> Vec<Value> {
+    fn items(&self, pane: &HerdrPane, snapshot: &TranscriptSnapshot, whole: bool) -> Vec<Value> {
         let place = place_of(pane);
-        snapshot.items.iter().map(|item| self.told(&place, item)).collect()
+        snapshot.items.iter().map(|item| self.told_with(&place, item, whole)).collect()
+    }
+
+    /// The same as [`Self::told`], with what a step did if that is `whole`.
+    fn told_with(&self, place: &Place<'_>, of: &ChatItem, whole: bool) -> Value {
+        let mut told = self.told(place, of);
+        let all = match &of.kind {
+            ChatItemKind::Tool(call) if whole => step(call),
+            ChatItemKind::Thinking { text } if whole => json!({ "text": text }),
+            _ => return told,
+        };
+        if all.to_string().len() <= LONGEST_STEP {
+            told["whole"] = all;
+        }
+        told
     }
 
     fn told(&self, place: &Place<'_>, of: &ChatItem) -> Value {
@@ -714,9 +738,9 @@ impl Shared {
         }
     }
 
-    fn written(&self, pane: &HerdrPane, writing: Writing) -> Written {
+    fn written(&self, pane: &HerdrPane, writing: Writing, whole: bool) -> Written {
         let place = place_of(pane);
-        let items = writing.items.iter().map(|item| self.told(&place, item)).collect();
+        let items = writing.items.iter().map(|item| self.told_with(&place, item, whole)).collect();
         Written { id: writing.id, items }
     }
 
@@ -1129,6 +1153,29 @@ impl Sent {
         self.items.extend(now);
         news
     }
+}
+
+/// The news of a conversation, each part short enough for one message. Whoever takes them puts each
+/// behind the last.
+fn in_parts(mut news: Value) -> Vec<Value> {
+    let Some(items) = news["items"].as_array_mut().map(std::mem::take) else { return vec![news] };
+    let (start, mut from) = (news["start"].clone(), news["from"].as_u64().unwrap_or(0));
+    let (mut parts, mut part, mut size) = (Vec::new(), Vec::new(), 0);
+    let end = |part: &mut Vec<Value>, from: &mut u64| {
+        let told = json!({ "start": start, "from": *from, "items": std::mem::take(part) });
+        *from += told["items"].as_array().map_or(0, Vec::len) as u64;
+        told
+    };
+    for item in items {
+        if size > LONGEST_NEWS {
+            parts.push(end(&mut part, &mut from));
+            size = 0;
+        }
+        size += item.to_string().len();
+        part.push(item);
+    }
+    parts.push(end(&mut part, &mut from));
+    parts
 }
 
 /// What is being written, unless it is among what was read by now.
@@ -1889,7 +1936,7 @@ mod tests {
             let TranscriptLoad::Loaded(snapshot) = first.load(&pane, None, 60, None) else {
                 panic!("the conversation isn't found")
             };
-            let items = first.items(&pane, &snapshot);
+            let items = first.items(&pane, &snapshot, false);
             assert_eq!(items.len(), 2);
             // After a restart nothing was told yet.
             for shared in [first, desk(&fakes[1])] {

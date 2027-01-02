@@ -24,15 +24,29 @@ pub trait Service: Send + Sync + 'static {
     fn asked(&self, phones: &Phones, phone: &str, request: Request);
 }
 
-/// A paired phone or computer, as the settings show it. Each may see the sessions, write to them and
-/// start new ones.
+/// What a paired computer may be allowed to do beside what every paired device may: see the sessions,
+/// write to them and start new ones. No pairing has any of it until the user says so here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Power {
+    /// Run commands, and send and fetch code.
+    Jobs,
+}
+
+impl Power {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Jobs => "jobs",
+        }
+    }
+}
+
+/// A paired phone or computer, as the settings show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Phone {
     pub id: String,
     /// It is another computer.
     pub computer: bool,
-    /// It may also run commands, and send and fetch code, if it is a computer.
-    pub jobs: bool,
+    powers: Vec<String>,
     /// What it calls itself, empty until it first connected.
     pub name: String,
     pub relay: String,
@@ -40,6 +54,12 @@ pub struct Phone {
     pub state: State,
     /// It is connected without the relay.
     pub direct: bool,
+}
+
+impl Phone {
+    pub fn may(&self, power: Power) -> bool {
+        self.computer && self.powers.iter().any(|name| name == power.name())
+    }
 }
 
 /// A pairing as it is on disk. The file is only for the user to read: it has the keys.
@@ -50,9 +70,9 @@ struct Record {
     name: String,
     #[serde(default)]
     computer: bool,
-    /// Pairings from before there was anything to choose don't have it.
+    /// By name, so that a Karas that doesn't know one yet still reads the pairing.
     #[serde(default)]
-    jobs: bool,
+    powers: Vec<String>,
     paired_ms: i64,
     binding: Binding,
 }
@@ -136,7 +156,7 @@ impl Phones {
         let phone = |entry: &Entry| Phone {
             id: entry.id().to_string(),
             computer: entry.record.computer,
-            jobs: entry.record.computer && entry.record.jobs,
+            powers: entry.record.powers.clone(),
             name: entry.record.name.clone(),
             relay: entry.record.binding.server.clone(),
             paired_ms: entry.record.paired_ms,
@@ -146,16 +166,22 @@ impl Phones {
         entries.iter().map(phone).collect()
     }
 
-    /// `jobs`: it may also run commands, and send and fetch code, should it be a computer.
-    pub fn add(&self, binding: Binding, jobs: bool) -> Result<()> {
+    /// `powers` only count should it turn out to be a computer.
+    pub fn add(&self, binding: Binding, powers: &[Power]) -> Result<()> {
         // They are listed by it, so no two may have the same.
         let last = self.list().last().map_or(0, |phone| phone.paired_ms);
         let paired_ms = chrono::Utc::now().timestamp_millis().max(last + 1);
-        let record = Record { name: String::new(), computer: false, jobs, paired_ms, binding };
+        let powers = powers.iter().map(|power| power.name().to_string()).collect();
+        let record = Record { name: String::new(), computer: false, powers, paired_ms, binding };
         self.0.write(&record)?;
         self.start(record);
         (self.0.changed)();
         Ok(())
+    }
+
+    /// The port devices on the same network connect to, once there are any.
+    pub fn port(&self) -> Option<u16> {
+        *self.0.port.lock()
     }
 
     /// Where a phone on the same network can connect to.
@@ -167,15 +193,22 @@ impl Phones {
     pub fn introduce(&self, id: &str, name: &str, computer: bool) -> Result<()> {
         let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
         self.change(id, |record| {
+            // A computer that was only just opened may not know yet what it is called.
+            let name = if name.is_empty() { record.name.clone() } else { name };
             let same = record.name == name && record.computer == computer;
             (record.name, record.computer) = (name, computer);
             !same
         })
     }
 
-    /// Lets a computer run jobs here or not, from its next request on. What runs already goes on.
-    pub fn allow_jobs(&self, id: &str, on: bool) -> Result<()> {
-        self.change(id, |record| std::mem::replace(&mut record.jobs, on) != on)
+    /// Lets a computer do this or not, from its next request on. What it began already goes on.
+    pub fn allow(&self, id: &str, power: Power, on: bool) -> Result<()> {
+        self.change(id, |record| {
+            let had = record.powers.len();
+            record.powers.retain(|name| name != power.name());
+            record.powers.extend(on.then(|| power.name().to_string()));
+            record.powers.len() != had
+        })
     }
 
     /// Changes what is kept of a device, if `change` says that there is something new.
@@ -405,7 +438,7 @@ mod tests {
         let dir = Folder::new();
         let phones = Phones::open(dir.join("phones"), Arc::new(Echo), || {}).unwrap();
         assert!(phones.addresses().is_empty(), "nobody is paired yet");
-        phones.add(paired, false).unwrap();
+        phones.add(paired, &[]).unwrap();
         let port = phones.0.port.lock().unwrap();
 
         let limits = Limits::default();
@@ -489,8 +522,8 @@ mod tests {
             assert!(ended.recv().is_err());
         };
         let (phones, ended) = open();
-        phones.add(binding("one"), false).unwrap();
-        phones.add(binding("../two"), false).unwrap();
+        phones.add(binding("one"), &[]).unwrap();
+        phones.add(binding("../two"), &[]).unwrap();
         phones.introduce("one", " Pixel\n ", false).unwrap();
         assert_eq!(names(&phones), ["Pixel", ""]);
         let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()).collect();

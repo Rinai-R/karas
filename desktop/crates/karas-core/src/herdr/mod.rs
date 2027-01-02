@@ -17,6 +17,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::work::Off;
 use crate::agents::hooks;
 use crate::agents::skills::{agent_note, bot_note};
 use crate::bots::triggers::plain_title;
@@ -200,6 +201,11 @@ pub struct HerdrPane {
     pub away: String,
     /// It was started to go on with an earlier conversation, by an agent that may never say which.
     pub picks_up: bool,
+    /// It is on another computer and worked with through the Karas there, which tells what is said in
+    /// it. This core knows nothing of it, and its terminal can't be shown here.
+    pub far: bool,
+    /// Its computer can't be reached: this is how it was then.
+    pub cut_off: Option<Off>,
 }
 
 /// How a session's program ended.
@@ -1785,6 +1791,8 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         ended: None,
         away: String::new(),
         picks_up,
+        far: false,
+        cut_off: None,
     })
 }
 

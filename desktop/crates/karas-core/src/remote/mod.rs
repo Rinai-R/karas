@@ -5,8 +5,8 @@ pub mod computers;
 pub mod desk;
 pub mod dial;
 mod direct;
-#[cfg(test)]
-mod fake_relay;
+#[cfg(any(test, feature = "testing"))]
+pub mod fake_relay;
 mod guard;
 pub mod link;
 pub mod noise;
@@ -18,4 +18,5 @@ mod pictures;
 mod ports;
 pub mod sketches;
 pub mod streams;
+pub mod told;
 pub mod wire;

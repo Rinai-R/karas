@@ -460,13 +460,14 @@ impl KarasApp {
     /// goes at once.
     pub(super) fn send_notes(&mut self, pane_id: &str, draft: ComposerDraft, cx: &mut Context<Self>) {
         let pane = self.sessions.snapshot().panes.iter().find(|p| p.id == pane_id).cloned();
-        let (Some(pane), Some(client)) = (pane, self.herdr.clone()) else {
+        let (Some(pane), client) = (pane, self.herdr.clone()) else { return };
+        if client.is_none() && !pane.far {
             let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
             self.put_back_draft(pane_id, draft, cx);
             return self.show_error(About::Sending(pane_id.to_string()), failed, &OFFLINE.into(), cx);
-        };
+        }
         let (id, shown) = self.shown_with_notes(&draft);
-        if !self.has_to_wait(&pane) {
+        if !pane.far && !self.has_to_wait(&pane) {
             self.note_sent(&pane.address, &id, &shown);
         }
         let drawings = self.drawings_of(&draft, cx);
@@ -474,7 +475,9 @@ impl KarasApp {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let to = pane.clone();
-            let drawn = cx.background_spawn(async move { draw_all(drawings, Some((&client, &to))) }).await;
+            // To another Karas they go with the message.
+            let drawn = async move { draw_all(drawings, client.as_ref().map(|client| (client, &to)).filter(|_| !to.far)) };
+            let drawn = cx.background_spawn(drawn).await;
             let _ = this.update(cx, |app, cx| app.land_notes(&id, &pane, drawn, cx));
         })
         .detach();
@@ -490,11 +493,16 @@ impl KarasApp {
         let Some(at) = self.notes.leaving.iter().position(|leaving| leaving.id == id) else { return };
         let Leaving { draft, .. } = self.notes.leaving.remove(at);
         cx.notify();
+        let mut elsewhere = None;
         let put = drawn.and_then(|drawn| {
             let out = outgoing(id, &draft, &drawn, &pane.id, &pane.session_id);
             let mut message = out.queued(self.lang)?;
             message.attachments = draft.attachments.iter().cloned().chain(drawn).collect();
             let queued = message.id.clone();
+            if pane.far {
+                elsewhere = Some(message);
+                return Ok(queued);
+            }
             self.outbox.post(&pane.address, message).map(|_| queued)
         });
         let queued = match put {
@@ -509,6 +517,9 @@ impl KarasApp {
         self.rename_sent(&pane.id, id, queued);
         for picture in &draft.notes {
             self.notes.items.remove(&picture.id);
+        }
+        if let Some(message) = elsewhere {
+            self.post_far(pane, message, draft, cx);
         }
     }
 

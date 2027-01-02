@@ -265,11 +265,12 @@ fn a_field_is_edited_from_its_menu() {
 fn a_password_is_neither_copied_nor_cut_from_its_menu() {
     e2e(|_| {}, |t| {
         t.keys("cmd-,");
-        t.click("set-nav-phones");
-        t.bounds("phone-pair");
+        t.click("set-nav-remote");
+        t.bounds("remote-offer");
         t.run(400);
-        let account = t.bounds("phone-account");
-        t.click("phone-account");
+        t.click("remote-change-relay");
+        let account = t.bounds("remote-account");
+        t.click("remote-account");
         t.type_text("me");
         t.keys("cmd-a");
         right_click(t, point(account.left() + px(16.0), account.center().y));
@@ -278,15 +279,15 @@ fn a_password_is_neither_copied_nor_cut_from_its_menu() {
         assert_eq!(notices(t), ["notice-over"]);
         t.shot("dialog");
 
-        t.click("phone-password");
+        t.click("remote-password");
         t.type_text("hunter2");
         t.keys("cmd-a");
-        let password = t.bounds("phone-password");
+        let password = t.bounds("remote-password");
         right_click(t, point(password.left() + px(16.0), password.center().y));
         assert_eq!(rows(t), FIELD[2..]);
         t.shot("password");
         let text = t.app(|app, cx| {
-            let field: &KarasTextInput = app.phones.password.read(cx);
+            let field: &KarasTextInput = app.remote.password.read(cx);
             field.text().to_string()
         });
         assert_eq!(text, "hunter2");

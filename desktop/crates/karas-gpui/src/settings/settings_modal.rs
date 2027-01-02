@@ -4,7 +4,7 @@
 //! - Home: appearance, theme, language, and the way to everything else.
 //! - Window & fonts, which leads to the background image, Conversation, and the font list both
 //!   lead to.
-//! - Theme, Dictation, Phones (in `phones_page`), Shortcuts, Config (`settings.jsonc` with its
+//! - Theme, Dictation, Remote control (in `remote_page`), Shortcuts, Config (`settings.jsonc` with its
 //!   version history), About.
 
 use std::path::PathBuf;
@@ -18,14 +18,15 @@ use gpui::{
 use karas_core::bots::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 use karas_core::cli::topic_cli::agent_name;
 use karas_core::herdr::core_setup::is_ours;
+use karas_core::remote::computers::Computer;
 use karas_core::system::config::{BackgroundImage, KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::core_host::CoreHost;
-use crate::app::phones::{PhoneAct, PhonesState};
+use crate::app::remote::{RemoteAct, RemoteState};
 use crate::app::updates::Update;
 use crate::command::{COMMANDS, Command};
-use crate::settings::phones_page::render_phones_page;
+use crate::settings::remote_page::render_remote_page;
 use crate::ui::avatar::render_bot_avatar;
 use crate::ui::backdrop::paint_around;
 use crate::ui::background::{Drag, Laid};
@@ -110,7 +111,7 @@ pub enum SettingsPage {
     Font(FontSlot),
     Skills,
     Dictation,
-    Phones,
+    Remote,
     Shortcuts,
     Config,
     About,
@@ -144,7 +145,7 @@ pub struct SettingsModalCallbacks {
     /// Takes a picture for the background, or asks for one.
     pub on_background: Arc<dyn Fn(Option<PathBuf>) + 'static>,
     pub on_background_drag: Arc<dyn Fn(Drag) + 'static>,
-    pub on_phones: Arc<dyn Fn(PhoneAct) + 'static>,
+    pub on_remote: Arc<dyn Fn(RemoteAct) + 'static>,
 }
 
 /// The window's background as it is now.
@@ -178,10 +179,13 @@ pub struct SettingsModalProps<'a> {
     pub fonts: &'a Rc<[String]>,
     pub font_search: Entity<KarasTextInput>,
     pub font_query: &'a str,
-    pub phones: &'a PhonesState,
-    pub phones_summary: String,
+    pub remote: &'a RemoteState,
+    pub remote_summary: String,
     /// What is typed as the digits the phone shows.
-    pub phone_digits: &'a str,
+    pub remote_digits: &'a str,
+    pub has_remote_address: bool,
+    /// Those of the sessions in the sidebar.
+    pub addresses: Vec<&'a str>,
     pub cb: SettingsModalCallbacks,
 }
 
@@ -211,7 +215,7 @@ fn page_title(page: SettingsPage, lang: Lang) -> &'static str {
         SettingsPage::Font(FontSlot::Terminal) => tr(lang, "Terminal and code font", "终端和代码字体"),
         SettingsPage::Skills => tr(lang, "Skills", "技能"),
         SettingsPage::Dictation => tr(lang, "Dictation", "语音听写"),
-        SettingsPage::Phones => tr(lang, "Phones", "手机"),
+        SettingsPage::Remote => tr(lang, "Remote control", "远程控制"),
         SettingsPage::Shortcuts => tr(lang, "Keyboard shortcuts", "快捷键"),
         SettingsPage::Config => "settings.jsonc",
         SettingsPage::About => tr(lang, "About Karas", "关于 Karas"),
@@ -499,7 +503,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         SettingsPage::Font(slot) => render_font_page(&p, slot),
         SettingsPage::Skills => render_skills_page(&p),
         SettingsPage::Dictation => render_dictation_page(&p),
-        SettingsPage::Phones => render_phones_page(&p),
+        SettingsPage::Remote => render_remote_page(&p),
         SettingsPage::Shortcuts => render_shortcuts_page(&p),
         SettingsPage::Config => render_config_page(&p),
         SettingsPage::About => render_about_page(&p),
@@ -761,9 +765,9 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         let cb = p.cb.on_navigate.clone();
         Arc::new(move || cb(SettingsPage::Skills, 1.0))
     };
-    let nav_phones = {
+    let nav_remote = {
         let cb = p.cb.on_navigate.clone();
-        Arc::new(move || cb(SettingsPage::Phones, 1.0))
+        Arc::new(move || cb(SettingsPage::Remote, 1.0))
     };
 
     let group2 = settings_group(th)
@@ -812,14 +816,14 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         ))
         .child(row_sep(th))
         .child(nav_row(
-            "set-nav-phones",
+            "set-nav-remote",
             th,
-            tr(lang, "Phones", "手机"),
+            tr(lang, "Remote control", "远程控制"),
             div()
                 .text_size(px(12.5))
                 .text_color(th.muted_fg)
-                .child(p.phones_summary.clone()),
-            nav_phones,
+                .child(p.remote_summary.clone()),
+            nav_remote,
         ))
         .child(row_sep(th))
         .child(nav_row(
@@ -2497,6 +2501,10 @@ pub fn launchable_agents(installed: &[String]) -> Vec<String> {
 
 pub struct NewChatModalProps<'a> {
     pub agents: &'a [String],
+    /// The others it can be started on, and the id of the one it will be.
+    pub computers: &'a [Computer],
+    pub on_computer: Option<&'a str>,
+    pub on_pick_computer: Arc<dyn Fn(Option<String>) + 'static>,
     pub selected: usize,
     pub folder: &'a str,
     /// There are other folders to step to.
@@ -2623,13 +2631,25 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
         .text_color(with_alpha(th.muted_fg, 0.8))
         .child(hint("↑↓", tr(lang, "navigate", "选择")))
         .when(p.many_folders, |d| d.child(hint("←→", tr(lang, "folder", "文件夹"))))
+        .when(!p.computers.is_empty(), |d| d.child(hint("⇥", tr(lang, "computer", "电脑"))))
         .child(hint("↵", tr(lang, "start", "启动")))
         .child(hint("esc", tr(lang, "close", "关闭")));
 
-    let body = vec![
+    let computers = (!p.computers.is_empty()).then(|| {
+        let choice = |id: Option<&str>, name: &str| {
+            let (pick, own) = (p.on_pick_computer.clone(), id.map(str::to_string));
+            let key = format!("new-on-{}", id.unwrap_or("here"));
+            pill_btn(key, th, name.to_string(), p.on_computer == id, Arc::new(move || pick(own.clone())))
+        };
+        let others = p.computers.iter().map(|computer| choice(Some(&computer.id), &computer.name));
+        let all = div().flex().flex_wrap().gap(px(6.0)).child(choice(None, tr(lang, "This Mac", "本机")));
+        labelled(tr(lang, "Computer", "电脑"), th, all.children(others)).into_any_element()
+    });
+    let body = computers.into_iter().chain([
         labelled(tr(lang, "Where does it work?", "在哪个文件夹里做"), th, folder).into_any_element(),
         labelled(tr(lang, "What to start", "启动什么"), th, rows).into_any_element(),
-    ];
+    ]);
+    let body = body.collect();
     dialog("new-chat", tr(lang, "New session", "新建会话"), body, footer, p.on_close, th)
 }
 

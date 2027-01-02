@@ -736,7 +736,10 @@ impl FakeCore {
                 "methods": karas_core::herdr::core_setup::METHODS,
             }),
             "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
-            "machine.list" => json!({ "machines": [{ "name": "win" }, { "name": "linux" }] }),
+            "machine.list" => json!({ "machines": [
+                { "name": "win", "id": "w", "state": "needs_login", "since_ms": 1 },
+                { "name": "linux", "id": "l", "state": "connected" },
+            ] }),
             "terminal.get" => self.terminal(&address),
             "terminal.run" => {
                 let address = self.start(params);

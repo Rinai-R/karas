@@ -15,7 +15,7 @@ use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::platform::opening::{self, Kind};
 use crate::settings::settings_modal::{
     BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
-    SettingsModalCallbacks, SettingsModalProps, filter_palette_items, launchable_agents,
+    SettingsModalCallbacks, SettingsModalProps, filter_palette_items,
     render_bot_editor_modal, render_close_session_modal, render_command_palette_modal,
     render_new_chat_modal, render_settings_modal,
 };
@@ -191,10 +191,10 @@ impl KarasApp {
                             defer_win(&acx, wh, &e, move |a, win, cx| a.drag_background(drag, win, cx));
                         })
                     },
-                    on_phones: {
+                    on_remote: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |act| {
-                            defer_win(&acx, wh, &e, move |a, win, cx| a.act_on_phones(act, win, cx));
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.act_on_remote(act, win, cx));
                         })
                     },
                 };
@@ -210,9 +210,11 @@ impl KarasApp {
                     fonts: &self.fonts,
                     font_search: self.font_search_input.clone(),
                     font_query: self.font_search_input.read(cx).text(),
-                    phones: &self.phones,
-                    phones_summary: self.phones_summary(),
-                    phone_digits: self.phones.digits.read(cx).text(),
+                    remote: &self.remote,
+                    remote_summary: self.remote_summary(),
+                    remote_digits: self.remote.digits.read(cx).text(),
+                    has_remote_address: !self.remote.address.read(cx).text().trim().is_empty(),
+                    addresses: self.sessions.snapshot().panes.iter().map(|p| p.address.as_str()).collect(),
                     jsonc_input: self.jsonc_input.clone(),
                     jsonc_error: self.jsonc_error.as_deref(),
                     jsonc_saved_flash: self.jsonc_saved_flash,
@@ -326,7 +328,15 @@ impl KarasApp {
                 }))
             }
             ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
-                agents: &launchable_agents(&self.sessions.snapshot().installed_agents),
+                agents: &self.new_chat_agents(),
+                computers: &self.new_chat_computers(),
+                on_computer: self.new_chat_on.as_deref(),
+                on_pick_computer: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |id| {
+                        defer_app(&acx, &e, move |a, cx| a.set_new_chat_computer(id, cx));
+                    })
+                },
                 selected: self.new_chat_sel,
                 folder: &self.new_chat_cwd,
                 many_folders: self.new_chat_folders().len() > 1,
@@ -352,6 +362,10 @@ impl KarasApp {
                     })
                 },
                 on_browse_folder: cb_app(|a, cx| {
+                    // Another computer's folders can't be browsed from here.
+                    if a.new_chat_on.is_some() {
+                        return;
+                    }
                     let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
                         files: false,
                         directories: true,

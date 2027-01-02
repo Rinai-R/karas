@@ -1,6 +1,7 @@
 //! Starting sessions: a bot's, or one from the new session picker.
 
 use gpui::Context;
+use karas_core::remote::computers::Computer;
 use karas_core::bots::workspace::KarasProfileSession;
 use karas_core::herdr::AgentStart;
 use karas_core::system::i18n::{Trouble, tr};
@@ -145,19 +146,64 @@ impl KarasApp {
             self.active_modal = ActiveModal::None;
             return;
         }
+        self.new_chat_on = None;
         self.new_chat_cwd = cwd
             .or_else(|| self.workspace_folder())
             .or_else(|| self.active_pane()?.local_folder().map(str::to_string))
             .unwrap_or_else(|| self.start_folder());
-        self.new_chat_sel = launchable_agents(&self.sessions.snapshot().installed_agents)
-            .iter()
-            .position(|a| a == self.activity.last_agent())
-            .unwrap_or(0);
+        self.select_last_agent();
         self.active_modal = ActiveModal::NewChat;
+    }
+
+    fn select_last_agent(&mut self) {
+        let last = self.activity.last_agent();
+        self.new_chat_sel = self.new_chat_agents().iter().position(|a| a == last).unwrap_or(0);
+    }
+
+    /// The other computers a session can be started on now.
+    pub(super) fn new_chat_computers(&self) -> Vec<Computer> {
+        let mut computers = self.remote.computers();
+        computers.retain(|computer| computer.reach.is_online() && computer.home.online);
+        computers
+    }
+
+    /// The other computer the new session is for, if it is for one.
+    fn new_chat_computer(&self) -> Option<Computer> {
+        let on = self.new_chat_on.as_ref()?;
+        self.new_chat_computers().into_iter().find(|computer| computer.id == *on)
+    }
+
+    /// What can be started there. Another computer shows no terminals.
+    pub(super) fn new_chat_agents(&self) -> Vec<String> {
+        match self.new_chat_computer() {
+            Some(computer) => computer.home.agents.clone(),
+            None => launchable_agents(&self.sessions.snapshot().installed_agents),
+        }
+    }
+
+    /// Starts on that computer, or on this one.
+    pub(super) fn set_new_chat_computer(&mut self, on: Option<String>, cx: &mut Context<Self>) {
+        self.new_chat_on = on;
+        self.new_chat_cwd = match self.new_chat_computer() {
+            Some(computer) => computer.home.folders.first().cloned().unwrap_or_default(),
+            None => self.workspace_folder().unwrap_or_else(|| self.start_folder()),
+        };
+        self.select_last_agent();
+        cx.notify();
+    }
+
+    fn step_new_chat_computer(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<_> = self.new_chat_computers().into_iter().map(|computer| Some(computer.id)).collect();
+        let all: Vec<_> = std::iter::once(None).chain(ids).collect();
+        let at = all.iter().position(|id| *id == self.new_chat_on).unwrap_or(0);
+        self.set_new_chat_computer(all[(at + 1) % all.len()].clone(), cx);
     }
 
     /// The folders the picker goes round: those of the sessions, and the one it is on.
     pub(super) fn new_chat_folders(&self) -> Vec<String> {
+        if let Some(computer) = self.new_chat_computer() {
+            return computer.home.folders.clone();
+        }
         let mut folders: Vec<String> = Vec::new();
         let known = self.sessions.snapshot().workspaces.iter().map(|w| &w.folder);
         for folder in known.chain([&self.new_chat_cwd]) {
@@ -170,6 +216,9 @@ impl KarasApp {
 
     pub(super) fn step_new_chat_folder(&mut self, dir: isize, cx: &mut Context<Self>) {
         let folders = self.new_chat_folders();
+        if folders.is_empty() {
+            return;
+        }
         let at = folders.iter().position(|f| *f == self.new_chat_cwd).unwrap_or(0);
         let next = (at as isize + dir).rem_euclid(folders.len() as isize) as usize;
         self.new_chat_cwd = folders[next].clone();
@@ -177,12 +226,14 @@ impl KarasApp {
     }
 
     pub(super) fn launch_new_chat(&mut self, index: usize, cx: &mut Context<Self>) {
-        let agents = launchable_agents(&self.sessions.snapshot().installed_agents);
-        let Some(agent) = agents.into_iter().nth(index) else {
+        let Some(agent) = self.new_chat_agents().into_iter().nth(index) else {
             return;
         };
         self.active_modal = ActiveModal::None;
         self.activity.set_last_agent(&agent);
+        if let Some(computer) = self.new_chat_computer() {
+            return self.launch_far(computer, agent, self.new_chat_cwd.clone(), cx);
+        }
         let start = AgentStart {
             cwd: self.new_chat_cwd.clone(),
             agent,
@@ -194,8 +245,9 @@ impl KarasApp {
     }
 
     pub(super) fn on_new_chat_key(&mut self, key: &str, cx: &mut Context<Self>) {
-        let count = launchable_agents(&self.sessions.snapshot().installed_agents).len();
+        let count = self.new_chat_agents().len().max(1);
         match key {
+            "tab" => self.step_new_chat_computer(cx),
             "up" => self.new_chat_sel = (self.new_chat_sel + count - 1) % count,
             "down" => self.new_chat_sel = (self.new_chat_sel + 1) % count,
             "home" => self.new_chat_sel = 0,

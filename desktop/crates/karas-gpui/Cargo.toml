@@ -49,6 +49,7 @@ objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "N
 objc2-core-graphics = { version = "0.3", features = ["CGEvent", "CGEventSource", "CGEventTypes"] }
 
 [dev-dependencies]
+karas-core = { path = "../karas-core", features = ["testing"] }
 usvg = "0.49"
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }

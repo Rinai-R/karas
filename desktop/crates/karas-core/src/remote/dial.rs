@@ -286,7 +286,9 @@ pub(super) async fn call(own: &Binding, near: &[String], fresh: Arc<Fresh>) -> R
                     let known = err.downcast_ref::<Unreached>().copied();
                     let refused = err.downcast_ref::<Refusal>().copied();
                     let reason = known.unwrap_or(match refused {
-                        Some(Refusal::Revoked | Refusal::Unauthorized) => Unreached::Unpaired,
+                        Some(Refusal::Revoked | Refusal::Unauthorized | Refusal::Unpaired) => Unreached::Unpaired,
+                        // It knows no server the other computer is connected to.
+                        Some(Refusal::Refused(409)) => Unreached::Away,
                         Some(refused) => Unreached::Relay(refused),
                         None => Unreached::Away,
                     });

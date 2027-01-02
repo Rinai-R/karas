@@ -90,6 +90,15 @@ impl Drop for Mirrors {
 /// What the folders of copies are called, followed by the process they belong to.
 const FOLDER: &str = "karas-far-";
 
+/// A folder for what was copied from another computer, which only this user may read.
+pub fn make_folder() -> Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let name = format!("{FOLDER}{}-{}", std::process::id(), uuid::Uuid::new_v4());
+    let new = std::env::temp_dir().join(name);
+    fs::DirBuilder::new().mode(0o700).create(&new)?;
+    Ok(new)
+}
+
 /// Removes the copies of a Karas that was ended before it could do so itself.
 pub fn remove_left_behind() {
     let Ok(entries) = fs::read_dir(std::env::temp_dir()) else { return };
@@ -167,16 +176,11 @@ impl Mirrors {
 
     /// Every copy that begins anew gets another name, so nobody takes it for the one before.
     fn new_file(&self) -> Result<PathBuf> {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        use std::os::unix::fs::OpenOptionsExt;
         let mut folder = self.folder.lock();
         let folder = match &*folder {
             Some(folder) => folder.clone(),
-            None => {
-                let name = format!("{FOLDER}{}-{}", std::process::id(), uuid::Uuid::new_v4());
-                let new = std::env::temp_dir().join(name);
-                fs::DirBuilder::new().mode(0o700).create(&new)?;
-                folder.insert(new).clone()
-            }
+            None => folder.insert(make_folder()?).clone(),
         };
         let file = folder.join(format!("{}.jsonl", uuid::Uuid::new_v4()));
         let _: File = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file)?;

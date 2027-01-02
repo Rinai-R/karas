@@ -97,8 +97,8 @@ function HomeTab({ computers, query, only }: { computers: Computer[]; query?: st
         <Text style={s.welcomeTitle}>{tr('Pair your computer', '配对你的电脑')}</Text>
         <Text style={s.welcomeText}>
           {tr(
-            'In Karas on your computer, open Settings > Phones and scan the code it shows.',
-            '在电脑上的 Karas 里打开「设置 > 手机」，扫描它显示的二维码。'
+            'In Karas on your computer, open Settings > Remote control and scan the code it shows.',
+            '在电脑上的 Karas 里打开「设置 > 远程控制」，扫描配对码。'
           )}
         </Text>
         <Button label={tr('Scan the code', '扫描二维码')} onPress={() => go('Pair', undefined)} style={s.welcomeButton} />

@@ -98,8 +98,8 @@ export function ComputerPage({ route }: PageProps<'Computer'>) {
             confirm(
               tr(`Unpair ${name}?`, `取消和 ${name} 的配对？`),
               tr(
-                'This phone forgets it. Also remove the phone on the computer, in Settings > Phones.',
-                '手机上不再能看到它。电脑那边也请在「设置 > 手机」里移除这台手机。'
+                'This phone forgets it. Also remove the phone on the computer, in Settings > Remote control.',
+                '手机上不再能看到它。电脑那边也请在「设置 > 远程控制」里移除这台手机。'
               ),
               tr('Unpair', '取消配对'),
               async () => {

@@ -305,24 +305,25 @@ fn relay() -> String {
 fn the_code_for_a_phone_says_that_it_was_copied() {
     e2e(|_| {}, |t| {
         t.keys("cmd-,");
-        t.click("set-nav-phones");
-        t.bounds("phone-pair");
+        t.click("set-nav-remote");
+        t.bounds("remote-offer");
         t.run(400);
-        t.click("phone-relay");
+        t.click("remote-change-relay");
+        t.click("remote-relay");
         t.keys("cmd-a");
         t.type_text(&relay());
-        t.click("phone-pair");
-        t.bounds("phone-copy-code");
+        t.click("remote-offer");
+        t.bounds("remote-copy-code");
         t.run(400);
-        let code = t.app(|app, _| match &app.phones.pairing {
-            crate::app::phones::Pairing::Offered(offered) => offered.code(),
+        let code = t.app(|app, _| match &app.remote.pairing {
+            crate::app::remote::Pairing::Offered(offered) => offered.code(),
             _ => panic!("no offer"),
         });
-        let cancel = t.bounds("phone-cancel");
-        press(t, "phone-copy-code");
-        assert_eq!(t.bounds("phone-cancel"), cancel);
+        let cancel = t.bounds("remote-cancel");
+        press(t, "remote-copy-code");
+        assert_eq!(t.bounds("remote-cancel"), cancel);
         t.shot("copied");
         pass(t, 1700);
-        copies(t, "phone-copy-code", &code);
+        copies(t, "remote-copy-code", &code);
     });
 }

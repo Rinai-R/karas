@@ -24,10 +24,7 @@ use crate::system::i18n::{Lang, Trouble};
 pub(super) const CLIENT_VERSION: &str = "1.0.0";
 const SESSIONS: &str = "/api/v1/device-pairing/sessions";
 const RESOLVE: &str = "/api/v1/device-pairing/resolve";
-const USED: Trouble = Trouble(
-    "this code was used already or ran out, copy a new one",
-    "这个配对码已经用过或过期了，请重新复制一个",
-);
+const USED: Trouble = Trouble("the code was used or ran out", "配对码已使用或过期");
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
 const MOST_BYTES: u64 = 32_768;
 const LONGEST_OFFER_MS: i64 = 240_000;
@@ -104,12 +101,7 @@ impl Invite {
 
     /// What someone copied at the other computer. Its relay is asked nothing if it isn't a code.
     pub fn read(code: &str) -> Result<Self> {
-        let refuse = || {
-            anyhow!(Trouble(
-                "this isn't a pairing code, copy it again at the other computer",
-                "这不是配对码，请在那台电脑上重新复制"
-            ))
-        };
+        let refuse = || anyhow!(Trouble("not a pairing code", "配对码无效"));
         let plain: String = code.chars().filter(|c| !c.is_whitespace()).collect();
         let bytes = decode_bytes(&plain).map_err(|_| refuse())?;
         let invite: Self = serde_json::from_slice(&bytes).map_err(|_| refuse())?;
@@ -136,6 +128,8 @@ pub enum Refusal {
     Unauthorized,
     /// The access token is over. Another one can be had.
     Expired,
+    /// The two devices aren't paired anymore.
+    Unpaired,
     Refused(u16),
     /// It answered something else than a DSH relay does.
     Nonsense,
@@ -149,6 +143,7 @@ impl Refusal {
             Self::Revoked => "中继收回了这台电脑的访问权限".into(),
             Self::Unauthorized => "中继不接受这台电脑的凭证".into(),
             Self::Expired => "这台电脑的访问权限已过期".into(),
+            Self::Unpaired => "配对已失效".into(),
             Self::Refused(status) => format!("中继拒绝了请求（{status}）"),
             Self::Nonsense => "对方的回应不像 DSH 中继".into(),
         }
@@ -163,6 +158,7 @@ impl fmt::Display for Refusal {
             Self::Revoked => f.write_str("the relay took back this computer's access"),
             Self::Unauthorized => f.write_str("the relay doesn't accept this computer's credentials"),
             Self::Expired => f.write_str("this computer's access has run out"),
+            Self::Unpaired => f.write_str("the devices aren't paired anymore"),
             Self::Refused(status) => write!(f, "the relay refused the request ({status})"),
             Self::Nonsense => f.write_str("this doesn't answer like a DSH relay"),
         }
@@ -277,6 +273,7 @@ fn refused_auth(answer: Option<&Value>) -> Refusal {
         Some("DEVICE_REVOKED") => Refusal::Revoked,
         Some("AUTH_INVALID") => Refusal::Unauthorized,
         Some("TOKEN_EXPIRED") => Refusal::Expired,
+        Some("MEMBERSHIP_REQUIRED") => Refusal::Unpaired,
         _ => Refusal::Lost,
     }
 }
@@ -357,14 +354,10 @@ impl Status {
         match self.state.as_str() {
             "completed" => Ok(true),
             "claimed" | "approved" => Ok(false),
-            "cancelled" => bail!(Trouble(
-                "pairing was cancelled on the other computer",
-                "那台电脑上取消了配对"
-            )),
-            "failed" if self.failure_reason.as_deref() == Some("verification_failed") => bail!(Trouble(
-                "other digits were entered on the other computer, start again with a new code",
-                "那台电脑上输入的数字不对，请用新的配对码重来"
-            )),
+            "cancelled" => bail!(Trouble("cancelled on the other computer", "对方已取消")),
+            "failed" if self.failure_reason.as_deref() == Some("verification_failed") => {
+                bail!(Trouble("the digits didn't match", "数字不一致"))
+            }
             _ => self.is_settled(),
         }
     }
@@ -374,17 +367,14 @@ impl Status {
         match self.state.as_str() {
             "completed" => Ok(true),
             "approved" => Ok(false),
-            "cancelled" => bail!(Trouble("pairing was cancelled on the phone", "手机上取消了配对")),
+            "cancelled" => bail!(Trouble("cancelled on the other device", "对方已取消")),
             "expired" => bail!(EXPIRED),
             "failed" => match self.failure_reason.as_deref() {
-                Some("verification_failed") => bail!(Trouble(
-                    "these weren't the digits the phone shows",
-                    "数字和手机上显示的不一致"
-                )),
+                Some("verification_failed") => bail!(Trouble("the digits didn't match", "数字不一致")),
                 Some(reason) if reason.ends_with("_LIMIT_REACHED") => {
-                    bail!(Trouble("the relay takes no more devices", "中继设备已满"))
+                    bail!(Trouble("the relay is full", "中继设备已满"))
                 }
-                _ => bail!(Trouble("the relay didn't pair the phone", "中继没有完成配对")),
+                _ => bail!(Trouble("pairing failed at the relay", "中继配对失败")),
             },
             _ => bail!(Refusal::Nonsense),
         }
@@ -603,30 +593,27 @@ impl Join {
         Ok(Self { digits, expires_at, host, identity, channel })
     }
 
-    /// Waits until the digits were entered at the other computer.
-    pub fn wait(&self, cancelled: &AtomicBool) -> Result<Binding> {
-        loop {
-            std::thread::sleep(POLL);
-            ensure!(!cancelled.load(Ordering::Relaxed), CANCELLED);
-            let status: Status = read(self.channel.signed("status", "{}")?)?;
-            let own = self.identity.peer();
-            ensure!(
-                self.channel.is_of(&status)
-                    && status.host.is("host", &self.host)
-                    && status.mobile.is("client", &own),
-                Refusal::Nonsense
-            );
-            if status.is_joined()? {
-                let given = status.credentials.ok_or(Refusal::Nonsense)?;
-                ensure!(given.device.is("client", &own), Refusal::Nonsense);
-                return Ok(Binding {
-                    server: self.channel.server.clone(),
-                    local: self.identity.clone(),
-                    peer: self.host.clone(),
-                    tokens: usable(given.tokens)?,
-                });
-            }
+    /// The pairing, once the digits were entered at the other computer. Fails if they won't be.
+    pub fn look(&self) -> Result<Option<Binding>> {
+        let status: Status = read(self.channel.signed("status", "{}")?)?;
+        let own = self.identity.peer();
+        ensure!(
+            self.channel.is_of(&status)
+                && status.host.is("host", &self.host)
+                && status.mobile.is("client", &own),
+            Refusal::Nonsense
+        );
+        if !status.is_joined()? {
+            return Ok(None);
         }
+        let given = status.credentials.ok_or(Refusal::Nonsense)?;
+        ensure!(given.device.is("client", &own), Refusal::Nonsense);
+        Ok(Some(Binding {
+            server: self.channel.server.clone(),
+            local: self.identity.clone(),
+            peer: self.host.clone(),
+            tokens: usable(given.tokens)?,
+        }))
     }
 
     pub fn cancel(&self) {
@@ -726,6 +713,7 @@ mod tests {
         };
         assert_eq!(refused_auth(Some(&said("DEVICE_REVOKED", false))), Refusal::Revoked);
         assert_eq!(refused_auth(Some(&said("TOKEN_EXPIRED", false))), Refusal::Expired);
+        assert_eq!(refused_auth(Some(&said("MEMBERSHIP_REQUIRED", false))), Refusal::Unpaired);
         for other in [said("DEVICE_REVOKED", true), json!({ "error": "forbidden" }), json!(null)] {
             assert_eq!(refused_auth(Some(&other)), Refusal::Lost);
         }
@@ -746,7 +734,7 @@ mod tests {
         assert_eq!(settled("completed", Value::Null), Ok(true));
         assert_eq!(settled("approved", Value::Null), Ok(false));
         let wrong = settled("failed", json!("verification_failed"));
-        assert_eq!(wrong, Err("these weren't the digits the phone shows".into()));
+        assert_eq!(wrong, Err("the digits didn't match".into()));
         for ended in ["failed", "cancelled", "expired", "claimed", "something new"] {
             assert!(settled(ended, Value::Null).is_err(), "{ended}");
         }

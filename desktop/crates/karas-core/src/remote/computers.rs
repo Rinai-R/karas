@@ -25,6 +25,7 @@ use crate::herdr::HerdrPane;
 use crate::system::config::{karas_config_dir, write_file_atomic};
 use crate::system::i18n::{Lang, Trouble};
 use crate::system::lock::Lock;
+use crate::work::{Off, Why};
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const LAST_RETRY: Duration = Duration::from_secs(10);
@@ -33,6 +34,9 @@ const GREET_WITHIN: Duration = Duration::from_secs(12);
 /// How long a way without the relay may take once the computer has told of one.
 const TRY_NEW_WITHIN: Duration = Duration::from_millis(1500);
 const ANSWER_LIMIT: Duration = Duration::from_secs(60);
+const FILE_LIMIT: Duration = Duration::from_secs(600);
+/// How much of a file goes in one message, so that others get through between them.
+const PIECE: usize = 256 * 1024;
 /// A token that runs out sooner than this is renewed first.
 const TOKEN_MARGIN_MS: i64 = 60_000;
 
@@ -50,7 +54,7 @@ pub enum Reach {
     /// It is tried again and again.
     Offline { since_ms: i64, why: Unreached },
     /// It takes nothing from here anymore. Only a new pairing helps.
-    Over,
+    Over { since_ms: i64 },
 }
 
 impl Reach {
@@ -72,17 +76,20 @@ pub struct Computer {
 }
 
 impl Computer {
-    /// Since when nothing is known of what happens there.
-    pub fn cut_off(&self) -> Option<i64> {
+    /// Since when nothing is known of what happens there, and why.
+    pub fn cut_off(&self) -> Option<Off> {
         match self.reach {
-            Reach::Offline { since_ms, .. } => Some(since_ms),
-            _ => None,
+            Reach::Offline { since_ms, why } => Some(Off { since_ms, why: Why::Lost(why.to_string()) }),
+            Reach::Over { since_ms } => Some(Off { since_ms, why: Why::NeedsLogin }),
+            Reach::Connecting | Reach::Online { .. } => None,
         }
     }
 
     /// Its sessions, as the sidebar here shows them.
     pub fn panes(&self) -> Vec<HerdrPane> {
-        self.home.sessions.iter().map(|told| told.pane(&self.name)).collect()
+        let cut_off = self.cut_off();
+        let pane = |told: &Told| HerdrPane { cut_off: cut_off.clone(), ..told.pane(&self.name) };
+        self.home.sessions.iter().map(pane).collect()
     }
 }
 
@@ -137,6 +144,7 @@ impl Told {
             last_active_ms: self.at,
             turns: self.turn,
             seen: self.seen,
+            far: true,
             ..Default::default()
         }
     }
@@ -231,7 +239,7 @@ struct Entry {
 struct Inner {
     dir: PathBuf,
     /// What this computer is called over there.
-    name: String,
+    name: Mutex<String>,
     entries: Mutex<Vec<Entry>>,
     _lock: Lock,
     changed: Box<dyn Fn() + Send + Sync>,
@@ -287,7 +295,7 @@ impl Computers {
             .context("failed to start the thread that talks to other computers")?;
         let computers = Self(Arc::new(Inner {
             dir,
-            name: name.to_string(),
+            name: Mutex::new(name.to_string()),
             entries: Mutex::default(),
             _lock: lock,
             changed: Box::new(changed),
@@ -298,6 +306,11 @@ impl Computers {
             computers.start(record);
         }
         Ok(computers)
+    }
+
+    /// What this computer is called, from its next connection on.
+    pub fn call_itself(&self, name: &str) {
+        name.clone_into(&mut self.0.name.lock());
     }
 
     pub fn list(&self) -> Vec<Computer> {
@@ -365,6 +378,45 @@ impl Computers {
         let caller = self.caller(id)?.borrow().clone().ok_or(AWAY)?;
         self.0.connections.block_on(async {
             timeout(ANSWER_LIMIT, answer(&caller, method, params)).await.map_err(|_| anyhow!(UNSURE))?
+        })
+    }
+
+    /// Puts a file beside a session, and gives its path there. Call it off the main thread.
+    pub fn put(&self, id: &str, session: &str, name: &str, bytes: &[u8]) -> Result<String> {
+        let caller = self.caller(id)?.borrow().clone().ok_or(AWAY)?;
+        let params = json!({ "session": session, "name": name, "size": bytes.len() });
+        let put = async {
+            let mut asked = caller.open("put", &params);
+            for piece in bytes.chunks(PIECE) {
+                asked.say(Message::Binary(piece.to_vec()));
+            }
+            // A file that arrived twice does no harm, so it doesn't matter whether it did.
+            let Some(Message::Text(text)) = asked.next().await else { return Err(anyhow!(AWAY)) };
+            let put = read_answer(&text)?;
+            Ok(put["path"].as_str().context("it gave no path")?.to_string())
+        };
+        self.0.connections.block_on(async {
+            timeout(FILE_LIMIT, put).await.map_err(|_| anyhow!(AWAY))?
+        })
+    }
+
+    /// Asks for something that is answered with what it is, and then with its bytes. Call it off the
+    /// main thread.
+    pub fn fetch(&self, id: &str, method: &str, params: &Value) -> Result<(Value, Vec<u8>)> {
+        let caller = self.caller(id)?.borrow().clone().ok_or(AWAY)?;
+        let fetch = async {
+            let mut asked = caller.open(method, params);
+            let Some(Message::Text(text)) = asked.next().await else { return Err(anyhow!(AWAY)) };
+            let what = read_answer(&text)?;
+            let mut bytes = Vec::new();
+            while let Some(Message::Binary(more)) = asked.next().await {
+                bytes.extend_from_slice(&more);
+            }
+            ensure!(what["bytes"].as_u64() == Some(bytes.len() as u64), AWAY);
+            Ok((what, bytes))
+        };
+        self.0.connections.block_on(async {
+            timeout(ANSWER_LIMIT, fetch).await.map_err(|_| anyhow!(AWAY))?
         })
     }
 
@@ -509,11 +561,11 @@ async fn stay(inner: Weak<Inner>, id: String, kept: Arc<Kept>) {
         let now = chrono::Utc::now().timestamp_millis();
         let there = change(&inner, &id, |entry| {
             let since_ms = match entry.reach {
-                Reach::Offline { since_ms, .. } => since_ms,
+                Reach::Offline { since_ms, .. } | Reach::Over { since_ms } => since_ms,
                 _ => now,
             };
             let reach = match why {
-                Unreached::Unpaired => Reach::Over,
+                Unreached::Unpaired => Reach::Over { since_ms },
                 why => Reach::Offline { since_ms, why },
             };
             entry.caller.send_replace(None);
@@ -540,7 +592,7 @@ async fn connect(inner: &Weak<Inner>, kept: &Arc<Kept>) -> Result<Connected, Unr
     let first: Call = call(&own, &near, Arc::new(move |force| renew.fresh(force))).await?;
     let mut direct = first.is_direct();
     let (mut caller, mut task) = first.start();
-    let name = inner.upgrade().map(|inner| inner.name.clone()).unwrap_or_default();
+    let name = inner.upgrade().map(|inner| inner.name.lock().clone()).unwrap_or_default();
     let params = json!({ "name": name, "kind": "computer" });
     let hello = timeout(GREET_WITHIN, answer(&caller, "hello", &params)).await;
     let Ok(Ok(hello)) = hello else {
@@ -616,7 +668,7 @@ mod tests {
     use super::super::fake_relay::FakeRelay;
     use super::super::link::Request;
     use super::super::pairing::{Join, Offer, explain};
-    use super::super::phones::{Phones, Service};
+    use super::super::phones::{Phones, Power, Service};
     use super::*;
     use crate::testing::Folder;
 
@@ -634,8 +686,10 @@ mod tests {
             tokio::spawn(async move {
                 let Some(Message::Text(text)) = request.next().await else { return };
                 let asked: Value = serde_json::from_str(&text).unwrap();
+                let phones = Some(phones).filter(|_| asked["method"] == "hello");
                 match asked["method"].as_str().unwrap() {
                     "hello" => {
+                        let phones = phones.unwrap();
                         let computer = !old && asked["params"]["kind"] == "computer";
                         phones.introduce(&phone, asked["params"]["name"].as_str().unwrap(), computer).unwrap();
                         let mut hello = json!({ "version": "1", "direct": phones.addresses() });
@@ -716,9 +770,9 @@ mod tests {
             assert!(offer.is_scanned());
             let never = AtomicBool::new(false);
             let confirmed = offer.confirm(wrong.unwrap_or(&join.digits), &never);
-            let joined = join.wait(&never);
-            self.there().add(confirmed?, false)?;
-            self.here.add(joined?)
+            let joined = join.look();
+            self.there().add(confirmed?, &[Power::Jobs])?;
+            self.here.add(joined?.unwrap())
         }
 
         fn only(&self) -> Computer {
@@ -743,7 +797,9 @@ mod tests {
         assert_eq!(two.here.place("mini/t1"), Some((only.id.clone(), "t1".into())));
         // The other one knows who it is, and that no phone is this.
         let known = two.there().list().remove(0);
-        assert!(known.computer && known.name == "studio" && !known.jobs);
+        assert!(known.computer && known.name == "studio" && known.may(Power::Jobs));
+        two.there().allow(&known.id, Power::Jobs, false).unwrap();
+        assert!(!two.there().list()[0].may(Power::Jobs));
         let refused = two.here.ask(&only.id, "nothing", &json!({})).unwrap_err();
         assert_eq!(refused.downcast_ref::<Refused>().unwrap().text(Lang::Zh), "不行");
     }
@@ -753,13 +809,13 @@ mod tests {
         let two = Two::new(false);
         let why = |err: anyhow::Error| explain(&err, Lang::Zh);
         for no_code in ["", "hello", "me@192.168.1.20", "eyJhIjoxfQ"] {
-            assert!(why(Join::claim(no_code, "x").err().unwrap()).contains("配对码"), "{no_code}");
+            assert_eq!(why(Join::claim(no_code, "x").err().unwrap()), "配对码无效", "{no_code}");
         }
         assert!(two.pair(Some("00000000")).is_err());
         assert!(two.here.list().is_empty() && two.there().list().is_empty());
         let offer = Offer::make(&two.relay.address, "mini", None).unwrap();
         let _first = Join::claim(&offer.invite.code(), "a").unwrap();
-        assert!(why(Join::claim(&offer.invite.code(), "b").err().unwrap()).contains("用过"));
+        assert!(why(Join::claim(&offer.invite.code(), "b").err().unwrap()).contains("已使用"));
         two.relay.fill();
         assert_eq!(why(two.pair(None).unwrap_err()), "中继设备已满");
     }
@@ -820,15 +876,11 @@ mod tests {
         two.pair(None).unwrap();
         // As from another network, where its addresses lead nowhere.
         let id = two.only().id;
-        let far = || {
-            let entries = two.here.0.entries.lock();
-            let record = entries[0].kept.record.lock().clone();
-            record.binding
-        };
-        let binding = far();
+        let binding = two.here.0.entries.lock()[0].kept.record.lock().binding.clone();
+        let connections = two.here.0.connections.clone();
         let connect = |near: Vec<String>| {
             let binding = binding.clone();
-            two.here.0.connections.block_on(async move {
+            connections.block_on(async move {
                 let fresh = { let own = binding.clone(); Arc::new(move |_| Ok(own.clone())) };
                 let call = call(&binding, &near, fresh).await?;
                 let direct = call.is_direct();
@@ -843,7 +895,11 @@ mod tests {
         assert_eq!(connect(Vec::new()), Err(Unreached::Relay(Refusal::Lost)));
         two.relay.set_down(false);
         until("the other computer is back at the relay", || connect(Vec::new()) == Ok((false, true)));
-        two.there().remove(&two.there().list()[0].id).unwrap();
+        let (ours, mut two) = (two.there().list()[0].id.clone(), two);
+        two.there = None;
+        until("it is gone from the relay", || connect(Vec::new()) == Err(Unreached::Away));
+        two.there = Some(Two::karas(&two.folder, false, &two.watched));
+        two.there().remove(&ours).unwrap();
         assert_eq!(connect(Vec::new()), Err(Unreached::Unpaired));
         two.here.remove(&id).unwrap();
     }
@@ -856,7 +912,7 @@ mod tests {
         let ours = two.there().list().remove(0).id;
         two.there().remove(&ours).unwrap();
         until("it is cut off", || !two.is_online());
-        until("it knows why", || two.only().reach == Reach::Over);
+        until("it knows why", || matches!(two.only().reach, Reach::Over { .. }));
         two.here.remove(&two.only().id).unwrap();
         assert!(two.here.list().is_empty());
 
@@ -889,7 +945,8 @@ mod tests {
         two.pair(None).unwrap();
         until("it connects", || two.is_online());
         assert_eq!(two.only().name, "mini");
-        assert!(!two.there().list()[0].computer);
+        let known = two.there().list().remove(0);
+        assert!(!known.computer && !known.may(Power::Jobs), "what may be a phone runs no jobs");
     }
 
     #[test]

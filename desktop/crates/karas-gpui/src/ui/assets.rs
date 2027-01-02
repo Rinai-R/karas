@@ -57,6 +57,7 @@ impl AssetSource for KarasAssets {
             "quote",
             "pencil",
             "settings",
+            "monitor",
             "smartphone",
             "bell-off",
             "more-horizontal",

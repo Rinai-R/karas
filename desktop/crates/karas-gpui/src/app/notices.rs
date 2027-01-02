@@ -6,6 +6,7 @@ use karas_core::herdr::{Ended, HerdrPane, HerdrSnapshot};
 use karas_core::sessions::activity::NotificationEvent;
 use karas_core::system::i18n::{Lang, tr};
 
+use super::computers::Via;
 use super::{ActiveModal, KarasApp, address_in};
 
 const SESSION: &str = "session:";
@@ -160,13 +161,17 @@ impl KarasApp {
         let mut notes = self.activity.take_notes();
         // The core has nothing to say about these anymore.
         notes.retain(|address, turn| !self.sessions.see_ended(address, *turn));
-        let Some(client) = self.herdr.clone().filter(|_| !notes.is_empty()) else { return };
+        let told = |(address, turn): (String, u64)| Some((self.via(&address)?, address, turn));
+        let notes: Vec<_> = notes.into_iter().filter_map(told).collect();
+        if notes.is_empty() {
+            return;
+        }
         cx.spawn(async move |this, cx| {
             let failed = cx
                 .background_executor()
                 .spawn(async move {
-                    let failed = |(address, turn): (String, u64)| {
-                        client.set_seen(&address, turn).err().map(|_| address)
+                    let failed = |(via, address, turn): (Via, String, u64)| {
+                        via.set_seen(&address, turn).err().map(|_| address)
                     };
                     notes.into_iter().filter_map(failed).collect::<Vec<_>>()
                 })
@@ -193,7 +198,7 @@ impl KarasApp {
 
     /// The sessions with an agent as they are known, to find out what became of one that is gone.
     pub(super) fn watched_sessions(&self) -> Vec<HerdrPane> {
-        let watched = |p: &&HerdrPane| p.has_agent() && p.topic.is_empty() && p.ended.is_none();
+        let watched = |p: &&HerdrPane| p.has_agent() && p.topic.is_empty() && p.ended.is_none() && !p.far;
         self.sessions.snapshot().panes.iter().filter(watched).cloned().collect()
     }
 

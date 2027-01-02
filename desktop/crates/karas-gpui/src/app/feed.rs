@@ -85,6 +85,10 @@ impl Feed {
         self.resolved = true;
     }
 
+    pub(super) fn seq(&self) -> u64 {
+        self.seq
+    }
+
     fn questions(&self) -> usize {
         let is_user = |kind: &ChatItemKind| matches!(kind, ChatItemKind::User { .. });
         self.snapshot.items.iter().filter(|i| is_user(&i.kind)).count()
@@ -135,6 +139,9 @@ impl KarasApp {
             ),
         };
         self.show_feed(slot, pane.as_ref().map(|p| p.id.clone()));
+        if slot == FeedSlot::Main && self.follow_far_chat(pane.as_ref(), cx) {
+            return;
+        }
         let Some(pane) = pane else {
             return;
         };
@@ -283,7 +290,7 @@ impl KarasApp {
             || self.asks_unsaid()
             || self.agents_at_work().is_some()
             || snapshot.panes.iter().any(|p| !p.is_working() && now - p.last_active_ms < LAST_LINES)
-            || unread(&self.feed)
+            || unread(&self.feed) && self.far_chat().is_none()
             || unread(&self.side_feed)
             || !self.sent_messages().is_empty()
             || !self.side_pending.is_empty()
@@ -381,7 +388,7 @@ impl KarasApp {
         self.refresh_feed(FeedSlot::Main, cx);
     }
 
-    fn finish_read(
+    pub(super) fn finish_read(
         &mut self,
         slot: FeedSlot,
         seq: u64,

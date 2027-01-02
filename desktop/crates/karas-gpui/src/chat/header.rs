@@ -288,8 +288,8 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                 .items_center()
                 .gap(px(4.0))
                 .flex_shrink_0()
-                // Without an agent there is only the terminal.
-                .when(has_agent, |d| d.child(modes))
+                // Without an agent there is only the terminal, and of a far session only what is said.
+                .when(has_agent && !p.pane.is_some_and(|pane| pane.far), |d| d.child(modes))
                 .child(with_fold("hdr-insp-room", p.inspector_open, beside_button, move |el, t| {
                     el.w(px(room * (1.0 - t)))
                 }))

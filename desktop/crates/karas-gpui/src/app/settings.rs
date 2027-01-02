@@ -70,7 +70,7 @@ impl KarasApp {
                 }
                 self.font_search_input.update(cx, |i, cx| i.clear(cx));
             }
-            SettingsPage::Phones => self.show_phones_page(cx),
+            SettingsPage::Remote => self.show_remote_page(cx),
             _ => {}
         }
         cx.notify();
@@ -99,6 +99,7 @@ impl KarasApp {
                 &self.bot_prompt_input,
                 tr(lang, "Optional default instructions…", "可选默认指令…"),
             ),
+            (&self.remote.address, tr(lang, "Pairing code or SSH address", "配对码或 SSH 地址")),
             (&self.chat_find_input, tr(lang, "Find in conversation…", "在会话中查找…")),
             (&self.palette_input, self.palette_hint()),
         ] {
@@ -144,7 +145,7 @@ impl KarasApp {
         for input in [&self.reviews.comment_input, &self.reviews.opinion_input] {
             input.update(cx, |i, _| i.apply_theme(&th));
         }
-        for input in self.phones.inputs() {
+        for input in self.remote.inputs() {
             input.update(cx, |i, _| i.apply_theme(&th));
         }
         if let Some(browser) = &self.browser {

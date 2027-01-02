@@ -36,6 +36,7 @@ use karas_core::transcript::{ChatItemKind, TranscriptStore};
 mod archive;
 mod commands;
 mod composer;
+mod computers;
 pub mod core_host;
 #[cfg(test)]
 mod e2e;
@@ -45,7 +46,7 @@ mod inspector;
 mod launch;
 mod notices;
 mod page_notes;
-pub mod phones;
+pub mod remote;
 mod picture_notes;
 mod queue_edit;
 mod reply_notes;
@@ -73,7 +74,8 @@ use reviews::Reviews;
 use scopes::Scopes;
 use sends::{Asked, Origin, says_it_asks};
 use telling::{About, Told};
-use phones::PhonesState;
+use computers::Via;
+use remote::RemoteState;
 use picture_notes::Notes;
 use topics::{TopicsState, bot_key};
 
@@ -266,6 +268,8 @@ pub struct KarasApp {
     bot_memory: Option<PathBuf>,
     /// The new session picker: the folder it starts in and the highlighted agent.
     new_chat_cwd: String,
+    /// The id of the computer it is for, unless that is this one.
+    new_chat_on: Option<String>,
     new_chat_sel: usize,
     /// First messages of bots whose session is being started, by bot.
     starting_bots: HashMap<String, String>,
@@ -292,7 +296,7 @@ pub struct KarasApp {
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
     archive: ArchiveState,
-    phones: PhonesState,
+    remote: RemoteState,
     core: CoreHost,
     update: updates::Update,
     background: Background,
@@ -600,7 +604,7 @@ impl KarasApp {
         })
         .detach();
         Self::close_text_menu_on_keys(cx);
-        let phones = PhonesState::new(&theme, window, cx);
+        let remote = RemoteState::new(&theme, window, cx);
         let archive = ArchiveState::default();
         let (outbox, outbox_events) = Outbox::open();
         let transcripts: Arc<TranscriptStore> = Arc::default();
@@ -737,6 +741,7 @@ impl KarasApp {
             bot_is_new: true,
             bot_memory: None,
             new_chat_cwd: String::new(),
+            new_chat_on: None,
             new_chat_sel: 0,
             starting_bots: HashMap::new(),
             start_model: String::new(),
@@ -761,7 +766,7 @@ impl KarasApp {
             side_input,
             topics: TopicsState::new(topic_input),
             archive,
-            phones,
+            remote,
             _bg_tasks: Vec::new(),
         };
 
@@ -807,7 +812,7 @@ impl KarasApp {
         app.tell_of_old_schedules(cx);
         app.follow_archive(cx);
         app.keep_up_to_date(cx);
-        app.reach_paired_phones(cx);
+        app.reach_paired_devices(cx);
 
         app.sync_traffic_lights(window);
         app.apply_language(cx);
@@ -966,7 +971,10 @@ impl KarasApp {
                         app.take_sessions(snap, ended, cx);
                     }
                     app.core_polled(installed, cx);
-                    app.take_asked(knew, asked, over);
+                    // The screen of a far one can't be looked at.
+                    if !app.active_pane().is_some_and(|pane| pane.far) {
+                        app.take_asked(knew, asked, over);
+                    }
                     if let Some((path, steps)) = agents {
                         app.take_agent_steps(&path, steps);
                     }
@@ -1187,6 +1195,9 @@ impl KarasApp {
     ) {
         let put_away = self.workspace.sessions.iter().filter_map(|s| Some(s.kept()?.session.as_str()));
         self.starts.follow(&told.panes, &put_away.collect(), chrono::Utc::now().timestamp_millis());
+        if let Some(computers) = &self.remote.computers {
+            computers.call_itself(&told.host_name);
+        }
         self.sessions.take(told, ended);
         self.sessions_changed(cx);
     }
@@ -1413,8 +1424,8 @@ impl KarasApp {
                 ActiveSurface::Chat => terminal.is_focused(window),
                 ActiveSurface::Split => false,
             };
-        let hidden_phone_field = self.is_in_hidden_phone_field(window, cx);
-        if hidden_phone_field && self.active_modal != ActiveModal::None {
+        let hidden_remote_field = self.is_in_hidden_remote_field(window, cx);
+        if hidden_remote_field && self.active_modal != ActiveModal::None {
             return window.focus(&self.focus_handle, cx);
         }
         // It is still drawn for a moment, but what is typed isn't meant for it anymore.
@@ -1433,7 +1444,7 @@ impl KarasApp {
         let stranded = misplaced
             || menu_closed && self.focus_handle.is_focused(window)
             || in_closed_field
-            || hidden_phone_field
+            || hidden_remote_field
             || hidden_composer
             || self.is_in_hidden_review_field(window, cx)
             || window.focused(cx).is_none()
@@ -1528,7 +1539,7 @@ impl KarasApp {
         }
         match self.active_pane() {
             // Nothing runs in its terminal anymore.
-            Some(pane) if pane.ended.is_some() || !pane.away.is_empty() => ActiveSurface::Chat,
+            Some(pane) if pane.ended.is_some() || !pane.away.is_empty() || pane.far => ActiveSurface::Chat,
             Some(pane) if !pane.has_agent() => ActiveSurface::Terminal,
             Some(_) => self.surface,
             None => ActiveSurface::Chat,
@@ -1549,6 +1560,14 @@ impl KarasApp {
     fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_pane().is_some_and(|p| !p.has_agent() || p.ended.is_some()) || !self.is_awake(cx) {
             return;
+        }
+        if let Some(pane) = self.active_pane().filter(|pane| pane.far) {
+            let computer = pane.machine().unwrap_or_default();
+            let text = match self.lang {
+                Lang::Zh => format!("终端请在 {computer} 上查看"),
+                Lang::En => format!("See the terminal on {computer}"),
+            };
+            return self.flash_banner(text, cx);
         }
         self.surface = surface;
         self.sync_terminal(cx);
@@ -1603,15 +1622,14 @@ impl KarasApp {
     fn rename_session(&mut self, cx: &mut Context<Self>) {
         self.active_modal = ActiveModal::None;
         cx.notify();
-        let (Some(client), Some(address)) = (self.herdr.clone(), self.renaming.take()) else {
-            return;
-        };
+        let Some(address) = self.renaming.take() else { return };
+        let Some(via) = self.via(&address) else { return };
         let name = self.session_name_input.read(cx).text().trim().to_string();
         self.sessions.change(&address, Field::Name, &name);
         cx.spawn(async move |this, cx| {
             let to = address.clone();
             let renamed =
-                cx.background_executor().spawn(async move { client.rename(&to, &name) }).await;
+                cx.background_executor().spawn(async move { via.rename(&to, &name) }).await;
             if let Err(err) = renamed {
                 let _ = this.update(cx, |app, cx| {
                     app.sessions.undo(&address, Field::Name);
@@ -1641,15 +1659,19 @@ impl KarasApp {
     fn close_asked_session(&mut self, cx: &mut Context<Self>) {
         self.active_modal = ActiveModal::None;
         cx.notify();
-        let (Some(client), Some(pane)) = (self.herdr.clone(), &self.closing_pane) else {
-            return;
-        };
+        let Some(pane) = &self.closing_pane else { return };
+        let Some(via) = self.via(&pane.address) else { return };
         let (outbox, address) = (self.outbox.clone(), pane.address.clone());
         let about = About::Session(pane.id.clone());
         cx.spawn(async move |this, cx| {
             let closed = cx
                 .background_executor()
-                .spawn(async move { outbox.close(&client, &address) })
+                .spawn(async move {
+                    match via {
+                        Via::Core(client) => outbox.close(&client, &address),
+                        Via::Far(far) => far.ask("close", serde_json::json!({})).map(drop),
+                    }
+                })
                 .await;
             if let Err(err) = closed {
                 let _ = this.update(cx, |app, cx| {

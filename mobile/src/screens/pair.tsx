@@ -154,8 +154,8 @@ export function PairPage(_: PageProps<'Pair'>) {
       )}
       <Text style={s.how}>
         {tr(
-          'In Karas on your computer, open Settings > Phones and show the QR code.',
-          '在电脑上的 Karas 里打开「设置 > 手机」，点「显示二维码」。'
+          'In Karas on your computer, open Settings > Remote control and show the code.',
+          '在电脑上的 Karas 里打开「设置 > 远程控制」，点「显示配对码」。'
         )}
       </Text>
       <Button label={tr('Paste the code instead', '改用粘贴配对码')} quiet onPress={() => void paste()} />
