@@ -16,6 +16,7 @@ use crate::app::text_menu::{Edit, TextMenu};
 use crate::content::chat_selection::edge_step;
 use crate::content::markdown::highlight_code_syntect_cached;
 use crate::picture::notes::copied;
+use crate::platform::keys;
 use crate::ui::assets::agent_icon_asset;
 use crate::ui::copy_button::{Copied, write_text};
 use crate::ui::mark::Key;
@@ -79,7 +80,7 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("shift-right", InputSelectRight, Some("KarasInput")),
         KeyBinding::new("shift-up", InputSelectUp, Some("KarasInput")),
         KeyBinding::new("shift-down", InputSelectDown, Some("KarasInput")),
-        KeyBinding::new("secondary-a", InputSelectAll, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-a"), InputSelectAll, Some("KarasInput")),
         KeyBinding::new("home", InputHome, Some("KarasInput")),
         KeyBinding::new("end", InputEnd, Some("KarasInput")),
         KeyBinding::new("alt-left", InputWordLeft, Some("KarasInput")),
@@ -99,15 +100,15 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("shift-cmd-down", InputSelectDocEnd, Some("KarasInput")),
         KeyBinding::new("shift-home", InputSelectDocStart, Some("KarasInput")),
         KeyBinding::new("shift-end", InputSelectDocEnd, Some("KarasInput")),
-        KeyBinding::new("secondary-z", InputUndo, Some("KarasInput")),
-        KeyBinding::new("shift-secondary-z", InputRedo, Some("KarasInput")),
-        KeyBinding::new("secondary-z", InputUndo, Some("KarasPicture")),
-        KeyBinding::new("shift-secondary-z", InputRedo, Some("KarasPicture")),
-        KeyBinding::new("secondary-v", InputPaste, Some("KarasInput")),
-        KeyBinding::new("secondary-c", InputCopy, Some("KarasInput")),
-        KeyBinding::new("secondary-x", InputCut, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-z"), InputUndo, Some("KarasInput")),
+        KeyBinding::new(keys::bound("shift-cmd-z"), InputRedo, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-z"), InputUndo, Some("KarasPicture")),
+        KeyBinding::new(keys::bound("shift-cmd-z"), InputRedo, Some("KarasPicture")),
+        KeyBinding::new(keys::bound("cmd-v"), InputPaste, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-c"), InputCopy, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-x"), InputCut, Some("KarasInput")),
         KeyBinding::new("enter", InputSubmit, Some("KarasInput")),
-        KeyBinding::new("secondary-enter", InputSubmitAll, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-enter"), InputSubmitAll, Some("KarasInput")),
         KeyBinding::new("shift-enter", InputNewline, Some("KarasInput")),
         KeyBinding::new("tab", InputTab, Some("KarasInput")),
     ]);

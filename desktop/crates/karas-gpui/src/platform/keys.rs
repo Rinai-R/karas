@@ -37,9 +37,9 @@ pub fn bind(keys: &str, action: impl Action + Clone, all: &[&str]) -> Vec<KeyBin
     [here].into_iter().chain(there).collect()
 }
 
-/// As GPUI takes them on this system, which keeps them for as long as Karas runs.
+/// As GPUI takes them on this system. They are bound once, for as long as Karas runs.
 pub fn bound(keys: &str) -> &'static str {
-    keys.replace("cmd", "secondary").leak()
+    keys.replace("cmd", on_mac_or_else("cmd", "ctrl")).leak()
 }
 
 /// Whether these work in a terminal as well, and else which do there, unless they are among `all`.
