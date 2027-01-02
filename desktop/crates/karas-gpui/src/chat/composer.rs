@@ -20,6 +20,7 @@ use crate::chat::model_picker::{active_effort, active_model, render_effort_menu,
 use crate::chat::notes_view::{composer_notes, removed_notes};
 use crate::chat::prompt_card::render_pending_prompt_card;
 use crate::chat::todos::render_todos;
+use crate::platform::{dictation, keys};
 use crate::ui::components::{status_dot, svg_icon};
 use crate::ui::mark::Key;
 use crate::ui::motion::{tooltip_view, with_fold};
@@ -306,7 +307,7 @@ pub(super) fn render_composer(
                                                     th.muted_fg,
                                                 )),
                                         )
-                                        .when(p.cfg.voice.enabled, |d| {
+                                        .when(dictation::IS_THERE && p.cfg.voice.enabled, |d| {
                                             d.child(dictate_button(
                                                 p.dictating,
                                                 p.cfg.voice.mode == "hold",
@@ -515,9 +516,17 @@ pub(super) fn render_composer(
                                 .text_size(px(10.5))
                                 .text_color(with_alpha(th.muted_fg, 0.52))
                                 .child(if is_working {
-                                    tr(lang, "↵ queue · ⇧↵ newline", "↵ 排队发送 · ⇧↵ 换行")
+                                    tr(
+                                        lang,
+                                        keys::on_mac_or_else("↵ queue · ⇧↵ newline", "Enter queue · Shift+Enter newline"),
+                                        keys::on_mac_or_else("↵ 排队发送 · ⇧↵ 换行", "Enter 排队发送 · Shift+Enter 换行"),
+                                    )
                                 } else {
-                                    tr(lang, "↵ send · ⇧↵ newline", "↵ 发送 · ⇧↵ 换行")
+                                    tr(
+                                        lang,
+                                        keys::on_mac_or_else("↵ send · ⇧↵ newline", "Enter send · Shift+Enter newline"),
+                                        keys::on_mac_or_else("↵ 发送 · ⇧↵ 换行", "Enter 发送 · Shift+Enter 换行"),
+                                    )
                                 }),
                         ),
                 )

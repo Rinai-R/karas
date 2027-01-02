@@ -62,6 +62,7 @@ use smallvec::SmallVec;
 use crate::app::text_menu::{Edit, TextMenu};
 use crate::command::{Command, Run};
 use crate::content::chat_selection::clear_selection;
+use crate::platform::keys;
 use crate::terminal::bar_place::BarPlace;
 use crate::terminal::terminal_links::{TerminalLink, link_at};
 use crate::ui::components::{
@@ -1288,7 +1289,7 @@ impl GhosttyTerminalView {
         window.focus(&self.focus_handle, cx);
         self.tell_size();
         // With ⌘ either button opens what is under it, also in programs that take the mouse.
-        if event.modifiers.platform
+        if keys::is_held(&event.modifiers)
             && matches!(event.button, MouseButton::Left | MouseButton::Right)
             && let Some(link) = self.link_at(event.position)
         {
@@ -1412,7 +1413,7 @@ impl GhosttyTerminalView {
     /// Hears of the mouse all over the window, so a drag may leave the terminal.
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, hovered: bool, cx: &mut Context<Self>) {
         self.hovered = hovered;
-        if self.link_shown || (hovered && event.modifiers.platform) {
+        if self.link_shown || (hovered && keys::is_held(&event.modifiers)) {
             cx.notify();
         }
         match &self.press {
@@ -1575,8 +1576,12 @@ impl GhosttyTerminalView {
         } else {
             &event.keystroke
         };
-        if ks.modifiers.platform {
-            let done = match ks.key.as_str() {
+        // The app jumps to a session with it.
+        if keys::is_held_alone(&ks.modifiers) && matches!(ks.key.as_bytes(), [b'1'..=b'9']) {
+            return;
+        }
+        if keys::is_held_in_terminal(&ks.modifiers) {
+            let done = match ks.key.to_ascii_lowercase().as_str() {
                 "c" => self.copy(cx).is_some(),
                 "v" => self.paste(cx),
                 "a" => self.select_all(cx),
@@ -2226,7 +2231,7 @@ impl gpui::Element for GhosttyCanvasElement {
                     bg: Some(default_bg_rgb),
                 });
             }
-            let wants_link = view.hovered && view.press.is_none() && window.modifiers().platform;
+            let wants_link = view.hovered && view.press.is_none() && keys::is_held(&window.modifiers());
             let link = wants_link.then(|| view.link_at(window.mouse_position())).flatten();
             view.link_shown = link.is_some();
             (
@@ -2848,6 +2853,7 @@ impl Render for GhosttyTerminalView {
         div()
             .key("ghostty-terminal-root")
             .track_focus(&self.focus_handle)
+            .key_context(keys::TERMINAL)
             .cursor(CursorStyle::IBeam)
             .size_full()
             .relative()

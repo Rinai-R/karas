@@ -19,8 +19,15 @@ use crate::content::coloring::aside;
 use crate::content::rich_media::{fast_hash, hsla_to_hex, rasterize_svg_cached};
 use crate::ui::theme::{KarasTheme, with_alpha};
 
-/// PingFang has Latin letters too, so mixed text comes from one font.
-const FONTS: [&str; 2] = ["PingFang SC", "sans-serif"];
+/// What the system has for Chinese. It has Latin letters too, so mixed text comes from one font.
+const FONTS: [&str; 2] = [
+    cfg_select! {
+        target_os = "macos" => { "PingFang SC" }
+        windows => { "Microsoft YaHei" }
+        _ => { "Noto Sans CJK SC" }
+    },
+    "sans-serif",
+];
 const TEXT_SIZE: f64 = 13.0;
 /// From one line to the next, in heights of the letters.
 const LINE: f64 = 1.4;

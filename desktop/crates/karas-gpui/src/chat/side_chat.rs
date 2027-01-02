@@ -25,6 +25,7 @@ use crate::content::chat_selection::{
 use crate::content::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::content::rich_media::LightboxItem;
 use crate::content::selection_bar::{SelectionAction, render_selection_bar};
+use crate::platform::keys;
 use crate::ui::components::{KarasTextInput, svg_icon};
 use crate::ui::mark::Key;
 use crate::ui::motion::{render_overlay_scrollbar, tooltip_view};
@@ -388,7 +389,11 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
                 .child(header_button(
                     "side-close",
                     "icons/x.svg",
-                    tr(lang, "Hide (⌘⌥S)", "收起 (⌘⌥S)"),
+                    tr(
+                        lang,
+                        keys::on_mac_or_else("Hide (⌘⌥S)", "Hide (Ctrl+Alt+S)"),
+                        keys::on_mac_or_else("收起 (⌘⌥S)", "收起 (Ctrl+Alt+S)"),
+                    ),
                     th,
                     p.cb.on_close.clone(),
                 )),

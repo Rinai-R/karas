@@ -14,10 +14,10 @@ use crate::app::telling::About;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::platform::opening::{self, Kind};
 use crate::settings::settings_modal::{
-    BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
+    BackgroundPreview, BotEditorProps, CommandPaletteProps, NewChatModalProps, QuestionProps,
     SettingsModalCallbacks, SettingsModalProps, filter_palette_items, launchable_agents,
-    render_bot_editor_modal, render_close_session_modal, render_command_palette_modal,
-    render_new_chat_modal, render_settings_modal,
+    render_bot_editor_modal, render_command_palette_modal, render_new_chat_modal, render_question,
+    render_settings_modal,
 };
 use crate::sidebar::panes::pane_is_working;
 use crate::ui::dialog::{AROUND_BODY, dialog, form_footer, input_field};
@@ -379,9 +379,23 @@ impl KarasApp {
                 },
             })),
             ActiveModal::CloseSession => self.closing_pane.as_ref().map(|pane| {
-                render_close_session_modal(CloseSessionProps {
-                    title: &pane.conversation_title(),
-                    working: pane_is_working(pane),
+                let working = pane_is_working(pane);
+                render_question(QuestionProps {
+                    id: "close-session",
+                    question: tr(lang, "Close this session?", "关闭这个会话？"),
+                    about: Some(pane.conversation_title()),
+                    note: if working {
+                        tr(
+                            lang,
+                            "It is still working. Closing stops it right away.",
+                            "它还在运行，关闭会立即中断。",
+                        )
+                    } else {
+                        tr(lang, "This ends its terminal.", "关闭后它的终端会结束。")
+                    }
+                    .to_string(),
+                    is_serious: working,
+                    yes: tr(lang, "Close", "关闭"),
                     theme: th,
                     lang,
                     on_cancel: cb_app(|a, cx| {
@@ -391,6 +405,21 @@ impl KarasApp {
                     on_confirm: cb_app(|a, cx| a.close_asked_session(cx)),
                 })
             }),
+            ActiveModal::Quit => Some(render_question(QuestionProps {
+                id: "quit",
+                question: tr(lang, "Quit Karas?", "退出 Karas？"),
+                about: None,
+                note: self.missed_when_quit().join(" "),
+                is_serious: true,
+                yes: tr(lang, "Quit", "退出"),
+                theme: th,
+                lang,
+                on_cancel: cb_app(|a, cx| {
+                    a.active_modal = ActiveModal::None;
+                    cx.notify();
+                }),
+                on_confirm: cb_app(|_, cx| cx.quit()),
+            })),
             ActiveModal::RenameSession => {
                 let on_close = cb_app(|a, cx| {
                     a.active_modal = ActiveModal::None;

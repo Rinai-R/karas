@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use super::has_ended;
 use crate::herdr::core_setup::run;
-use crate::system::updates::{DOWNLOAD_LIMIT, Release, curl};
+use crate::system::updates::{Release, curl};
 
+const DOWNLOAD_LIMIT: Duration = Duration::from_secs(600);
 const LOCAL_LIMIT: Duration = Duration::from_secs(60);
 
 /// The app this program runs from, if a newer one may take its place.

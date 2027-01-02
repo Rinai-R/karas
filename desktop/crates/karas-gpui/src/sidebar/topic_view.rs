@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, CursorStyle, Entity, FontWeight, MouseButton, ScrollHandle, SharedString,
+    AnyElement, CursorStyle, Entity, FontWeight, ScrollHandle, SharedString,
     SvgRenderer, div, prelude::*, px, relative,
 };
 use karas_core::bots::topic::{Member, Post, PostKind, Topic, open_questions};
@@ -17,6 +17,7 @@ use crate::app::exits::Exits;
 use crate::content::chat_selection::{Surface, selectable_plain_text, selection_surface};
 use crate::content::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::content::rich_media::LightboxItem;
+use crate::platform::frame;
 use crate::sidebar::panes::{pane_is_working, pane_needs_attention};
 use crate::ui::avatar::{render_agent_mark, render_bot_avatar};
 use crate::ui::components::{KarasTextInput, svg_icon};
@@ -169,12 +170,7 @@ pub fn render_topic_header(
         .flex()
         .items_center()
         .gap(px(8.0))
-        .window_control_area(gpui::WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |ev, window, _| {
-            if ev.click_count == 2 {
-                window.titlebar_double_click();
-            }
-        })
+        .map(frame::moves_window)
         .child(
             div()
                 .min_w_0()

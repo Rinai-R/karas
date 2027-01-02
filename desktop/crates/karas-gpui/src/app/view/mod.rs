@@ -16,6 +16,8 @@ use crate::chat::header::header_icon_btn;
 use crate::chat::side_chat::SIDE_CHAT_W;
 use crate::command::{Command, Run};
 use crate::content::chat_selection::copy_selection;
+use crate::inspector::web_page;
+use crate::platform::{frame, keys};
 use crate::platform::macos_chrome::{RELEASED, is_toolbar_copy};
 use crate::sidebar::section::sidebar_icon_btn;
 use crate::ui::backdrop::Panes;
@@ -30,7 +32,6 @@ mod dialogs;
 mod panels;
 
 /// Where the button that folds the sidebar is, right after the window's own.
-const SIDEBAR_TOGGLE_X: f32 = 80.0;
 
 impl KarasApp {
     /// Starts to change the width of the conversation, or with a double click puts it back.
@@ -116,6 +117,7 @@ impl Render for KarasApp {
         let wh = window.window_handle();
         let cb_app = app_callbacks(&e, &acx);
 
+        frame::measure((self.cfg.pane_gap as f32).min(16.0), window, cx);
         let sidebar_el = self.view_sidebar(window, cx);
         let header = self.view_header(wh, cx);
         let main_surface = self.view_main(window, cx);
@@ -134,6 +136,8 @@ impl Render for KarasApp {
         let mut root = div()
             .key("karas-root-window")
             .track_focus(&self.focus_handle)
+            // Shortcuts that stop at a terminal need something else they count in.
+            .key_context("Karas")
             .size_full()
             .relative()
             .flex()
@@ -174,10 +178,7 @@ impl Render for KarasApp {
                 }
             })
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
-                let held = ev.modifiers.platform
-                    && !ev.modifiers.control
-                    && !ev.modifiers.alt
-                    && !ev.modifiers.shift;
+                let held = keys::is_held_alone(&ev.modifiers);
                 if this.cmd_held != held {
                     this.cmd_held = held;
                     cx.notify();
@@ -275,12 +276,12 @@ impl Render for KarasApp {
         let sidebar_open = self.sidebar_open;
         let beside_toggle = move |header: gpui::Div, inset: f32| {
             with_fold("hdr-inset", sidebar_open, header, move |el, t| {
-                let folded = SIDEBAR_TOGGLE_X + 36.0;
+                let folded = frame::left() + 36.0;
                 el.pl(gpui::px(folded + (inset - folded) * t))
             })
         };
         let panes = Panes::default();
-        let (radius, frame) = if pane_gap > 0.0 { (10.0, 1.0) } else { (0.0, 0.0) };
+        let (radius, border) = if pane_gap > 0.0 { (10.0, 1.0) } else { (0.0, 0.0) };
         self.sync_background(cx);
         let (sticker, picture) = match self.laid_background() {
             Some(laid) if laid.is_sticker() => (Some(laid), None),
@@ -290,19 +291,21 @@ impl Render for KarasApp {
         let backdrop =
             panes.backdrop(th.ground_fill(&self.cfg), th.main_fill(&self.cfg), radius, picture);
         let card = move |d: gpui::Div| {
-            panes.add(d, frame).when(pane_gap > 0.0, |d| {
+            panes.add(d, border).when(pane_gap > 0.0, |d| {
                 d.rounded(gpui::px(radius))
                     .border_1()
                     .border_color(th.border)
                     .overflow_hidden()
             })
         };
+        // The card at the right has the window's buttons above it.
+        let beside_buttons = if panel_shown && self.inspector_open { 14.0 } else { 14.0 + frame::right() };
         let main_pane = card(div().flex_1().min_w_0().h_full().flex().flex_col())
             .map(|d| match topic_page {
                 Some((topic_header, page)) => d
-                    .child(beside_toggle(topic_header, 18.0))
+                    .child(beside_toggle(topic_header.pr(gpui::px(14.0 + frame::right())), 18.0))
                     .child(div().flex_1().min_h_0().w_full().flex().child(page)),
-                None => d.child(beside_toggle(header, 14.0)).child(
+                None => d.child(beside_toggle(header.pr(gpui::px(beside_buttons)), 14.0)).child(
                     div()
                         .flex_1()
                         .min_h_0()
@@ -335,8 +338,8 @@ impl Render for KarasApp {
         });
         let sidebar_toggle = div()
             .absolute()
-            .left(gpui::px(pane_gap + frame + SIDEBAR_TOGGLE_X))
-            .top(gpui::px(pane_gap + frame + 8.0))
+            .left(gpui::px(pane_gap + border + frame::left()))
+            .top(gpui::px(pane_gap + border + 8.0))
             .occlude()
             .child(
                 sidebar_icon_btn("sb-toggle-btn", "icons/panel-left.svg", false, th)
@@ -363,11 +366,15 @@ impl Render for KarasApp {
                 cx.notify();
             });
             let changed = self.inspector_snap.change_count() > 0;
-            let tip = tr(lang, "Changes, files and browser", "改动、文件与浏览器");
+            let tip = if web_page::IS_THERE {
+                tr(lang, "Changes, files and browser", "改动、文件与浏览器")
+            } else {
+                tr(lang, "Changes and files", "改动与文件")
+            };
             div()
                 .absolute()
-                .right(gpui::px(pane_gap + frame + 14.0))
-                .top(gpui::px(pane_gap + frame + 8.0))
+                .right(gpui::px(pane_gap + border + 14.0 + frame::right()))
+                .top(gpui::px(pane_gap + border + 8.0))
                 .occlude()
                 .child(
                     header_icon_btn(
@@ -382,6 +389,13 @@ impl Render for KarasApp {
                 )
         });
 
+        let app = cx.weak_entity();
+        let close = move |window: &mut Window, cx: &mut gpui::App| {
+            let may = app.update(cx, |app, cx| app.may_quit(window, cx));
+            if may.unwrap_or(true) {
+                cx.quit();
+            }
+        };
         root.child(backdrop)
         .children(sticker)
         .child(sidebar)
@@ -395,5 +409,6 @@ impl Render for KarasApp {
         .children(viewer)
         .children(over)
         .children(self.view_text_menu(cx))
+        .children(frame::view(th, window, cx, close))
     }
 }

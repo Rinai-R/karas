@@ -11,6 +11,7 @@ use karas_core::system::i18n::{Trouble, tr};
 use super::KarasApp;
 use super::telling::About;
 use crate::command::Command;
+use crate::platform::keys;
 use crate::platform::macos_chrome::is_toolbar_copy;
 use crate::ui::components::{context_menu, popover_menu_row};
 use crate::ui::copy_button::Copied;
@@ -123,17 +124,17 @@ impl KarasApp {
         let (menu, gone) = self.exits.here.text_menu.shown()?;
         let (th, lang) = (self.theme, self.lang);
         let rows = menu.edits.iter().map(|&(edit, can)| {
-            let (id, icon, label, keys) = match edit {
-                Edit::Copy => ("text-menu-copy", "icons/copy.svg", tr(lang, "Copy", "复制"), "⌘C"),
-                Edit::Cut => ("text-menu-cut", "icons/scissors.svg", tr(lang, "Cut", "剪切"), "⌘X"),
+            let (id, icon, label, hint) = match edit {
+                Edit::Copy => ("text-menu-copy", "icons/copy.svg", tr(lang, "Copy", "复制"), keys::on_mac_or_else("⌘C", "Ctrl+C")),
+                Edit::Cut => ("text-menu-cut", "icons/scissors.svg", tr(lang, "Cut", "剪切"), keys::on_mac_or_else("⌘X", "Ctrl+X")),
                 Edit::Paste => {
-                    ("text-menu-paste", "icons/clipboard.svg", tr(lang, "Paste", "粘贴"), "⌘V")
+                    ("text-menu-paste", "icons/clipboard.svg", tr(lang, "Paste", "粘贴"), keys::on_mac_or_else("⌘V", "Ctrl+V"))
                 }
                 Edit::SelectAll => (
                     "text-menu-select-all",
                     "icons/text-select.svg",
                     tr(lang, "Select All", "全选"),
-                    "⌘A",
+                    keys::on_mac_or_else("⌘A", "Ctrl+A"),
                 ),
                 Edit::Note => (
                     "text-menu-note",
@@ -162,7 +163,7 @@ impl KarasApp {
             };
             let row = popover_menu_row(id, icon, label, false, th)
                 .when(!can, |d| d.opacity(0.4))
-                .child(div().text_size(px(12.0)).text_color(th.muted_fg).child(keys))
+                .child(div().text_size(px(12.0)).text_color(th.muted_fg).child(hint))
                 .on_click(cx.listener(move |app, _, window, cx| app.choose_edit(edit, window, cx)));
             Inert::when(!can, row)
         });

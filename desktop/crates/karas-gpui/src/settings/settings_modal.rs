@@ -25,6 +25,7 @@ use crate::app::core_host::CoreHost;
 use crate::app::phones::{PhoneAct, PhonesState};
 use crate::app::updates::Update;
 use crate::command::{COMMANDS, Command};
+use crate::platform::{dictation, frame, keys};
 use crate::settings::phones_page::render_phones_page;
 use crate::ui::avatar::render_bot_avatar;
 use crate::ui::backdrop::paint_around;
@@ -799,17 +800,18 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
                 .child(skills_detail),
             nav_skills,
         ))
-        .child(row_sep(th))
-        .child(nav_row(
-            "set-nav-dictation",
-            th,
-            tr(lang, "Dictation", "语音听写"),
-            div()
-                .text_size(px(12.5))
-                .text_color(th.muted_fg)
-                .child(voice_detail),
-            nav_dictation,
-        ))
+        .when(dictation::IS_THERE, |d| {
+            d.child(row_sep(th)).child(nav_row(
+                "set-nav-dictation",
+                th,
+                tr(lang, "Dictation", "语音听写"),
+                div()
+                    .text_size(px(12.5))
+                    .text_color(th.muted_fg)
+                    .child(voice_detail),
+                nav_dictation,
+            ))
+        })
         .child(row_sep(th))
         .child(nav_row(
             "set-nav-phones",
@@ -864,7 +866,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
                             .child(settings_path_label()),
                     ),
             )
-            .child(kbd_badge(th, "⇧⌘,"))
+            .child(kbd_badge(th, keys::on_mac_or_else("⇧⌘,", "Ctrl+Shift+,")))
             .child(svg_icon("icons/chevron-right.svg", 12.0, th.muted_fg)),
     );
 
@@ -1128,7 +1130,7 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
     let lang = p.lang;
     let cfg = p.cfg;
 
-    let mut window = settings_group(th).child(
+    let material = frame::has_glass().then(|| {
         div()
             .w_full()
             .py(px(10.0))
@@ -1172,10 +1174,11 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
                         "glass-clear" => tr(lang, "The most see-through.", "透明度最高的一档。"),
                         _ => tr(lang, "No transparency.", "不透明。"),
                     }),
-            ),
-    );
+            )
+    });
+    let mut window = settings_group(th).children(material);
     // With a picture they are on its page.
-    if cfg.window.image.is_none() {
+    if frame::has_glass() && cfg.window.image.is_none() {
         if cfg.window.material != "none" {
             window = window.child(row_sep(th)).child(sidebar_opacity_row(p));
         }
@@ -1189,7 +1192,7 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
     };
     let nav = p.cb.on_navigate.clone();
     let window = window
-        .child(row_sep(th))
+        .when(frame::has_glass(), |d| d.child(row_sep(th)))
         .child(nav_row(
             "set-nav-background",
             th,
@@ -1890,7 +1893,7 @@ fn render_shortcuts_page(p: &SettingsModalProps<'_>) -> Div {
     let commands = COMMANDS.iter().map(|def| (def.title(lang), def.command.shortcut()));
     let rows = commands
         .filter(|(_, keys)| !keys.is_empty())
-        .chain([(tr(lang, "Jump to a Session", "跳到某个会话"), "⌘1..9")]);
+        .chain([(tr(lang, "Jump to a Session", "跳到某个会话"), keys::on_mac_or_else("⌘1..9", "Ctrl+1..9"))]);
 
     let mut group = settings_group(th);
     for (idx, (label, keys)) in rows.enumerate() {
@@ -2633,25 +2636,34 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
 }
 
 // =========================================================================
-// Closing a session
+// Asking before something is ended
 // =========================================================================
 
-pub struct CloseSessionProps<'a> {
-    pub title: &'a str,
-    pub working: bool,
+pub struct QuestionProps {
+    /// What its parts are called after.
+    pub id: &'static str,
+    pub question: &'static str,
+    /// What it is about, on one line.
+    pub about: Option<String>,
+    pub note: String,
+    /// Something would be lost.
+    pub is_serious: bool,
+    pub yes: &'static str,
     pub theme: KarasTheme,
     pub lang: Lang,
     pub on_cancel: Arc<dyn Fn() + 'static>,
     pub on_confirm: Arc<dyn Fn() + 'static>,
 }
 
-pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
+/// Asks before something that can't be undone.
+pub fn render_question(p: QuestionProps) -> AnyElement {
     let th = p.theme;
     let lang = p.lang;
+    let id = |part: &str| SharedString::from(format!("{}-{part}", p.id));
     let (on_cancel, on_cancel_bg, on_confirm) = (p.on_cancel.clone(), p.on_cancel, p.on_confirm);
-    let button = |id: &'static str| {
+    let button = |part: &str| {
         div()
-            .key(id)
+            .key(id(part))
             .px(px(14.0))
             .py(px(6.5))
             .rounded(px(8.0))
@@ -2661,7 +2673,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
             .active(|s| s.opacity(0.74))
     };
     let backdrop = div()
-        .key("close-session-bg")
+        .key(id("bg"))
         .absolute()
         .inset_0()
         .bg(hsla(0.0, 0.0, 0.0, 0.50))
@@ -2670,8 +2682,8 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
         .justify_center()
         .on_click(move |_, _, _| on_cancel_bg())
         .child(modal_card_glide(
-            "close-session-glide",
-            floating(div().key("close-session-card"), 16.0, th)
+            id("glide"),
+            floating(div().key(id("card")), 16.0, th)
                 .w(px(360.0))
                 .p(px(18.0))
                 .flex()
@@ -2683,30 +2695,22 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
                         .text_size(px(14.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(th.fg)
-                        .child(tr(lang, "Close this session?", "关闭这个会话？")),
+                        .child(p.question),
                 )
-                .child(
+                .children(p.about.map(|about| {
                     div()
                         .text_size(px(12.5))
                         .text_color(th.fg)
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
-                        .child(p.title.to_string()),
-                )
+                        .child(about)
+                }))
                 .child(
                     div()
                         .text_size(px(12.0))
-                        .text_color(if p.working { th.warning } else { th.muted_fg })
-                        .child(if p.working {
-                            tr(
-                                lang,
-                                "It is still working. Closing stops it right away.",
-                                "它还在运行，关闭会立即中断。",
-                            )
-                        } else {
-                            tr(lang, "This ends its terminal.", "关闭后它的终端会结束。")
-                        }),
+                        .text_color(if p.is_serious { th.warning } else { th.muted_fg })
+                        .child(p.note),
                 )
                 .child(
                     div()
@@ -2715,7 +2719,7 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
                         .justify_end()
                         .gap(px(8.0))
                         .child(
-                            button("close-session-cancel")
+                            button("cancel")
                                 .text_color(th.fg)
                                 .bg(th.muted)
                                 .hover(move |s| s.bg(th.hover))
@@ -2723,15 +2727,15 @@ pub fn render_close_session_modal(p: CloseSessionProps<'_>) -> AnyElement {
                                 .child(tr(lang, "Cancel", "取消")),
                         )
                         .child(
-                            button("close-session-confirm")
+                            button("confirm")
                                 .text_color(gpui::white())
                                 .bg(th.danger)
                                 .on_click(move |_, _, _| on_confirm())
-                                .child(tr(lang, "Close", "关闭")),
+                                .child(p.yes),
                         ),
                 ),
         ));
-    modal_backdrop_fade("close-session-backdrop-fade", backdrop)
+    modal_backdrop_fade(id("backdrop-fade"), backdrop)
 }
 
 // =========================================================================

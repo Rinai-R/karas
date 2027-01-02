@@ -22,6 +22,7 @@ use karas_core::herdr::core_setup;
 use karas_core::herdr::live;
 use karas_core::herdr::watch;
 use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
+use karas_core::remote::link::State;
 use karas_core::review::starts::Starts;
 use karas_core::sessions::activity::ActivityTracker;
 use karas_core::sessions::outbox::{Attachment, Events, Outbox};
@@ -93,6 +94,7 @@ use crate::inspector::changes::InspectorSnapshot;
 use crate::inspector::files_panel::{InspectorTab, PickedLines};
 use crate::picture::notes::{Desk, Mark};
 use crate::picture::PictureViewer;
+use crate::platform::fonts;
 use crate::platform::macos_chrome::{hide_app, place_window_buttons, set_dock_badge};
 use crate::platform::opening;
 use crate::settings::settings_modal::SettingsPage;
@@ -116,6 +118,7 @@ enum ActiveModal {
     CommandPalette,
     CloseSession,
     RenameSession,
+    Quit,
 }
 
 pub struct KarasApp {
@@ -773,11 +776,14 @@ impl KarasApp {
         app.listen_for_notices(window.window_handle(), cx);
         // Everything Karas does hangs on its window, also what goes on without anyone looking.
         let this = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
+        window.on_window_should_close(cx, move |window, cx| {
             if !hide_app() {
                 // Nothing would lead back to a hidden window.
-                cx.quit();
-                return true;
+                let may = this.update(cx, |app, cx| app.may_quit(window, cx)).unwrap_or(true);
+                if may {
+                    cx.quit();
+                }
+                return may;
             }
             let _ = this.update(cx, |app, _| app.put_away = true);
             false
@@ -863,6 +869,9 @@ impl KarasApp {
         self._bg_tasks.push(outbox_task);
         if let Some(why) = self.outbox.trouble() {
             self.say_for_long(why.in_lang(self.lang).to_string(), cx);
+        }
+        if let Some(why) = fonts::lacks_chinese().filter(|_| self.lang == Lang::Zh) {
+            self.say_for_long(why.to_string(), cx);
         }
 
         let mut unopened = opening::listen();
@@ -1642,6 +1651,44 @@ impl KarasApp {
             window.focus(&self.focus_handle, cx);
         }
         cx.notify();
+    }
+
+    /// Whether Karas can go without anyone missing it. Else it asks first.
+    fn may_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.missed_when_quit().is_empty() {
+            return true;
+        }
+        self.active_modal = ActiveModal::Quit;
+        // So that Enter answers this.
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+        false
+    }
+
+    /// What stops with Karas that someone may count on.
+    fn missed_when_quit(&self) -> Vec<String> {
+        let waiting = self.outbox.waiting().len();
+        let phones = self.phones.list().iter().filter(|phone| phone.state == State::Connected).count();
+        let one = |count: usize, one: &'static str, more: &'static str| {
+            if count == 1 { one.to_string() } else { format!("{count} {more}") }
+        };
+        let mut missed = Vec::new();
+        if waiting > 0 {
+            missed.push(match self.lang {
+                Lang::Zh => format!("{waiting} 个会话还有消息在排队，重新打开后才会发出。"),
+                Lang::En => format!(
+                    "{} waiting messages, which go once Karas is open again.",
+                    one(waiting, "One session has", "sessions have")
+                ),
+            });
+        }
+        if phones > 0 {
+            missed.push(match self.lang {
+                Lang::Zh => format!("{phones} 台手机或电脑正连着，退出后会断开。"),
+                Lang::En => format!("{} connected and will be cut off.", one(phones, "One phone or computer is", "phones and computers are")),
+            });
+        }
+        missed
     }
 
     fn close_asked_session(&mut self, cx: &mut Context<Self>) {

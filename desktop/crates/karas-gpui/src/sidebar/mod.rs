@@ -25,6 +25,7 @@ use crate::app::exits::Exits;
 use crate::app::updates::Update;
 use crate::app::workspaces::WorkspaceTab;
 use crate::command::Command;
+use crate::platform::frame;
 use crate::sidebar::bots::render_bots;
 use crate::sidebar::chats::render_chats;
 use crate::sidebar::footer::render_footer;
@@ -187,23 +188,18 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         let name = data.selected_workspace.map_or_else(all, str::to_string);
         let is_open = data.space_menu == Some(Opener::Header);
         let on_menu = data.cb.on_space_menu.clone();
-        header_name(name.into(), width - 179.0, gone, is_open, data.places, on_menu, th)
+        header_name(name.into(), width - 99.0 - frame::left(), gone, is_open, data.places, on_menu, th)
     });
 
-    // ---- 1. FRAMELESS TOP CHROME (traffic lights on left, 3 uniform ghost icons on right) ----
+    // ---- 1. FRAMELESS TOP CHROME (the window's buttons on left, 3 uniform ghost icons on right) ----
     let header = div()
         .h(px(44.0))
-        .pl(px(78.0))
+        .pl(px(frame::left() - 2.0))
         .pr(px(9.25))
         .flex()
         .items_center()
         .justify_end()
-        .window_control_area(gpui::WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |ev, window, _| {
-            if ev.click_count == 2 {
-                window.titlebar_double_click();
-            }
-        })
+        .map(frame::moves_window)
         .child(div().flex_1().min_w_0().ml(px(31.0)).mr(px(1.0)).flex().children(space_name))
         .child(
             div()

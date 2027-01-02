@@ -1,5 +1,7 @@
 //! Carries out commands, and what the keyboard and the command palette ask for besides them.
 
+use std::sync::LazyLock;
+
 use gpui::{Context, Focusable, KeyDownEvent, Window};
 use karas_core::agents::models::compact_command;
 use karas_core::herdr::HerdrPane;
@@ -14,6 +16,7 @@ use crate::chat::header::ActiveSurface;
 use crate::command::{COMMANDS, Command};
 use crate::content::chat_selection::{clear_selection, copy_selection, selected_text};
 use crate::inspector::files_panel::InspectorTab;
+use crate::platform::keys;
 use crate::platform::opening::{self, Kind};
 use crate::settings::settings_modal::{
     PaletteAction, PaletteItem, SettingsPage, filter_palette_items, palette_row,
@@ -189,9 +192,14 @@ impl KarasApp {
             cx.stop_propagation();
             return;
         }
+        if ks.key == "enter" && self.active_modal == ActiveModal::Quit {
+            cx.quit();
+            cx.stop_propagation();
+            return;
+        }
         if self.active_modal == ActiveModal::NewChat
             && ks.key != "escape"
-            && !ks.modifiers.platform
+            && !keys::is_held(&ks.modifiers)
         {
             self.on_new_chat_key(&ks.key, cx);
             cx.stop_propagation();
@@ -239,8 +247,8 @@ impl KarasApp {
             cx.stop_propagation();
             return;
         }
-        if ks.modifiers.platform {
-            let plain = !ks.modifiers.shift && !ks.modifiers.control && !ks.modifiers.alt;
+        if keys::is_held(&ks.modifiers) {
+            let plain = keys::is_held_alone(&ks.modifiers);
             let done = match ks.key.as_str() {
                 "c" if plain => {
                     !self.any_text_surface_focused(window, cx) && copy_selection(cx).is_some()
@@ -462,7 +470,8 @@ impl KarasApp {
         if let Some(bot) = &self.archive.listed {
             return self.archived_items(bot);
         }
-        const JUMPS: [&str; 9] = ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7", "⌘8", "⌘9"];
+        static JUMPS: LazyLock<[String; 9]> =
+            LazyLock::new(|| std::array::from_fn(|n| keys::shown(&format!("cmd-{}", n + 1))));
         let lang = self.lang;
         let mut out = Vec::new();
 
@@ -480,7 +489,7 @@ impl KarasApp {
                 } else {
                     p.display_agent().to_string()
                 },
-                shortcut: number.and_then(|number| JUMPS.get(number).copied()),
+                shortcut: number.and_then(|number| JUMPS.get(number).map(String::as_str)),
                 at: String::new(),
                 icon: "icons/message-square.svg",
                 action: PaletteAction::SelectPane(p.id.clone()),

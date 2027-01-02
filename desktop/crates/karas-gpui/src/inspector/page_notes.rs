@@ -29,6 +29,7 @@ use crate::picture::noting::{
 };
 use crate::picture::placing::{Areas, Needed, Place, arrange};
 use crate::picture::{View, cursor_of};
+use crate::platform::keys;
 use crate::ui::components::{InputRedo, InputUndo, svg_icon};
 use crate::ui::mark::Key;
 use crate::ui::motion::tooltip_view;
@@ -901,7 +902,7 @@ impl BrowserPane {
                     .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(th.hover))
                     .when(!noting.steps.can_undo(), |d| d.opacity(0.4))
-                    .tooltip(tooltip_view(tr(lang, "Undo", "撤销"), Some("⌘Z"), th))
+                    .tooltip(tooltip_view(tr(lang, "Undo", "撤销"), Some(keys::on_mac_or_else("⌘Z", "Ctrl+Z")), th))
                     .on_click(cx.listener(|this, _, _, cx| this.undo(cx)))
                     .child(svg_icon("icons/undo-2.svg", 14.0, th.muted_fg)),
             )

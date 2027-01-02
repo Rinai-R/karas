@@ -16,6 +16,7 @@ use crate::app::text_menu::{Edit, TextMenu};
 use crate::content::chat_selection::edge_step;
 use crate::content::markdown::highlight_code_syntect_cached;
 use crate::picture::notes::copied;
+use crate::platform::keys;
 use crate::ui::assets::agent_icon_asset;
 use crate::ui::copy_button::{Copied, write_text};
 use crate::ui::mark::Key;
@@ -79,7 +80,7 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("shift-right", InputSelectRight, Some("KarasInput")),
         KeyBinding::new("shift-up", InputSelectUp, Some("KarasInput")),
         KeyBinding::new("shift-down", InputSelectDown, Some("KarasInput")),
-        KeyBinding::new("cmd-a", InputSelectAll, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-a"), InputSelectAll, Some("KarasInput")),
         KeyBinding::new("home", InputHome, Some("KarasInput")),
         KeyBinding::new("end", InputEnd, Some("KarasInput")),
         KeyBinding::new("alt-left", InputWordLeft, Some("KarasInput")),
@@ -89,31 +90,55 @@ pub fn register_input_keybindings(cx: &mut App) {
         KeyBinding::new("alt-backspace", InputDeleteWordLeft, Some("KarasInput")),
         KeyBinding::new("alt-delete", InputDeleteWordRight, Some("KarasInput")),
         KeyBinding::new("cmd-left", InputLineStart, Some("KarasInput")),
-        KeyBinding::new("ctrl-a", InputLineStart, Some("KarasInput")),
         KeyBinding::new("cmd-right", InputLineEnd, Some("KarasInput")),
-        KeyBinding::new("ctrl-e", InputLineEnd, Some("KarasInput")),
         KeyBinding::new("shift-cmd-left", InputSelectLineStart, Some("KarasInput")),
         KeyBinding::new("shift-cmd-right", InputSelectLineEnd, Some("KarasInput")),
         KeyBinding::new("cmd-backspace", InputDeleteLineStart, Some("KarasInput")),
-        KeyBinding::new("ctrl-k", InputDeleteLineEnd, Some("KarasInput")),
         KeyBinding::new("cmd-up", InputDocStart, Some("KarasInput")),
         KeyBinding::new("cmd-down", InputDocEnd, Some("KarasInput")),
         KeyBinding::new("shift-cmd-up", InputSelectDocStart, Some("KarasInput")),
         KeyBinding::new("shift-cmd-down", InputSelectDocEnd, Some("KarasInput")),
         KeyBinding::new("shift-home", InputSelectDocStart, Some("KarasInput")),
         KeyBinding::new("shift-end", InputSelectDocEnd, Some("KarasInput")),
-        KeyBinding::new("cmd-z", InputUndo, Some("KarasInput")),
-        KeyBinding::new("shift-cmd-z", InputRedo, Some("KarasInput")),
-        KeyBinding::new("cmd-z", InputUndo, Some("KarasPicture")),
-        KeyBinding::new("shift-cmd-z", InputRedo, Some("KarasPicture")),
-        KeyBinding::new("cmd-v", InputPaste, Some("KarasInput")),
-        KeyBinding::new("cmd-c", InputCopy, Some("KarasInput")),
-        KeyBinding::new("cmd-x", InputCut, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-z"), InputUndo, Some("KarasInput")),
+        KeyBinding::new(keys::bound("shift-cmd-z"), InputRedo, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-z"), InputUndo, Some("KarasPicture")),
+        KeyBinding::new(keys::bound("shift-cmd-z"), InputRedo, Some("KarasPicture")),
+        KeyBinding::new(keys::bound("cmd-v"), InputPaste, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-c"), InputCopy, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-x"), InputCut, Some("KarasInput")),
         KeyBinding::new("enter", InputSubmit, Some("KarasInput")),
-        KeyBinding::new("cmd-enter", InputSubmitAll, Some("KarasInput")),
+        KeyBinding::new(keys::bound("cmd-enter"), InputSubmitAll, Some("KarasInput")),
         KeyBinding::new("shift-enter", InputNewline, Some("KarasInput")),
         KeyBinding::new("tab", InputTab, Some("KarasInput")),
     ]);
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-a", InputLineStart, Some("KarasInput")),
+            KeyBinding::new("ctrl-e", InputLineEnd, Some("KarasInput")),
+            KeyBinding::new("ctrl-k", InputDeleteLineEnd, Some("KarasInput")),
+        ]);
+    } else {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-left", InputWordLeft, Some("KarasInput")),
+            KeyBinding::new("ctrl-right", InputWordRight, Some("KarasInput")),
+            KeyBinding::new("ctrl-shift-left", InputSelectWordLeft, Some("KarasInput")),
+            KeyBinding::new("ctrl-shift-right", InputSelectWordRight, Some("KarasInput")),
+            KeyBinding::new("ctrl-backspace", InputDeleteWordLeft, Some("KarasInput")),
+            KeyBinding::new("ctrl-delete", InputDeleteWordRight, Some("KarasInput")),
+            KeyBinding::new("ctrl-home", InputDocStart, Some("KarasInput")),
+            KeyBinding::new("ctrl-end", InputDocEnd, Some("KarasInput")),
+            KeyBinding::new("ctrl-shift-home", InputSelectDocStart, Some("KarasInput")),
+            KeyBinding::new("ctrl-shift-end", InputSelectDocEnd, Some("KarasInput")),
+            KeyBinding::new("shift-home", InputSelectLineStart, Some("KarasInput")),
+            KeyBinding::new("shift-end", InputSelectLineEnd, Some("KarasInput")),
+            KeyBinding::new("ctrl-y", InputRedo, Some("KarasInput")),
+            KeyBinding::new("ctrl-y", InputRedo, Some("KarasPicture")),
+            KeyBinding::new("ctrl-insert", InputCopy, Some("KarasInput")),
+            KeyBinding::new("shift-insert", InputPaste, Some("KarasInput")),
+            KeyBinding::new("shift-delete", InputCut, Some("KarasInput")),
+        ]);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

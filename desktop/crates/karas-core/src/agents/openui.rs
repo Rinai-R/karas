@@ -437,7 +437,12 @@ pub fn resolve_image_path(src: &str, base_cwd: &str) -> Option<PathBuf> {
         if decoded.is_empty() {
             return None;
         }
-        return Some(lexical_normalize(Path::new(&decoded)));
+        // `file:///C:/…`: the last slash is none of the path's.
+        let decoded = match decoded.strip_prefix('/') {
+            Some(path) if cfg!(windows) && path.as_bytes().get(1) == Some(&b':') => path,
+            _ => &decoded,
+        };
+        return Some(lexical_normalize(Path::new(decoded)));
     }
 
     // Reject any other URI scheme like ftp:// or vscode://.

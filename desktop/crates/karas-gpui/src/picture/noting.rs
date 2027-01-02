@@ -5,6 +5,7 @@ use gpui::{BoxShadow, SharedString, TextRun};
 
 use super::placing::{Areas, Needed, Place, arrange};
 use super::*;
+use crate::platform::keys;
 use crate::ui::note_field::disc;
 
 /// The words of a note: how large they are, and the most of them that is shown of one that nobody
@@ -353,7 +354,7 @@ impl PictureViewer {
     fn undo_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (th, lang) = (self.th, self.lang);
         self.button("viewer-undo")
-            .tooltip(tooltip_view(tr(lang, "Undo", "撤销"), Some("⌘Z"), th))
+            .tooltip(tooltip_view(tr(lang, "Undo", "撤销"), Some(keys::on_mac_or_else("⌘Z", "Ctrl+Z")), th))
             .when(!self.steps.can_undo() || self.is_putting(), |d| d.opacity(0.4))
             .on_click(cx.listener(|this, _, _, cx| this.undo(cx)))
             .child(svg_icon("icons/undo-2.svg", 14.0, th.muted_fg))

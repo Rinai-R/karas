@@ -6,6 +6,8 @@ use gpui::{
 use karas_core::system::config::KarasConfig;
 use parking_lot::Mutex;
 
+use crate::platform::{fonts, frame};
+
 /// Complete design-token palette matching Karas's 7 authentic themes.
 #[derive(Debug, Clone, Copy)]
 #[allow(dead_code)]
@@ -61,7 +63,7 @@ pub fn with_alpha(mut c: Hsla, a: f32) -> Hsla {
 pub fn font_family(setting: &str) -> SharedString {
     let name = setting.trim();
     if name.is_empty() || name.eq_ignore_ascii_case("system") {
-        SharedString::new_static(".SystemUIFont")
+        SharedString::new_static(fonts::of_system())
     } else {
         name.to_string().into()
     }
@@ -103,7 +105,9 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    const BUNDLED: Self = Self { ui: ".SystemUIFont", mono: BUNDLED_MONO_FONT, digit: 0.6 };
+    fn bundled() -> Self {
+        Self { ui: fonts::of_system(), mono: BUNDLED_MONO_FONT, digit: 0.6 }
+    }
 
     fn of(cfg: &KarasConfig, system: &TextSystem) -> Self {
         let ui = keep(font_family(&cfg.ui.font));
@@ -112,7 +116,7 @@ impl Fonts {
         let width = |ch| system.advance(id, px(100.0), ch).map_or(0.0, |it| f32::from(it.width));
         // A font that isn't there is replaced by one that isn't of fixed width either.
         if width('0') == 0.0 || (width('M') - width('i')).abs() > 1.0 {
-            return Self { ui, ..Self::BUNDLED };
+            return Self { ui, ..Self::bundled() };
         }
         Self { ui, mono: keep(mono), digit: width('0') / 100.0 }
     }
@@ -405,7 +409,7 @@ impl KarasTheme {
             warning: hex(0xc18401),
             danger: hex(0xd64545),
             amber: hex(0xc48b2d),
-            fonts: Fonts::BUNDLED,
+            fonts: Fonts::bundled(),
         }
     }
 
@@ -460,7 +464,7 @@ impl KarasTheme {
             warning: hex(0xe5b567),
             danger: hex(0xf07178),
             amber: hex(0xc79f62),
-            fonts: Fonts::BUNDLED,
+            fonts: Fonts::bundled(),
         }
     }
 
@@ -506,7 +510,7 @@ impl KarasTheme {
     /// Whether the panes let what is behind them through: the desktop or a picture.
     pub fn is_see_through(cfg: &KarasConfig) -> bool {
         cfg.window.image.is_some()
-            || matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
+            || frame::has_glass() && matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
     }
 
     /// The ground of the window, around the main pane. The sidebar is part of it.

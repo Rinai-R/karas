@@ -39,7 +39,9 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends \
-            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev \
+            libvulkan1 mesa-vulkan-drivers fonts-noto-cjk \
+            xvfb xfwm4 xfconf dbus xdotool xclip x11-utils imagemagick
       # There is no prebuilt libghostty-vt for Linux.
       - uses: mlugg/setup-zig@v2
         with:
@@ -47,14 +49,31 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          # Most of what it builds stays the same, also when a test fails.
+          cache-on-failure: true
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app
+        id: build
         if: ${{ !cancelled() }}
         run: cargo build --locked --bin Karas
       - name: Run a command
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: target/debug/Karas workspace help
+      - name: Install herdr-core
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+      - name: Send a message in the window
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: smoke/linux.sh
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: window-linux-${{ matrix.name }}
+          path: |
+            desktop/target/smoke/*.png
+            desktop/target/smoke/*.log
 
   windows:
     name: Windows x86_64
@@ -67,9 +86,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          # Most of what it builds stays the same, also when a test fails.
+          cache-on-failure: true
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app
+        id: build
         if: ${{ !cancelled() }}
         run: |
           cargo build --locked --bin Karas
@@ -77,7 +99,7 @@ jobs:
           cargo build --locked -p karas-core --bin karas-cli --features cli
       # The one answers a shell, the other only who started it with a pipe.
       - name: Run a command
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           foreach ($program in "karas-cli", "Karas") {
             $said = & "target/debug/$program.exe" workspace help | Out-String
@@ -86,3 +108,21 @@ jobs:
           & target/debug/karas-cli.exe nonsense
           if ($LASTEXITCODE -eq 0) { throw "a wrong command counts as done" }
           exit 0
+      - name: Install herdr-core
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          irm https://releases.herdr.dev/core/install.ps1 | iex
+          "$env:LOCALAPPDATA\Programs\herdr-core" >> $env:GITHUB_PATH
+      - name: Send a message in the window
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          smoke/windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: window-windows-x86_64
+          path: |
+            desktop/target/smoke/*.png
+            desktop/target/smoke/*.log
