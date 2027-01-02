@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
 use regex::Regex;
+use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
 use crate::bots::topic::{Topic, Topics};
@@ -17,15 +18,16 @@ use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, can_resume
 use crate::platform::processes;
 use crate::sessions::outbox::{Outbox, Ride};
 use crate::system::config::karas_config_dir;
-use crate::system::i18n::Trouble;
+use crate::system::i18n::{Trouble, TroubleWith};
 use crate::transcript::{TranscriptLoad, TranscriptStore, find_transcript_for_pane};
 
-const NO_WORKER: Trouble = Trouble("only a worker of a bot can be archived", "只有机器人下面的会话可以归档");
+const NO_WORKER: Trouble = Trouble("only a session below a bot can be archived", "只有机器人下面的会话可以归档");
 const FAR: Trouble = Trouble("a session on another machine can't be archived", "其他机器上的会话不能归档");
 const WORKS: Trouble = Trouble("it is working", "它正在工作");
 const ASKS: Trouble = Trouble("it needs you", "它在等你处理");
 const BACKGROUND: Trouble =
     Trouble("something it started still runs in the background", "它启动的东西还在后台运行");
+const RUNS: Trouble = Trouble("it still runs", "还在运行");
 const UNKNOWN: Trouble = Trouble("what runs in it can't be told", "无法确认它还在运行什么");
 const SIDE_CHAT: Trouble = Trouble("a side chat is open beside it", "它旁边还开着侧聊");
 const STARTED: Trouble = Trouble("a session it started is still open", "它启动的会话还开着");
@@ -229,8 +231,7 @@ pub fn stays(
 ) -> Option<Trouble> {
     let owned = partition_bot_panes(file, &sessions.panes);
     let works_for_bot = owned.worker_panes_by_bot.values().any(|ids| ids.contains(&pane.id));
-    // Where a trigger woke a bot, it is the bot itself.
-    if !works_for_bot || file.bot_itself_at(&pane.address).is_some() || !pane.side_of.is_empty() {
+    if !works_for_bot || file.bot_at(&pane.address).is_some() || !pane.side_of.is_empty() {
         return Some(NO_WORKER);
     }
     if pane.machine().is_some() {
@@ -294,17 +295,32 @@ impl Steady {
 }
 
 /// The programs agents keep for as long as they run, which say nothing about work. Nor does what
-/// those start.
+/// those start. Most are language servers, of which omp alone knows fifty.
 static HELPER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\bmcp\b|mcp[-_]server|[-_]mcp\b|language[-_]server|\blsp\b|rust-analyzer|gopls|caffeinate|statusline|code-mode-host|cua_node|fsmonitor--daemon",
+        r"(?ix)
+        \bmcp\b | mcp[-_]server | [-_]mcp\b
+        | language[-_]?server | langserver | (\b|_)lsp\b | rust-analyzer | gopls | jdt\.ls
+        | (^|/)([\w-]+[-_]ls | clangd | zls | ols | nil | nixd | metals | texlab | marksman | jdtls
+            | svelteserver | solargraph | intelephense | pylsp | ocamllsp | (ty|ruff)\ server)(\s|$)
+        | caffeinate | statusline | code-mode-host | cua_node | fsmonitor--daemon
+        | ^omp:\ idle\ interpreter",
     )
     .expect("valid pattern")
 });
 
-/// The agent keeps these, too, but what they start is work.
+/// What the agent runs code in and keeps, if it is that, by the language. What those start is work.
+fn kernel(command: &str) -> Option<&'static str> {
+    match command {
+        c if c.contains("ipykernel") || c.contains("omp-python-runner") => Some("Python"),
+        c if c.contains("__omp_worker_js_eval") => Some("JavaScript"),
+        _ => None,
+    }
+}
+
+/// The agent keeps these, too, but what they start is work. One that runs a command is work itself.
 fn is_worker(command: &str) -> bool {
-    command.contains("ipykernel") || command.contains("__omp_worker_")
+    command.contains("__omp_worker_") && !command.contains("__omp_worker_shell_process")
 }
 
 /// Whether this is an agent itself. Codex from npm, for one, runs below a `node`, and what it starts
@@ -314,37 +330,97 @@ fn is_agent(command: &str) -> bool {
     can_resume(program.rsplit('/').next().unwrap_or_default())
 }
 
+/// A command as one would call it: without the folders, and not all of it if it is long.
+fn called(command: &str) -> String {
+    const LONG: usize = 60;
+    // What omp runs for a command says so first.
+    let command = command.split_once("__omp_worker_shell_process").and_then(|(_, run)| run.split_once(" -- "))
+        .map_or(command, |(_, run)| run);
+    let words = command.split_whitespace().map(|word| match word.starts_with('/') {
+        true => word.trim_end_matches('/').rsplit('/').next().unwrap_or(word),
+        false => word,
+    });
+    let said = words.collect::<Vec<_>>().join(" ");
+    match said.char_indices().nth(LONG) {
+        Some((end, _)) => format!("{}…", said[..end].trim_end()),
+        None => said,
+    }
+}
+
 /// What runs below the agent `pid` that isn't a helper of its, going by what
-/// `ps -axo pid=,ppid=,etime=,command=` printed. Helpers start with the agent, or are known. Fails
-/// if the agent isn't there: that says nothing about what runs.
-fn left_running(ps: &str, pid: i64) -> Result<Option<&str>> {
+/// `ps -axo pid=,ppid=,etime=,pcpu=,command=` printed. Helpers start with the agent, or are known.
+/// `services` are those it started elsewhere, with their names. Fails if the agent isn't there:
+/// that says nothing about what runs.
+fn left_running(ps: &str, pid: i64, services: &[(String, i64)]) -> Result<Option<String>> {
     // No model answers this soon, so it isn't something it was asked for.
     const WITH_IT_SECS: u64 = 3;
-    let rows: Vec<(i64, i64, u64, &str)> = ps
+    // One at rest takes a tenth of a percent.
+    const COMPUTES: f32 = 5.0;
+    let rows: Vec<(i64, i64, u64, f32, &str)> = ps
         .lines()
         .filter_map(|line| {
             let (pid, rest) = line.trim_start().split_once(char::is_whitespace)?;
             let (parent, rest) = rest.trim_start().split_once(char::is_whitespace)?;
-            let (age, command) = rest.trim_start().split_once(char::is_whitespace)?;
-            Some((pid.parse().ok()?, parent.parse().ok()?, seconds_of(age)?, command.trim_start()))
+            let (age, rest) = rest.trim_start().split_once(char::is_whitespace)?;
+            let (cpu, command) = rest.trim_start().split_once(char::is_whitespace)?;
+            // Some languages write the share with a comma.
+            let cpu = cpu.replace(',', ".").parse().ok()?;
+            Some((pid.parse().ok()?, parent.parse().ok()?, seconds_of(age)?, cpu, command.trim_start()))
         })
         .collect();
     let agent = rows.iter().find(|row| row.0 == pid).context(UNKNOWN)?;
+    if let Some((name, _)) = services.iter().find(|(_, pid)| rows.iter().any(|row| row.0 == *pid)) {
+        return Ok(Some(name.clone()));
+    }
     let mut below = vec![pid];
     while let Some(parent) = below.pop() {
-        for (pid, _, age, command) in rows.iter().filter(|row| row.1 == parent) {
+        for &(pid, _, age, cpu, command) in rows.iter().filter(|row| row.1 == parent) {
             if command.contains("__omp_worker_subagent") {
-                return Ok(Some(command));
+                return Ok(Some("subagent".to_string()));
             }
             let with_it = age + WITH_IT_SECS >= agent.2;
-            if is_worker(command) || with_it && is_agent(command) {
-                below.push(*pid);
+            if let Some(language) = kernel(command) {
+                // A thread of its leaves no program behind.
+                if cpu >= COMPUTES {
+                    return Ok(Some(language.to_string()));
+                }
+                below.push(pid);
+            } else if is_worker(command) || with_it && is_agent(command) {
+                below.push(pid);
             } else if !with_it && !HELPER.is_match(command) {
-                return Ok(Some(command));
+                return Ok(Some(called(command)));
             }
         }
     }
     Ok(None)
+}
+
+/// What the omp session `session` has running that ends with it, by name and process. These run
+/// below a program that all of omp shares, which keeps track of them in the database `path`.
+fn services_of(path: &Path, session: &str) -> rusqlite::Result<Vec<(String, i64)>> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut all = db.prepare("SELECT label, pid, policy FROM units WHERE owner = ?1 AND pid IS NOT NULL")?;
+    let rows = all.query_map([session], |row| Ok((row.get(0)?, row.get(1)?, row.get::<_, String>(2)?)))?;
+    let ends_with_it = |policy: &str| {
+        serde_json::from_str::<serde_json::Value>(policy).is_ok_and(|policy| policy["hold"] == "leases")
+    };
+    let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter();
+    Ok(rows.filter(|(_, _, policy)| ends_with_it(policy)).map(|(name, pid, _)| (name, pid)).collect())
+}
+
+/// What the agent of `pane` has left running, if that would end with it.
+fn runs_below(client: &HerdrClient, pane: &HerdrPane) -> Result<Option<String>> {
+    let pid = client.agent_pid(&pane.address)?.context(UNKNOWN)?;
+    let all = processes().context(UNKNOWN)?;
+    let kept = dirs::home_dir().map(|home| home.join(".omp/run/daemon/daemon.db"));
+    let services = match kept.filter(|path| pane.display_agent() == "omp" && path.exists()) {
+        Some(path) => services_of(&path, &pane.session_id).unwrap_or_else(|err| {
+            log::warn!("what omp runs for {} isn't known: {err}", pane.address);
+            vec![]
+        }),
+        None => vec![],
+    };
+    left_running(&all, pid, &services)
 }
 
 /// What is needed to put sessions away.
@@ -389,10 +465,16 @@ impl Archive {
     /// by then. Blocks on the core.
     pub fn prepare(&self, transcripts: &TranscriptStore, pane: &HerdrPane) -> Result<Leaving> {
         let ride = self.outbox.ride_if_free(pane).context(QUEUED)?;
-        let (now, bot) = self.look(transcripts, pane)?;
-        if let Some(command) = self.runs_below(&now)? {
-            log::info!("{} isn't archived, it runs {command}", now.address);
-            bail!(BACKGROUND);
+        let looked = self.look(transcripts, pane);
+        // The agent says only that something does.
+        if looked.as_ref().is_err_and(|err| err.downcast_ref() == Some(&BACKGROUND))
+            && let Ok(Some(what)) = runs_below(&self.client, pane)
+        {
+            bail!(TroubleWith(RUNS, what));
+        }
+        let (now, bot) = looked?;
+        if let Some(what) = runs_below(&self.client, &now)? {
+            bail!(TroubleWith(RUNS, what));
         }
         ensure!(find_transcript_for_pane(&now).is_some(), NO_SESSION);
         let read = transcripts.load(&now, 1, None, &|_, _| bail!(FAR));
@@ -408,11 +490,6 @@ impl Archive {
         });
         let id = written.context(NOT_WRITTEN)?.2;
         Ok(Leaving { archive: self.clone(), pane: now, id, _ride: ride })
-    }
-
-    fn runs_below(&self, pane: &HerdrPane) -> Result<Option<String>> {
-        let pid = self.client.agent_pid(&pane.address)?.context(UNKNOWN)?;
-        Ok(left_running(&processes().context(UNKNOWN)?, pid)?.map(str::to_string))
     }
 }
 
@@ -468,6 +545,8 @@ pub fn bring_back(client: &HerdrClient, id: &str, parent: &str) -> Result<HerdrP
         name: kept.named.clone(),
         permission_mode: kept.permission_mode.clone(),
         resume: kept.session.clone(),
+        // Where a trigger woke a bot, it is the bot itself.
+        bot: if record.woken { record.owner.clone() } else { String::new() },
         parent: parent.to_string(),
         ..Default::default()
     };
@@ -535,7 +614,7 @@ mod tests {
             let record = KarasProfileSession::of_bot("ann", "", false, "t1");
             file.sessions.push(KarasProfileSession { woken: true, ..record });
         };
-        assert_eq!(why(&woken), Some(NO_WORKER));
+        assert_eq!(why(&woken), None);
         assert_eq!(why(&|p, _, _, _| (p.address, p.id) = ("box/t1".into(), "hc:box/t1".into())), Some(FAR));
         assert_eq!(why(&|p, _, _, _| p.status = "working".into()), Some(WORKS));
         assert_eq!(why(&|p, _, _, _| p.blocked_kind = "approval".into()), Some(ASKS));
@@ -575,28 +654,83 @@ mod tests {
 
     #[test]
     fn what_an_agent_left_running_is_told_from_its_helpers() {
-        let ps = |rows: &str| format!("    1     0 9-00:00:00 /sbin/launchd\n  100     1    10:00:00 omp\n{rows}");
-        let left = |rows: &str| left_running(&ps(rows), 100).unwrap().map(str::to_string);
+        let ps = |rows: &str| {
+            format!("    1     0 9-00:00:00   0.1 /sbin/launchd\n  100     1    10:00:00   2.0 omp\n{rows}")
+        };
+        let left = |rows: &str| left_running(&ps(rows), 100, &[]).unwrap();
         assert_eq!(left(""), None);
-        assert_eq!(left("  101   100    09:59:58 node some-helper.js\n"), None);
+        assert_eq!(left("  101   100    09:59:58   0.0 node some-helper.js\n"), None);
         // Its task may be the first thing an agent gets.
-        assert_eq!(left("  101   100    09:59:50 npm run dev\n").unwrap(), "npm run dev");
-        assert_eq!(left("  101   100       05:00 npx chrome-mcp\n  102   101       05:00 node server.js\n"), None);
-        assert_eq!(left("  101   100       05:00 bun __omp_worker_eval\n"), None);
-        assert_eq!(left("  101   100       05:00 python -m http.server\n").unwrap(), "python -m http.server");
-        let kernel = "  101   100       05:00 bun __omp_worker_eval\n  102   101       04:00 sleep 9000\n";
-        assert_eq!(left(kernel).unwrap(), "sleep 9000");
-        assert!(left("  101   100    09:59:59 bun __omp_worker_subagent x\n").is_some());
-        assert_eq!(left("  101     1       05:00 python -m http.server\n"), None);
+        assert_eq!(left("  101   100    09:59:50   0.0 npm run dev\n").unwrap(), "npm run dev");
+        assert_eq!(left("  101   100  05:00   0.0 npx chrome-mcp\n  102   101  05:00   0.0 node server.js\n"), None);
+        assert_eq!(left("  101   100       05:00   0.0 python -m http.server\n").unwrap(), "python -m http.server");
+        assert!(left("  101   100    09:59:59   0.0 bun __omp_worker_subagent x\n").is_some());
+        assert_eq!(left("  101     1       05:00   0.0 python -m http.server\n"), None);
         // An agent that is a program below the one in front.
-        let codex = "  101   100    10:00:00 /opt/codex/bin/codex -c mcp_servers.x.command=x\n";
+        let codex = "  101   100    10:00:00   0.0 /opt/codex/bin/codex -c mcp_servers.x.command=x\n";
         assert_eq!(left(codex), None);
-        assert_eq!(left(&format!("{codex}  102   101       05:00 npm run dev\n")).unwrap(), "npm run dev");
-        assert_eq!(left("  101   100       05:00 codex exec Paint\n").unwrap(), "codex exec Paint");
+        assert_eq!(left(&format!("{codex}  102   101       05:00   0.0 npm run dev\n")).unwrap(), "npm run dev");
+        assert_eq!(left("  101   100       05:00   0.0 codex exec Paint\n").unwrap(), "codex exec Paint");
         // Without the agent in it, or anything at all, nothing is known.
-        for (rows, pid) in [(ps("  101   100       05:00 npm run dev\n"), 999), (String::new(), 100)] {
-            assert_eq!(left_running(&rows, pid).unwrap_err().to_string(), UNKNOWN.to_string());
+        for (rows, pid) in [(ps("  101   100       05:00   0.0 npm run dev\n"), 999), (String::new(), 100)] {
+            assert_eq!(left_running(&rows, pid, &[]).unwrap_err().to_string(), UNKNOWN.to_string());
         }
+    }
+
+    #[test]
+    fn what_omp_keeps_is_at_rest_until_it_computes_or_runs_something() {
+        // As `ps` has them.
+        const PYTHON: &str = "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python -u /var/folders/8z/7p/T/omp-python-runner-501/runner-k5si5vr1erna.py";
+        const SCRIPT: &str = "/opt/homebrew/Cellar/omp/19.8.16/bin/omp __omp_worker_js_eval_process";
+        let left = |cpu: &str, command: &str, below: &str| {
+            let rows = format!(" 100 1 10:00:00 2.0 omp\n 101 100 05:00 {cpu} {command}\n{below}");
+            left_running(&rows, 100, &[]).unwrap()
+        };
+        for (command, language) in [(PYTHON, "Python"), (SCRIPT, "JavaScript")] {
+            assert_eq!(left("0.1", command, ""), None, "{command}");
+            assert_eq!(left("99,8", command, "").unwrap(), language);
+            let below = " 102 101 04:00 0.0 bun /Users/ann/work/server.ts --port 5173\n";
+            assert_eq!(left("0.0", command, below).unwrap(), "bun server.ts --port 5173");
+        }
+        let servers = [
+            "omp: idle interpreter",
+            "/opt/bin/clangd --background-index",
+            "node /opt/lib/bin/pyright-langserver --stdio",
+            "node /opt/lib/bin/tsc --lsp --stdio",
+            "tlapm_lsp --stdio",
+            "/opt/bin/terraform-ls serve",
+            "/opt/bin/ruff server",
+            "java -jar /opt/jdtls/org.eclipse.jdt.ls.core.jar",
+        ];
+        for server in servers {
+            assert_eq!(left("30.0", server, ""), None, "{server}");
+        }
+        // These only look like one.
+        for work in ["ls -R", "python tools.py nil", "ruff check", "omp __omp_worker_shell_process --source x -- ./watch"] {
+            assert!(left("0.0", work, "").is_some(), "{work}");
+        }
+        let long = format!("/bin/sh -c {}", "x".repeat(200));
+        assert_eq!(left("0.0", &long, "").unwrap().chars().count(), 61);
+    }
+
+    #[test]
+    fn what_omp_runs_by_name_for_a_session_is_found_where_it_keeps_track_of_it() {
+        let path = std::env::temp_dir().join(format!("karas-services-{}.db", uuid::Uuid::new_v4()));
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(
+            r#"CREATE TABLE units (label TEXT, pid INTEGER, policy TEXT, owner TEXT);
+            INSERT INTO units VALUES ('ended', NULL, '{"hold":"leases"}', 's1');
+            INSERT INTO units VALUES ('goes on', 7, '{"hold":"persist"}', 's1');
+            INSERT INTO units VALUES ('web', 8, '{"hold":"leases","idleMs":0}', 's1');
+            INSERT INTO units VALUES ('of another', 9, '{"hold":"leases"}', 's2');"#,
+        )
+        .unwrap();
+        let services = services_of(&path, "s1").unwrap();
+        assert_eq!(services, [("web".to_string(), 8)]);
+        let ps = " 100 1 10:00 2.0 omp\n";
+        assert_eq!(left_running(&format!("{ps} 8 1 05:00 0.0 node x\n"), 100, &services).unwrap().unwrap(), "web");
+        assert_eq!(left_running(ps, 100, &services).unwrap(), None);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use karas_core::bots::workspace::{KarasProfileSession, load_workspace, update_wo
 use karas_core::herdr::HerdrPane;
 use karas_core::sessions::archive::{Archive, QUEUED, Steady, bring_back, is_quiet, stays};
 use karas_core::system::config::{load_state, save_state};
-use karas_core::system::i18n::{Lang, Trouble, tr};
+use karas_core::system::i18n::{Lang, Trouble, TroubleWith, tr};
 
 use super::sends::Origin;
 use super::telling::About;
@@ -38,6 +38,8 @@ pub(super) struct ArchiveState {
     pub(super) steady: Steady,
     /// Those that are being put away, or couldn't be, and since when. By address.
     tried: HashMap<String, Instant>,
+    /// What still runs in those that would be away otherwise, by address.
+    pub(super) kept_by: HashMap<String, TroubleWith>,
     is_at_it: bool,
     /// What agents asked for and is being done, by address and time.
     heeded: HashSet<(String, i64)>,
@@ -110,15 +112,19 @@ impl KarasApp {
             return;
         }
         self.keep_those_that_stayed(now, cx);
-        if !steady || !self.cfg.archive.enabled || self.archive.is_at_it {
+        let (on, hours) = (self.cfg.archive.enabled, self.cfg.archive.after_hours);
+        let snapshot = self.sessions.snapshot();
+        self.archive.kept_by.retain(|address, _| {
+            on && snapshot.panes.iter().any(|p| p.address == *address && is_quiet(p, hours, now))
+        });
+        if !steady || !on || self.archive.is_at_it {
             return;
         }
         self.archive.tried.retain(|_, at| at.elapsed() < AGAIN);
-        let snapshot = self.sessions.snapshot();
         let mut quiet: Vec<HerdrPane> = snapshot
             .panes
             .iter()
-            .filter(|p| is_quiet(p, self.cfg.archive.after_hours, now))
+            .filter(|p| is_quiet(p, hours, now))
             .filter(|p| !self.is_at_hand(p) && self.has_unsent(p, cx).is_none())
             .filter(|p| !self.archive.tried.contains_key(&p.address))
             .filter(|p| stays(p, snapshot, &self.workspace, &self.topics.list).is_none())
@@ -132,11 +138,20 @@ impl KarasApp {
         cx.spawn(async move |this, cx| {
             let mut count = 0;
             for pane in quiet {
+                let address = pane.address.clone();
                 let Ok(task) = this.update(cx, |app, cx| app.put_away(pane, false, cx)) else { return };
-                match task.await {
-                    Ok(()) => count += 1,
-                    Err(err) => log::info!("a quiet session stays: {err:#}"),
-                }
+                let Err(err) = task.await else {
+                    count += 1;
+                    continue;
+                };
+                log::info!("{address} was quiet for long and stays: {err:#}");
+                let _ = this.update(cx, |app, cx| {
+                    match err.downcast::<TroubleWith>() {
+                        Ok(what) => app.archive.kept_by.insert(address, what),
+                        Err(_) => app.archive.kept_by.remove(&address),
+                    };
+                    cx.notify();
+                });
             }
             let _ = this.update(cx, |app, cx| {
                 app.archive.is_at_it = false;

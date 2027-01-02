@@ -50,8 +50,10 @@ jobs:
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app
+        if: ${{ !cancelled() }}
         run: cargo build --locked --bin Karas
       - name: Run a command
+        if: ${{ !cancelled() }}
         run: target/debug/Karas workspace help
 
   windows:
@@ -68,12 +70,14 @@ jobs:
       - name: Test the core
         run: cargo test --locked -p karas-core
       - name: Build the app
+        if: ${{ !cancelled() }}
         run: |
           cargo build --locked --bin Karas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --locked -p karas-core --bin karas-cli --features cli
       # The one answers a shell, the other only who started it with a pipe.
       - name: Run a command
+        if: ${{ !cancelled() }}
         run: |
           foreach ($program in "karas-cli", "Karas") {
             $said = & "target/debug/$program.exe" workspace help | Out-String

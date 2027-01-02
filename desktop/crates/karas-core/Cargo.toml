@@ -47,9 +47,10 @@ x25519-dalek = "3"
 notify = { version = "9", default-features = false }
 # The other systems don't come with SQLite.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 [target.'cfg(windows)'.dependencies]
-sysinfo = { version = "0.40", default-features = false, features = ["network", "system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["network"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",

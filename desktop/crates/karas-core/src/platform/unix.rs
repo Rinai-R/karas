@@ -102,18 +102,6 @@ pub(crate) fn has_ended(pid: i32) -> bool {
         && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
 }
 
-/// All processes, a line each with its id, its parent's, how long it has run and its command line.
-pub(crate) fn processes() -> io::Result<String> {
-    let out = Command::new("/bin/ps").args(["-axo", "pid=,ppid=,etime=,command="]).output()?;
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// How long a process has run, as `ps` writes it.
-pub(crate) fn age_of(pid: &str) -> Option<String> {
-    let out = Command::new("/bin/ps").args(["-o", "etime=", "-p", pid]).output().ok()?;
-    String::from_utf8(out.stdout).ok()
-}
-
 /// Makes a folder that only this user can enter.
 pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
     DirBuilder::new().mode(0o700).create(dir)

@@ -26,10 +26,10 @@ pub(crate) fn core_socket(session: &str, state: Option<PathBuf>) -> Option<PathB
 
 /// The files a process has open, `None` if the system doesn't tell.
 pub(crate) fn open_files(pid: i32) -> Option<impl Iterator<Item = PathBuf>> {
-    Some(links_in(&PathBuf::from(format!("/proc/{pid}/fd"))))
+    Some(links_in(format!("/proc/{pid}/fd").as_ref()))
 }
 
-fn links_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+fn links_in(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|entry| fs::read_link(entry.path()).ok())
 }
 

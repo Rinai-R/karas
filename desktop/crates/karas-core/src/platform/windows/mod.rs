@@ -16,7 +16,7 @@ use std::ptr::{null, null_mut};
 use std::sync::LazyLock;
 
 use parking_lot::Mutex;
-use sysinfo::{Networks, Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
 use windows_sys::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, ERROR_SUCCESS, GetLastError, HANDLE,
     LocalFree, WAIT_OBJECT_0,
@@ -41,6 +41,7 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::core::BOOL;
 
 use super::Listener;
+use super::processes::look_at;
 
 mod pipe;
 
@@ -161,41 +162,6 @@ pub(crate) fn has_ended(pid: i32) -> bool {
         // One that someone still has a handle of can be opened after its end.
         WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_OBJECT_0
     }
-}
-
-fn look_at(which: ProcessesToUpdate, what: ProcessRefreshKind) -> io::Result<System> {
-    let mut system = System::new().map_err(io::Error::other)?;
-    system.refresh_processes_specifics(which, true, what.without_tasks());
-    Ok(system)
-}
-
-/// All processes, a line each with its id, its parent's, how long it has run and its command line.
-pub(crate) fn processes() -> io::Result<String> {
-    let system = look_at(ProcessesToUpdate::All, ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always))?;
-    let line = |process: &Process| {
-        // Another process may have the number of a parent that is gone.
-        let parent = process.parent().and_then(|pid| system.process(pid));
-        let parent = parent.filter(|parent| parent.start_time() <= process.start_time());
-        let parent = parent.map_or(0, |parent| parent.pid().as_u32());
-        let words: Vec<_> = process.cmd().iter().map(|word| word.to_string_lossy()).collect();
-        // That of someone else's isn't told.
-        let command = if words.is_empty() { process.name().to_string_lossy() } else { words.join(" ").into() };
-        let command = command.replace(['\r', '\n'], " ");
-        format!("{} {parent} {} {command}\n", process.pid(), etime(process.run_time()))
-    };
-    Ok(system.processes().values().map(line).collect())
-}
-
-/// How long a process has run, as `ps` writes it.
-pub(crate) fn age_of(pid: &str) -> Option<String> {
-    let pid = Pid::from_u32(pid.parse().ok()?);
-    let system = look_at(ProcessesToUpdate::Some(&[pid]), ProcessRefreshKind::nothing()).ok()?;
-    Some(etime(system.process(pid)?.run_time()))
-}
-
-fn etime(seconds: u64) -> String {
-    let (minutes, hours, days) = (seconds / 60, seconds / 3600, seconds / 86_400);
-    format!("{days}-{:02}:{:02}:{:02}", hours % 24, minutes % 60, seconds % 60)
 }
 
 /// The files a process has open, `None` if the system doesn't tell.
@@ -408,18 +374,5 @@ mod tests {
             assert!(!said.contains(path.to_str().unwrap()), "{said}");
             assert!(fs::metadata(&path).is_ok());
         }
-    }
-
-    #[test]
-    fn a_process_is_found_with_its_parent_until_it_ends() {
-        let mut child = command("ping.exe").args(["-n", "30", "127.0.0.1"]).spawn().unwrap();
-        let (pid, own) = (child.id(), std::process::id());
-        let all = processes().unwrap();
-        let line = all.lines().find(|line| line.starts_with(&format!("{pid} {own} "))).expect("the child");
-        assert!(line.contains("127.0.0.1"), "{line}");
-        assert!(!has_ended(pid as i32) && age_of(&pid.to_string()).is_some());
-        end_all(&mut child);
-        child.wait().unwrap();
-        assert!(has_ended(pid as i32));
     }
 }

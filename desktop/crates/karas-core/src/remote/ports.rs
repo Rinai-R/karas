@@ -5,7 +5,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use crate::platform::{Listener, folders_of, listeners, processes};
+use crate::platform::{Listener, folders_of, listeners, parents};
 
 /// Programs whose ports are for themselves alone, as well as those of this process.
 const OURS: [&str; 5] = ["Karas", "Karas Dev", "karas-gpui", "herdr-core", "hc"];
@@ -37,13 +37,9 @@ pub(super) fn of_session(root: Option<i32>, folder: Option<&Path>) -> Result<BTr
 
 /// A process and all it started, as far as they are still its children.
 fn family_of(root: i32) -> Result<HashSet<i32>> {
-    let text = processes().context("the processes aren't known")?;
     let mut children: HashMap<i32, Vec<i32>> = HashMap::new();
-    for line in text.lines() {
-        let mut numbers = line.split_whitespace().map(|n| n.parse::<i32>());
-        if let (Some(Ok(pid)), Some(Ok(parent))) = (numbers.next(), numbers.next()) {
-            children.entry(parent).or_default().push(pid);
-        }
+    for (pid, parent) in parents().context("the processes aren't known")? {
+        children.entry(parent).or_default().push(pid);
     }
     let mut family = HashSet::new();
     let mut next = vec![root];

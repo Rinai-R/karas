@@ -9,6 +9,8 @@ mod kqueue;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(not(target_os = "macos"))]
+mod processes;
 #[cfg(target_os = "macos")]
 mod replace;
 #[cfg(unix)]
@@ -24,6 +26,8 @@ pub(crate) use kqueue::Queue;
 pub use linux::*;
 #[cfg(target_os = "macos")]
 pub use macos::*;
+#[cfg(not(target_os = "macos"))]
+pub(crate) use processes::{age_of, parents, processes};
 #[cfg(target_os = "macos")]
 pub use replace::{Fetched, Installed};
 #[cfg(unix)]

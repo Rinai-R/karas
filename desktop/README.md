@@ -100,12 +100,13 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 - `Karas workspace run` uses the model and effort of the session it is called from, unless `--model` and `--effort` say otherwise or it starts another agent. If that session is in a Herdr space, the new one gets a tab in the same space. Herdr doesn't show sessions that are in no space, such as those of a bot started in Karas.
 - If herdr-core or the computer goes down, a worker comes back in its conversation with its instructions and goes on with what it was doing. omp does that by itself, unless the bot's prompt has an `@` in it. Other agents, and such a bot, come back once you write to them.
 
-### Archived workers
+### Archived sessions
 
-A bot's worker that was quiet for a day is archived: its agent is quit and its row goes. **Archived** below the bot's sessions lists them, with search. Opening one shows its conversation and starts nothing. A message or **Wake** has it go on where it was, in a new terminal. The time, and whether this happens at all, is in Settings > Conversation.
+A session below a bot that was quiet for a day is archived: its agent is quit and its row goes. That goes for its workers and for the sessions its triggers start, not for its main session. **Archived** below the bot's sessions lists them, with search. Opening one shows its conversation and starts nothing. A message or **Wake** has it go on where it was, in a new terminal. The time, and whether this happens at all, is in Settings > Conversation.
 
 - One stays if it works, asks something, has something running in the background, has a message waiting or something you wrote and didn't send, is pinned, is open, has a side chat or an open session it started, or is in an open topic. So do sessions on other machines, and agents that can't go on with an earlier conversation.
-- **Archive** in a worker's menu does it at once, also for one that is pinned or open.
+- **Archive** in its menu does it at once, also for one that is pinned or open.
+- One that still runs something stays, and its row says what when the pointer is on it. What agents only keep, such as language servers and omp's Python and JavaScript kernels at rest, doesn't count.
 - What starts it again is written down before its agent is quit. If that fails, nothing is closed. If waking fails, it stays archived and what you wrote is back in the composer.
 - After Karas was started, or the Mac slept, nothing is archived for 10 minutes. With several copies of Karas on the same settings, only the first one archives.
 - Bots do the same with `Karas workspace archived`, `archive` and `wake`. `archive` needs an open Karas, as only that knows what you haven't sent.

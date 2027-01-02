@@ -99,7 +99,7 @@ impl Snapshots {
     }
 
     fn own(&self, root: &Path) -> PathBuf {
-        let sum = Sha256::digest(root.as_os_str().as_bytes());
+        let sum = Sha256::digest(root.as_os_str().as_encoded_bytes());
         self.dir.join(sum[..10].iter().map(|b| format!("{b:02x}")).collect::<String>())
     }
 
@@ -528,7 +528,7 @@ fn remove(own: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::Folder;
+    use crate::testing::{Folder, link};
 
     struct Place {
         folder: Folder,

@@ -73,6 +73,29 @@ fn path_of_file(pid: i32, fd: i32) -> Option<PathBuf> {
     (!path.is_empty()).then(|| PathBuf::from(OsStr::from_bytes(path)))
 }
 
+/// All processes, a line each with its id, its parent's, how long it has run, the share of a
+/// processor it takes and its command line.
+pub(crate) fn processes() -> io::Result<String> {
+    let out = Command::new("/bin/ps").args(["-axo", "pid=,ppid=,etime=,pcpu=,command="]).output()?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// All processes, each with its parent.
+pub(crate) fn parents() -> io::Result<Vec<(i32, i32)>> {
+    let out = Command::new("/bin/ps").args(["-axo", "pid=,ppid="]).output()?;
+    let pair = |line: &str| {
+        let (pid, parent) = line.trim().split_once(char::is_whitespace)?;
+        Some((pid.parse().ok()?, parent.trim().parse().ok()?))
+    };
+    Ok(String::from_utf8_lossy(&out.stdout).lines().filter_map(pair).collect())
+}
+
+/// How long a process has run, as `ps` writes it.
+pub(crate) fn age_of(pid: &str) -> Option<String> {
+    let out = Command::new("/bin/ps").args(["-o", "etime=", "-p", pid]).output().ok()?;
+    String::from_utf8(out.stdout).ok()
+}
+
 /// The programs of this user that wait for connections.
 pub(crate) fn listeners() -> io::Result<Vec<Listener>> {
     let mut lsof = Command::new("/usr/sbin/lsof");
