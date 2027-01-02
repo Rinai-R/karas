@@ -25,6 +25,9 @@ $settings = "$out/config/settings.jsonc"
 Copy-Item smoke/omp.js "$out/bin/omp.js"
 "@ECHO off`r`nnode `"%~dp0omp.js`" %*" | Set-Content "$out/bin/omp.cmd"
 $env:Path = "$out\bin;$env:Path"
+# The core goes by what the user has set.
+$path = [Environment]::GetEnvironmentVariable("Path", "User")
+[Environment]::SetEnvironmentVariable("Path", "$out\bin;$path", "User")
 $hc = (Get-Command herdr-core).Source
 $sessions = "$HOME/.omp/agent/sessions"
 
@@ -50,7 +53,7 @@ function Move-Mouse($fromRight, $fromTop) {
   Start-Sleep -Milliseconds 300
 }
 function Click-Mouse { [Win]::mouse_event(2, 0, 0, 0, 0); [Win]::mouse_event(4, 0, 0, 0, 0) }
-function Get-Sessions { & $hc ls --json 2>$null | Out-String }
+function Get-Session { & $hc get t1 --json 2>$null | Out-String }
 function Get-Width {
   $rect = New-Object Win+Rect
   [void][Win]::GetWindowRect($karas.MainWindowHandle, [ref]$rect)
@@ -69,7 +72,7 @@ try {
   Send-Keys "^n"
   Save-Screen "new-session"
   Send-Keys "{ENTER}"
-  Wait-Until "session" { (Get-Sessions).Contains("karas.session") }
+  Wait-Until "session" { (Get-Session).Contains("karas.session") }
   Save-Screen "session"
 
   Set-Clipboard "你好，Karas on Windows"
@@ -106,7 +109,7 @@ try {
   Save-Screen "close"
   Click-Mouse
   if (-not $karas.WaitForExit(30000)) { throw "Karas still runs after its window closed" }
-  if (-not (Get-Sessions).Contains("karas.session")) { throw "the session ended with the window" }
+  if (-not (Get-Session).Contains("karas.session")) { throw "the session ended with the window" }
 } catch {
   Save-Screen "failed"
   Get-Content "$out/karas.log", "$out/karas.txt" -Tail 60
