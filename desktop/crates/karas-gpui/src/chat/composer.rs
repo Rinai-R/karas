@@ -153,7 +153,7 @@ pub(super) fn render_composer(
     });
 
     let tip = match p.told {
-        Some(Way::Sending) if !is_working => tr(lang, "Don't send it", "不发了"),
+        Some(Way::Sending) if !is_working => tr(lang, "Cancel sending", "取消发送"),
         _ => tr(lang, "Stop current turn", "停止当前任务"),
     };
     let stop_btn = ((is_working || p.told.is_some()) && p.pending_prompt.is_none()).then(|| {

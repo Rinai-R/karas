@@ -28,23 +28,17 @@ use crate::system::i18n::Trouble;
 
 /// Why a message counts as not sent though it was typed. Sent again, it would be there twice.
 pub const LEFT_IN_INPUT: Trouble = Trouble(
-    "the agent didn't start on it. It may still be in the input of its terminal, so look there \
-     before you send it again",
-    "智能体没有开始处理。内容可能还留在它终端的输入框里，重发前请先看一下",
+    "the agent didn't respond. It may still be in the input of its terminal",
+    "智能体没有响应，内容可能还在终端输入框里",
 );
-const TAKEN_BACK: Trouble = Trouble(
-    "the agent didn't start on it, so it was taken out of its input. You can send it again",
-    "智能体没有开始处理，已经从它的输入框里取回，可以再发一次",
-);
+const TAKEN_BACK: Trouble = Trouble("the agent didn't respond", "智能体没有响应");
 const STILL_THERE: Trouble = Trouble(
-    "a message that didn't go is still in the input of its terminal, and this one would be added to \
-     it. Send or clear that one in the terminal first",
-    "上一条没发出去的内容还留在它终端的输入框里，再发会粘在一起。请先在终端里发出或清掉它",
+    "the last message is still in the input of its terminal. Send or clear it first",
+    "终端输入框里还有上一条，先发出或清掉",
 );
 const OCCUPIED: Trouble = Trouble(
-    "something else is in the input of its terminal, and the message would be added to it. Send or clear \
-     that first",
-    "它终端的输入框里有别的内容，发过去会粘在一起。请先发出或清掉它",
+    "something else is in the input of its terminal. Send or clear it first",
+    "终端输入框里有别的内容，先发出或清掉",
 );
 /// The user stopped it on its way.
 pub const STOPPED: Trouble = Trouble("it was stopped before it was sent", "发送前已停止");

@@ -120,7 +120,7 @@ fn what_an_agent_does_not_take_is_never_sent_with_the_next_message() {
             send(t, &text);
             t.until("it to come back", |t| written(t) == text);
             let said = said(t);
-            assert!(said.contains("taken out of its input"), "{said}");
+            assert!(said.ends_with("the agent didn't respond"), "{said}");
             assert_eq!(t.core.in_input("t1"), "");
             assert!(t.core.terminal("t1")["labels"]["karas.left"].as_str().unwrap_or_default().is_empty());
             // It goes by itself when it is sent again.
@@ -275,7 +275,7 @@ fn a_core_that_restarts_while_it_sends_neither_leaves_a_message_behind_nor_gets_
             t.core.restart_after_paste(false);
             send(t, &text);
             t.until("it to come back", |t| written(t) == text);
-            assert!(said(t).contains("taken out of its input"), "{}", said(t));
+            assert!(said(t).ends_with("the agent didn't respond"), "{}", said(t));
             assert_eq!(t.core.in_input("t1"), "");
             t.click("composer-input");
             arrives(t, &text);
