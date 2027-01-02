@@ -5,7 +5,6 @@
 //! this computer, each time it says hello.
 
 use std::collections::HashSet;
-use std::ffi::CStr;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +20,7 @@ use super::link::{Connection, Host, Line, Socket, read, socket_config, write};
 use super::noise::{Ends, Noise, Role};
 use super::pairing::Binding;
 use super::wire::{Limits, decode_bytes, encode_bytes};
+use crate::platform::own_addresses;
 
 /// Tried first, so that phones find it again after a restart.
 const PORT: u16 = 47_821;
@@ -113,35 +113,6 @@ pub(super) fn addresses(port: u16) -> Vec<String> {
 fn is_near(ip: Ipv4Addr) -> bool {
     let [a, b, ..] = ip.octets();
     ip.is_private() || a == 100 && (64..128).contains(&b)
-}
-
-fn own_addresses() -> Vec<Ipv4Addr> {
-    let mut found = Vec::new();
-    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: on success `list` is a linked list that stays valid until `freeifaddrs`, and an
-    // address of the family AF_INET is a `sockaddr_in`.
-    unsafe {
-        if libc::getifaddrs(&mut list) != 0 {
-            log::warn!("this computer's addresses aren't known: {}", std::io::Error::last_os_error());
-            return found;
-        }
-        let mut at = list;
-        while let Some(entry) = at.as_ref() {
-            at = entry.ifa_next;
-            let up = entry.ifa_flags & libc::IFF_UP as u32 != 0;
-            // Networks of virtual machines and containers lead no phone here.
-            let bridge = CStr::from_ptr(entry.ifa_name).to_bytes().starts_with(b"bridge");
-            if !up || bridge || entry.ifa_addr.is_null() {
-                continue;
-            }
-            if i32::from((*entry.ifa_addr).sa_family) == libc::AF_INET {
-                let address = &*entry.ifa_addr.cast::<libc::sockaddr_in>();
-                found.push(Ipv4Addr::from(u32::from_be(address.sin_addr.s_addr)));
-            }
-        }
-        libc::freeifaddrs(list);
-    }
-    found
 }
 
 #[cfg(test)]

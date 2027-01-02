@@ -3,7 +3,6 @@
 //! that is found here, from what they show.
 
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::sync::LazyLock;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
@@ -85,7 +84,7 @@ impl HerdrClient {
     pub(crate) fn unless_it_asks<T>(
         &self,
         address: &str,
-        send: impl FnOnce(UnixStream) -> Result<T>,
+        send: impl FnOnce(Stream) -> Result<T>,
     ) -> Result<T> {
         let line = self.connect()?;
         let held = line.try_clone()?;
@@ -114,13 +113,13 @@ impl HerdrClient {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
-    use std::os::unix::net::UnixListener;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::Receiver;
 
     use super::*;
     use crate::herdr::snapshot_of;
+    use crate::platform::{CoreListener, socket_in};
     use crate::testing::Folder;
 
     // As Codex 0.155.1 draws them.
@@ -178,8 +177,8 @@ pub(crate) mod tests {
     /// what it typed once the connection of a message is over, and the folder its socket is in.
     pub(crate) fn holding(asks: Arc<AtomicBool>, status: Value) -> (HerdrClient, Receiver<bool>, Folder) {
         let folder = Folder::new();
-        let socket = folder.join("s");
-        let listener = UnixListener::bind(&socket).unwrap();
+        let socket = socket_in(&folder);
+        let listener = CoreListener::bind(&socket).unwrap();
         let (tell, told) = channel();
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {

@@ -26,6 +26,7 @@ use crate::content::chat_selection::{
 use crate::content::markdown::highlight_code_syntect_cached;
 use crate::content::selection_bar::{SelectionAction, render_selection_bar};
 use crate::inspector::browser::BrowserPane;
+use crate::inspector::web_page;
 use crate::inspector::changes::{By, GitChange, InspectorSnapshot, Note, RepoChanges};
 use crate::inspector::review_view::{
     Placed, ReviewAct, ReviewProps, Toolbar, framed, head_ground, note as noted,
@@ -48,11 +49,11 @@ pub enum InspectorTab {
     Browser,
 }
 
-const TABS: [InspectorTab; 3] = [
-    InspectorTab::Changes,
-    InspectorTab::Files,
-    InspectorTab::Browser,
-];
+const TABS: &[InspectorTab] = if web_page::IS_THERE {
+    &[InspectorTab::Changes, InspectorTab::Files, InspectorTab::Browser]
+} else {
+    &[InspectorTab::Changes, InspectorTab::Files]
+};
 
 pub type Marks = Vec<(Range<usize>, HighlightStyle)>;
 
@@ -1735,11 +1736,13 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
         })
         .child(segmented_pill_control(
             "insp-tab-thumb",
-            vec![
-                item("insp-tab-changes", tr(lang, "Changes", "改动")),
-                item("insp-tab-files", tr(lang, "Files", "文件")),
-                item("insp-tab-browser", tr(lang, "Browser", "浏览器")),
-            ],
+            TABS.iter()
+                .map(|tab| match tab {
+                    InspectorTab::Changes => item("insp-tab-changes", tr(lang, "Changes", "改动")),
+                    InspectorTab::Files => item("insp-tab-files", tr(lang, "Files", "文件")),
+                    InspectorTab::Browser => item("insp-tab-browser", tr(lang, "Browser", "浏览器")),
+                })
+                .collect(),
             TABS.iter().position(|t| *t == p.tab).unwrap_or(0),
             64.0,
             26.0,

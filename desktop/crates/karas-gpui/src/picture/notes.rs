@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use super::{Drawn, LONGEST, Part, View};
 use crate::content::image_cache::load_local_file_image;
 use crate::content::rich_media::{Drawing, LightboxItem, resolve_svg_theme_vars};
+use crate::platform::pasteboard::copy_with_picture;
 use crate::ui::note_field;
 use crate::ui::theme::KarasTheme;
 
@@ -717,18 +718,7 @@ pub fn copy(notes: Notes, picture: &[u8], cx: &mut App) {
     let is_png = notes.picture.extension().is_some_and(|kind| kind == "png");
     let text = ClipboardString::new(notes.with_path.clone());
     let text = text.with_json_metadata(Beside { karas_notes: notes });
-    cx.write_to_clipboard(ClipboardItem { entries: vec![ClipboardEntry::String(text)] });
-    // Tests have a clipboard of their own, and this would be the user's.
-    if !cfg!(test) {
-        add_picture(&objc2_app_kit::NSPasteboard::generalPasteboard(), picture, is_png);
-    }
-}
-
-/// GPUI drops the picture of an item that has text too.
-fn add_picture(to: &objc2_app_kit::NSPasteboard, picture: &[u8], is_png: bool) {
-    let kind = if is_png { "public.png" } else { "public.jpeg" };
-    let data = objc2_foundation::NSData::with_bytes(picture);
-    to.setData_forType(Some(&data), &objc2_foundation::NSString::from_str(kind));
+    copy_with_picture(text, picture, is_png, cx);
 }
 
 /// The notes that were copied from a picture, if their picture is still there.
@@ -742,23 +732,7 @@ pub fn copied(item: &ClipboardItem) -> Option<Notes> {
 
 #[cfg(test)]
 mod tests {
-    use objc2_app_kit::NSPasteboard;
-    use objc2_foundation::NSString;
-
     use super::*;
-
-    #[test]
-    fn a_pasteboard_has_the_words_and_the_picture() {
-        // One of its own, and not the user's.
-        let board = NSPasteboard::pasteboardWithUniqueName();
-        board.clearContents();
-        let text = NSString::from_str("public.utf8-plain-text");
-        assert!(board.setString_forType(&NSString::from_str("Notes"), &text));
-        add_picture(&board, b"picture", true);
-        assert_eq!(board.stringForType(&text).unwrap().to_string(), "Notes");
-        let picture = board.dataForType(&NSString::from_str("public.png")).unwrap();
-        assert_eq!(picture.to_vec(), b"picture");
-    }
 
     #[test]
     fn a_diagram_is_named_by_how_it_begins() {

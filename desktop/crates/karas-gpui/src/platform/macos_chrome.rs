@@ -88,10 +88,12 @@ mod imp {
     }
 
     /// Hides Karas as ⌘H does in other apps, so whatever leads to an app brings its window back.
-    pub fn hide_app() {
+    /// False where there is no such thing.
+    pub fn hide_app() -> bool {
         if let Some(mtm) = MainThreadMarker::new() {
             NSApplication::sharedApplication(mtm).hide(None);
         }
+        true
     }
 
     thread_local! {
@@ -139,7 +141,9 @@ mod imp {
         false
     }
     pub fn set_dock_badge(_count: usize) {}
-    pub fn hide_app() {}
+    pub fn hide_app() -> bool {
+        false
+    }
     pub fn watch_menus() {}
     pub fn copy_signs() -> Option<super::CopySigns> {
         None

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::herdr::expand_tilde;
+use crate::platform::{keep_file_private, keep_private};
 use crate::system::i18n::{Lang, tr};
 use crate::transcript::ToolKind;
 
@@ -936,7 +937,7 @@ fn replace_file(dir: &Path, file_name: &str, bytes: &[u8]) -> anyhow::Result<Opt
     let tmp = dir.join(format!(".{file_name}.{}.tmp", Uuid::new_v4()));
 
     fs::write(&tmp, bytes).with_context(|| format!("failed to write {}", tmp.display()))?;
-    set_private_file_mode(&tmp);
+    let _ = keep_file_private(&tmp);
     // Once it is in place, another program may have replaced it already.
     let changed = fs::metadata(&tmp).ok().and_then(|m| m.modified().ok());
 
@@ -950,22 +951,12 @@ fn replace_file(dir: &Path, file_name: &str, bytes: &[u8]) -> anyhow::Result<Opt
 
 fn ensure_private_dir(dir: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("failed to create {}", dir.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    if let Err(err) = keep_private(dir) {
+        // Each save comes here.
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| log::warn!("others may be able to read {}: {err}", dir.display()));
     }
     Ok(())
-}
-
-fn set_private_file_mode(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    #[cfg(not(unix))]
-    let _ = path;
 }
 
 #[cfg(test)]

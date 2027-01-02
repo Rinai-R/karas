@@ -1012,14 +1012,13 @@ fn read(dir: &Path) -> (BTreeMap<String, Line>, Option<Why>) {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::UnixListener;
 
     use serde_json::{Value, json};
 
     use super::*;
     use crate::herdr::snapshot_of;
-    use crate::testing::Folder;
+    use crate::platform::{CoreListener, socket_in};
+    use crate::testing::{Folder, assert_private};
 
     /// A session of a core that does what the test says, and a queue of its own for it.
     pub(crate) struct Fake {
@@ -1040,8 +1039,8 @@ pub(crate) mod tests {
     impl Fake {
         pub fn new() -> Self {
             let dir = Folder::new();
-            let socket = dir.join("s");
-            let listener = UnixListener::bind(&socket).unwrap();
+            let socket = socket_in(&dir);
+            let listener = CoreListener::bind(&socket).unwrap();
             let terminal = Arc::new(Mutex::new(json!({
                 "address": "t1", "agent": "omp", "state": "live", "turn": 0, "status": { "state": "idle" },
             })));
@@ -1231,8 +1230,7 @@ pub(crate) mod tests {
         outbox.post("t1", message("a", "on its way")).unwrap();
         until("it to go", || outbox.view("t1").sending.is_some());
         outbox.post("t1", message("b", "waits")).unwrap();
-        let mode = fs::metadata(fake.dir.join(FILE)).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        assert_private(&fake.dir.join(FILE));
         // As a crash leaves it.
         let left = fs::read(fake.dir.join(FILE)).unwrap();
         drop(draft);

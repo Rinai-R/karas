@@ -1,9 +1,9 @@
-//! herdr-core on this Mac: finding it, starting it, installing and updating it with its own
+//! herdr-core on this computer: finding it, starting it, installing and updating it with its own
 //! installer and updater. Karas doesn't carry a core: sessions belong to the one every client
 //! shares, and it outlives them all.
 
+use std::env::consts::EXE_SUFFIX;
 use std::io::Read;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::herdr::{HerdrClient, session_socket};
+use crate::platform::{command, core_dir, core_installer, core_start, end_all, set_apart};
 
 const RELEASES: &str = "https://releases.herdr.dev";
 /// The protocol generation Karas speaks.
@@ -76,10 +77,10 @@ pub fn find() -> Option<PathBuf> {
         }
     };
     dirs.iter()
-        .flat_map(|dir| [dir.join("herdr-core"), dir.join("hc")])
+        .flat_map(|dir| ["herdr-core", "hc"].map(|name| dir.join(format!("{name}{EXE_SUFFIX}"))))
         .filter(|bin| bin.is_absolute() && bin.is_file())
         .find(|bin| {
-            let mut version = Command::new(bin);
+            let mut version = command(bin);
             version.arg("--version");
             run(version, Duration::from_secs(5)).is_ok_and(|said| said.starts_with("hc "))
         })
@@ -94,21 +95,16 @@ fn usual_dirs() -> Vec<PathBuf> {
             [".local/share/mise/shims", ".nix-profile/bin", ".cargo/bin"].map(|dir| home.join(dir)),
         );
     }
+    dirs.extend(core_dir());
     dirs
 }
 
 /// Starts the installed core and waits until it answers.
 pub fn start() -> Result<HerdrClient, String> {
     let bin = find().ok_or("herdr-core isn't installed")?;
-    // The core hands its environment to every terminal, so it needs the one the login shell
-    // sets up: an app opened from the Dock has no PATH to the user's agents.
-    let shell = std::env::var("SHELL").ok().filter(|shell| shell.starts_with('/'));
-    let quoted = bin.to_string_lossy().replace('\'', r"'\''");
-    let mut login = Command::new(shell.as_deref().unwrap_or("/bin/zsh"));
-    login.args(["-ilc", &format!("exec '{quoted}' server start")]);
-    if run(login, START_LIMIT).is_err() {
+    if core_start(&bin).is_none_or(|login| run(login, START_LIMIT).is_err()) {
         // A broken shell profile must not keep the core down.
-        let mut direct = Command::new(&bin);
+        let mut direct = command(&bin);
         direct.args(["server", "start"]);
         run(direct, START_LIMIT)?;
     }
@@ -118,20 +114,13 @@ pub fn start() -> Result<HerdrClient, String> {
 /// Installs the latest core with its own installer, which checks what it downloads, and starts it.
 pub fn install() -> Result<HerdrClient, String> {
     let releases = std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| RELEASES.to_string());
-    let mut installer = Command::new("/bin/sh");
-    installer.args([
-        "-c",
-        r#"script=$(curl -fsSL "$1/core/install.sh") && printf '%s\n' "$script" | sh"#,
-        "sh",
-        &releases,
-    ]);
-    run(installer, DOWNLOAD_LIMIT)?;
+    run(core_installer(&releases), DOWNLOAD_LIMIT)?;
     start()
 }
 
 /// Updates the core to its latest release. Programs in its terminals keep running.
 pub fn update() -> Result<HerdrClient, String> {
-    let mut update = Command::new(find().ok_or("herdr-core isn't installed")?);
+    let mut update = command(find().ok_or("herdr-core isn't installed")?);
     update.args(["update", "--json"]);
     run(update, DOWNLOAD_LIMIT)?;
     answering()
@@ -152,14 +141,6 @@ fn answering() -> Result<HerdrClient, String> {
     }
 }
 
-/// Whether there is no such process anymore.
-pub(crate) fn has_ended(pid: i32) -> bool {
-    // SAFETY: signal 0 only asks whether the process is there.
-    pid > 0
-        && unsafe { libc::kill(pid, 0) } != 0
-        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
-}
-
 /// Runs a command to its end. Returns what it printed, or why it failed.
 pub(crate) fn run(mut command: Command, limit: Duration) -> Result<String, String> {
     let name = command.get_program().to_string_lossy().into_owned();
@@ -169,14 +150,7 @@ pub(crate) fn run(mut command: Command, limit: Duration) -> Result<String, Strin
         command.env_remove(own);
     }
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    // An interactive shell in the background of a terminal is stopped as it reaches for it, so
-    // give it a session without one. SAFETY: setsid is async-signal-safe.
-    unsafe {
-        command.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
+    set_apart(&mut command);
     let mut child = command.spawn().map_err(|err| format!("cannot run {name}: {err}"))?;
     let out = child.stdout.take().map(read_all);
     let err = child.stderr.take().map(read_all);
@@ -186,8 +160,7 @@ pub(crate) fn run(mut command: Command, limit: Duration) -> Result<String, Strin
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
             _ => {
-                // SAFETY: the child leads this process group and hasn't been waited for.
-                unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+                end_all(&mut child);
                 let _ = child.wait();
                 return Err(format!("{name} took longer than {} s", limit.as_secs()));
             }

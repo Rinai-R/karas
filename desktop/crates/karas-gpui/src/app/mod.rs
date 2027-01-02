@@ -37,7 +37,8 @@ mod archive;
 mod commands;
 mod composer;
 pub mod core_host;
-#[cfg(test)]
+// What works it needs macOS, as its text system.
+#[cfg(all(test, target_os = "macos"))]
 mod e2e;
 pub mod exits;
 mod feed;
@@ -772,8 +773,12 @@ impl KarasApp {
         // Everything Karas does hangs on its window, also what goes on without anyone looking.
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
+            if !hide_app() {
+                // Nothing would lead back to a hidden window.
+                cx.quit();
+                return true;
+            }
             let _ = this.update(cx, |app, _| app.put_away = true);
-            hide_app();
             false
         });
         cx.observe_window_activation(window, |app, window, _| {

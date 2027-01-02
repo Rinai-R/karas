@@ -3,11 +3,12 @@
 
 use std::sync::LazyLock;
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use gpui::{Action, App, KeyBinding, Menu, MenuItem, OsAction};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::Quit;
+use crate::platform::opening;
 use crate::ui::components::{
     InputCopy, InputCut, InputPaste, InputRedo, InputSelectAll, InputUndo,
 };
@@ -262,8 +263,7 @@ pub fn run_for_agent(args: &[String]) -> Result<String> {
     let link = format!("{SCHEME}://{name}");
     Command::of_link(&link)
         .with_context(|| format!("there is no command {name:?}; run `app` for the list"))?;
-    let opened = std::process::Command::new("/usr/bin/open").args(["-g", &link]).status()?;
-    ensure!(opened.success(), "{} can't be reached", karas_core::APP_NAME);
+    opening::tell_window(&link)?;
     Ok(format!("told the window: {name}"))
 }
 

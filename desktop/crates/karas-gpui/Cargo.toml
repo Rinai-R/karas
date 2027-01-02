@@ -48,8 +48,17 @@ objc2-speech = "0.3"
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "NSImage", "NSPasteboard", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSMenu", "NSMenuItem", "NSWindow", "NSView", "NSVisualEffectView", "NSColor", "NSOpenPanel", "NSWorkspace", "NSEvent", "NSResponder", "objc2-core-graphics"] }
 objc2-core-graphics = { version = "0.3", features = ["CGEvent", "CGEventSource", "CGEventTypes"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_System_Console",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [dev-dependencies]
 usvg = "0.49"
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple = { version = "0.3.0", features = ["font-kit"] }

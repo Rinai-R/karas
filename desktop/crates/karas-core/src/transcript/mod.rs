@@ -6,7 +6,6 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
@@ -15,6 +14,7 @@ use crate::bots::briefing;
 use crate::bots::triggers::Event;
 use crate::herdr::far::{Mirrors, Run};
 use crate::herdr::{HerdrPane, strip_title_lead};
+use crate::platform::file_id;
 use crate::review::Review;
 
 mod commands;
@@ -397,6 +397,9 @@ pub fn git_branch_of(dir: &Path) -> String {
 /// Locates the transcript `.jsonl` file of a pane across OMP, Pi, Claude Code, and Codex session
 /// directories. Without an id it is one that can only be the pane's, see [`its_own`].
 pub fn find_transcript_for_pane(pane: &HerdrPane) -> Option<PathBuf> {
+    if pane.session_unknown {
+        return None;
+    }
     let home = dirs::home_dir()?;
     let tmp = std::env::temp_dir();
     find_transcript_in_home(&home, &tmp, pane)
@@ -918,7 +921,8 @@ const PARSE_BATCH: usize = 64;
 struct TranscriptReader {
     path: PathBuf,
     agent: String,
-    inode: u64,
+    /// See [`file_id`].
+    file_id: u64,
     offset: u64,
     format: Option<TranscriptFormat>,
     state: ParseState,
@@ -929,7 +933,7 @@ impl TranscriptReader {
         Self {
             path: path.to_path_buf(),
             agent: agent.to_string(),
-            inode: 0,
+            file_id: 0,
             offset: 0,
             format: None,
             state: ParseState::default(),
@@ -943,9 +947,10 @@ impl TranscriptReader {
         let meta = file.metadata()?;
         let len = meta.len();
         // Replaced or truncated file: what was parsed no longer describes it.
-        if meta.ino() != self.inode || len < self.offset {
+        let file_id = file_id(&file, &meta)?;
+        if file_id != self.file_id || len < self.offset {
             *self = Self::new(&self.path, &self.agent);
-            self.inode = meta.ino();
+            self.file_id = file_id;
         }
         file.seek(SeekFrom::Start(self.offset))?;
 

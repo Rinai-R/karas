@@ -2,13 +2,14 @@
 //! What people and agents write doesn't belong in there.
 
 use std::backtrace::Backtrace;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 use parking_lot::Mutex;
 
+use crate::platform::{create_private_dir_all, private_file};
 use crate::system::config::karas_config_dir;
 
 /// At this size the file becomes `karas.old.log`, in place of the one before.
@@ -98,12 +99,11 @@ impl LogFile {
 
 /// Opens the file to add to it, or a new one if it is full.
 fn open(path: &Path, max: u64) -> Option<File> {
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(path.parent()?).ok()?;
+    create_private_dir_all(path.parent()?).ok()?;
     if fs::metadata(path).is_ok_and(|m| m.len() >= max) {
         fs::rename(path, path.with_extension("old.log")).ok()?;
     }
-    OpenOptions::new().create(true).append(true).mode(0o600).open(path).ok()
+    private_file().create(true).append(true).open(path).ok()
 }
 
 #[cfg(test)]

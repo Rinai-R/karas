@@ -2,13 +2,13 @@
 //! documents. What it told is kept in order, so nothing older ever replaces something newer.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::herdr::{HerdrClient, HerdrSnapshot, detect_installed_agents, snapshot_of};
+use crate::platform::Stream;
 
 /// The core says something at least every 15 seconds. After this long without it is gone.
 const SILENCE: Duration = Duration::from_secs(40);
@@ -169,13 +169,13 @@ fn run(client: &HerdrClient, on_update: &mut dyn FnMut(Update) -> bool) -> Resul
     let hello = client.call("hello", json!({}), Duration::from_secs(5))?;
     let version = hello["version"].as_str().unwrap_or("of unknown version");
     log::info!("herdr-core {version} answers at {}", client.socket().display());
-    let mut stream = UnixStream::connect(client.socket())?;
+    let mut stream = Stream::connect(client.socket())?;
     stream.set_read_timeout(Some(SILENCE))?;
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "events.subscribe", "params": {} });
     writeln!(stream, "{request}")?;
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
-    let mut read = |reader: &mut BufReader<UnixStream>| -> Result<Value> {
+    let mut read = |reader: &mut BufReader<Stream>| -> Result<Value> {
         line.clear();
         if reader.read_line(&mut line)? == 0 {
             bail!("herdr-core closed the connection");
@@ -236,10 +236,11 @@ fn run(client: &HerdrClient, on_update: &mut dyn FnMut(Update) -> bool) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixListener;
     use std::sync::mpsc;
 
     use super::*;
+    use crate::platform::{CoreListener, is_listening, socket_in};
+    use crate::testing::Folder;
 
     fn event(seq: u64, kind: &str, data: Value) -> Value {
         let params = json!({ "seq": seq, "type": kind, "terminal": "t1", "data": data });
@@ -281,9 +282,10 @@ mod tests {
 
     #[test]
     fn a_core_that_comes_back_is_followed_again() {
-        let path = std::env::temp_dir().join(format!("karas-{}.sock", uuid::Uuid::new_v4()));
+        let folder = Folder::new();
+        let path = socket_in(&folder);
         // Answers `hello`, then tells what `lines` says to whoever subscribes, and hangs up.
-        let serve = |listener: UnixListener, terminals: Value, lines: Vec<Value>| {
+        let serve = |listener: CoreListener, terminals: Value, lines: Vec<Value>| {
             std::thread::spawn(move || {
                 for stream in listener.incoming().take(2) {
                     let mut stream = stream.unwrap();
@@ -301,14 +303,14 @@ mod tests {
         };
         let title = |seq, title: &str| event(seq, "title", json!({ "title": title }));
         let first = serve(
-            UnixListener::bind(&path).unwrap(),
+            CoreListener::bind(&path).unwrap(),
             json!([terminal("t1")]),
             vec![title(2, "π ⠹ Task"), title(3, "π ⠸ Task")],
         );
         let (tx, rx) = mpsc::channel();
         let socket = path.clone();
         follow_with(
-            move || socket.exists().then(|| HerdrClient::new(socket.clone())),
+            move || is_listening(&socket).then(|| HerdrClient::new(socket.clone())),
             move |update| tx.send(update).is_ok(),
         )
         .unwrap();
@@ -324,11 +326,10 @@ mod tests {
         };
         until_lost(&mut heard);
         first.join().unwrap();
-        std::fs::remove_file(&path).unwrap();
-        let second = serve(UnixListener::bind(&path).unwrap(), json!([terminal("t2")]), Vec::new());
+        let _ = std::fs::remove_file(&path);
+        let second = serve(CoreListener::bind(&path).unwrap(), json!([terminal("t2")]), Vec::new());
         until_lost(&mut heard);
         second.join().unwrap();
-        let _ = std::fs::remove_file(&path);
         // The spinner turning in the title is nothing new.
         assert_eq!(heard.first().unwrap(), "t1 omp");
         assert_eq!(heard.iter().filter(|h| *h == "t1 Task").count(), 1);

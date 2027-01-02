@@ -515,9 +515,8 @@ fn kind_of(path: &Path) -> &'static str {
 mod tests {
     use super::super::link::Waiting;
     use super::*;
-    use crate::testing::Folder;
+    use crate::testing::{Folder, link};
     use flate2::{Decompress, FlushDecompress};
-    use std::os::unix::fs::symlink;
     use tokio::net::{TcpListener, TcpSocket};
     use tokio::time::{Instant, sleep};
 
@@ -718,9 +717,9 @@ mod tests {
         ] {
             std::fs::write(folder.join(file), file).unwrap();
         }
-        symlink(folder.join("beside"), root.join("docs/out")).unwrap();
-        symlink(root.join(".git"), root.join("docs/git")).unwrap();
-        symlink(root.join("notes.txt"), root.join(".notes")).unwrap();
+        link(folder.join("beside"), root.join("docs/out"));
+        link(root.join(".git"), root.join("docs/git"));
+        link(root.join("notes.txt"), root.join(".notes"));
         let at = root.to_str().unwrap();
         let open = |file: &str| Files::open_for(at, file, None);
         let why = |file: &str| *open(file).err().expect(file).downcast_ref::<Trouble>().unwrap();

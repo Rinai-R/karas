@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::LazyLock;
 
 use chrono::Utc;
@@ -10,6 +8,8 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
+
+use crate::platform::{PROGRAM_DIRS, command, is_program, program_in};
 
 const MODELS_DISK_VERSION: u32 = 2;
 
@@ -1646,7 +1646,7 @@ fn run_list_command(bin_name: &str, args: &[&str]) -> anyhow::Result<String> {
         .unwrap_or_else(|| PathBuf::from(bin_name));
     let joined_path = std::env::join_paths(&path_dirs)?;
 
-    let mut cmd = Command::new(&resolved);
+    let mut cmd = command(&resolved);
     cmd.args(args).env("PATH", joined_path);
     if bin_name == "agy" {
         cmd.env("AGY_CLI_DISABLE_AUTO_UPDATE", "true");
@@ -1678,7 +1678,7 @@ fn augmented_path_dirs() -> Vec<PathBuf> {
             }
         }
     }
-    for sys in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
+    for sys in PROGRAM_DIRS {
         push(PathBuf::from(sys));
     }
     if let Some(home) = dirs::home_dir() {
@@ -1701,24 +1701,12 @@ fn find_executable(name: &str, dirs_list: &[PathBuf]) -> Option<PathBuf> {
     if name == "agy" {
         if let Ok(explicit) = std::env::var("AGY_BIN") {
             let p = PathBuf::from(explicit.trim());
-            if is_executable(&p) {
+            if is_program(&p) {
                 return Some(p);
             }
         }
     }
-    for dir in dirs_list {
-        let cand = dir.join(name);
-        if is_executable(&cand) {
-            return Some(cand);
-        }
-    }
-    None
-}
-
-fn is_executable(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .map(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
-        .unwrap_or(false)
+    dirs_list.iter().find_map(|dir| program_in(dir, name))
 }
 
 fn expand_tilde(raw: &str, home: Option<&Path>) -> PathBuf {

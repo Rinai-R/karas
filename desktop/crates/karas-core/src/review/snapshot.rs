@@ -7,11 +7,8 @@
 //! into the repository. What such a filter takes care of is left out.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -21,6 +18,8 @@ use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+use crate::platform::{command, create_private_dir_all, path_of, size_on_disk};
 
 /// Why it isn't known how the files were.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -135,12 +134,12 @@ impl Snapshots {
     fn open(&self, root: &Path, until: Instant) -> Result<Repo> {
         let args = ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-object-format"];
         let out = run(git(root).args(args), &[], until)?;
-        let mut lines = out.split(|b| *b == b'\n').map(|line| PathBuf::from(OsStr::from_bytes(line)));
+        let mut lines = out.split(|b| *b == b'\n').map(|line| path_of(line));
         let mut next = || lines.next().filter(|l| !l.as_os_str().is_empty()).context("git doesn't say where it is");
         let (git_dir, common, format) = (next()?, next()?, next()?.to_string_lossy().into_owned());
         let own = self.own(root);
         if !own.join("root").is_file() {
-            fs::DirBuilder::new().recursive(true).mode(0o700).create(own.join("objects"))?;
+            create_private_dir_all(&own.join("objects"))?;
             fs::create_dir_all(own.join("refs"))?;
             fs::write(own.join("HEAD"), "ref: refs/heads/none\n")?;
             let format = match format.as_str() {
@@ -148,7 +147,7 @@ impl Snapshots {
                 other => format!("repositoryformatversion = 1\n\tbare = true\n[extensions]\n\tobjectformat = {other}\n"),
             };
             fs::write(own.join("config"), format!("[core]\n\t{format}"))?;
-            fs::write(own.join("root"), root.as_os_str().as_bytes())?;
+            fs::write(own.join("root"), root.as_os_str().as_encoded_bytes())?;
         }
         Ok(Repo { root: root.to_path_buf(), git_dir, objects: common.join("objects"), own })
     }
@@ -176,7 +175,7 @@ impl Snapshots {
         let (mut there, mut gone) = (Vec::new(), Vec::new());
         let mut linked = HashMap::new();
         for (path, is_new) in is_new.iter().filter(|(path, _)| !filtered.contains(**path)) {
-            let file = repo.root.join(OsStr::from_bytes(path));
+            let file = repo.root.join(path_of(path));
             let about = fs::symlink_metadata(&file).ok().filter(|_| !is_past_link(&repo.root, &file, &mut linked));
             let to = match about {
                 None => &mut gone,
@@ -228,13 +227,13 @@ impl Snapshots {
         let mut left = Vec::new();
         for entry in entries.flatten() {
             let name = entry.file_name();
-            let is_own = name.len() == 20 && name.as_bytes().iter().all(u8::is_ascii_hexdigit);
+            let is_own = name.len() == 20 && name.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit);
             // Not where a link leads.
             if !is_own || !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
             let own = entry.path();
-            let root = fs::read(own.join("root")).map(|root| PathBuf::from(OsStr::from_bytes(&root)));
+            let root = fs::read(own.join("root")).map(|root| path_of(&root));
             let Some((root, trees)) = root.ok().and_then(|root| kept.get_key_value(&root)) else {
                 remove(&own);
                 continue;
@@ -408,7 +407,7 @@ pub fn worktree_of(path: &Path) -> Option<PathBuf> {
 
 /// Git in a folder, without anything that the environment or the repository would have it do.
 fn git(root: &Path) -> Command {
-    let mut git = Command::new("git");
+    let mut git = command("git");
     for name in [
         "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
         "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CONFIG_PARAMETERS",
@@ -514,7 +513,7 @@ fn size_of(dir: &Path) -> u64 {
     let sizes = entries.flatten().map(|entry| match entry.metadata() {
         Ok(about) if about.is_dir() => size_of(&entry.path()),
         // What it takes on the disk.
-        Ok(about) => about.blocks() * 512,
+        Ok(about) => size_on_disk(&about),
         Err(_) => 0,
     });
     sizes.sum()
@@ -596,6 +595,21 @@ mod tests {
         }
     }
 
+    /// Nobody can read the file as long as there is what this gives.
+    fn lock(file: &Path) -> Option<File> {
+        #[cfg(unix)]
+        {
+            let none = std::os::unix::fs::PermissionsExt::from_mode(0o000);
+            fs::set_permissions(file, none).unwrap();
+            None
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            Some(File::options().read(true).share_mode(0).open(file).unwrap())
+        }
+    }
+
     #[test]
     fn what_changed_is_told_from_any_start_also_once_it_is_committed() {
         let p = Place::new();
@@ -665,14 +679,11 @@ mod tests {
         let merge = Command::new("git").arg("-C").arg(p.root()).args(["merge", "-q", "other"]).output().unwrap();
         assert!(!merge.status.success());
         fs::rename(p.root().join("dir"), p.folder.join("elsewhere")).unwrap();
-        std::os::unix::fs::symlink(p.folder.join("elsewhere"), p.root().join("dir")).unwrap();
+        link(p.folder.join("elsewhere"), p.root().join("dir"));
         fs::remove_file(p.root().join("file")).unwrap();
         p.write("file/inside", "x\n");
         p.write("unreadable", "x\n");
-        for file in ["locked", "unreadable"] {
-            let none = std::os::unix::fs::PermissionsExt::from_mode(0o000);
-            fs::set_permissions(p.root().join(file), none).unwrap();
-        }
+        let locked = ["locked", "unreadable"].map(|file| lock(&p.root().join(file)));
         File::create(p.root().join("big")).unwrap().set_len(BIG + 1).unwrap();
         let nested = p.root().join("nested");
         fs::create_dir(&nested).unwrap();
@@ -681,6 +692,7 @@ mod tests {
         let got = p.since(&start);
         let names: Vec<_> = got.iter().map(|line| line.split(" +").next().unwrap()).collect();
         assert_eq!(names, ["M clash", "A dir", "D dir/a", "D file", "A file/inside"]);
+        drop(locked);
     }
 
     #[test]
@@ -712,6 +724,7 @@ mod tests {
         let script = p.folder.join("script");
         let writes = format!("#!/bin/sh\necho x >> '{}'\nmkdir -p .git/lfs; echo x > .git/lfs/object\ncat\n", ran.display());
         fs::write(&script, writes).unwrap();
+        #[cfg(unix)]
         fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         p.write(".gitattributes", "*.bin filter=lfs -text\n*.odd filter=a.b=c\n");
         p.write("a.bin", "one\n");
@@ -777,7 +790,7 @@ mod tests {
         let outside = p.folder.join("outside");
         fs::create_dir(&outside).unwrap();
         fs::write(outside.join("precious"), "x").unwrap();
-        std::os::unix::fs::symlink(&outside, dir.join("0123456789abcdef0123")).unwrap();
+        link(&outside, dir.join("0123456789abcdef0123"));
 
         // Random, so that it doesn't get smaller.
         let noise: String = (0..40_000).map(|_| uuid::Uuid::new_v4().to_string()).collect();

@@ -1732,7 +1732,7 @@ mod tests {
         std::fs::create_dir(home.join("work")).unwrap();
         let name = format!("remote::desk::tests::{test}");
         let mut test = std::process::Command::new(std::env::current_exe().unwrap());
-        test.args([&name, "--exact", "--nocapture"]).env(HOME, &*home).env("HOME", &*home);
+        test.args([&name, "--exact", "--nocapture"]).env(HOME, &*home).env("HOME", &*home).env("USERPROFILE", &*home);
         let out = test.output().unwrap();
         let said = String::from_utf8_lossy(&out.stdout);
         assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));

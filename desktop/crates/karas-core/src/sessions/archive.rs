@@ -14,6 +14,7 @@ use crate::bots::workspace::{
     KarasProfileSession, KarasWorkspaceFile, load_workspace, partition_bot_panes, update_workspace,
 };
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, can_resume, seconds_of};
+use crate::platform::processes;
 use crate::sessions::outbox::{Outbox, Ride};
 use crate::system::config::karas_config_dir;
 use crate::system::i18n::Trouble;
@@ -411,11 +412,7 @@ impl Archive {
 
     fn runs_below(&self, pane: &HerdrPane) -> Result<Option<String>> {
         let pid = self.client.agent_pid(&pane.address)?.context(UNKNOWN)?;
-        let ps = std::process::Command::new("/bin/ps")
-            .args(["-axo", "pid=,ppid=,etime=,command="])
-            .output()
-            .context(UNKNOWN)?;
-        Ok(left_running(&String::from_utf8_lossy(&ps.stdout), pid)?.map(str::to_string))
+        Ok(left_running(&processes().context(UNKNOWN)?, pid)?.map(str::to_string))
     }
 }
 
