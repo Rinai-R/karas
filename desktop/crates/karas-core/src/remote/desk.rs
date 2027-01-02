@@ -316,6 +316,21 @@ impl Service for Desk {
                 request.say(&json!({ "error": "not a request" }));
                 return;
             };
+            if method == "hello" {
+                let name = params["name"].as_str().unwrap_or_default().to_string();
+                let computer = params["kind"] == "computer";
+                let addresses = phones.addresses();
+                let called = shared.now.borrow().sessions.host_name.clone();
+                let named = tokio::task::spawn_blocking(move || phones.introduce(&phone, &name, computer));
+                if let Ok(Err(err)) = named.await {
+                    log::warn!("the device's name isn't kept: {err:#}");
+                }
+                request.say(&json!({ "ok": {
+                    "version": crate::version(), "computer": called, "direct": addresses,
+                    "queue": true, "draws": true,
+                } }));
+                return;
+            }
             let done = match method.as_str() {
                 "home" => shared.home(&mut request).await,
                 "chat" => shared.chat(&mut request, &params).await,
@@ -325,16 +340,6 @@ impl Service for Desk {
                 "picture" => shared.picture(&request, &params).await,
                 "draw" => shared.sketch(&request, &params).await,
                 "page" => shared.page(&mut request, &params).await,
-                "hello" => {
-                    let name = params["name"].as_str().unwrap_or_default().to_string();
-                    let addresses = phones.addresses();
-                    let named = tokio::task::spawn_blocking(move || phones.rename(&phone, &name));
-                    if let Ok(Err(err)) = named.await {
-                        log::warn!("the phone's name isn't kept: {err:#}");
-                    }
-                    request.say(&json!({ "ok": { "version": crate::version(), "direct": addresses, "queue": true, "draws": true } }));
-                    Ok(())
-                }
                 _ => {
                     let act = tokio::task::spawn_blocking(move || shared.act(&method, &params));
                     act.await.map_err(|_| anyhow!("Karas failed at this")).flatten().map(|value| {

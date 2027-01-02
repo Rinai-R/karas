@@ -1,5 +1,5 @@
-//! The phones this computer is paired with: kept across restarts, reachable while Karas runs, and
-//! undone one by one.
+//! The phones and other computers that may work with this one: kept across restarts, reachable
+//! while Karas runs, and undone one by one. What each may do is decided here alone.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
@@ -24,10 +24,15 @@ pub trait Service: Send + Sync + 'static {
     fn asked(&self, phones: &Phones, phone: &str, request: Request);
 }
 
-/// A paired phone, as the settings show it.
+/// A paired phone or computer, as the settings show it. Each may see the sessions, write to them and
+/// start new ones.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Phone {
     pub id: String,
+    /// It is another computer.
+    pub computer: bool,
+    /// It may also run commands, and send and fetch code, if it is a computer.
+    pub jobs: bool,
     /// What it calls itself, empty until it first connected.
     pub name: String,
     pub relay: String,
@@ -43,6 +48,11 @@ pub struct Phone {
 struct Record {
     #[serde(default)]
     name: String,
+    #[serde(default)]
+    computer: bool,
+    /// Pairings from before there was anything to choose don't have it.
+    #[serde(default)]
+    jobs: bool,
     paired_ms: i64,
     binding: Binding,
 }
@@ -125,6 +135,8 @@ impl Phones {
         let entries = self.0.entries.lock();
         let phone = |entry: &Entry| Phone {
             id: entry.id().to_string(),
+            computer: entry.record.computer,
+            jobs: entry.record.computer && entry.record.jobs,
             name: entry.record.name.clone(),
             relay: entry.record.binding.server.clone(),
             paired_ms: entry.record.paired_ms,
@@ -134,11 +146,12 @@ impl Phones {
         entries.iter().map(phone).collect()
     }
 
-    pub fn add(&self, binding: Binding) -> Result<()> {
+    /// `jobs`: it may also run commands, and send and fetch code, should it be a computer.
+    pub fn add(&self, binding: Binding, jobs: bool) -> Result<()> {
         // They are listed by it, so no two may have the same.
         let last = self.list().last().map_or(0, |phone| phone.paired_ms);
         let paired_ms = chrono::Utc::now().timestamp_millis().max(last + 1);
-        let record = Record { name: String::new(), paired_ms, binding };
+        let record = Record { name: String::new(), computer: false, jobs, paired_ms, binding };
         self.0.write(&record)?;
         self.start(record);
         (self.0.changed)();
@@ -150,18 +163,33 @@ impl Phones {
         self.0.port.lock().map(direct::addresses).unwrap_or_default()
     }
 
-    /// The phone tells what it is called.
-    pub fn rename(&self, id: &str, name: &str) -> Result<()> {
+    /// The device tells what it is called, and whether it is a computer.
+    pub fn introduce(&self, id: &str, name: &str, computer: bool) -> Result<()> {
         let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
+        self.change(id, |record| {
+            let same = record.name == name && record.computer == computer;
+            (record.name, record.computer) = (name, computer);
+            !same
+        })
+    }
+
+    /// Lets a computer run jobs here or not, from its next request on. What runs already goes on.
+    pub fn allow_jobs(&self, id: &str, on: bool) -> Result<()> {
+        self.change(id, |record| std::mem::replace(&mut record.jobs, on) != on)
+    }
+
+    /// Changes what is kept of a device, if `change` says that there is something new.
+    fn change(&self, id: &str, change: impl FnOnce(&mut Record) -> bool) -> Result<()> {
         {
             let mut entries = self.0.entries.lock();
-            let entry = entries.iter_mut().find(|entry| entry.id() == id);
-            let Some(entry) = entry.filter(|entry| entry.record.name != name) else {
+            let Some(entry) = entries.iter_mut().find(|entry| entry.id() == id) else { return Ok(()) };
+            let mut record = entry.record.clone();
+            if !change(&mut record) {
                 return Ok(());
-            };
-            entry.record.name = name;
+            }
             // Still locked, as nothing newer may be there by the time this is written.
-            self.0.write(&entry.record)?;
+            self.0.write(&record)?;
+            entry.record = record;
         }
         (self.0.changed)();
         Ok(())
@@ -263,7 +291,7 @@ impl Inner {
 }
 
 /// Ids come from the relay, and must not lead anywhere else.
-fn file_name(id: &str) -> String {
+pub(super) fn file_name(id: &str) -> String {
     let safe = |c: char| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' };
     format!("{}.json", id.chars().map(safe).collect::<String>())
 }
@@ -377,7 +405,7 @@ mod tests {
         let dir = Folder::new();
         let phones = Phones::open(dir.join("phones"), Arc::new(Echo), || {}).unwrap();
         assert!(phones.addresses().is_empty(), "nobody is paired yet");
-        phones.add(paired).unwrap();
+        phones.add(paired, false).unwrap();
         let port = phones.0.port.lock().unwrap();
 
         let limits = Limits::default();
@@ -461,9 +489,9 @@ mod tests {
             assert!(ended.recv().is_err());
         };
         let (phones, ended) = open();
-        phones.add(binding("one")).unwrap();
-        phones.add(binding("../two")).unwrap();
-        phones.rename("one", " Pixel\n ").unwrap();
+        phones.add(binding("one"), false).unwrap();
+        phones.add(binding("../two"), false).unwrap();
+        phones.introduce("one", " Pixel\n ", false).unwrap();
         assert_eq!(names(&phones), ["Pixel", ""]);
         let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()).collect();
         assert_eq!(files.len(), 2, "{files:?}");

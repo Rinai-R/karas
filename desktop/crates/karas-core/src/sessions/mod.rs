@@ -55,6 +55,8 @@ pub struct Sessions {
     /// As the core last told it.
     told: HerdrSnapshot,
     workspaces: Vec<KarasWorkspace>,
+    /// Those of other computers, as the Karas there last told them.
+    far: Vec<HerdrPane>,
     /// Started here, and not told by the core yet.
     started: Vec<HerdrPane>,
     /// Told to end here, but still listed by the core.
@@ -121,6 +123,14 @@ impl Sessions {
         self.settle();
     }
 
+    /// The sessions of other computers that are worked with through the Karas there.
+    pub fn take_far(&mut self, far: Vec<HerdrPane>) {
+        if self.far != far {
+            self.far = far;
+            self.settle();
+        }
+    }
+
     /// The core is gone. Its sessions stay in view.
     pub fn lost(&mut self) {
         self.told.online = false;
@@ -157,7 +167,7 @@ impl Sessions {
 
     pub fn change(&mut self, address: &str, field: Field, now: &str) {
         self.edits.retain(|e| e.address != address || e.field != field);
-        let mut all = self.told.panes.iter_mut().chain(&mut self.started);
+        let mut all = self.told.panes.iter_mut().chain(&mut self.far).chain(&mut self.started);
         if let Some(pane) = all.find(|p| p.address == address) {
             let was = field.of(pane).clone();
             let (address, now) = (address.to_string(), now.to_string());
@@ -198,17 +208,18 @@ impl Sessions {
     fn settle(&mut self) {
         let told = &mut self.told;
         self.started.retain(|p| !told.known.contains(&p.address));
-        let started = &mut self.started;
+        let (started, far) = (&mut self.started, &mut self.far);
+        started.retain(|p| !far.iter().any(|f| f.address == p.address));
         self.ending
-            .retain(|a| told.panes.iter().chain(&*started).any(|p| p.address == *a));
+            .retain(|a| told.panes.iter().chain(&*far).chain(&*started).any(|p| p.address == *a));
         self.edits.retain(|edit| {
-            let mut all = told.panes.iter_mut().chain(&mut *started);
+            let mut all = told.panes.iter_mut().chain(&mut *far).chain(&mut *started);
             all.find(|p| p.address == edit.address)
                 .is_some_and(|pane| *edit.field.of(pane) == edit.was)
         });
 
         let mut shown = self.told.clone();
-        shown.panes.extend(self.started.iter().cloned());
+        shown.panes.extend(self.far.iter().chain(&self.started).cloned());
         shown.panes.retain(|p| !self.ending.contains(&p.address));
         for edit in &self.edits {
             if let Some(pane) = shown.panes.iter_mut().find(|p| p.address == edit.address) {

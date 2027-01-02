@@ -168,7 +168,7 @@ pub async fn serve(mut binding: Binding, host: Arc<dyn Host>) {
     }
 }
 
-async fn blocking<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> Result<T> {
+pub(super) async fn blocking<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> Result<T> {
     Ok(tokio::task::spawn_blocking(run).await?)
 }
 
@@ -183,7 +183,7 @@ async fn renew_tokens(binding: &mut Binding, host: &Arc<dyn Host>, force: bool) 
     Ok(())
 }
 
-async fn get(binding: &Binding, path: String, shared: bool) -> Result<Value, Refusal> {
+pub(super) async fn get(binding: &Binding, path: String, shared: bool) -> Result<Value, Refusal> {
     let bearer = format!("Bearer {}", binding.tokens.access_token);
     let server = binding.server.clone();
     let run = move || {
@@ -194,9 +194,14 @@ async fn get(binding: &Binding, path: String, shared: bool) -> Result<Value, Ref
     blocking(run).await.map_err(|_| Refusal::Lost)?
 }
 
-/// Where to connect to. A large relay spreads its devices over several servers.
-async fn gateway(binding: &Binding) -> Result<String> {
-    let route = match get(binding, "/api/v1/routing/host".into(), true).await {
+/// Where to connect to. A large relay spreads its devices over several servers. Whoever calls a
+/// computer names it as `callee`, as both have to be on the same one.
+pub(super) async fn gateway(binding: &Binding, callee: Option<&str>) -> Result<String> {
+    let path = match callee {
+        Some(callee) => format!("/api/v1/routing/hosts/{callee}"),
+        None => "/api/v1/routing/host".into(),
+    };
+    let route = match get(binding, path, callee.is_none()).await {
         Err(Refusal::Refused(404 | 405 | 501)) => Value::Null,
         route => route?,
     };
@@ -220,7 +225,7 @@ pub(super) fn socket_config() -> WebSocketConfig {
     WebSocketConfig::default().max_message_size(Some(most)).max_frame_size(Some(most))
 }
 
-async fn open(url: &str) -> Result<Socket> {
+pub(super) async fn open(url: &str) -> Result<Socket> {
     let config = Some(socket_config());
     match timeout(CONNECT_LIMIT, connect_async_with_config(url, config, true)).await {
         Ok(Ok((socket, _))) => Ok(socket),
@@ -243,7 +248,7 @@ pub(super) async fn read(socket: &mut Socket, limits: Limits) -> Result<Frame> {
     }
 }
 
-async fn read_if(socket: &mut Option<Socket>, limits: Limits) -> Result<Frame> {
+pub(super) async fn read_if(socket: &mut Option<Socket>, limits: Limits) -> Result<Frame> {
     match socket {
         Some(socket) => read(socket, limits).await,
         None => std::future::pending().await,
@@ -269,7 +274,7 @@ fn closed(why: Option<&CloseFrame>) -> Refusal {
 
 /// What an error of the relay means that isn't about one connection. `renewed` says that the
 /// token was just had from it.
-fn refused(frame: &Frame, renewed: bool) -> Refusal {
+pub(super) fn refused(frame: &Frame, renewed: bool) -> Refusal {
     match frame.text("code") {
         Some("DEVICE_REVOKED") => Refusal::Revoked,
         Some("AUTH_INVALID") if renewed => Refusal::Unauthorized,
@@ -283,26 +288,37 @@ enum Tell {
     Met,
 }
 
-/// Runs until the socket to the relay is gone.
-async fn session(binding: &mut Binding, host: &Arc<dyn Host>, renew: bool) -> Result<Infallible> {
-    renew_tokens(binding, host, renew).await?;
-    let mut socket = open(&gateway(binding).await?).await?;
+/// What the relay said of itself once it knows who is there.
+pub(super) struct Greeted {
+    pub limits: Limits,
+    pub beat: Duration,
+    /// Whether it may name another server to carry a connection.
+    pub attaches: bool,
+}
+
+/// Says hello to the relay as `role`. `renewed` says that the token was just had from it.
+pub(super) async fn greet_relay(
+    socket: &mut Socket,
+    binding: &Binding,
+    role: &str,
+    renewed: bool,
+) -> Result<Greeted> {
     let mut limits = Limits::default();
     let hello = json!({
-        "role": "host",
+        "role": role,
         "deviceId": binding.local.device_id,
         "accessToken": binding.tokens.access_token,
         "protocols": [1],
         "clientVersion": CLIENT_VERSION,
         "capabilities": ["transport.relay", "transport.relay.attach"],
     });
-    write(&mut socket, "hello", hello, limits).await?;
-    let Ok(ack) = timeout(CONNECT_LIMIT, read(&mut socket, limits)).await else {
+    write(socket, "hello", hello, limits).await?;
+    let Ok(ack) = timeout(CONNECT_LIMIT, read(socket, limits)).await else {
         bail!(Refusal::Lost);
     };
     let ack = ack?;
     if ack.kind == "error" {
-        bail!(refused(&ack, renew));
+        bail!(refused(&ack, renewed));
     }
     let number = |name: &str| ack.payload.get(name).and_then(Value::as_u64).filter(|n| *n > 0);
     let (Some(beat_ms), Some(control), Some(relay)) = (
@@ -317,9 +333,17 @@ async fn session(binding: &mut Binding, host: &Arc<dyn Host>, renew: bool) -> Re
     limits.relay = limits.relay.min(relay as usize);
     let able = ack.payload.get("capabilities").and_then(Value::as_array);
     let attaches = able.is_some_and(|able| able.iter().any(|c| c == "transport.relay.attach"));
+    Ok(Greeted { limits, beat: Duration::from_millis(beat_ms), attaches })
+}
+
+/// Runs until the socket to the relay is gone.
+async fn session(binding: &mut Binding, host: &Arc<dyn Host>, renew: bool) -> Result<Infallible> {
+    renew_tokens(binding, host, renew).await?;
+    let mut socket = open(&gateway(binding, None).await?).await?;
+    let Greeted { limits, beat: every, attaches } =
+        greet_relay(&mut socket, binding, "host", renew).await?;
     host.state(State::Reachable);
 
-    let every = Duration::from_millis(beat_ms);
     let mut beat = interval(every);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut heard = Instant::now();
@@ -410,9 +434,9 @@ pub(super) struct Connection {
 
 /// What carries packets between both ends once they have met.
 pub(super) struct Line {
-    noise: Noise,
-    /// The other server, or the phone itself, if it isn't the socket everything else goes over.
-    data: Option<Socket>,
+    pub noise: Noise,
+    /// The other server, or the other end itself, if it isn't the socket everything else goes over.
+    pub data: Option<Socket>,
     sent: u64,
     received: u64,
 }
@@ -420,6 +444,26 @@ pub(super) struct Line {
 impl Line {
     pub(super) fn new(noise: Noise, data: Option<Socket>) -> Self {
         Self { noise, data, sent: 0, received: 0 }
+    }
+
+    /// What `frame` carries, if it is the next of `connection`.
+    pub(super) fn unpack(&mut self, connection: &str, frame: &Frame) -> Result<Vec<u8>> {
+        let turn = frame.payload.get("counter").and_then(Value::as_u64) == Some(self.received);
+        ensure!(turn && frame.text("connectionId") == Some(connection), "a packet is out of turn");
+        self.received += 1;
+        self.noise.decrypt(&decode_bytes(frame.text("ciphertext").unwrap_or_default())?)
+    }
+
+    /// The payload of the next frame of `connection` to the device `to`.
+    pub(super) fn pack(&mut self, connection: &str, to: &str, packet: &[u8]) -> Result<Value> {
+        let payload = json!({
+            "connectionId": connection,
+            "targetDeviceId": to,
+            "counter": self.sent,
+            "ciphertext": encode_bytes(&self.noise.encrypt(packet)?),
+        });
+        self.sent += 1;
+        Ok(payload)
     }
 }
 
@@ -511,7 +555,9 @@ impl Connection {
                 "transport.selected" => {
                     ensure!(!chosen && frame.text("transport") == Some("relay"), "it chose another way");
                     chosen = true;
-                    data = self.attach().await?;
+                    if self.attaches {
+                        data = attach(&self.id, &self.binding, &self.invitation, self.limits).await?;
+                    }
                 }
                 "secure.handshake" => {
                     let first = frame.payload.get("step") == Some(&json!(1));
@@ -529,49 +575,7 @@ impl Connection {
     }
 
     fn is_for_us(&self, frame: &Frame) -> Result<()> {
-        if matches!(frame.kind.as_str(), "error" | "connect.rejected") {
-            bail!("the relay ended it: {}", frame.text("code").unwrap_or("no reason given"));
-        }
-        let to = frame.text("targetDeviceId");
-        ensure!(to == Some(&self.binding.local.device_id), "it was meant for another device");
-        Ok(())
-    }
-
-    /// Connects to the server the relay names for this connection, if it does.
-    async fn attach(&self) -> Result<Option<Socket>> {
-        let named = |name: &str| self.invitation.text(name);
-        let epoch = self.invitation.payload.get("relayEpoch");
-        let (Some(url), Some(ticket), Some(node), Some(epoch), true) = (
-            named("relayEndpoint"),
-            named("relayTicket"),
-            named("relayNodeId"),
-            epoch,
-            self.attaches,
-        ) else {
-            return Ok(None);
-        };
-        let host = url.split_once("://").map(|(_, rest)| rest.split('/').next().unwrap_or_default());
-        let here = host.is_some_and(|host| relay_origin(&format!("http://{host}")).is_ok());
-        ensure!(url.starts_with("wss://") || url.starts_with("ws://") && here, Refusal::Nonsense);
-        let mut socket = open(url).await?;
-        let Binding { local, peer, .. } = &self.binding;
-        let hello = json!({
-            "connectionId": self.id,
-            "deviceId": local.device_id,
-            "peerDeviceId": peer.device_id,
-            "ticket": ticket,
-        });
-        write(&mut socket, "relay.attach", hello, self.limits).await?;
-        let ready = read(&mut socket, self.limits).await?;
-        let same = |name: &str, value: &Value| ready.payload.get(name).is_none_or(|v| v == value);
-        ensure!(
-            ready.kind == "relay.ready"
-                && ready.text("connectionId") == Some(&self.id)
-                && ready.payload.get("epoch") == Some(epoch)
-                && same("nodeId", &json!(node)),
-            Refusal::Nonsense
-        );
-        Ok(Some(socket))
+        is_for(frame, &self.binding)
     }
 
     async fn carry(&mut self, mut line: Line) -> Result<()> {
@@ -623,7 +627,8 @@ impl Connection {
                 (other, Some(_)) => bail!("the relay said {other}"),
                 (_, None) => continue,
             }
-            match streams.receive(&self.unpack(&mut line, &frame)?)? {
+            self.is_for_us(&frame)?;
+            match streams.receive(&line.unpack(&self.id, &frame)?)? {
                 Some(Event::Opened(id)) => {
                     let (to, said) = unbounded_channel();
                     requests.insert(id, to);
@@ -640,27 +645,59 @@ impl Connection {
         }
     }
 
-    fn unpack(&self, line: &mut Line, frame: &Frame) -> Result<Vec<u8>> {
-        self.is_for_us(frame)?;
-        let turn = frame.payload.get("counter").and_then(Value::as_u64) == Some(line.received);
-        ensure!(turn && frame.text("connectionId") == Some(&self.id), "a packet is out of turn");
-        line.received += 1;
-        line.noise.decrypt(&decode_bytes(frame.text("ciphertext").unwrap_or_default())?)
-    }
-
     async fn send(&self, line: &mut Line, packet: &[u8]) -> Result<()> {
-        let payload = json!({
-            "connectionId": self.id,
-            "targetDeviceId": self.binding.peer.device_id,
-            "counter": line.sent,
-            "ciphertext": encode_bytes(&line.noise.encrypt(packet)?),
-        });
-        line.sent += 1;
+        let payload = line.pack(&self.id, &self.binding.peer.device_id, packet)?;
         match &mut line.data {
             Some(data) => write(data, "relay", payload, self.limits).await,
             None => self.tell("relay", payload),
         }
     }
+}
+
+/// Fails if the relay ended the connection, or the frame is for another device than this end.
+pub(super) fn is_for(frame: &Frame, own: &Binding) -> Result<()> {
+    if matches!(frame.kind.as_str(), "error" | "connect.rejected") {
+        bail!("the relay ended it: {}", frame.text("code").unwrap_or("no reason given"));
+    }
+    let to = frame.text("targetDeviceId");
+    ensure!(to == Some(&own.local.device_id), "it was meant for another device");
+    Ok(())
+}
+
+/// Connects to the server the relay named for the connection `id` in `told`, if it did.
+pub(super) async fn attach(
+    id: &str,
+    own: &Binding,
+    told: &Frame,
+    limits: Limits,
+) -> Result<Option<Socket>> {
+    let epoch = told.payload.get("relayEpoch");
+    let (Some(url), Some(ticket), Some(node), Some(epoch)) =
+        (told.text("relayEndpoint"), told.text("relayTicket"), told.text("relayNodeId"), epoch)
+    else {
+        return Ok(None);
+    };
+    let host = url.split_once("://").map(|(_, rest)| rest.split('/').next().unwrap_or_default());
+    let here = host.is_some_and(|host| relay_origin(&format!("http://{host}")).is_ok());
+    ensure!(url.starts_with("wss://") || url.starts_with("ws://") && here, Refusal::Nonsense);
+    let mut socket = open(url).await?;
+    let hello = json!({
+        "connectionId": id,
+        "deviceId": own.local.device_id,
+        "peerDeviceId": own.peer.device_id,
+        "ticket": ticket,
+    });
+    write(&mut socket, "relay.attach", hello, limits).await?;
+    let ready = read(&mut socket, limits).await?;
+    let same = |name: &str, value: &Value| ready.payload.get(name).is_none_or(|v| v == value);
+    ensure!(
+        ready.kind == "relay.ready"
+            && ready.text("connectionId") == Some(id)
+            && ready.payload.get("epoch") == Some(epoch)
+            && same("nodeId", &json!(node)),
+        Refusal::Nonsense
+    );
+    Ok(Some(socket))
 }
 
 /// Why a connection without the relay ended. What it broke with is told as if that were the relay's.

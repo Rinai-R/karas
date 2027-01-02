@@ -1,8 +1,9 @@
-//! Pairing this computer with a phone through a DSH relay (`dsh-pairing-v1`).
+//! Pairing this computer with another device through a DSH relay (`dsh-pairing-v1`).
 //!
-//! The computer makes an offer, which the phone scans. The phone then shows eight digits, and only
-//! once they are entered here do both get credentials. Each pairing has keys of its own, so one
-//! can be undone without the others.
+//! The computer that is to be worked with makes an offer, which a phone scans and another computer
+//! is given as text. That device then shows eight digits, and only once they are entered at the
+//! first do both get credentials. Each pairing has keys of its own and one direction, so one can be
+//! undone without the others.
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +23,11 @@ use crate::system::i18n::{Lang, Trouble};
 /// The version of the protocol's client, not of Karas.
 pub(super) const CLIENT_VERSION: &str = "1.0.0";
 const SESSIONS: &str = "/api/v1/device-pairing/sessions";
+const RESOLVE: &str = "/api/v1/device-pairing/resolve";
+const USED: Trouble = Trouble(
+    "this code was used already or ran out, copy a new one",
+    "这个配对码已经用过或过期了，请重新复制一个",
+);
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
 const MOST_BYTES: u64 = 32_768;
 const LONGEST_OFFER_MS: i64 = 240_000;
@@ -89,6 +95,32 @@ impl Invite {
     pub fn code(&self) -> String {
         encode_bytes(&serde_json::to_vec(self).expect("an invite is JSON"))
     }
+
+    /// Whether this is meant to be a code, and not the address of a computer. A code is JSON, so it
+    /// begins like this.
+    pub fn is_like(text: &str) -> bool {
+        text.trim().starts_with("eyJ")
+    }
+
+    /// What someone copied at the other computer. Its relay is asked nothing if it isn't a code.
+    pub fn read(code: &str) -> Result<Self> {
+        let refuse = || {
+            anyhow!(Trouble(
+                "this isn't a pairing code, copy it again at the other computer",
+                "这不是配对码，请在那台电脑上重新复制"
+            ))
+        };
+        let plain: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+        let bytes = decode_bytes(&plain).map_err(|_| refuse())?;
+        let invite: Self = serde_json::from_slice(&bytes).map_err(|_| refuse())?;
+        let is_key = |key: &str| decode_bytes(key).is_ok_and(|key| key.len() == 32);
+        let whole = is_key(&invite.ticket) && is_key(&invite.host.identity_key);
+        let same = relay_origin(&invite.server).is_ok_and(|origin| origin == invite.server);
+        ensure!(whole && same && !invite.host.device_id.is_empty(), refuse());
+        ensure!(invite.expires_at > now_ms(), EXPIRED);
+        ensure!(invite.expires_at <= now_ms() + LONGEST_OFFER_MS, WRONG_CLOCK);
+        Ok(invite)
+    }
 }
 
 /// Why a relay didn't do what it was asked.
@@ -139,7 +171,10 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-pub const EXPIRED: Trouble = Trouble("the code ran out", "二维码已过期");
+pub const EXPIRED: Trouble = Trouble("the code ran out", "配对码已过期");
+const CANCELLED: Trouble = Trouble("pairing was cancelled", "配对已取消");
+const WRONG_CLOCK: Trouble =
+    Trouble("the clock of this computer or of the relay is wrong", "这台电脑或中继的时间不对");
 
 /// Tells the user why pairing failed, as a sentence of its own.
 pub fn explain(err: &anyhow::Error, lang: Lang) -> String {
@@ -280,6 +315,28 @@ struct Session {
     expires_at: i64,
 }
 
+impl Session {
+    /// The channel of `own` to the relay, if this is the pairing with `host`.
+    fn channel(self, side: &'static str, server: &str, host: &Peer, own: &Identity) -> Result<Channel> {
+        let now = now_ms();
+        ensure!(self.v == 1 && self.host.is("host", host), Refusal::Nonsense);
+        ensure!(self.expires_at > now && self.expires_at <= now + LONGEST_OFFER_MS, WRONG_CLOCK);
+        for key in [&self.scan_secret, &self.server_public_key] {
+            ensure!(decode_bytes(key).is_ok_and(|key| key.len() == 32), Refusal::Nonsense);
+        }
+        // It becomes a part of paths.
+        ensure!(uuid::Uuid::parse_str(&self.session_id).is_ok(), Refusal::Nonsense);
+        Ok(Channel {
+            side,
+            server: server.to_string(),
+            session: self.session_id,
+            relay_key: self.server_public_key,
+            secret: own.private_key.clone(),
+            expires_at: self.expires_at,
+        })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {
@@ -295,6 +352,23 @@ struct Status {
 }
 
 impl Status {
+    /// Whether the device that shows the digits is paired. Fails if it won't be anymore.
+    fn is_joined(&self) -> Result<bool> {
+        match self.state.as_str() {
+            "completed" => Ok(true),
+            "claimed" | "approved" => Ok(false),
+            "cancelled" => bail!(Trouble(
+                "pairing was cancelled on the other computer",
+                "那台电脑上取消了配对"
+            )),
+            "failed" if self.failure_reason.as_deref() == Some("verification_failed") => bail!(Trouble(
+                "other digits were entered on the other computer, start again with a new code",
+                "那台电脑上输入的数字不对，请用新的配对码重来"
+            )),
+            _ => self.is_settled(),
+        }
+    }
+
     /// Whether the phone is paired. Fails if it won't be anymore.
     fn is_settled(&self) -> Result<bool> {
         match self.state.as_str() {
@@ -308,7 +382,7 @@ impl Status {
                     "数字和手机上显示的不一致"
                 )),
                 Some(reason) if reason.ends_with("_LIMIT_REACHED") => {
-                    bail!(Trouble("the relay takes no more devices", "中继的设备数量已满"))
+                    bail!(Trouble("the relay takes no more devices", "中继设备已满"))
                 }
                 _ => bail!(Trouble("the relay didn't pair the phone", "中继没有完成配对")),
             },
@@ -359,8 +433,61 @@ impl SignIn {
 pub struct Offer {
     pub invite: Invite,
     identity: Identity,
+    channel: Channel,
+}
+
+/// How one end of a pairing talks to the relay until it has credentials: what it says is signed
+/// with the key it pairs with.
+struct Channel {
+    /// `host` or `mobile`.
+    side: &'static str,
+    server: String,
     session: String,
     relay_key: String,
+    secret: String,
+    expires_at: i64,
+}
+
+impl Channel {
+    /// Asks once more if the answer got lost. The same signed bytes don't count as another try.
+    fn signed(&self, action: &str, body: &str) -> Result<Value> {
+        ensure!(now_ms() < self.expires_at, EXPIRED);
+        let answer = match self.sign_and_ask(action, body) {
+            Err(Refusal::Lost) => self.sign_and_ask(action, body),
+            answer => answer,
+        };
+        Ok(answer?)
+    }
+
+    fn sign_and_ask(&self, action: &str, body: &str) -> Result<Value, Refusal> {
+        let path = match action {
+            "claim" => format!("{SESSIONS}/{}/claim", self.session),
+            _ => format!("{SESSIONS}/{}/{}/{action}", self.session, self.side),
+        };
+        let proof = self.proof(&path, body).ok_or(Refusal::Nonsense)?;
+        ask(&self.server, &path, Ask::Post(body), &[("X-DSH-Pairing-Proof", &proof)])
+    }
+
+    fn is_of(&self, status: &Status) -> bool {
+        status.session_id == self.session && status.expires_at == self.expires_at
+    }
+
+    fn cancel(&self) {
+        if now_ms() < self.expires_at && self.sign_and_ask("cancel", "{}").is_err() {
+            log::info!("a pairing wasn't cancelled and runs out by itself");
+        }
+    }
+
+    /// Shows the relay that a request comes from whoever has the key the pairing began with.
+    fn proof(&self, path: &str, body: &str) -> Option<String> {
+        let key = |text: &str| <[u8; 32]>::try_from(decode_bytes(text).ok()?).ok();
+        let shared = x25519_dalek::x25519(key(&self.secret)?, key(&self.relay_key)?);
+        // HKDF, whose first block is all that is needed.
+        let extracted = hmac(self.session.as_bytes(), &shared);
+        let signing = hmac(&extracted, format!("dsh-pairing-v1/{}\x01", self.side).as_bytes());
+        let digest: String = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect();
+        Some(encode_bytes(&hmac(&signing, format!("POST\n{path}\n{digest}").as_bytes())))
+    }
 }
 
 impl Offer {
@@ -368,34 +495,16 @@ impl Offer {
     pub fn make(server: &str, name: &str, sign_in: Option<&SignIn>) -> Result<Self> {
         let server = relay_origin(server)?;
         let identity = Identity::new()?;
-        let device = descriptor(&identity, name);
+        let device = descriptor(&identity, "host", name);
         if let Some(sign_in) = sign_in {
             sign_in.register(&server, &device)?;
         }
         let body = json!({ "v": 1, "device": device }).to_string();
         let session: Session = read(ask(&server, SESSIONS, Ask::Post(&body), &[])?)?;
         let host = identity.peer();
-        let now = now_ms();
-        ensure!(session.v == 1 && session.host.is("host", &host), Refusal::Nonsense);
-        ensure!(
-            session.expires_at > now && session.expires_at <= now + LONGEST_OFFER_MS,
-            Trouble(
-                "the clock of this computer or of the relay is wrong",
-                "这台电脑或中继的时间不对"
-            )
-        );
-        for key in [&session.scan_secret, &session.server_public_key] {
-            ensure!(decode_bytes(key).is_ok_and(|key| key.len() == 32), Refusal::Nonsense);
-        }
-        // It becomes a part of paths.
-        ensure!(uuid::Uuid::parse_str(&session.session_id).is_ok(), Refusal::Nonsense);
-        let (ticket, expires_at) = (session.scan_secret, session.expires_at);
-        Ok(Self {
-            invite: Invite { server, ticket, host, expires_at },
-            identity,
-            session: session.session_id,
-            relay_key: session.server_public_key,
-        })
+        let (ticket, expires_at) = (session.scan_secret.clone(), session.expires_at);
+        let channel = session.channel("host", &server, &host, &identity)?;
+        Ok(Self { invite: Invite { server, ticket, host, expires_at }, identity, channel })
     }
 
     /// Whether a phone has scanned it, and now shows its digits.
@@ -419,7 +528,7 @@ impl Offer {
         let phone = first.mobile.peer;
         let submission = uuid::Uuid::now_v7().to_string();
         let body = json!({ "submissionId": submission, "verificationCode": digits }).to_string();
-        let mut status = self.read_status(self.signed("confirm", &body)?)?;
+        let mut status = self.read_status(self.channel.signed("confirm", &body)?)?;
         loop {
             ensure!(
                 status.mobile.is("client", &phone),
@@ -434,25 +543,23 @@ impl Offer {
                 let (server, local) = (self.invite.server.clone(), self.identity.clone());
                 return Ok(Binding { server, local, peer: phone, tokens: usable(given.tokens)? });
             }
-            ensure!(!cancelled.load(Ordering::Relaxed), Trouble("pairing was cancelled", "配对已取消"));
+            ensure!(!cancelled.load(Ordering::Relaxed), CANCELLED);
             std::thread::sleep(POLL);
             status = self.status()?;
         }
     }
 
     pub fn cancel(&self) {
-        if now_ms() < self.invite.expires_at && self.sign_and_ask("cancel", "{}").is_err() {
-            log::info!("a pairing offer wasn't cancelled and runs out by itself");
-        }
+        self.channel.cancel();
     }
 
     fn status(&self) -> Result<Status> {
-        self.read_status(self.signed("status", "{}")?)
+        self.read_status(self.channel.signed("status", "{}")?)
     }
 
     fn read_status(&self, value: Value) -> Result<Status> {
         let status: Status = read(value)?;
-        let same = status.session_id == self.session && status.expires_at == self.invite.expires_at;
+        let same = self.channel.is_of(&status);
         let (host, phone) = (self.identity.peer(), &status.mobile);
         let other = phone.role == "client"
             && phone.peer.device_id != host.device_id
@@ -460,45 +567,82 @@ impl Offer {
         ensure!(same && other && status.host.is("host", &host), Refusal::Nonsense);
         Ok(status)
     }
+}
 
-    /// Asks once more if the answer got lost. The same signed bytes don't count as another try.
-    fn signed(&self, action: &str, body: &str) -> Result<Value> {
-        ensure!(now_ms() < self.invite.expires_at, EXPIRED);
-        let answer = match self.sign_and_ask(action, body) {
-            Err(Refusal::Lost) => self.sign_and_ask(action, body),
-            answer => answer,
+/// What this computer does with a code from another that it is to work with.
+pub struct Join {
+    /// What to enter at the other computer.
+    pub digits: String,
+    pub expires_at: i64,
+    host: Peer,
+    identity: Identity,
+    channel: Channel,
+}
+
+impl Join {
+    /// Takes the code. `name` is what the relay calls this computer.
+    pub fn claim(code: &str, name: &str) -> Result<Self> {
+        let Invite { server, ticket, host, expires_at } = Invite::read(code)?;
+        let body = json!({ "ticket": ticket }).to_string();
+        let session: Session = match ask(&server, RESOLVE, Ask::Post(&body), &[]) {
+            Err(Refusal::Refused(404)) => bail!(USED),
+            answer => read(answer?)?,
         };
-        Ok(answer?)
+        ensure!(session.scan_secret == ticket && session.expires_at == expires_at, Refusal::Nonsense);
+        let identity = Identity::new()?;
+        let channel = session.channel("mobile", &server, &host, &identity)?;
+        let device = descriptor(&identity, "client", name);
+        let body = json!({ "scanSecret": ticket, "device": device }).to_string();
+        let claimed = match channel.signed("claim", &body) {
+            Err(err) if matches!(err.downcast_ref(), Some(Refusal::Refused(409))) => bail!(USED),
+            claimed => claimed?,
+        };
+        let digits = claimed["verificationCode"].as_str().unwrap_or_default().to_string();
+        let whole = digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_digit());
+        ensure!(whole && claimed["state"] == "claimed", Refusal::Nonsense);
+        Ok(Self { digits, expires_at, host, identity, channel })
     }
 
-    fn sign_and_ask(&self, action: &str, body: &str) -> Result<Value, Refusal> {
-        let path = format!("{SESSIONS}/{}/host/{action}", self.session);
-        let proof = proof(&self.identity.private_key, &self.relay_key, &self.session, &path, body)
-            .ok_or(Refusal::Nonsense)?;
-        ask(&self.invite.server, &path, Ask::Post(body), &[("X-DSH-Pairing-Proof", &proof)])
+    /// Waits until the digits were entered at the other computer.
+    pub fn wait(&self, cancelled: &AtomicBool) -> Result<Binding> {
+        loop {
+            std::thread::sleep(POLL);
+            ensure!(!cancelled.load(Ordering::Relaxed), CANCELLED);
+            let status: Status = read(self.channel.signed("status", "{}")?)?;
+            let own = self.identity.peer();
+            ensure!(
+                self.channel.is_of(&status)
+                    && status.host.is("host", &self.host)
+                    && status.mobile.is("client", &own),
+                Refusal::Nonsense
+            );
+            if status.is_joined()? {
+                let given = status.credentials.ok_or(Refusal::Nonsense)?;
+                ensure!(given.device.is("client", &own), Refusal::Nonsense);
+                return Ok(Binding {
+                    server: self.channel.server.clone(),
+                    local: self.identity.clone(),
+                    peer: self.host.clone(),
+                    tokens: usable(given.tokens)?,
+                });
+            }
+        }
+    }
+
+    pub fn cancel(&self) {
+        self.channel.cancel();
     }
 }
 
-fn descriptor(identity: &Identity, name: &str) -> Value {
+fn descriptor(identity: &Identity, role: &str, name: &str) -> Value {
     json!({
         "deviceId": identity.device_id,
         "identityKey": identity.identity_key,
-        "role": "host",
+        "role": role,
         "name": name,
         "platform": "desktop",
         "clientVersion": CLIENT_VERSION,
     })
-}
-
-/// Shows the relay that a request comes from whoever has the key the offer was made with.
-fn proof(secret: &str, relay_key: &str, session: &str, path: &str, body: &str) -> Option<String> {
-    let key = |text: &str| <[u8; 32]>::try_from(decode_bytes(text).ok()?).ok();
-    let shared = x25519_dalek::x25519(key(secret)?, key(relay_key)?);
-    // HKDF, whose first block is all that is needed.
-    let extracted = hmac(session.as_bytes(), &shared);
-    let signing = hmac(&extracted, b"dsh-pairing-v1/host\x01");
-    let digest: String = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect();
-    Some(encode_bytes(&hmac(&signing, format!("POST\n{path}\n{digest}").as_bytes())))
 }
 
 fn hmac(key: &[u8], message: &[u8]) -> [u8; 32] {
@@ -532,7 +676,7 @@ pub fn refresh(binding: &Binding) -> Result<Tokens> {
     Ok(tokens)
 }
 
-/// Tells the relay that the phone may not connect anymore.
+/// Tells the relay that the two may not connect anymore, whichever of them this is.
 pub fn forget(binding: &Binding) -> Result<(), Refusal> {
     let soon = now_ms() + 10_000;
     let fresh = (binding.tokens.access_token_expires_at < soon).then(|| refresh(binding));
