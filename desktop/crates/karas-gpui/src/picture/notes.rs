@@ -11,6 +11,7 @@ use gpui::{
     TextAlign, TextRun, Window, fill, point, px, quad, size,
 };
 use image::{ImageEncoder, Rgb, RgbImage, codecs};
+use karas_core::review::page::OnPage;
 use karas_core::review::review_drafts::{self, DrawnFrom, NoteMark, NotedPicture};
 use karas_core::system::i18n::{Lang, tr};
 use regex::Regex;
@@ -94,6 +95,10 @@ pub struct Mark {
     pub note: String,
     /// The one it was sent with, if it was.
     pub number: Option<usize>,
+    /// What of a page it is on.
+    pub on: Option<OnPage>,
+    /// `line` has two corners of a box around that, which was clicked and not drawn.
+    pub is_box: bool,
 }
 
 impl Mark {
@@ -102,7 +107,7 @@ impl Mark {
     }
 
     pub fn colour(&self) -> u32 {
-        if self.line.len() > 1 { DRAWN } else { PICKED }
+        if self.line.len() > 1 && !self.is_box { DRAWN } else { PICKED }
     }
 
     /// The marks of a picture that is this wide and high.
@@ -112,6 +117,8 @@ impl Mark {
             line: mark.line.iter().map(at).collect(),
             note: mark.text.clone(),
             number: mark.number,
+            on: mark.on.clone(),
+            is_box: mark.is_box,
         };
         picture.marks.iter().map(mark).collect()
     }
@@ -119,7 +126,13 @@ impl Mark {
     pub fn to_notes(marks: &[Self], item: &LightboxItem) -> Vec<NoteMark> {
         let (wide, high) = (item.width.max(1) as f32, item.height.max(1) as f32);
         let line = |mark: &Self| mark.line.iter().map(|at| [at.x / wide, at.y / high]).collect();
-        let note = |mark: &Self| NoteMark { line: line(mark), text: mark.note.clone(), number: mark.number };
+        let note = |mark: &Self| NoteMark {
+            line: line(mark),
+            text: mark.note.clone(),
+            number: mark.number,
+            on: mark.on.clone(),
+            is_box: mark.is_box,
+        };
         marks.iter().map(note).collect()
     }
 
@@ -169,6 +182,7 @@ pub fn noted(item: &LightboxItem, id: &str, marks: &[Mark]) -> NotedPicture {
         source_path: item.source_path.clone(),
         size: [item.width, item.height],
         drawn_from: item.drawing.as_ref().map(source_of),
+        page: None,
         marks: Mark::to_notes(marks, item),
     }
 }
@@ -243,13 +257,19 @@ pub struct Shape {
     colour: u32,
     /// How large a point of its drawing is.
     unit: f32,
+    is_box: bool,
 }
 
 impl Shape {
     /// `picture` is where all of the picture is, in the same coordinates as `view` gives.
-    pub(super) fn new(mark: &Mark, view: View, picture: Bounds<f32>, unit: f32) -> Self {
-        let line: Vec<_> =
+    pub fn new(mark: &Mark, view: View, picture: Bounds<f32>, unit: f32) -> Self {
+        let mut line: Vec<_> =
             mark.line.iter().map(|at| view.at + at.map(|along| along * view.scale)).collect();
+        if mark.is_box {
+            // All around, a little outside of what it is on.
+            let all = bounds_of(&line).dilate(2.0 * unit);
+            line = vec![all.origin, all.top_right(), all.bottom_right(), all.bottom_left(), all.origin];
+        }
         let is_drawn = line.len() > 1;
         let mut badge = line[0];
         let room = (BADGE + 2.0) * unit;
@@ -261,11 +281,17 @@ impl Shape {
         let within = |at: f32, start: f32, end: f32| at.min(end - room).max(start + room);
         badge.x = within(badge.x, picture.left(), picture.right());
         badge.y = within(badge.y, picture.top(), picture.bottom());
-        Self { line, badge, colour: mark.colour(), unit }
+        Self { line, badge, colour: mark.colour(), unit, is_box: mark.is_box }
     }
 
     fn is_drawn(&self) -> bool {
         self.line.len() > 1
+    }
+
+    /// The same, `by` so much farther.
+    pub fn offset(&self, by: Point<f32>) -> Self {
+        let line = self.line.iter().map(|at| *at + by).collect();
+        Self { line, badge: self.badge + by, ..*self }
     }
 
     /// What nothing may lie on while it is talked about.
@@ -313,7 +339,8 @@ impl Shape {
     /// point has no size.
     fn corners(&self) -> impl Iterator<Item = (Grip, Point<f32>)> + use<> {
         let all = self.bounds_of_line();
-        let has_any = self.is_drawn() && all.size.width.max(all.size.height) >= FLAT * 2.0;
+        // How large a box is isn't up to who clicked.
+        let has_any = self.is_drawn() && !self.is_box && all.size.width.max(all.size.height) >= FLAT * 2.0;
         let corners = [(false, false), (true, false), (true, true), (false, true)];
         corners.into_iter().filter(move |_| has_any).map(move |(right, bottom)| {
             let x = if right { all.right() } else { all.left() };
@@ -402,7 +429,12 @@ impl Shape {
     /// `is_lit`: it is the one that is talked about.
     pub fn paint(&self, number: usize, is_lit: bool, window: &mut Window, cx: &mut App) {
         let at = |at: Point<f32>| at.map(px);
-        if self.is_drawn() {
+        if self.is_box {
+            let (around, unit) = (self.bounds_of_line().map(px), self.unit);
+            let colour = gpui::rgb(self.colour);
+            let ground = gpui::rgba(self.colour << 8 | 0x1a);
+            window.paint_quad(quad(around, px(6.0 * unit), ground, px(2.5 * unit), colour, BorderStyle::Solid));
+        } else if self.is_drawn() {
             paint_line(&self.line, self.unit, window);
         } else {
             for (colour, edge) in [(0xffffff, true), (self.colour, false)] {
@@ -448,7 +480,13 @@ impl Shape {
     fn svg(&self, number: usize) -> String {
         let (unit, colour) = (self.unit, format!("#{:06x}", self.colour));
         let round = r#"stroke-linejoin="round" stroke-linecap="round""#;
-        let mark = if self.is_drawn() {
+        let mark = if self.is_box {
+            let Bounds { origin: Point { x, y }, size } = self.bounds_of_line();
+            format!(
+                r#"<rect x="{x}" y="{y}" width="{}" height="{}" rx="{}" fill="{colour}" fill-opacity="0.1" stroke="{colour}" stroke-width="{}"/>"#,
+                size.width, size.height, 6.0 * unit, 2.5 * unit,
+            )
+        } else if self.is_drawn() {
             let path = path_of(&self.line);
             let line = |width: f32, colour: &str| {
                 format!(r#"<path d="{path}" fill="none" stroke="{colour}" stroke-width="{}" {round}/>"#, width * unit)
