@@ -44,7 +44,7 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev \
             patchelf file fuse3 desktop-file-utils \
             libvulkan1 mesa-vulkan-drivers fonts-noto-cjk \
-            xvfb openbox picom xdotool xclip x11-utils imagemagick
+            xvfb xfwm4 xfconf dbus xdotool xclip x11-utils imagemagick
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0
