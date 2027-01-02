@@ -68,11 +68,7 @@ impl KarasApp {
             Command::Sidebar => self.sidebar_open = !self.sidebar_open,
             Command::Search => {
                 self.sidebar_open = true;
-                self.toggle_search(cx);
-                if self.search_open {
-                    let search = self.search_input.read(cx).focus_handle(cx);
-                    window.focus(&search, cx);
-                }
+                self.toggle_search(window, cx);
             }
             Command::Find => self.open_find(window, cx),
             Command::NextAttention => self.jump_next_attention_pane(cx),
@@ -137,12 +133,20 @@ impl KarasApp {
         }
     }
 
-    pub(super) fn toggle_search(&mut self, cx: &mut Context<Self>) {
+    fn toggle_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search_open = !self.search_open;
         // Not when it closes, where one would see it go empty.
-        if self.search_open {
-            self.search_input.update(cx, |i, cx| i.clear(cx));
+        if !self.search_open {
+            return;
         }
+        self.search_input.update(cx, |i, cx| i.clear(cx));
+        // The message gets it back anyway, and may be another one's by then. The palette is gone.
+        let passing = [&self.palette_input, &self.composer_input, &self.topics.input];
+        self.focus_before_search = window
+            .focused(cx)
+            .filter(|now| passing.iter().all(|input| input.read(cx).focus_handle(cx) != *now));
+        let search = self.search_input.read(cx).focus_handle(cx);
+        window.focus(&search, cx);
     }
 
     fn toggle_surface(

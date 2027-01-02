@@ -40,6 +40,7 @@ mod picture_notes;
 mod pictures;
 mod queue;
 mod scopes;
+mod search;
 mod selection;
 mod sends;
 mod sent_notes;
