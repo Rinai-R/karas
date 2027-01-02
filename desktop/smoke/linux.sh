@@ -39,7 +39,8 @@ until_true() {
 	done
 	fail "no $what within 30 seconds"
 }
-shot() { sleep 1.5; import -window root "$out/$1.png"; }
+# Of its window, as the whole screen is empty to others with some compositors.
+shot() { sleep 1.5; import -window "$window" "$out/$1.png"; }
 
 until_true "X server" xdpyinfo
 # It lets windows draw their own frame, as most desktops do and small window managers don't.
