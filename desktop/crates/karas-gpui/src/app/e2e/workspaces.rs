@@ -122,10 +122,11 @@ fn a_workspace_keeps_what_is_in_others_out_of_sight() {
         assert_eq!(t.all("sb-ws-waits-"), ["sb-ws-waits-博客"]);
         assert!(t.row("t3").is_none() && !t.sees("sb-bot-status-ann"));
         pick(t, "博客");
-        assert_eq!(rows(t), ["t3", "t5"]);
+        assert_eq!(rows(t), ["t5"]);
         assert!(t.sees("sb-bot-status-ann"));
         t.click("sb-bot-exp-ann");
         t.run(SETTLES);
+        assert_eq!(rows(t), ["t3", "t5"]);
         assert_eq!((topic_rows(t), archived(t, "ann")), (1, Some(2)));
 
         // The numbers go by what is there to see.
