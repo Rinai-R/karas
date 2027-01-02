@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::sessions::{two_sessions, words, working_bot};
 use super::*;
+use crate::chat::cut_off::cut_off_text;
 
 /// What the bot in `t3` or a worker does in its terminal.
 fn karas(args: &[&str]) -> anyhow::Result<String> {
@@ -106,9 +107,18 @@ fn a_session_that_is_cut_off_says_so_instead_of_working_on() {
         let err = karas(&["run", "alpha", "--on", "box", "--folder", "~/alpha", "More."]).unwrap_err();
         assert!(err.to_string().contains("3 minutes ago"), "{err:#}");
 
+        let said = |t: &mut E2e| {
+            t.app(|app, _| {
+                let off = app.active_pane().unwrap().cut_off.clone().unwrap();
+                cut_off_text("box", &off, off.since_ms + 3 * 60_000, app.lang)
+            })
+        };
+        let whole = "connect to host box port 22: Connection refused";
+        assert_eq!(said(t), ("box disconnected 3 min ago · Connection refused".into(), whole.into()));
+
         // A message waits for the computer.
         let hint = t.app(|app, cx| app.composer_input.read(cx).placeholder.clone());
-        assert!(hint.contains("connected again"), "{hint}");
+        assert!(hint.contains("once reconnected"), "{hint}");
         let sent = |t: &E2e| t.core.calls("terminal.send").iter().filter(|s| s["terminal"] == "box/t4").count();
         t.send("And the gutter?");
         t.run(1500);
@@ -138,7 +148,7 @@ fn what_has_to_be_done_to_get_a_computer_back_is_said() {
             let pane = app.active_pane().unwrap();
             crate::sidebar::panes::cut_off_label(pane.cut_off.as_ref().unwrap(), 0, app.lang)
         });
-        assert_eq!(asks(t), "Log in again");
+        assert_eq!(asks(t), "Needs login");
         t.core.cut_box(3, "needs_update");
         t.until("the other reason", |t| asks(t) == "Needs an update");
     });

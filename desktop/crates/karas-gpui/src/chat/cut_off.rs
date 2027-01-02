@@ -6,12 +6,34 @@ use chrono::Utc;
 use gpui::{CursorStyle, Div, div, prelude::*, px};
 use karas_core::herdr::HerdrPane;
 use karas_core::system::i18n::{Lang, tr};
-use karas_core::work::Why;
+use karas_core::work::{Off, Why};
 
 use crate::sidebar::panes::ago;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
+use crate::ui::motion::tooltip_view;
 use crate::ui::theme::{KarasTheme, with_alpha};
+
+/// What is said of a computer that can't be reached, and all there is to know of why.
+pub fn cut_off_text(name: &str, off: &Off, now_ms: i64, lang: Lang) -> (String, String) {
+    let why = match &off.why {
+        Why::NeedsLogin => return (format!("{name} {}", tr(lang, "needs login", "需要登录")), String::new()),
+        Why::NeedsUpdate => {
+            return (format!("{name} {}", tr(lang, "needs an update", "需要更新")), "herdr-core".into());
+        }
+        Why::Lost(why) => why.trim(),
+    };
+    let said = match (ago(off.since_ms, now_ms, lang), lang) {
+        (Some(ago), Lang::Zh) => format!("{name} 已断开 {ago}"),
+        (None, Lang::Zh) => format!("{name} 刚刚断开"),
+        (Some(ago), Lang::En) => format!("{name} disconnected {ago} ago"),
+        (None, Lang::En) => format!("{name} just disconnected"),
+    };
+    // What was tried comes first, and what went wrong last.
+    let last = why.rsplit(": ").next().unwrap_or_default().trim_end_matches('.');
+    let said = if last.is_empty() { said } else { format!("{said} · {last}") };
+    (said, why.to_string())
+}
 
 /// `None` if it can be reached. `on_act` does what its button says, unless it is `dialing` already.
 pub fn cut_off_line(
@@ -22,40 +44,12 @@ pub fn cut_off_line(
     on_act: Arc<dyn Fn() + 'static>,
 ) -> Option<Div> {
     let (off, name) = (pane.cut_off.as_ref()?, pane.machine()?);
-    let (said, action) = match &off.why {
-        Why::NeedsLogin => (
-            match lang {
-                Lang::Zh => format!("{name} 要重新登录。"),
-                Lang::En => format!("{name} wants you to log in again."),
-            },
-            tr(lang, "Log in", "登录"),
-        ),
-        Why::NeedsUpdate => (
-            match lang {
-                Lang::Zh => format!("{name} 上的 herdr-core 要更新，才能和这台电脑连接。"),
-                Lang::En => format!("The herdr-core on {name} has to be updated before it can connect."),
-            },
-            tr(lang, "Update", "更新"),
-        ),
-        Why::Lost(why) => {
-            let why = why.trim().trim_end_matches('.');
-            let said = match (ago(off.since_ms, Utc::now().timestamp_millis(), lang), lang) {
-                (Some(ago), Lang::Zh) => format!("{ago}前和 {name} 断开了"),
-                (None, Lang::Zh) => format!("刚刚和 {name} 断开了"),
-                (Some(ago), Lang::En) => format!("Cut off from {name} {ago} ago"),
-                (None, Lang::En) => format!("Just cut off from {name}"),
-            };
-            let (colon, dot) = (tr(lang, ": ", "："), tr(lang, ". ", "。"));
-            let why = if why.is_empty() { String::new() } else { format!("{colon}{why}") };
-            (format!("{said}{why}{dot}"), tr(lang, "Connect now", "现在重连"))
-        }
+    let (said, why) = cut_off_text(name, off, Utc::now().timestamp_millis(), lang);
+    let action = match off.why {
+        Why::NeedsLogin => tr(lang, "Log in", "登录"),
+        Why::NeedsUpdate => tr(lang, "Update", "更新"),
+        Why::Lost(_) => tr(lang, "Reconnect", "重连"),
     };
-    let goes_on = tr(
-        lang,
-        "What runs there may go on, and shows here once it is back.",
-        "那边的会话可能还在继续，连上后会接着显示。",
-    );
-    let gap = if matches!(off.why, Why::Lost(_)) || lang == Lang::Zh { "" } else { " " };
     let button = div()
         .key("cut-off-act")
         .flex_shrink_0()
@@ -64,9 +58,8 @@ pub fn cut_off_line(
         .rounded(px(7.0))
         .text_size(px(12.0))
         .text_color(th.fg)
-        .bg(with_alpha(th.fg, 0.07))
         .map(|d| match dialing {
-            true => d.opacity(0.6).child(tr(lang, "Connecting…", "正在连接…")),
+            true => d.opacity(0.6).child(tr(lang, "Connecting…", "连接中…")),
             false => d
                 .cursor(CursorStyle::PointingHand)
                 .hover(move |s| s.bg(with_alpha(th.fg, 0.13)))
@@ -87,11 +80,14 @@ pub fn cut_off_line(
         .child(svg_icon("icons/shield-alert.svg", 13.0, th.danger))
         .child(
             div()
+                .key("cut-off-text")
                 .flex_1()
                 .min_w_0()
                 .text_size(px(11.5))
                 .text_color(th.fg)
-                .child(format!("{said}{gap}{goes_on}")),
+                .truncate()
+                .when(!why.is_empty(), |d| d.tooltip(tooltip_view(why, None, th)))
+                .child(said),
         )
         .child(button);
     Some(div().w_full().pb(px(6.0)).child(line))
