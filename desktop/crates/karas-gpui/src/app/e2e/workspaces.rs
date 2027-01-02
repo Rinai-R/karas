@@ -10,11 +10,11 @@ use super::*;
 
 const MINUTE: i64 = 60_000;
 /// Long enough for rows to come, go and glide to their places.
-const SETTLES: u64 = 900;
+pub(super) const SETTLES: u64 = 900;
 
 /// A bot at work in two workspaces, beside chats, a topic and archived sessions in both. Its main
 /// session `t1` is in neither: `t2` and `t4` are in the shop, `t3` and `t5` in the blog.
-fn two_workspaces(core: &FakeCore) {
+pub(super) fn two_workspaces(core: &FakeCore) {
     let home = dirs::home_dir().unwrap();
     let folder = |name: &str| home.join(name).to_string_lossy().into_owned();
     core.add_session("omp", "");
@@ -52,7 +52,7 @@ fn two_workspaces(core: &FakeCore) {
     topics.create("换域名", &folder("博客"), vec![Member::new("发布助手", "ann", "omp")]).unwrap();
 }
 
-fn unfold(t: &mut E2e) {
+pub(super) fn unfold(t: &mut E2e) {
     t.click("sb-bot-ann");
     t.until("the bot", |t| t.is_open("t1"));
     t.click("sb-bot-exp-ann");
@@ -70,11 +70,11 @@ fn picked(t: &mut E2e) -> Option<String> {
 }
 
 /// Which of `t2` to `t5` have a row.
-fn rows(t: &E2e) -> Vec<&'static str> {
+pub(super) fn rows(t: &E2e) -> Vec<&'static str> {
     ["t2", "t3", "t4", "t5"].into_iter().filter(|address| t.row(address).is_some()).collect()
 }
 
-fn topic_rows(t: &E2e) -> usize {
+pub(super) fn topic_rows(t: &E2e) -> usize {
     t.all("sb-topic-").iter().filter(|id| !id.contains("-status-")).count()
 }
 
