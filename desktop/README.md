@@ -11,6 +11,13 @@ Sessions run in `herdr-core` from [Herdr](https://herdr.dev), which Karas shares
 
 The first build downloads a prebuilt `libghostty-vt` and checks its hash. To link your own copy instead, set `GHOSTTY_VT_LIB_DIR` to the directory containing `libghostty-vt.a`.
 
+### Windows and Linux
+
+There are no packages for them yet, and CI builds and tests what is there.
+
+- Windows, x86_64: rustup and the Visual Studio Build Tools. `cargo build -p karas-core --bin karas-cli --features cli` builds the commands, which are in a program of their own there.
+- Linux, x86_64 and aarch64: rustup, [Zig](https://ziglang.org) 0.17 for `libghostty-vt`, and the packages in [`platforms.yml`](../.github/workflows/platforms.yml).
+
 ## Build
 
 ```bash
@@ -184,6 +191,7 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 - `cli`: the `workspace`, `topic` and `memory` commands
 - `remote`: paired phones
 - `system`: settings, updates, the log, locks and languages
+- `platform`: what differs between macOS, Linux and Windows. Nothing else asks which one it runs on
 
 `crates/karas-gpui` has the app's windows and views:
 
@@ -196,4 +204,4 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 - `terminal`: the terminal of a session
 - `settings`: the settings, with the editor of bots and the phones
 - `ui`: inputs, buttons, dialogs, motion, icons and the theme, for all views
-- `platform`: what goes through macOS, as menus, opening files and dictation
+- `platform`: what goes through the system, as menus, opening files, the clipboard and dictation
