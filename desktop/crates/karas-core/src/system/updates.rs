@@ -203,7 +203,10 @@ mod tests {
         let said = json!({
             "tag_name": "v0.4.0",
             "html_url": "https://page",
-            "assets": [{ "name": "Karas-macOS-arm64.zip", "browser_download_url": "https://zip" }],
+            "assets": [
+                { "name": "Karas-macOS-arm64.dmg", "browser_download_url": "https://dmg" },
+                { "name": "Karas-macOS-arm64.zip", "browser_download_url": "https://zip" },
+            ],
         });
         let release = release_of(&said, "aarch64").unwrap();
         assert_eq!((release.version.as_str(), release.archive.as_str()), ("0.4.0", "https://zip"));

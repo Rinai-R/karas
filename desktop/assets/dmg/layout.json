@@ -1,0 +1,15 @@
+{
+  "title": "Karas",
+  "background": "assets/dmg/background.png",
+  "format": "ULMO",
+  "icon-size": 128,
+  "text-size": 14,
+  "window": {
+    "position": { "x": 200, "y": 120 },
+    "size": { "width": 600, "height": 400 }
+  },
+  "contents": [
+    { "path": "dist/Karas.app", "x": 150, "y": 180 },
+    { "path": "/Applications", "type": "link", "x": 450, "y": 180 }
+  ]
+}
