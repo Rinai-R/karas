@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v0.3.3 publishes that version. Karas looks there for updates.
+# Pushing a tag such as v0.3.4 publishes that version. Karas looks there for updates.
 on:
   push:
     tags: ["v*"]
