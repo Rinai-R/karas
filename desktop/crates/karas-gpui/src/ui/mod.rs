@@ -4,6 +4,7 @@ pub mod assets;
 pub mod avatar;
 pub mod backdrop;
 pub mod background;
+pub mod chips;
 pub mod components;
 pub mod copy_button;
 pub mod dialog;
