@@ -78,7 +78,7 @@ impl KarasApp {
 
     pub(super) fn composer_hint(&self) -> &'static str {
         match self.active_pane().is_some_and(|pane| pane.cut_off.is_some()) {
-            true => tr(self.lang, "Goes once it is connected again…", "写下来，连上后再发…"),
+            true => tr(self.lang, "Sends once reconnected", "重连后发送"),
             false => tr(self.lang, "Ask anything…", "输入消息…"),
         }
     }

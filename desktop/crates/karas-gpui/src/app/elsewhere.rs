@@ -53,7 +53,7 @@ impl KarasApp {
             return;
         }
         cx.notify();
-        let failed = tr(self.lang, "It can't be connected", "连接不上");
+        let failed = tr(self.lang, "Connection failed", "连接失败");
         let Some(client) = self.herdr.clone() else {
             self.dialing.remove(&name);
             return self.show_error(about, failed, &OFFLINE.into(), cx);
