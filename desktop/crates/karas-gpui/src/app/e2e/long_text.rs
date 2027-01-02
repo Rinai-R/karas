@@ -10,9 +10,9 @@ use super::*;
 use crate::settings::settings_modal::SettingsPage;
 use crate::ui::components::KarasTextInput;
 
-type Field = fn(&KarasApp) -> &Entity<KarasTextInput>;
+pub(super) type Field = fn(&KarasApp) -> &Entity<KarasTextInput>;
 
-const MESSAGE: Field = |app| &app.composer_input;
+pub(super) const MESSAGE: Field = |app| &app.composer_input;
 const SEARCH: Field = |app| &app.search_input;
 const CONFIG: Field = |app| &app.jsonc_input;
 
@@ -25,19 +25,19 @@ fn write(t: &mut E2e, field: Field, text: &str) {
     t.run(60);
 }
 
-fn text(t: &mut E2e, field: Field) -> String {
+pub(super) fn text(t: &mut E2e, field: Field) -> String {
     t.app(|app, cx| field(app).read(cx).text().to_string())
 }
 
-fn selected(t: &mut E2e, field: Field) -> Range<usize> {
+pub(super) fn selected(t: &mut E2e, field: Field) -> Range<usize> {
     t.app(|app, cx| field(app).read(cx).selection())
 }
 
-fn hold(t: &mut E2e, at: Point<Pixels>) {
+pub(super) fn hold(t: &mut E2e, at: Point<Pixels>) {
     t.move_to(at, Some(MouseButton::Left));
 }
 
-fn press_at(t: &mut E2e, at: Point<Pixels>) {
+pub(super) fn press_at(t: &mut E2e, at: Point<Pixels>) {
     t.move_to(at, None);
     t.press(MouseButton::Left, 1);
 }
@@ -49,7 +49,7 @@ fn is_busy(t: &mut E2e) -> bool {
 }
 
 /// Opens a session, with this in its message.
-fn with_message(t: &mut E2e, text: &str) -> Bounds<Pixels> {
+pub(super) fn with_message(t: &mut E2e, text: &str) -> Bounds<Pixels> {
     t.open_session("t1");
     t.click("composer-input");
     write(t, MESSAGE, text);
