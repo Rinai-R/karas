@@ -23,7 +23,7 @@ The first build downloads a prebuilt `libghostty-vt` and checks its hash. To lin
 ```bash
 cargo run --release --bin Karas             # run Karas Dev from source
 cargo test -p karas-core -p karas-gpui      # test
-./package-macos.sh                          # build dist/Karas.app and a zip
+./package-macos.sh                          # build dist/Karas.app, a zip and a dmg (needs Python 3.11)
 ./package-macos.sh install                  # build Karas and put it in /Applications
 ./package-macos.sh dev                      # build dist/Karas Dev.app
 ```
@@ -34,7 +34,7 @@ The app is not notarized. Built like this it is ad-hoc signed as well, and doesn
 
 ## Releases
 
-Pushing a tag such as `v0.3.4`, the version in `Cargo.toml`, runs the tests and publishes the packages for all systems. The one for the Mac is signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. On Windows and Linux it only says that there is one, and downloads it in the browser when asked. `"updates": false` turns that off. Settings > About looks at once.
+Pushing a tag such as `v0.3.4`, the version in `Cargo.toml`, runs the tests and publishes the packages for all systems. For the Mac that is Karas signed with the project's own certificate: a dmg to install it from, and a zip that updates are taken from. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. On Windows and Linux it only says that there is one, and downloads it in the browser when asked. `"updates": false` turns that off. Settings > About looks at once.
 
 ## Settings
 

@@ -81,6 +81,7 @@ mod tests {
             "assets": [
                 { "name": "Karas-Linux-aarch64.AppImage", "browser_download_url": "https://image" },
                 { "name": "Karas-Windows-x86_64.exe", "browser_download_url": "https://exe" },
+                { "name": "Karas-macOS-arm64.dmg", "browser_download_url": "https://dmg" },
                 { "name": "Karas-macOS-arm64.zip", "browser_download_url": "https://zip" },
             ],
         });

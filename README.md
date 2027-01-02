@@ -17,7 +17,7 @@ Karas is a native app for macOS, Windows and Linux for running and managing codi
 
 The apps are in the [latest release](https://github.com/Rinai-R/karas/releases/latest):
 
-- **Mac** with Apple silicon: unzip `Karas-macOS-arm64.zip` and move Karas to Applications. It isn't notarized by Apple, so the first time macOS refuses to open it: allow it in System Settings > Privacy & Security. From then on it updates itself.
+- **Mac** with Apple silicon: open `Karas-macOS-arm64.dmg` and drag Karas to Applications. It isn't notarized by Apple, so macOS blocks it the first time you open it: go to System Settings > Privacy & Security and click Open Anyway. From then on it updates itself.
 - **Windows** 10 or later on x86_64: run `Karas-Windows-x86_64.exe`. It installs for your account only. It isn't signed, so Windows may say that it protected your PC: choose More info, then Run anyway.
 - **Linux** on x86_64 or aarch64, with glibc 2.35 or later and a Vulkan driver: `chmod +x` the `Karas-Linux-….AppImage` for your processor and run it. If it says that it can't be mounted, install `fuse3`, or start it with `--appimage-extract-and-run`.
 - **Android**: install `Karas-Android.apk`, then pair it in Settings > Phones on the computer. A paired phone can read and answer sessions and manage bots and topics while Karas is open.

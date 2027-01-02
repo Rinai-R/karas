@@ -47,10 +47,23 @@ jobs:
         run: |
           ./package-macos.sh
           codesign --verify --strict -R="certificate leaf = H\"$KARAS_SIGN_IDENTITY\"" dist/Karas.app
+      - name: Compare the app in the dmg with the one in the zip
+        run: |
+          signed="certificate leaf = H\"$KARAS_SIGN_IDENTITY\""
+          unzipped="$RUNNER_TEMP/unzipped" mounted="$RUNNER_TEMP/mounted"
+          ditto -x -k dist/Karas-macOS-arm64.zip "$unzipped"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mounted" dist/Karas-macOS-arm64.dmg
+          test "$(readlink "$mounted/Applications")" = /Applications
+          for folder in "$unzipped" "$mounted"; do
+            codesign --verify --strict -R="$signed" "$folder/Karas.app"
+            codesign -dvvv "$folder/Karas.app" 2>&1 | grep '^CDHash=' > "$folder.hash"
+          done
+          cmp "$unzipped.hash" "$mounted.hash"
+          hdiutil detach "$mounted"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: desktop/dist/Karas-macOS-*.zip
+          path: desktop/dist/Karas-macOS-*
           if-no-files-found: error
 
   packages:
