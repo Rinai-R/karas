@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use gpui::{Context, Task};
-use karas_core::system::i18n::{Lang, Trouble, tr};
+use karas_core::system::i18n::{Lang, Trouble, TroubleWith, tr};
 
 use super::{ActiveModal, KarasApp};
 use crate::chat::header::ActiveSurface;
@@ -105,7 +105,10 @@ impl KarasApp {
         log::warn!("{what}: {err:#}");
         let why = match err.downcast_ref::<Trouble>() {
             Some(Trouble(en, zh)) => tr(self.lang, en, zh).to_string(),
-            None => format!("{err:#}"),
+            None => match err.downcast_ref::<TroubleWith>() {
+                Some(trouble) => trouble.in_lang(self.lang),
+                None => format!("{err:#}"),
+            },
         };
         let panes = &self.sessions.snapshot().panes;
         let pane = about.pane().and_then(|id| panes.iter().find(|p| p.id == id));
