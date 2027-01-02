@@ -93,15 +93,9 @@ pub(super) fn render_bots(
             && (main_of(bot).into_iter().chain(workers_of(bot)).any(is_found)
                 || topics_of(bot).into_iter().any(topic_fits))
     };
-    let visible_bots: Vec<&KarasBot> = data
-        .bots
-        .iter()
-        .filter(|b| {
-            q.is_empty()
-                || b.name.to_lowercase().contains(&q)
-                || holds_found(&b.id)
-        })
-        .collect();
+    let is_named = |b: &KarasBot| b.name.to_lowercase().contains(q);
+    let visible_bots: Vec<&KarasBot> =
+        data.bots.iter().filter(|b| is_named(b) || holds_found(&b.id)).collect();
 
     // While all bots are folded, their heading tells that one of their sessions waits.
     let mut folded = data.bots.iter().filter(|_| data.bots_collapsed).flat_map(|b| {
@@ -163,7 +157,8 @@ pub(super) fn render_bots(
         let grp_trailing = grp_name.clone();
         let grp_status = grp_name.clone();
         let is_active = data.active_bot_id == Some(bot.id.as_str());
-        let below = data.exits.bot_rows.get(&bot.id).and_then(Exit::shown);
+        // Of a bot that a search doesn't find by its name, only what fits is listed.
+        let below = data.exits.bot_rows.get(&bot.id).and_then(Exit::shown).filter(|_| is_named(bot));
         let mut workers = workers_of(&bot.id);
         // The core's time only changes with the state, so one at work stays where it is.
         workers.sort_by_key(|p| (PaneRowKind::of(p), Reverse(p.last_active_ms)));

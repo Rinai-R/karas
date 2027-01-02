@@ -2,6 +2,7 @@
 
 use super::sessions::two_sessions;
 use super::terminal::{show_terminal, with_screen};
+use super::workspaces::{SETTLES, rows, topic_rows, two_workspaces, unfold};
 use super::*;
 
 /// What is in the field of the search, and in the message.
@@ -82,5 +83,33 @@ fn the_terminal_has_the_keyboard_again_after_a_search() {
         t.type_text("x");
         t.until("the last key", |t| t.core.typed("t1") == "lsx");
         assert_eq!(written(t), (String::new(), String::new()));
+    });
+}
+
+#[test]
+fn a_search_lists_only_what_fits_below_a_bot_folded_or_not() {
+    e2e(two_workspaces, |t| {
+        let finds = |t: &mut E2e, text: &'static str| {
+            t.keys("cmd-k");
+            t.type_text(text);
+            t.run(SETTLES);
+            let found = (rows(t), topic_rows(t), t.sees("sb-archived-ann"));
+            assert!(t.sees("sb-bot-ann"));
+            t.keys("cmd-k");
+            t.run(SETTLES);
+            found
+        };
+        let only_what_fits = |t: &mut E2e| {
+            assert_eq!(finds(t, "结算"), (vec!["t2"], 0, false));
+            // In the title of a session and in that of the topic.
+            assert_eq!(finds(t, "换"), (vec!["t3"], 1, false));
+        };
+        t.until("the topic", |t| t.app(|app, _| !app.topics.list.is_empty()));
+        only_what_fits(t);
+        unfold(t);
+        only_what_fits(t);
+        // By its name one finds the bot with everything below it.
+        assert_eq!(finds(t, "发布助手"), (vec!["t2", "t3"], 1, true));
+        assert_eq!((rows(t), topic_rows(t)), (vec!["t2", "t3", "t4", "t5"], 1));
     });
 }
