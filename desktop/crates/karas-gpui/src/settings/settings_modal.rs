@@ -2152,16 +2152,23 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
             .child(value(version.into()))
             .children(p.update.text(lang).map(|text| value(text.into())))
             .children(p.update.action(lang).map(|label| {
-                pill_btn("set-update", th, label, false, p.cb.on_update.clone())
+                let act = p.cb.on_update.clone();
+                // The first click may have put another question in the same place.
+                pill("set-update", th, false)
+                    .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                    .on_click(move |click, _, _| if click.click_count() == 1 { act() })
+                    .child(label)
             })),
     );
     let update_error = match p.update {
         Update::Failed(why) => Some(why.clone()),
+        Update::Stuck(stuck) => stuck.bar(lang).map(str::to_string),
         _ => None,
     };
     let failure = |why: String| {
         div().px(px(12.0)).pb(px(8.0)).text_size(px(11.5)).text_color(th.danger).child(why)
     };
+    let update_error = update_error.map(|why| failure(why).key("set-update-why"));
     let core_text = match (p.core.busy, p.core_version) {
         (Some(job), _) => job.doing(lang).to_string(),
         (None, "") => tr(lang, "herdr-core isn't running", "herdr-core 未运行").to_string(),
@@ -2189,7 +2196,7 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
 
     let info_group = settings_group(th)
         .child(version_row)
-        .children(update_error.map(failure))
+        .children(update_error)
         .child(row_sep(th))
         .child(switch_row(
             "set-updates",

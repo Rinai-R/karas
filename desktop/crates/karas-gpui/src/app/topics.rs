@@ -515,6 +515,7 @@ impl KarasApp {
                 );
             }
             TopicAction::OpenFile(path) => opening::open(Kind::Named, path),
+            TopicAction::ActOnNotice => self.act_on_update(cx),
             TopicAction::CloseNotice => self.close_notice(cx),
             TopicAction::Lightbox(item) => {
                 let Some(id) = self.topics.open.clone() else { return };

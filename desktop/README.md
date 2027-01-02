@@ -29,6 +29,8 @@ The app is not notarized. Built like this it is ad-hoc signed as well, and doesn
 
 Pushing a tag such as `v0.3.4`, the version in `Cargo.toml`, runs the tests and publishes a zip signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
 
+On a disk image, and where macOS runs a download from until it is moved, nothing can take Karas's place. There it offers to copy itself to Applications and to go on from there.
+
 ## Settings
 
 Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file is saved. If the file has an error, the last working settings stay in use. Previous versions can be restored from the settings page.

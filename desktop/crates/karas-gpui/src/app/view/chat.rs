@@ -35,7 +35,8 @@ impl KarasApp {
         let cb_app = app_callbacks(&e, &acx);
         let said = self.exits.here.banner.shown().filter(|_| self.place() == Place::Header);
         let notice = said.map(|(notice, gone)| {
-            let bar = notice_bar(notice, true, th, lang, cb_app(Self::close_notice));
+            let (act, close) = (cb_app(Self::act_on_update), cb_app(Self::close_notice));
+            let bar = notice_bar(notice, true, th, lang, act, close);
             let bar = come_and_go("hdr-notice-anim", gone, 0.0, bar);
             div().key("hdr-notice").min_w_0().max_w(relative(0.62)).child(bar).into_any_element()
         });
@@ -287,6 +288,7 @@ impl KarasApp {
                             });
                         })
                     },
+                    on_notice_action: cb_app(KarasApp::act_on_update),
                     on_close_notice: cb_app(KarasApp::close_notice),
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),
                     on_core_action: cb_app(KarasApp::run_core_action),

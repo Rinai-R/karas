@@ -71,10 +71,14 @@ impl KarasApp {
     }
 
     /// What is said while a dialog or a picture lies over the rest.
-    fn view_notice_over(&self, on_close: Arc<dyn Fn() + 'static>) -> Option<AnyElement> {
+    fn view_notice_over(
+        &self,
+        on_action: Arc<dyn Fn() + 'static>,
+        on_close: Arc<dyn Fn() + 'static>,
+    ) -> Option<AnyElement> {
         let (notice, gone) = self.exits.over.shown()?;
         let th = self.theme.plain(&self.cfg);
-        let bar = notice_bar(notice, false, th, self.lang, on_close);
+        let bar = notice_bar(notice, false, th, self.lang, on_action, on_close);
         let card = floating(div(), 9.0, th)
             .key("notice-over")
             .occlude()
@@ -128,7 +132,7 @@ impl Render for KarasApp {
         let modals = self.view_dialogs(wh, window.viewport_size().height, cx);
         let viewer = self.view_picture(cx);
         let ext_err_banner = self.view_config_error(wh, cx);
-        let over = self.view_notice_over(cb_app(Self::close_notice));
+        let over = self.view_notice_over(cb_app(Self::act_on_update), cb_app(Self::close_notice));
         let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
 
         let mut root = div()
