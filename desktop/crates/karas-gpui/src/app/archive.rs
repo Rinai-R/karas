@@ -57,13 +57,13 @@ fn waking_key(record: &str) -> String {
 }
 
 impl KarasApp {
-    /// Looks every minute whether a worker was quiet for long, for as long as the app is open.
+    /// Looks every minute whether a session was quiet for long, for as long as the app is open.
     pub(super) fn follow_archive(&mut self, cx: &mut Context<Self>) {
         self.keep_what_was_for_waking();
         let task = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(LOOK).await;
-                if this.update(cx, |app, cx| app.archive_quiet(cx)).is_err() {
+                if this.update(cx, |app, cx| app.look_for_quiet(cx)).is_err() {
                     break;
                 }
             }
@@ -87,7 +87,7 @@ impl KarasApp {
     }
 
     /// Why the window needs this session as it is. The core knows nothing of these.
-    fn has_unsent(&self, pane: &HerdrPane, cx: &Context<Self>) -> Option<Trouble> {
+    pub(super) fn has_unsent(&self, pane: &HerdrPane, cx: &Context<Self>) -> Option<Trouble> {
         let id = &pane.id;
         let in_composer = self.active_pane_id.as_ref() == Some(id)
             && !self.in_composer(cx).is_empty();
@@ -100,17 +100,31 @@ impl KarasApp {
         written.then_some(DRAFT)
     }
 
+    /// It is being put away, or is due but stays.
+    pub(super) fn is_being_archived(&self, address: &str) -> bool {
+        self.archive.is_at_it && self.archive.tried.contains_key(address)
+    }
+
     /// The user keeps it at hand.
     fn is_at_hand(&self, pane: &HerdrPane) -> bool {
         self.active_pane_id.as_ref() == Some(&pane.id) || self.activity.is_pinned(&pane.id)
     }
 
-    pub(super) fn archive_quiet(&mut self, cx: &mut Context<Self>) {
-        let now = chrono::Utc::now().timestamp_millis();
-        let steady = self.archive.steady.is_steady(Instant::now(), now);
+    pub(super) fn look_for_quiet(&mut self, cx: &mut Context<Self>) {
+        let steady = self.archive.steady.is_steady(Instant::now(), chrono::Utc::now().timestamp_millis());
+        // Only one Karas does this.
         if !self.outbox.is_kept() || !self.sessions.snapshot().online {
             return;
         }
+        self.tend_sleepers(cx);
+        self.archive_quiet(steady, cx);
+        if steady {
+            self.sleep_quiet(cx);
+        }
+    }
+
+    fn archive_quiet(&mut self, steady: bool, cx: &mut Context<Self>) {
+        let now = chrono::Utc::now().timestamp_millis();
         self.keep_those_that_stayed(now, cx);
         let (on, hours) = (self.cfg.archive.enabled, self.cfg.archive.after_hours);
         let snapshot = self.sessions.snapshot();
@@ -377,7 +391,7 @@ impl KarasApp {
         }
     }
 
-    fn move_draft(&mut self, from: &str, to: &str) {
+    pub(super) fn move_draft(&mut self, from: &str, to: &str) {
         let mut draft = self.composer_mem.take_draft(from);
         let later = self.composer_mem.take_draft(to);
         draft.append_draft(later);

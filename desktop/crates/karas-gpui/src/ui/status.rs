@@ -29,6 +29,8 @@ pub enum Status {
     Failed,
     /// It finished, and the user hasn't seen it yet.
     Done,
+    /// Its agent was quit, and starts again with a message.
+    Asleep,
 }
 
 /// The orange of what waits for the user.
@@ -155,6 +157,10 @@ const DONE: &[Layer] = &[still(shape!(
     r#"<path d="M4 12.5 9.7 18.2 20.2 6.3" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>"#
 ))];
 
+const ASLEEP: &[Layer] = &[still(shape!(
+    r#"<path d="M12 3.2a6.4 6.4 0 0 0 8.8 8.8A9 9 0 1 1 12 3.2Z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>"#
+))];
+
 impl Status {
     fn layers(self) -> &'static [Layer] {
         match self {
@@ -166,12 +172,13 @@ impl Status {
             Self::Ask => ASK,
             Self::Failed => FAILED,
             Self::Done => DONE,
+            Self::Asleep => ASLEEP,
         }
     }
 
     fn color(self, th: KarasTheme) -> Hsla {
         match self {
-            Self::Start | Self::Think | Self::Work => th.muted_fg,
+            Self::Start | Self::Think | Self::Work | Self::Asleep => th.muted_fg,
             Self::Run | Self::Write | Self::Done => th.primary,
             Self::Ask => terracotta(th),
             Self::Failed => th.danger,

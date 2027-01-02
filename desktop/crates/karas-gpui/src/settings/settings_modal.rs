@@ -424,56 +424,66 @@ fn stepper_row(
         .justify_between()
         .gap(px(10.0))
         .child(div().text_size(px(13.0)).text_color(th.fg).child(label))
+        .child(stepper(id_prefix, th, 54.0, val_str, on_dec, on_inc))
+}
+
+/// A value with a button below and above it.
+fn stepper(
+    id_prefix: &'static str,
+    th: KarasTheme,
+    width: f32,
+    val_str: String,
+    on_dec: Arc<dyn Fn() + 'static>,
+    on_inc: Arc<dyn Fn() + 'static>,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
         .child(
             div()
+                .key(SharedString::from(format!("{id_prefix}-dec")))
+                .size(px(24.0))
+                .rounded(px(6.0))
+                .bg(th.muted)
+                .border_1()
+                .border_color(with_alpha(th.border, 0.7))
                 .flex()
                 .items_center()
-                .gap(px(6.0))
-                .child(
-                    div()
-                        .key(SharedString::from(format!("{id_prefix}-dec")))
-                        .size(px(24.0))
-                        .rounded(px(6.0))
-                        .bg(th.muted)
-                        .border_1()
-                        .border_color(with_alpha(th.border, 0.7))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor(CursorStyle::PointingHand)
-                        .text_size(px(13.0))
-                        .text_color(th.fg)
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(move |_, _, _| on_dec())
-                        .child("−"),
-                )
-                .child(
-                    div()
-                        .w(px(54.0))
-                        .text_center()
-                        .text_size(px(12.0))
-                        .font_family(th.fonts.mono)
-                        .text_color(th.fg)
-                        .child(val_str),
-                )
-                .child(
-                    div()
-                        .key(SharedString::from(format!("{id_prefix}-inc")))
-                        .size(px(24.0))
-                        .rounded(px(6.0))
-                        .bg(th.muted)
-                        .border_1()
-                        .border_color(with_alpha(th.border, 0.7))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor(CursorStyle::PointingHand)
-                        .text_size(px(13.0))
-                        .text_color(th.fg)
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(move |_, _, _| on_inc())
-                        .child("+"),
-                ),
+                .justify_center()
+                .cursor(CursorStyle::PointingHand)
+                .text_size(px(13.0))
+                .text_color(th.fg)
+                .hover(move |s| s.bg(th.hover))
+                .on_click(move |_, _, _| on_dec())
+                .child("−"),
+        )
+        .child(
+            div()
+                .w(px(width))
+                .text_center()
+                .text_size(px(12.0))
+                .font_family(th.fonts.mono)
+                .text_color(th.fg)
+                .child(val_str),
+        )
+        .child(
+            div()
+                .key(SharedString::from(format!("{id_prefix}-inc")))
+                .size(px(24.0))
+                .rounded(px(6.0))
+                .bg(th.muted)
+                .border_1()
+                .border_color(with_alpha(th.border, 0.7))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor(CursorStyle::PointingHand)
+                .text_size(px(13.0))
+                .text_color(th.fg)
+                .hover(move |s| s.bg(th.hover))
+                .on_click(move |_, _, _| on_inc())
+                .child("+"),
         )
 }
 
@@ -1604,47 +1614,67 @@ fn render_chat_page(p: &SettingsModalProps<'_>) -> Div {
             p.edit(|c| c.chat.expand.other = !c.chat.expand.other),
         ));
 
-    /// Up to a month.
-    const HOURS: [u32; 10] = [1, 3, 6, 12, 24, 48, 72, 168, 336, 720];
-    let archive = p.cfg.archive;
-    let after = match (archive.after_hours, lang) {
-        (hours, Lang::Zh) if hours >= 48 && hours % 24 == 0 => format!("{} 天", hours / 24),
-        (hours, Lang::Zh) => format!("{hours} 时"),
-        (hours, _) if hours >= 48 && hours % 24 == 0 => format!("{} d", hours / 24),
-        (hours, _) => format!("{hours} h"),
-    };
-    let shorter = |now: u32| HOURS.into_iter().rev().find(|hours| *hours < now).unwrap_or(now);
-    let longer = |now: u32| HOURS.into_iter().find(|hours| *hours > now).unwrap_or(now);
-    let mut archives = settings_group(th).child(switch_row(
-        "set-archive",
-        th,
-        tr(lang, "Archive quiet ones", "自动归档"),
-        Some(tr(
-            lang,
-            "Their agent is quit, and goes on when you write to them",
-            "没有动静的会话会退出智能体并收起来，发消息就能继续",
-        )),
-        archive.enabled,
-        p.edit(|c| c.archive.enabled = !c.archive.enabled),
-    ));
-    if archive.enabled {
-        archives = archives.child(row_sep(th)).child(stepper_row(
-            "set-archive-after",
-            th,
-            tr(lang, "After", "多久没有动静"),
-            after,
-            p.edit(move |c| c.archive.after_hours = shorter(c.archive.after_hours)),
-            p.edit(move |c| c.archive.after_hours = longer(c.archive.after_hours)),
+    let (sleep, archive) = (p.cfg.sleep, p.cfg.archive);
+    let idle = settings_group(th)
+        .child(idle_row(
+            p,
+            "set-sleep",
+            tr(lang, "Sleep", "自动休眠"),
+            (sleep.enabled, sleep.after_hours),
+            |c, enabled, hours| (c.sleep.enabled, c.sleep.after_hours) = (enabled, hours),
+        ))
+        .child(row_sep(th))
+        .child(idle_row(
+            p,
+            "set-archive",
+            tr(lang, "Archive below bots", "机器人下面的自动归档"),
+            (archive.enabled, archive.after_hours),
+            |c, enabled, hours| (c.archive.enabled, c.archive.after_hours) = (enabled, hours),
         ));
-    }
 
     page_container()
         .child(group_title(th, tr(lang, "Conversation text", "对话文字")))
         .child(text)
         .child(group_title(th, tr(lang, "Unfolded by default", "默认展开")))
         .child(expand)
-        .child(group_title(th, tr(lang, "Sessions of bots", "机器人的会话")))
-        .child(archives)
+        .child(group_title(th, tr(lang, "Idle sessions", "闲置会话")))
+        .child(idle)
+}
+
+/// What happens by itself to sessions nobody uses: whether it does, and after how many hours.
+fn idle_row(
+    p: &SettingsModalProps<'_>,
+    id: &'static str,
+    label: &'static str,
+    (on, hours): (bool, u32),
+    set: fn(&mut KarasConfig, bool, u32),
+) -> Div {
+    /// Up to a month.
+    const HOURS: [u32; 12] = [1, 2, 4, 8, 12, 24, 48, 72, 168, 336, 504, 720];
+    let th = p.theme;
+    let after = match (hours, p.lang) {
+        (1, Lang::En) => "1 hour".to_string(),
+        (_, Lang::Zh) if hours >= 48 && hours % 24 == 0 => format!("{} 天", hours / 24),
+        (_, Lang::En) if hours >= 48 && hours % 24 == 0 => format!("{} days", hours / 24),
+        (_, Lang::Zh) => format!("{hours} 小时"),
+        (_, Lang::En) => format!("{hours} hours"),
+    };
+    let less = HOURS.into_iter().rev().find(|other| *other < hours).unwrap_or(hours);
+    let more = HOURS.into_iter().find(|other| *other > hours).unwrap_or(hours);
+    div()
+        .w_full()
+        .min_h(px(42.0))
+        .py(px(8.0))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .child(div().flex_1().min_w_0().text_size(px(13.0)).text_color(th.fg).child(label))
+        .when(on, |d| {
+            let (less, more) = (p.edit(move |c| set(c, true, less)), p.edit(move |c| set(c, true, more)));
+            d.child(stepper(id, th, 64.0, after, less, more))
+        })
+        .child(toggle_switch(id, on, th, p.edit(move |c| set(c, !on, hours))))
 }
 
 fn render_skills_page(p: &SettingsModalProps<'_>) -> Div {

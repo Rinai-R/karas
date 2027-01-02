@@ -34,6 +34,7 @@ use karas_core::system::i18n::{Lang, detect_lang, resolve_lang, tr};
 use karas_core::transcript::{ChatItemKind, TranscriptStore};
 
 mod archive;
+mod sleep;
 mod commands;
 mod composer;
 pub mod core_host;
@@ -64,6 +65,7 @@ mod view;
 pub mod workspaces;
 
 use archive::ArchiveState;
+use sleep::SleepState;
 use space_menu::SpaceMenu;
 use composer::DictationRun;
 use core_host::CoreHost;
@@ -292,6 +294,7 @@ pub struct KarasApp {
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
     archive: ArchiveState,
+    sleep: SleepState,
     phones: PhonesState,
     core: CoreHost,
     update: updates::Update,
@@ -762,6 +765,7 @@ impl KarasApp {
             side_input,
             topics: TopicsState::new(topic_input),
             archive,
+            sleep: SleepState::default(),
             phones,
             _bg_tasks: Vec::new(),
         };
@@ -1189,6 +1193,7 @@ impl KarasApp {
         let put_away = self.workspace.sessions.iter().filter_map(|s| Some(s.kept()?.session.as_str()));
         self.starts.follow(&told.panes, &put_away.collect(), chrono::Utc::now().timestamp_millis());
         self.sessions.take(told, ended);
+        self.follow_moved(cx);
         self.sessions_changed(cx);
     }
 

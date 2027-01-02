@@ -21,21 +21,21 @@ use crate::system::i18n::{Trouble, TroubleWith};
 use crate::transcript::{TranscriptLoad, TranscriptStore, find_transcript_for_pane};
 
 const NO_WORKER: Trouble = Trouble("only a session below a bot can be archived", "只有机器人下面的会话可以归档");
-const FAR: Trouble = Trouble("a session on another machine can't be archived", "其他机器上的会话不能归档");
+pub(crate) const FAR: Trouble = Trouble("a session on another machine can't be archived", "其他机器上的会话不能归档");
 const WORKS: Trouble = Trouble("it is working", "它正在工作");
 const ASKS: Trouble = Trouble("it needs you", "它在等你处理");
 const BACKGROUND: Trouble =
     Trouble("something it started still runs in the background", "它启动的东西还在后台运行");
-const RUNS: Trouble = Trouble("it still runs", "还在运行");
+pub(crate) const RUNS: Trouble = Trouble("it still runs", "还在运行");
 const UNKNOWN: Trouble = Trouble("what runs in it can't be told", "无法确认它还在运行什么");
 const SIDE_CHAT: Trouble = Trouble("a side chat is open beside it", "它旁边还开着侧聊");
 const STARTED: Trouble = Trouble("a session it started is still open", "它启动的会话还开着");
 const IN_TOPIC: Trouble = Trouble("it is in an open topic", "它还在一个没有结束的话题里");
 const NO_RESUME: Trouble = Trouble("its agent can't be started again later", "它的智能体之后无法恢复");
-const NO_SESSION: Trouble =
+pub(crate) const NO_SESSION: Trouble =
     Trouble("its conversation can't be found, so it couldn't go on later", "找不到它的对话记录，之后无法继续");
 pub const QUEUED: Trouble = Trouble("a message for it is waiting or on its way", "还有发给它的消息在排队或发送中");
-const MOVED_ON: Trouble = Trouble("something has just happened in it", "它刚刚有了新动静");
+pub(crate) const MOVED_ON: Trouble = Trouble("something has just happened in it", "它刚刚有了新动静");
 const NOT_ARCHIVED: Trouble = Trouble("this session isn't archived", "这个会话没有归档");
 const NO_FOLDER: Trouble = Trouble("the folder it worked in is gone", "它的工作目录已经不在了");
 const NOT_WRITTEN: Trouble = Trouble("it couldn't be written down", "没能保存记录");
@@ -233,6 +233,13 @@ pub fn stays(
     if !works_for_bot || file.bot_at(&pane.address).is_some() || !pane.side_of.is_empty() {
         return Some(NO_WORKER);
     }
+    // One started without Karas ends with it.
+    let started = || sessions.panes.iter().any(|p| p.started_by.first() == Some(&pane.address));
+    in_use(pane, sessions, topics).or_else(|| started().then_some(STARTED))
+}
+
+/// Why the agent of a session can't be quit now, or couldn't go on with it later.
+pub(crate) fn in_use(pane: &HerdrPane, sessions: &HerdrSnapshot, topics: &[Topic]) -> Option<Trouble> {
     if pane.machine().is_some() {
         return Some(FAR);
     }
@@ -247,10 +254,6 @@ pub fn stays(
     }
     if sessions.panes.iter().any(|p| p.side_of == pane.address) {
         return Some(SIDE_CHAT);
-    }
-    // One started without Karas ends with it.
-    if sessions.panes.iter().any(|p| p.started_by.first() == Some(&pane.address)) {
-        return Some(STARTED);
     }
     let is_in = |t: &Topic| t.id == pane.topic || t.members.iter().any(|m| m.address == pane.address);
     if topics.iter().any(|t| !t.archived && is_in(t)) {
@@ -407,8 +410,18 @@ fn services_of(path: &Path, session: &str) -> rusqlite::Result<Vec<(String, i64)
     Ok(rows.filter(|(_, _, policy)| ends_with_it(policy)).map(|(name, pid, _)| (name, pid)).collect())
 }
 
+/// The model and the effort a session works with, by its conversation. Fails without one.
+pub(crate) fn model_of(transcripts: &TranscriptStore, pane: &HerdrPane) -> Result<(String, String)> {
+    ensure!(find_transcript_for_pane(pane).is_some(), NO_SESSION);
+    let read = transcripts.load(pane, 1, None, &|_, _| bail!(FAR));
+    let TranscriptLoad::Loaded(read) = read else { bail!(NO_SESSION) };
+    let settings = read.settings;
+    let effort = if settings.effort_mode.is_empty() { settings.effort } else { settings.effort_mode };
+    Ok((settings.model, effort))
+}
+
 /// What the agent of `pane` has left running, if that would end with it.
-fn runs_below(client: &HerdrClient, pane: &HerdrPane) -> Result<Option<String>> {
+pub(crate) fn runs_below(client: &HerdrClient, pane: &HerdrPane) -> Result<Option<String>> {
     let pid = client.agent_pid(&pane.address)?.context(UNKNOWN)?;
     let ps = std::process::Command::new("/bin/ps")
         .args(["-axo", "pid=,ppid=,etime=,pcpu=,command="])
@@ -478,17 +491,12 @@ impl Archive {
         if let Some(what) = runs_below(&self.client, &now)? {
             bail!(TroubleWith(RUNS, what));
         }
-        ensure!(find_transcript_for_pane(&now).is_some(), NO_SESSION);
-        let read = transcripts.load(&now, 1, None, &|_, _| bail!(FAR));
-        let TranscriptLoad::Loaded(read) = read else { bail!(NO_SESSION) };
-        let settings = read.settings;
-        let effort =
-            if settings.effort_mode.is_empty() { settings.effort } else { settings.effort_mode };
+        let (model, effort) = model_of(transcripts, &now)?;
         let at = chrono::Utc::now().timestamp_millis();
         let written = update_workspace(|file| {
             let twice = file.sessions.iter().any(|s| s.kept().is_some() && s.is_still(&now));
             ensure!(!twice, MOVED_ON);
-            Ok(file.put_away(&bot, &now, settings.model.clone(), effort.clone(), at))
+            Ok(file.put_away(&bot, &now, model.clone(), effort.clone(), at))
         });
         let id = written.context(NOT_WRITTEN)?.2;
         Ok(Leaving { archive: self.clone(), pane: now, id, _ride: ride })

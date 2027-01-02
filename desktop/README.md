@@ -59,6 +59,7 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "paneGap": 8, // 0, 4, 8, 12
   "voice": { "enabled": false, "language": "zh-CN", "mode": "hold" }, // hold, toggle
   "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
+  "sleep": { "enabled": true, "afterHours": 2 }, // 1 to 8760
   "archive": { "enabled": true, "afterHours": 24 }, // 1 to 8760
   "updates": true,
   "relay": "https://dsh.r2049.cn", // what phones are paired through
@@ -91,6 +92,19 @@ dist/Karas.app/Contents/MacOS/Karas topic help
 dist/Karas.app/Contents/MacOS/Karas memory help
 dist/Karas.app/Contents/MacOS/Karas app help
 ```
+
+## Sleeping sessions
+
+A session that was quiet for 2 hours goes to sleep: its agent is quit, which frees its memory, and the session stays where it is, with a moon. The next message wakes it in the same conversation. The time, and whether this happens at all, is in Settings > Conversation.
+
+- One stays awake if it works, asks something, has something running in the background, has a message waiting or something you wrote and didn't send, is open, has a side chat, is in an open topic, started a session that is at work, or another session waits for it with `hc wait`. So does the main session of a bot. Pinned sessions do sleep.
+- omp, Codex and OpenCode sleep, in sessions that Karas started. Other agents, sessions on other machines and those started in a terminal of your own stay awake, and so do sessions from before Karas could do this.
+- If waking fails, Karas says why and the session goes on sleeping. What you wrote is back in the composer, or waits in the queue, to be sent again.
+- `hc send` to one that sleeps is refused, as it is blocked. `Karas workspace wake <terminal> [<task>]` wakes it. So does Enter in its terminal.
+- If the computer goes down, those that sleep come back asleep, in a new terminal.
+- After Karas was started, or the Mac slept, no session goes to sleep for 10 minutes. With several copies of Karas on the same settings, only the first one does this.
+- Phones show one that sleeps as done. A message from there wakes it, too.
+- The log has each time a session went to sleep or woke, and how much memory that freed.
 
 ## Bots
 
@@ -176,7 +190,7 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 `crates/karas-core` has what needs no window:
 
 - `herdr`: the client of `herdr-core`, installing it, and computers reached over SSH
-- `sessions`: sessions, messages on their way to them, their questions, and the archive
+- `sessions`: sessions, messages on their way to them, their questions, sleep, and the archive
 - `transcript`: what was said, read from the files of each agent
 - `review`: comments on changes of the code and their drafts, and how the files were when turns began
 - `agents`: models, hooks, skills, and the forms agents can show

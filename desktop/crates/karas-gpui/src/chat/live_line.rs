@@ -38,6 +38,7 @@ pub(super) fn live_label(status: Status, lang: Lang) -> &'static str {
         Status::Think => tr(lang, "Thinking…", "思考中…"),
         Status::Write => tr(lang, "Writing…", "正在写…"),
         Status::Ask => tr(lang, "Waiting for your answer", "等你回答"),
+        Status::Asleep => tr(lang, "Asleep", "休眠"),
         _ => tr(lang, "Working…", "执行中…"),
     }
 }

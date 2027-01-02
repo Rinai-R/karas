@@ -29,6 +29,7 @@ use crate::system::i18n::Trouble;
 
 pub mod core_setup;
 pub mod far;
+pub(crate) mod keeper;
 pub mod live;
 pub mod watch;
 
@@ -165,8 +166,10 @@ pub struct HerdrPane {
     pub status: String,
     pub blocked_kind: String,
     pub permission_mode: String,
-    /// Its agent was quit. The shell it was started from is all that runs.
+    /// Its agent was quit, and is started again by what it is told.
     pub asleep: bool,
+    /// Its agent can be quit in its place.
+    pub can_sleep: bool,
     pub last_active_ms: i64,
     /// When the terminal was started.
     pub created_ms: i64,
@@ -357,7 +360,8 @@ pub struct HerdrSnapshot {
 }
 
 /// A session to start.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct AgentStart {
     pub cwd: String,
     /// Empty or `"shell"` for a plain terminal.
@@ -585,9 +589,8 @@ impl HerdrClient {
         said.and_then(|said| seconds_of(std::str::from_utf8(&said).ok()?)).is_some_and(|s| s >= LONG_SECS)
     }
 
-    /// Starts the agent of a session again if only a shell is left of it, which would run what the
-    /// agent is told. Alma wakes the ones it put to sleep the same way, and notices when one is
-    /// awake again. Also waits for an agent that is starting to take input. True if its agent
+    /// Starts the agent of a session that sleeps again, or if only a shell is left of it, which would
+    /// run what the agent is told. Also waits for an agent that is starting to take input. True if its agent
     /// doesn't report what it does, so that only its screen tells whether it asks something.
     fn wake(&self, address: &str) -> Result<bool> {
         /// One at a time: a second command would be typed into the agent that the first starts.
@@ -632,6 +635,12 @@ impl HerdrClient {
             Ok(())
         };
         let now = look()?;
+        if keeper::sleeps(&now.0) {
+            let _waking = WAKING.lock();
+            self.rouse(address)?;
+            wait_for_input()?;
+            return Ok(silent(&look()?));
+        }
         if is_starting(&now.0, &now.1) {
             // Telling its status can be off in omp's settings.
             if self.runs_for_long(&now.0) {
@@ -665,6 +674,11 @@ impl HerdrClient {
         ensure!(up, "{agent} was quit in this session and didn't start again");
         wait_for_input()?;
         Ok(silent(&look()?))
+    }
+
+    /// Has the agent of a session that sleeps go on, without telling it anything.
+    pub fn wake_session(&self, address: &str) -> Result<()> {
+        self.wake(address).map(|_| ())
     }
 
     fn submit_on(line: UnixStream, caller: &str, address: &str, text: &str) -> Result<Value> {
@@ -757,6 +771,7 @@ impl HerdrClient {
             }),
             Duration::from_secs(15),
         )?;
+        keeper::forget_start(address);
         Ok(())
     }
 
@@ -770,39 +785,48 @@ impl HerdrClient {
     /// Has the agent of a session leave by its own keys, so that it writes down how it ended, and
     /// ends the terminal. One that doesn't listen is ended. Fails if the terminal goes on.
     pub(crate) fn quit_agent(&self, address: &str) -> Result<()> {
-        const LEAVES: Duration = Duration::from_secs(6);
         // It had one, and a shell or nothing is left.
-        let has_left = || -> Result<bool> {
-            let get = json!({ "terminal": address });
-            let record = self.call("terminal.get", get, Duration::from_secs(5))?;
-            let pane = parse_terminal_pane(&record, None);
-            ensure!(!pane.as_ref().is_some_and(HerdrPane::is_working), WORKS_AGAIN);
-            Ok(pane.is_none_or(|pane| pane.asleep))
-        };
-        // Something in its input takes the first press.
-        for _ in 0..2 {
-            if has_left()? {
-                break;
-            }
-            for keys in ["esc", "ctrl+c", "ctrl+c"] {
-                if let Err(err) = self.send_keys(address, &[keys]) {
-                    // It may have left at the one before.
-                    ensure!(has_left()?, err);
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            let since = Instant::now();
-            while since.elapsed() < LEAVES && !has_left()? {
-                std::thread::sleep(Duration::from_millis(200));
-            }
-        }
+        self.press_to_quit(address, |record| parse_terminal_pane(record, None).is_none_or(|pane| pane.asleep))?;
         let get = json!({ "terminal": address });
         let record = self.call("terminal.get", get, Duration::from_secs(5))?;
         if parse_terminal_pane(&record, None).is_some() {
             self.kill_terminal(address)?;
         }
         Ok(())
+    }
+
+    /// Presses what has an agent leave until it `has_left`, and tells whether it did. Stops as soon as
+    /// it is at work, which something that came meanwhile may have started.
+    fn press_to_quit(&self, address: &str, has_left: impl Fn(&Value) -> bool) -> Result<bool> {
+        const LEAVES: Duration = Duration::from_secs(6);
+        let look = || -> Result<bool> {
+            let get = json!({ "terminal": address });
+            let record = self.call("terminal.get", get, Duration::from_secs(5))?;
+            ensure!(!parse_terminal_pane(&record, None).is_some_and(|pane| pane.is_working()), WORKS_AGAIN);
+            Ok(has_left(&record))
+        };
+        // Something in its input takes the first press.
+        for _ in 0..2 {
+            for keys in ["esc", "ctrl+c", "ctrl+c"] {
+                if look()? {
+                    return Ok(true);
+                }
+                if let Err(err) = self.send_keys(address, &[keys]) {
+                    // It may have left at the one before.
+                    ensure!(look()?, err);
+                    return Ok(true);
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let since = Instant::now();
+            while since.elapsed() < LEAVES {
+                if look()? {
+                    return Ok(true);
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+        Ok(false)
     }
 
     /// Waits until the agent that was just started at `address` takes input or asks something. Fails
@@ -896,8 +920,8 @@ impl HerdrClient {
         Ok(args)
     }
 
-    /// Starts a session.
-    pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
+    /// What the agent of a session is started with.
+    fn command_of(&self, start: &AgentStart) -> Result<Vec<String>> {
         let mode = Some(start.permission_mode.as_str());
         let mut argv = build_agent_argv(&start.agent, Some(&start.model), Some(&start.effort), mode);
         if !start.resume.is_empty() {
@@ -920,6 +944,12 @@ impl HerdrClient {
             let lead = if task.starts_with(['@', '-']) { "\n" } else { "" };
             argv.push(format!("{lead}{task}"));
         }
+        Ok(argv)
+    }
+
+    /// Starts a session.
+    pub fn run_agent(&self, start: &AgentStart) -> Result<HerdrPane> {
+        let argv = keeper::below_keeper(&start.agent, self.command_of(start)?);
         let mut labels = serde_json::Map::new();
         labels.insert(SEEN_LABEL.to_string(), json!("0"));
         if !start.workspace.is_empty() {
@@ -1599,8 +1629,9 @@ pub(crate) fn snapshot_of(
 
 fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
     let obj = term.as_object()?;
+    let sleeper = keeper::sleeper(obj);
     if let Some(state) = obj.get("state").and_then(Value::as_str) {
-        if !state.is_empty() && state != "live" {
+        if !state.is_empty() && state != "live" && sleeper.is_none() {
             return None;
         }
     }
@@ -1673,7 +1704,14 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         session_agent = agent.clone();
     }
 
-    let (status, blocked_kind, status_title) = parse_status_fields(obj, &agent);
+    if let Some(sleeper) = sleeper {
+        (session_agent, session_id) = (sleeper.agent.to_string(), sleeper.session.to_string());
+    }
+
+    let (status, blocked_kind, status_title) = match sleeper {
+        Some(_) => ("done".to_string(), String::new(), String::new()),
+        None => parse_status_fields(obj, &agent),
+    };
 
     // Without the spinner agents turn in it, which would make every frame of it a change.
     let title = strip_title_lead(obj.get("title").and_then(Value::as_str).unwrap_or("")).to_string();
@@ -1698,24 +1736,25 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         _ => false,
     });
     let permission_mode = detect_permission_mode(&agent, fg, obj, labels);
-    // What is left of a session whose agent was quit is the shell it was started from. Alma does
-    // that to idle ones, for example.
+    // Other programs leave the shell it was started from when they quit the agent of an idle one.
     let shell = fg.and_then(|f| f.get("name")).and_then(Value::as_str).is_some_and(is_shell);
     // The core starts an agent again from a shell, too.
     let resuming = fg
         .and_then(|f| f.get("argv")?.as_array())
         .is_some_and(|argv| argv.iter().any(|a| a.as_str().is_some_and(|a| a.contains(" __resume "))));
-    let asleep = shell
-        && !resuming
-        && agent.is_empty()
-        && !session_agent.is_empty()
-        && !session_id.is_empty();
+    let asleep = sleeper.is_some()
+        || shell
+            && !resuming
+            && agent.is_empty()
+            && !session_agent.is_empty()
+            && !session_id.is_empty();
 
     let created_ms = obj.get("created_ms").and_then(Value::as_i64).unwrap_or(0);
     let last_active_ms = obj
         .get("status_ms")
         .and_then(Value::as_i64)
         .unwrap_or(created_ms);
+    let last_active_ms = sleeper.map_or(last_active_ms, |sleeper| sleeper.since);
     let cols = obj
         .get("cols")
         .and_then(Value::as_u64)
@@ -1771,6 +1810,7 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         blocked_kind,
         permission_mode,
         asleep,
+        can_sleep: keeper::can_sleep(obj),
         last_active_ms,
         created_ms,
         turns: obj.get("turn").and_then(Value::as_u64).unwrap_or(0),
@@ -1815,8 +1855,8 @@ fn detect_pane_agent(
     }
 
     let argv_sources = [
-        fg.and_then(|f| f.get("argv")).and_then(Value::as_array),
-        obj.get("argv").and_then(Value::as_array),
+        fg.and_then(|f| f.get("argv")).and_then(Value::as_array).map(Vec::as_slice),
+        argv_in(obj),
     ];
     for maybe_argv in argv_sources {
         let Some(argv) = maybe_argv else { continue };
@@ -1886,12 +1926,21 @@ fn parse_session_label(raw: &str) -> (String, String) {
     (String::new(), trimmed.to_string())
 }
 
+/// What a terminal was started with.
+fn argv_in(terminal: &serde_json::Map<String, Value>) -> Option<&[Value]> {
+    Some(keeper::argv_below(terminal.get("argv")?.as_array()?))
+}
+
+fn label_of<'a>(terminal: &'a serde_json::Map<String, Value>, key: &str) -> &'a str {
+    terminal.get("labels").and_then(|labels| labels[key].as_str()).unwrap_or_default().trim()
+}
+
 fn argv_of<'a>(
     fg: Option<&'a serde_json::Map<String, Value>>,
     obj: &'a serde_json::Map<String, Value>,
 ) -> impl Iterator<Item = &'a str> + Clone {
-    let argv = fg.and_then(|f| f.get("argv")).and_then(Value::as_array);
-    let argv = argv.or_else(|| obj.get("argv").and_then(Value::as_array));
+    let argv = fg.and_then(|f| f.get("argv")).and_then(Value::as_array).map(Vec::as_slice);
+    let argv = argv.or_else(|| argv_in(obj));
     argv.into_iter().flatten().filter_map(Value::as_str)
 }
 
@@ -2000,7 +2049,8 @@ fn detect_permission_mode(
     let argv = fg
         .and_then(|f| f.get("argv"))
         .and_then(Value::as_array)
-        .or_else(|| obj.get("argv").and_then(Value::as_array));
+        .map(Vec::as_slice)
+        .or_else(|| argv_in(obj));
 
     if let Some(args) = argv {
         let strs: Vec<&str> = args.iter().filter_map(Value::as_str).collect();

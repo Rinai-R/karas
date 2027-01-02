@@ -177,5 +177,6 @@ impl KarasApp {
         self.herdr = Some(client.clone());
         self.sessions.connected();
         self.terminal_view.update(cx, |terminal, _| terminal.set_herdr(Some(client)));
+        self.tend_sleepers(cx);
     }
 }

@@ -46,7 +46,8 @@ Usage: Karas workspace <command>
   archive <terminal>                put a worker away: its agent is quit and its row goes. Not one
                                     that works, asks something or has a message waiting
   wake <id> [<task>]                have an archived worker go on where it was, in a new terminal,
-                                    which this prints; - reads the task from stdin
+                                    which this prints; - reads the task from stdin. Also wakes a
+                                    session that sleeps, by its terminal, which it keeps
 
 Karas archives workers by itself that were quiet for long. `run` never wakes one, but says so if one
 had the domain. A worker that a bot starts is also told what the bot's memory has on the domain,
@@ -286,11 +287,19 @@ pub fn run(args: &[String]) -> Result<String> {
             }
             let (client, snapshot) = current()?;
             let file = load_workspace()?.0;
+            let caller_at = own_terminal();
+            if let Some(pane) = snapshot.panes.iter().find(|p| p.asleep && p.address == id) {
+                // It knows whom to report to.
+                match task.trim().is_empty() {
+                    true => client.wake_session(&pane.address)?,
+                    false => client.send_from(caller_at.as_deref().unwrap_or_default(), &pane.address, &task).map(|_| ())?,
+                }
+                return Ok(format!("{} goes on", pane.address));
+            }
             let named = |s: &&KarasProfileSession| s.id == id || s.address == id;
             let record = file.sessions.iter().filter(|s| s.kept().is_some()).find(named);
             let record = record.with_context(|| format!("no archived session {id:?}; `archived` lists them"))?;
-            let own = own_terminal();
-            let caller = snapshot.panes.iter().find(|p| Some(&p.address) == own.as_ref() && p.has_agent());
+            let caller = snapshot.panes.iter().find(|p| Some(&p.address) == caller_at.as_ref() && p.has_agent());
             let bot = caller.and_then(|caller| Some((caller, file.bot_itself_at(&caller.address)?)));
             let parent = bot.map_or("", |(caller, _)| caller.address.as_str());
             let pane = bring_back(&client, &record.id, parent)?;

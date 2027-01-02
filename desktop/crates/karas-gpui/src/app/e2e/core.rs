@@ -26,6 +26,8 @@ const HEADLESS: (u16, u16) = (200, 120);
 struct State {
     home: PathBuf,
     terminals: Vec<Value>,
+    /// How many terminals there ever were.
+    started: usize,
     docs: HashMap<String, (Value, u64)>,
     /// Every request that changes something, in order.
     calls: Vec<(String, Value)>,
@@ -33,6 +35,8 @@ struct State {
     failures: HashMap<String, String>,
     /// The next call of this gets no answer: the connection breaks.
     unanswered: Option<String>,
+    /// The next call of this has the agent of its terminal get to work.
+    works_at: Option<String>,
     /// Calls of this wait until it is let go.
     held: Option<String>,
     /// The next message stays in the input of the agent it is for.
@@ -141,6 +145,12 @@ fn without_pictures(mut output: &[u8]) -> Vec<u8> {
     paint
 }
 
+/// How many of the words that start a terminal are for what stands between it and its agent.
+fn below_keeper(run: &Value) -> usize {
+    let keeps = run["argv"][1].as_str().is_some_and(|script| script.ends_with("/asleep/keep.sh"));
+    if keeps { 3 } else { 0 }
+}
+
 /// What the agent that `run` started is told besides its task, also if that is in a file.
 pub fn note_of(run: &Value) -> String {
     let argv = run["argv"].as_array().unwrap();
@@ -192,14 +202,16 @@ impl FakeCore {
 
     fn start(&self, params: &Value) -> String {
         let mut state = self.0.lock();
-        let number = state.terminals.len() + 1;
+        state.started += 1;
+        let number = state.started;
         let address = match params["on"].as_str() {
             Some(machine) => format!("{machine}/t{number}"),
             None => format!("t{number}"),
         };
         let argv: Vec<&str> =
             params["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-        let agent = argv.first().copied().unwrap_or("");
+        let below = &argv[below_keeper(params)..];
+        let agent = below.first().copied().unwrap_or("");
         let now = chrono::Utc::now().timestamp_millis();
         state.terminals.push(json!({
             "address": address,
@@ -208,6 +220,7 @@ impl FakeCore {
             "cwd": params["cwd"],
             "labels": params.get("labels").cloned().unwrap_or(json!({})),
             "parent": params["parent"],
+            "keep": params["keep"],
             "state": "live",
             "status": { "state": "idle" },
             "turn": 0,
@@ -218,7 +231,7 @@ impl FakeCore {
         let record = state.terminals[state.terminals.len() - 1].clone();
         state.tell("created", Some(&address), record);
         // The first message is what neither is an option nor its value.
-        let (mut words, mut task) = (argv.iter().skip(1), None);
+        let (mut words, mut task) = (below.iter().skip(1), None);
         while let Some(word) = words.next() {
             if *word == "--auto-approve" {
                 // It has no value.
@@ -232,7 +245,60 @@ impl FakeCore {
         if let Some(task) = task {
             self.told(&address, &task);
         }
+        if agent == "--asleep" {
+            self.rest(&address);
+        }
         address
+    }
+
+    /// Has the terminal be as one whose agent can be quit in it.
+    pub fn put_below_keeper(&self, address: &str) {
+        let dir = self.0.lock().home.join("config/asleep");
+        let mut argv = vec![json!("/bin/sh"), json!(dir.join("keep.sh")), json!(dir)];
+        argv.extend(self.terminal(address)["argv"].as_array().unwrap().iter().cloned());
+        self.set(address, "argv", json!(argv));
+    }
+
+    fn command_file(&self, address: &str) -> PathBuf {
+        self.0.lock().home.join("config/asleep").join(address)
+    }
+
+    /// Only the keeper is left.
+    fn rest(&self, address: &str) {
+        self.set(address, "agent", Value::Null);
+        let pid = self.terminal(address)["foreground"]["pid"].clone();
+        self.set(address, "foreground", json!({ "name": "sh", "argv": ["/bin/sh"], "pid": pid }));
+        self.set(address, "status", json!({ "state": "blocked", "app": "karas", "message": "Asleep" }));
+    }
+
+    /// As the keeper does at Enter.
+    fn start_again(&self, address: &str) {
+        let file = self.command_file(address);
+        let Ok(command) = fs::read_to_string(&file) else { return };
+        fs::remove_file(&file).unwrap();
+        let failed = self.0.lock().failures.remove("the agent");
+        if let Some(said) = failed {
+            fs::write(&file, command).unwrap();
+            self.set(address, "screen", json!(said));
+            return;
+        }
+        let (_, session) = command.split_once("'--resume' '").expect("it goes on with a conversation");
+        self.set(address, "resumed", json!(session.split('\'').next().unwrap()));
+        self.set(address, "agent", json!("omp"));
+        let pid = self.terminal(address)["foreground"]["pid"].clone();
+        self.set(address, "foreground", json!({ "name": "omp", "pid": pid }));
+        self.set(address, "status", Value::Null);
+        let (core, address) = (self.clone(), address.to_string());
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            core.set(&address, "status", json!({ "state": "idle" }));
+        });
+    }
+
+    /// The computer went down, and the core doesn't bring this one back.
+    pub fn lose(&self, address: &str) {
+        self.set(address, "reason", json!("lost"));
+        self.set(address, "state", json!("finished"));
     }
 
     /// The agent got a message and works on it.
@@ -420,7 +486,11 @@ impl FakeCore {
 
     /// The session its agent was started to go on with.
     fn resumed(&self, address: &str) -> Option<String> {
-        let argv = self.terminal(address)["argv"].as_array()?.clone();
+        let terminal = self.terminal(address);
+        if let Some(resumed) = terminal["resumed"].as_str() {
+            return Some(resumed.to_string());
+        }
+        let argv = terminal["argv"].as_array()?.clone();
         let at = argv.iter().position(|word| word == "--resume")?;
         argv.get(at + 1)?.as_str().map(str::to_string)
     }
@@ -444,6 +514,11 @@ impl FakeCore {
     /// Breaks the connection at the next call of `method`, so that nobody knows what became of it.
     pub fn break_at_next(&self, method: &str) {
         self.0.lock().unanswered = Some(method.to_string());
+    }
+
+    /// Something comes for the session that the next call of `method` is about, right after that.
+    pub fn work_at_next(&self, method: &str) {
+        self.0.lock().works_at = Some(method.to_string());
     }
 
     /// Has calls of `method` take until this is called with `None`.
@@ -715,7 +790,12 @@ impl FakeCore {
                 | "machine.list"
         );
         if !reads {
-            self.0.lock().calls.push((method.to_string(), params.clone()));
+            let mut params = params.clone();
+            let keeper = below_keeper(&params);
+            if let Some(argv) = params.get_mut("argv").and_then(Value::as_array_mut) {
+                argv.drain(..keeper);
+            }
+            self.0.lock().calls.push((method.to_string(), params));
         }
         if method == "terminal.read" {
             let address = params["terminal"].as_str().unwrap().to_string();
@@ -747,9 +827,23 @@ impl FakeCore {
                 self.set(&address, "state", json!("finished"));
                 json!({})
             }
+            "terminal.keep" => {
+                self.set(&address, "keep", params["keep"].clone());
+                self.terminal(&address)
+            }
+            "terminal.wait" => json!({}),
+            "terminal.rm" => {
+                let mut state = self.0.lock();
+                state.terminals.retain(|t| t["address"] != address);
+                state.tell("removed", Some(&address), json!({}));
+                json!({})
+            }
             "terminal.interrupt" => {
                 self.set(&address, "status", json!({ "state": "idle" }));
                 json!({})
+            }
+            "terminal.send" if self.terminal(&address)["status"]["state"] == "blocked" => {
+                return error("blocked", "it is blocked");
             }
             "terminal.send" => {
                 let (turn, text) = (self.terminal(&address)["turn"].clone(), params["text"].as_str().unwrap());
@@ -802,7 +896,11 @@ impl FakeCore {
                 })
             }
             "terminal.keys" => {
-                if self.terminal(&address)["foreground"]["name"] == "sh" {
+                if self.terminal(&address)["status"]["app"] == "karas" {
+                    if params["keys"] == json!(["enter"]) {
+                        self.start_again(&address);
+                    }
+                } else if self.terminal(&address)["foreground"]["name"] == "sh" {
                     self.set(&address, "foreground", json!({ "name": "zsh", "argv": ["/bin/zsh", "-l"] }));
                 }
                 // An agent leaves at the second.
@@ -810,8 +908,12 @@ impl FakeCore {
                     let presses = self.0.lock().calls.iter().filter(|(method, p)| {
                         method == "terminal.keys" && p["terminal"] == address && p["keys"] == params["keys"]
                     }).count();
-                    if presses == 2 {
-                        self.exit(&address, 0);
+                    let left = self.terminal(&address)["status"]["app"] == "karas";
+                    if presses % 2 == 0 && !left {
+                        match self.command_file(&address).exists() {
+                            true => self.rest(&address),
+                            false => self.exit(&address, 0),
+                        }
                     }
                 }
                 json!({})
@@ -844,6 +946,10 @@ impl FakeCore {
             }
             _ => return error("unknown_method", method),
         };
+        let works = self.0.lock().works_at.take_if(|at| at == method).is_some();
+        if works {
+            self.told(params["terminal"].as_str().unwrap(), "Meanwhile");
+        }
         json!({ "result": result })
     }
 }

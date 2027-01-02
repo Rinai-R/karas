@@ -335,9 +335,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let unread = p.transcript_loading && feed_els.is_empty();
     // Else what it asks is right below.
     let asks = pane_needs_attention(pane) && pane.error.is_empty() && pane.ended.is_none();
-    let is_busy = is_working || waits || p.told || asks;
+    // It is being woken once it is told something.
+    let sleeps = pane.asleep && !p.told && p.sent.is_empty();
+    let is_busy = is_working || waits || p.told || asks || sleeps;
     let live_status = if asks {
         Status::Ask
+    } else if sleeps {
+        Status::Asleep
     } else if waits || !p.sent.is_empty() {
         Status::Work
     } else {

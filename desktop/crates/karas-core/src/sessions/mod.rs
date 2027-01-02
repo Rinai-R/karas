@@ -19,6 +19,7 @@ pub(crate) mod open_session;
 pub mod outbox;
 pub mod prompt;
 pub mod sender;
+pub mod sleep;
 
 /// What can be changed about a session from here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
