@@ -10,18 +10,21 @@ use karas_core::system::config::{
 use karas_core::system::i18n::tr;
 
 use crate::app::core_host::CoreJob;
+use crate::app::remote::RemoteAct;
 use crate::app::telling::About;
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::platform::opening::{self, Kind};
+use crate::settings::new_session::{NewSessionProps, render_new_session};
 use crate::settings::settings_modal::{
-    BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps,
+    BackgroundPreview, BotEditorProps, CloseSessionProps, CommandPaletteProps,
     SettingsModalCallbacks, SettingsModalProps, filter_palette_items,
     render_bot_editor_modal, render_close_session_modal, render_command_palette_modal,
-    render_new_chat_modal, render_settings_modal,
+    render_settings_modal,
 };
 use crate::sidebar::panes::pane_is_working;
 use crate::ui::dialog::{AROUND_BODY, dialog, form_footer, input_field};
 use crate::ui::motion::leaving;
+use crate::ui::theme::KarasTheme;
 
 impl KarasApp {
     /// The open dialog, above those on their way out.
@@ -212,6 +215,9 @@ impl KarasApp {
                     font_query: self.font_search_input.read(cx).text(),
                     remote: &self.remote,
                     remote_summary: self.remote_summary(),
+                    exits: &self.exits,
+                    dialing: &self.dialing,
+                    clear: KarasTheme::is_see_through(&self.cfg),
                     remote_digits: self.remote.digits.read(cx).text(),
                     has_remote_address: !self.remote.address.read(cx).text().trim().is_empty(),
                     addresses: self.sessions.snapshot().panes.iter().map(|p| p.address.as_str()).collect(),
@@ -327,71 +333,31 @@ impl KarasApp {
                     on_delete,
                 }))
             }
-            ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
-                agents: &self.new_chat_agents(),
-                computers: &self.new_chat_computers(),
-                on_computer: self.new_chat_on.as_deref(),
-                on_pick_computer: {
-                    let (e, acx) = (e.clone(), acx.clone());
-                    Arc::new(move |id| {
-                        defer_app(&acx, &e, move |a, cx| a.set_new_chat_computer(id, cx));
-                    })
-                },
-                selected: self.new_chat_sel,
-                folder: &self.new_chat_cwd,
-                many_folders: self.new_chat_folders().len() > 1,
-                theme: th,
-                lang,
-                on_close: cb_app(|a, cx| {
-                    a.active_modal = ActiveModal::None;
-                    cx.notify();
-                }),
-                on_highlight: {
-                    let (e, acx) = (e.clone(), acx.clone());
-                    Arc::new(move |i| {
-                        defer_app(&acx, &e, move |a, cx| {
-                            a.new_chat_sel = i;
-                            cx.notify();
-                        });
-                    })
-                },
-                on_step_folder: {
-                    let (e, acx) = (e.clone(), acx.clone());
-                    Arc::new(move |dir| {
-                        defer_app(&acx, &e, move |a, cx| a.step_new_chat_folder(dir, cx));
-                    })
-                },
-                on_browse_folder: cb_app(|a, cx| {
-                    // Another computer's folders can't be browsed from here.
-                    if a.new_chat_on.is_some() {
-                        return;
-                    }
-                    let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
-                        files: false,
-                        directories: true,
-                        multiple: false,
-                        prompt: Some(tr(a.lang, "Choose", "选择").into()),
-                    });
-                    cx.spawn(async move |this, cx| {
-                        let Ok(Ok(Some(paths))) = rx.await else {
-                            return;
-                        };
-                        let _ = this.update(cx, |app, cx| {
-                            if let Some(path) = paths.first() {
-                                app.new_chat_cwd = path.to_string_lossy().to_string();
-                                cx.notify();
-                            }
-                        });
-                    })
-                    .detach();
-                }),
-                on_launch: {
-                    let (e, acx) = (e.clone(), acx.clone());
-                    Arc::new(move |i| {
-                        defer_app(&acx, &e, move |a, cx| a.launch_new_chat(i, cx));
-                    })
-                },
-            })),
+            ActiveModal::NewChat => {
+                let (e, acx) = (e.clone(), acx.clone());
+                let choice = self.new_session_choice();
+                let called = match choice.as_ref().and_then(|choice| choice.fix.as_ref()) {
+                    Some((_, RemoteAct::CallNow(at) | RemoteAct::Reconnect(at))) => self.dialing.contains(at),
+                    _ => false,
+                };
+                Some(render_new_session(NewSessionProps {
+                    state: &self.new_session,
+                    choices: self.new_session_choices(),
+                    folders: self.new_session_folders(),
+                    agents: self.new_session_agents(),
+                    agent: self.new_session_agent(),
+                    last: self.activity.last_agent(),
+                    is_dialing: called,
+                    exits: &self.exits,
+                    height: f32::from(height),
+                    clear: KarasTheme::is_see_through(&self.cfg),
+                    theme: th,
+                    lang,
+                    on_act: Arc::new(move |act| {
+                        defer_win(&acx, wh, &e, move |a, win, cx| a.act_on_new_session(act, win, cx));
+                    }),
+                }))
+            }
             ActiveModal::CloseSession => self.closing_pane.as_ref().map(|pane| {
                 render_close_session_modal(CloseSessionProps {
                     title: &pane.conversation_title(),

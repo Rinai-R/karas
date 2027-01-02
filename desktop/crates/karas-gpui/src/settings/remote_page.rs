@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use gpui::{
-    AnyElement, Bounds, CursorStyle, Div, FontWeight, Hsla, SharedString, canvas, div, fill, point,
-    prelude::*, px, size,
+    AnyElement, Bounds, CursorStyle, Div, FontWeight, SharedString, canvas, div, fill, point, prelude::*,
+    px, size,
 };
 use karas_core::herdr::machines::Machine;
 use karas_core::remote::computers::{Computer, Reach};
@@ -18,16 +18,16 @@ use karas_core::system::i18n::{Lang, tr};
 use karas_core::work::{Line, Why};
 use qrcode::{Color, EcLevel, QrCode};
 
-use crate::app::remote::{Joining, Offered, Pairing, RemoteAct, digits_in};
-use crate::settings::settings_modal::{
-    SettingsModalProps, group_title, page_container, pill_btn, row_sep, settings_group,
-};
+use crate::app::remote::{Joining, Offered, Pairing, Part, RemoteAct, digits_in};
+use crate::settings::settings_modal::SettingsModalProps;
 use crate::ui::components::svg_icon;
 use crate::ui::copy_button::CopyButton;
-use crate::ui::dialog::{action_button, form_footer, input_field, labelled};
 use crate::ui::mark::Key;
-use crate::ui::motion::toggle_switch;
-use crate::ui::theme::{KarasTheme, with_alpha};
+use crate::ui::motion::{rotating_chevron, toggle_switch};
+use crate::ui::sheet::{
+    Dot, EDGE, Field, Ghost, INSET, alert, divider, dot, field_label, foot, ghost, icon_button, tag,
+};
+use crate::ui::theme::KarasTheme;
 
 /// A QR code, as the runs of dark modules in its rows.
 pub struct QrImage {
@@ -79,14 +79,11 @@ fn qr_code(image: Rc<QrImage>) -> impl IntoElement {
         .child(modules.size(side))
 }
 
-/// How a computer or device is, in a few words, and the color of its icon.
-struct Standing {
-    color: Hsla,
-    text: String,
-}
-
-fn hint(th: KarasTheme, text: impl Into<SharedString>) -> Div {
-    div().text_size(px(11.5)).text_color(th.muted_fg).child(text.into())
+/// How a computer is, in a few words, and what would get it back.
+pub struct Standing {
+    pub dot: Dot,
+    pub text: String,
+    pub fix: Option<(&'static str, RemoteAct)>,
 }
 
 fn sessions(count: usize, lang: Lang) -> String {
@@ -112,135 +109,95 @@ fn cut_off(since_ms: i64, lang: Lang) -> String {
     format!("{} {}", tr(lang, "Disconnected", "已断开"), since(since_ms, lang))
 }
 
-fn computer_standing(computer: &Computer, th: KarasTheme, lang: Lang) -> Standing {
+pub fn computer_standing(computer: &Computer, lang: Lang) -> Standing {
     let way = |text: &str| format!("{text} · {}", sessions(computer.home.sessions.len(), lang));
-    let (color, text) = match computer.reach {
+    let (dot, text) = match computer.reach {
         Reach::Online { .. } if !computer.home.online => {
-            (th.warning, tr(lang, "No sessions available", "会话不可用").into())
+            (Dot::Asks, tr(lang, "herdr-core isn't running there", "对方 herdr-core 未运行").into())
         }
-        Reach::Online { direct: true } => (th.success, way(tr(lang, "Direct", "直连"))),
-        Reach::Online { direct: false } => (th.success, way(tr(lang, "Relay", "中继"))),
-        Reach::Connecting => (th.muted_fg, tr(lang, "Connecting…", "连接中…").into()),
+        Reach::Online { direct: true } => (Dot::On, way(tr(lang, "Direct", "直连"))),
+        Reach::Online { direct: false } => (Dot::On, way(tr(lang, "Relay", "中继"))),
+        Reach::Connecting => (Dot::Off, tr(lang, "Connecting…", "连接中…").into()),
         // Karas may not be open there, or the whole computer may be off. The relay can't tell.
         Reach::Offline { since_ms, why: Unreached::Away } => {
-            (th.muted_fg, format!("{} {}", tr(lang, "Offline", "对方离线"), since(since_ms, lang)))
+            (Dot::Off, format!("{} {}", tr(lang, "Offline", "对方离线"), since(since_ms, lang)))
         }
         Reach::Offline { since_ms, .. } => {
-            (th.muted_fg, format!("{} · {}", cut_off(since_ms, lang), tr(lang, "no relay", "中继不可用")))
+            (Dot::Off, format!("{} · {}", cut_off(since_ms, lang), tr(lang, "no relay", "中继不可用")))
         }
-        Reach::Over { .. } => (th.danger, tr(lang, "Pairing expired", "配对已失效").into()),
+        Reach::Over { .. } => (Dot::Asks, tr(lang, "Pairing expired", "配对已失效").into()),
     };
-    Standing { color, text }
+    let fix = match computer.reach {
+        Reach::Offline { .. } => Some((tr(lang, "Reconnect", "重连"), RemoteAct::CallNow(computer.id.clone()))),
+        Reach::Over { .. } => Some((tr(lang, "Pair again", "重新配对"), RemoteAct::GoAdd)),
+        Reach::Online { .. } | Reach::Connecting => None,
+    };
+    Standing { dot, text, fix }
 }
 
-fn machine_standing(machine: &Machine, count: usize, th: KarasTheme, lang: Lang) -> Standing {
-    let (color, text) = match &machine.line {
-        Line::Connected => (th.success, sessions(count, lang)),
-        Line::Connecting => (th.muted_fg, tr(lang, "Connecting…", "连接中…").into()),
+pub fn machine_standing(machine: &Machine, count: usize, lang: Lang) -> Standing {
+    let name = || machine.name.clone();
+    let (dot, text, fix) = match &machine.line {
+        Line::Connected => (Dot::On, sessions(count, lang), None),
+        Line::Connecting => (Dot::Off, tr(lang, "Connecting…", "连接中…").into(), None),
         Line::Off(off) => match off.why {
-            Why::NeedsLogin => (th.warning, tr(lang, "Login required", "需要登录").into()),
-            Why::NeedsUpdate => (th.warning, tr(lang, "Update required", "对方版本不符").into()),
-            Why::Lost(_) => (th.muted_fg, cut_off(off.since_ms, lang)),
+            Why::NeedsLogin => (
+                Dot::Asks,
+                tr(lang, "Login required", "需要登录").into(),
+                Some((tr(lang, "Log in", "登录"), RemoteAct::Login(name()))),
+            ),
+            Why::NeedsUpdate => (
+                Dot::Asks,
+                tr(lang, "Update required", "对方版本不符").into(),
+                Some((tr(lang, "Update", "更新"), RemoteAct::Update(name()))),
+            ),
+            Why::Lost(_) => (
+                Dot::Off,
+                cut_off(off.since_ms, lang),
+                Some((tr(lang, "Reconnect", "重连"), RemoteAct::Reconnect(name()))),
+            ),
         },
     };
     let ends = machine.ends_at_logout.is_some() && machine.line == Line::Connected;
     let note = if ends { tr(lang, " · stops at logout", " · 登出后停止") } else { "" };
-    Standing { color, text: format!("SSH · {text}{note}") }
+    Standing { dot, text: format!("{text}{note}"), fix }
 }
 
-fn device_standing(phone: &Phone, th: KarasTheme, lang: Lang) -> Standing {
-    let (color, text) = match phone.state {
-        State::Connected => (th.success, tr(lang, "Connected", "已连接")),
-        State::Connecting | State::Reachable => (th.muted_fg, tr(lang, "Not connected", "未连接")),
-        State::Over(_) => (th.danger, tr(lang, "Pairing expired", "配对已失效")),
+/// What a device may do is said where it is listed.
+fn device_standing(phone: &Phone, lang: Lang) -> Standing {
+    let (dot, text) = match phone.state {
+        State::Connected => (Dot::On, tr(lang, "Connected", "已连接")),
+        State::Connecting | State::Reachable => (Dot::Off, tr(lang, "Not connected", "未连接")),
+        State::Over(_) => (Dot::Asks, tr(lang, "Pairing expired", "配对已失效")),
     };
     let may = if phone.may(Power::Jobs) { tr(lang, "Sessions, jobs", "会话、派活") } else { tr(lang, "Sessions", "会话") };
-    Standing { color, text: format!("{text} · {may}") }
+    Standing { dot, text: format!("{text} · {may}"), fix: None }
 }
 
-fn row(
-    icon: &'static str,
-    name: impl Into<SharedString>,
-    standing: Standing,
-    th: KarasTheme,
-    ends: impl IntoIterator<Item = AnyElement>,
-) -> Div {
+fn hint(th: KarasTheme, text: impl Into<SharedString>) -> Div {
+    div().text_size(px(11.5)).text_color(th.muted_fg).child(text.into())
+}
+
+fn act(p: &SettingsModalProps<'_>, act: RemoteAct) -> Option<Arc<dyn Fn() + 'static>> {
+    let on_remote = p.cb.on_remote.clone();
+    Some(Arc::new(move || on_remote(act.clone())))
+}
+
+/// The room a row takes: the names of computers and of devices begin at the same place.
+fn row(icon: &'static str, name: String, is_ssh: bool, standing: &Standing, th: KarasTheme) -> Div {
+    let color = if standing.dot == Dot::Asks { th.warning } else { th.muted_fg };
     div()
         .w_full()
-        .min_h(px(50.0))
-        .py(px(8.0))
-        .px(px(12.0))
+        .min_h(px(48.0))
+        .py(px(7.0))
+        .pl(px(8.0))
+        .pr(px(4.0))
+        .rounded(px(8.0))
         .flex()
         .items_center()
         .gap(px(10.0))
-        .child(svg_icon(icon, 16.0, standing.color))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .child(div().truncate().text_size(px(13.0)).text_color(th.fg).child(name.into()))
-                .child(hint(th, standing.text).truncate()),
-        )
-        .children(ends)
-}
-
-/// A button that does it when it is pressed again.
-fn remove_button(p: &SettingsModalProps<'_>, id: &str, act: RemoteAct) -> AnyElement {
-    let (th, lang) = (p.theme, p.lang);
-    let sure = p.remote.removing.as_deref() == Some(id);
-    let label = if sure { tr(lang, "Confirm", "确认移除") } else { tr(lang, "Remove", "移除") };
-    let on_remote = p.cb.on_remote.clone();
-    pill_btn(format!("remote-remove-{id}"), th, label, false, Arc::new(move || on_remote(act.clone())))
-        // Under the mouse the text takes the usual color, the border doesn't.
-        .when(sure, |d| d.text_color(th.danger).border_color(th.danger))
-        .into_any_element()
-}
-
-fn pill(p: &SettingsModalProps<'_>, id: impl Into<SharedString>, label: &'static str, act: RemoteAct) -> AnyElement {
-    let on_remote = p.cb.on_remote.clone();
-    pill_btn(id, p.theme, label, false, Arc::new(move || on_remote(act.clone()))).into_any_element()
-}
-
-fn computer_rows(p: &SettingsModalProps<'_>) -> Vec<Div> {
-    let (th, lang, state) = (p.theme, p.lang, p.remote);
-    let own = state.computers().into_iter().map(|computer| {
-        let name = if computer.name.is_empty() { "Mac".into() } else { computer.name.clone() };
-        let standing = computer_standing(&computer, th, lang);
-        let remove = remove_button(p, &computer.id, RemoteAct::RemoveComputer(computer.id.clone()));
-        row("icons/monitor.svg", name, standing, th, [remove])
-    });
-    let over_ssh = state.machines.iter().map(|machine| {
-        let name = &machine.name;
-        let there = |address: &str| address.split_once('/').is_some_and(|(at, _)| at == name);
-        let count = p.addresses.iter().filter(|address| there(address)).count();
-        let ask = machine.off().and_then(|off| match off.why {
-            Why::NeedsLogin => Some((tr(lang, "Log in", "登录"), RemoteAct::Login(name.clone()))),
-            Why::NeedsUpdate => Some((tr(lang, "Update", "更新"), RemoteAct::Update(name.clone()))),
-            Why::Lost(_) => Some((tr(lang, "Reconnect", "重连"), RemoteAct::Reconnect(name.clone()))),
-        });
-        let ask = ask.map(|(label, act)| pill(p, format!("remote-fix-{name}"), label, act));
-        let remove = remove_button(p, name, RemoteAct::RemoveMachine(name.clone()));
-        let standing = machine_standing(machine, count, th, lang);
-        row("icons/terminal.svg", name.clone(), standing, th, ask.into_iter().chain([remove]))
-    });
-    own.chain(over_ssh).collect()
-}
-
-/// Something a device may do. Without a switch every paired one may.
-fn power(
-    th: KarasTheme,
-    name: &'static str,
-    note: Option<&'static str>,
-    what: &'static str,
-    switch: Option<AnyElement>,
-) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(10.0))
+        .child(dot(standing.dot, 7.0, th))
+        .child(svg_icon(icon, 15.0, th.muted_fg))
         .child(
             div()
                 .flex_1()
@@ -251,32 +208,132 @@ fn power(
                 .child(
                     div()
                         .flex()
-                        .items_baseline()
+                        .items_center()
                         .gap(px(6.0))
-                        .child(div().text_size(px(12.5)).text_color(th.fg).child(name))
-                        .children(note.map(|note| hint(th, note))),
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(13.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(th.fg)
+                                .child(name),
+                        )
+                        .when(is_ssh, |d| d.child(tag("SSH", 1.0, th))),
                 )
-                .child(hint(th, what)),
+                .child(hint(th, standing.text.clone()).text_color(color).truncate()),
         )
-        .children(switch)
 }
 
-fn powers(p: &SettingsModalProps<'_>, jobs: Option<(bool, Option<&'static str>, RemoteAct)>) -> [Option<Div>; 2] {
+/// What removes something, and once that is asked for, whether it is meant. `hides` keeps it out of
+/// sight until the pointer is on its row.
+fn remove(p: &SettingsModalProps<'_>, id: &str, does: RemoteAct, hides: bool) -> Vec<AnyElement> {
     let (th, lang) = (p.theme, p.lang);
-    let sessions = power(
-        th,
-        tr(lang, "Sessions", "会话"),
-        None,
-        tr(lang, "View, send, start", "查看、发送、新建"),
-        None,
-    );
-    let jobs = jobs.map(|(on, note, act)| {
-        let on_remote = p.cb.on_remote.clone();
-        let switch = toggle_switch("remote-jobs", on, th, Arc::new(move || on_remote(act.clone())));
-        let what = tr(lang, "Run commands, transfer code", "运行命令、收发代码");
-        power(th, tr(lang, "Jobs", "派活"), note, what, Some(switch))
+    let key = format!("remote-remove-{id}");
+    if p.remote.removing.as_deref() != Some(id) {
+        let button = ghost(key, None, tr(lang, "Remove", "移除"), Ghost::Removes, th, act(p, does));
+        let button = button.when(hides, |d| d.opacity(0.0).group_hover(ROW, |s| s.opacity(1.0)));
+        return vec![button.into_any_element()];
+    }
+    vec![
+        ghost(key, None, tr(lang, "Remove it", "确认移除"), Ghost::Sure, th, act(p, does)).into_any_element(),
+        ghost("remote-keep", None, tr(lang, "Cancel", "取消"), Ghost::Quiet, th, act(p, RemoteAct::Keep))
+            .into_any_element(),
+    ]
+}
+
+/// What a row and the buttons in it are for one another.
+const ROW: &str = "remote-row";
+
+struct Listed {
+    id: String,
+    name: String,
+    is_ssh: bool,
+    standing: Standing,
+    remove: RemoteAct,
+}
+
+fn computer_row(p: &SettingsModalProps<'_>, of: Listed) -> Div {
+    let (th, lang) = (p.theme, p.lang);
+    let is_asked = p.remote.removing.as_deref() == Some(of.id.as_str());
+    let is_called = p.dialing.contains(&of.id);
+    let fix = of.standing.fix.as_ref().filter(|_| !is_asked).map(|(label, does)| {
+        let calls = matches!(does, RemoteAct::CallNow(_) | RemoteAct::Reconnect(_));
+        let kind = if calls { Ghost::Plain } else { Ghost::Accent };
+        let (label, does) = match calls && is_called {
+            true => (tr(lang, "Reconnecting…", "重连中…"), None),
+            false => (*label, act(p, does.clone())),
+        };
+        ghost(format!("remote-fix-{}", of.id), None, label, kind, th, does).into_any_element()
     });
-    [Some(sessions), jobs]
+    row("icons/monitor.svg", of.name, of.is_ssh, &of.standing, th)
+        .group(ROW)
+        .hover(move |s| s.bg(th.hover))
+        .when(is_asked, |d| d.bg(th.hover))
+        .child(
+            div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap(px(2.0))
+                .children(remove(p, &of.id, of.remove, true))
+                .children(fix),
+        )
+}
+
+fn computer_rows(p: &SettingsModalProps<'_>) -> Vec<Div> {
+    let (lang, state) = (p.lang, p.remote);
+    let paired = state.computers().into_iter().map(|computer| Listed {
+        name: if computer.name.is_empty() { "Mac".into() } else { computer.name.clone() },
+        is_ssh: false,
+        standing: computer_standing(&computer, lang),
+        remove: RemoteAct::RemoveComputer(computer.id.clone()),
+        id: computer.id,
+    });
+    let by_ssh = state.machines.iter().map(|machine| {
+        let name = &machine.name;
+        let there = |address: &&&str| address.split_once('/').is_some_and(|(at, _)| at == name);
+        Listed {
+            id: name.clone(),
+            name: name.clone(),
+            is_ssh: true,
+            standing: machine_standing(machine, p.addresses.iter().filter(there).count(), lang),
+            remove: RemoteAct::RemoveMachine(name.clone()),
+        }
+    });
+    paired.chain(by_ssh).map(|of| computer_row(p, of)).collect()
+}
+
+/// Something a device may do. Without a switch every paired one may.
+fn power(th: KarasTheme, name: &'static str, note: Option<&'static str>, end: AnyElement) -> Div {
+    div()
+        .min_h(px(34.0))
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_baseline()
+                .gap(px(6.0))
+                .child(div().text_size(px(13.0)).text_color(th.fg).child(name))
+                .children(note.map(|note| hint(th, note))),
+        )
+        .child(end)
+}
+
+/// What a device may do, and for a computer the switch for what it may do beside that.
+fn powers(p: &SettingsModalProps<'_>, jobs: Option<(bool, Option<&'static str>, RemoteAct)>) -> Div {
+    let (th, lang) = (p.theme, p.lang);
+    let always = hint(th, tr(lang, "Always on", "始终开启")).into_any_element();
+    let jobs = jobs.map(|(on, note, does)| {
+        let on_remote = p.cb.on_remote.clone();
+        let switch = toggle_switch("remote-jobs", on, th, Arc::new(move || on_remote(does.clone())));
+        power(th, tr(lang, "Jobs", "派活"), note, switch)
+    });
+    div().flex().flex_col().child(power(th, tr(lang, "Sessions", "会话"), None, always)).children(jobs)
 }
 
 fn device_row(p: &SettingsModalProps<'_>, phone: &Phone) -> Div {
@@ -288,268 +345,354 @@ fn device_row(p: &SettingsModalProps<'_>, phone: &Phone) -> Div {
     let name = if phone.name.is_empty() { unnamed.to_string() } else { phone.name.clone() };
     let open = p.remote.opened.as_ref() == Some(&phone.id);
     let (on_remote, id) = (p.cb.on_remote.clone(), phone.id.clone());
-    let chevron = if open { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" };
-    let head = row(icon, name, device_standing(phone, th, lang), th, [
-        svg_icon(chevron, 14.0, th.muted_fg).into_any_element(),
-    ])
-    .key(format!("remote-device-{}", phone.id))
-    .cursor(CursorStyle::PointingHand)
-    .hover(move |s| s.bg(with_alpha(th.muted, 0.5)))
-    .on_click(move |_, _, _| on_remote(RemoteAct::Open(id.clone())));
-    let jobs = phone.computer.then(|| {
-        let on = phone.may(Power::Jobs);
-        (on, None, RemoteAct::AllowJobs(phone.id.clone(), !on))
-    });
-    div().flex().flex_col().child(head).when(open, |d| {
-        d.child(
+    let chevron = rotating_chevron(SharedString::from(format!("remote-chevron-{}", phone.id)), open, 14.0, th.muted_fg);
+    let head = row(icon, name, false, &device_standing(phone, lang), th)
+        .key(format!("remote-device-{}", phone.id))
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(th.hover))
+        .on_click(move |_, _, _| on_remote(RemoteAct::Open(id.clone())))
+        .child(div().flex_shrink_0().pr(px(8.0)).child(chevron));
+    let more = p.exits.devices.get(&phone.id).map(|exit| {
+        exit.reveal(SharedString::from(format!("remote-powers-{}", phone.id)), |()| {
+            let jobs = phone.computer.then(|| {
+                let on = phone.may(Power::Jobs);
+                (on, None, RemoteAct::AllowJobs(phone.id.clone(), !on))
+            });
+            let remove = remove(p, &phone.id, RemoteAct::Remove(phone.id.clone()), false);
             div()
-                .pl(px(38.0))
+                // Below the name, and as far to the right as what is above it says something.
+                .pl(px(8.0 + 7.0 + 10.0 + 15.0 + 10.0))
                 .pr(px(12.0))
-                .pb(px(12.0))
                 .pt(px(2.0))
+                .pb(px(8.0))
                 .flex()
                 .flex_col()
-                .gap(px(10.0))
-                .children(powers(p, jobs).into_iter().flatten())
-                .child(div().flex().justify_end().child(remove_button(
-                    p,
-                    &phone.id,
-                    RemoteAct::Remove(phone.id.clone()),
-                ))),
-        )
-    })
+                .gap(px(2.0))
+                .child(powers(p, jobs))
+                .child(foot(remove))
+                .into_any_element()
+        })
+    });
+    div().flex().flex_col().child(head).children(more)
 }
 
-fn list(th: KarasTheme, rows: impl IntoIterator<Item = Div>) -> Div {
-    let mut list = settings_group(th);
-    for (at, row) in rows.into_iter().enumerate() {
-        list = list.when(at > 0, |list| list.child(row_sep(th))).child(row);
-    }
-    list
-}
-
-fn title_line(th: KarasTheme, text: &'static str) -> Div {
-    div().text_size(px(13.0)).text_color(th.fg).child(text)
-}
-
-fn add_form(p: &SettingsModalProps<'_>) -> Div {
-    let (th, lang, state) = (p.theme, p.lang, p.remote);
-    let busy = matches!(state.joining, Joining::Asking);
-    let action = if busy { tr(lang, "Connecting…", "连接中…") } else { tr(lang, "Add", "添加") };
-    let on_remote = p.cb.on_remote.clone();
+/// A list under its name, with the way to add to it beside that.
+fn section(
+    p: &SettingsModalProps<'_>,
+    label: &'static str,
+    (id, add, does): (&'static str, &'static str, RemoteAct),
+    nothing: &'static str,
+    rows: Vec<Div>,
+) -> Div {
+    let th = p.theme;
+    let is_empty = rows.is_empty();
     div()
-        .p(px(12.0))
+        .pt(px(4.0))
+        .pb(px(8.0))
+        .child(
+            div()
+                .pt(px(6.0))
+                .pb(px(4.0))
+                .pl(px(EDGE))
+                .pr(px(12.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(field_label(label, th))
+                .child(ghost(id, Some("icons/plus.svg"), add, Ghost::Plain, th, act(p, does))),
+        )
+        .child(
+            div()
+                .px(px(INSET))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .children(rows)
+                .when(is_empty, |d| d.child(hint(th, nothing).px(px(8.0)).py(px(8.0)).text_size(px(12.0)))),
+        )
+}
+
+/// With nothing paired yet: the two ways to begin.
+fn first_steps(p: &SettingsModalProps<'_>) -> Div {
+    let (th, lang) = (p.theme, p.lang);
+    let step = |id: &'static str, icon: &'static str, name: &'static str, note: &'static str, does: RemoteAct| {
+        let on_remote = p.cb.on_remote.clone();
+        div()
+            .key(id)
+            .min_h(px(48.0))
+            .px(px(8.0))
+            .py(px(7.0))
+            .rounded(px(8.0))
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(th.hover))
+            .on_click(move |_, _, _| on_remote(does.clone()))
+            .child(svg_icon(icon, 15.0, th.muted_fg))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.0))
+                    .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(th.fg).child(name))
+                    .child(hint(th, note)),
+            )
+            .child(svg_icon("icons/chevron-right.svg", 14.0, th.muted_fg))
+    };
+    let add = step(
+        "remote-go-add",
+        "icons/monitor.svg",
+        tr(lang, "Add a computer", "添加电脑"),
+        tr(lang, "Pairing code or ssh address", "配对码或 SSH 地址"),
+        RemoteAct::GoAdd,
+    );
+    let allow = p.remote.blocked.is_none().then(|| {
+        step(
+            "remote-offer",
+            "icons/smartphone.svg",
+            tr(lang, "Allow control of this Mac", "允许控制本机"),
+            tr(lang, "Scan on a phone, paste on a Mac", "手机扫码，Mac 粘贴配对码"),
+            RemoteAct::Offer,
+        )
+    });
+    div()
+        .pt(px(4.0))
+        .pb(px(8.0))
         .flex()
         .flex_col()
+        .gap(px(6.0))
+        .child(hint(th, tr(lang, "No devices yet", "暂无远程设备")).text_size(px(12.0)).px(px(EDGE)).pt(px(4.0)))
+        .child(div().px(px(INSET)).flex().flex_col().gap(px(2.0)).child(add).children(allow))
+}
+
+/// Which relay it is, or the fields to change that in its place.
+fn relay(p: &SettingsModalProps<'_>) -> Div {
+    let (th, lang, state) = (p.theme, p.lang, p.remote);
+    let host = p.cfg.relay.split_once("://").map_or(p.cfg.relay.as_str(), |(_, host)| host).to_string();
+    let now = div()
+        .min_h(px(38.0))
+        .py(px(4.0))
+        .pl(px(EDGE))
+        .pr(px(12.0))
+        .flex()
+        .items_center()
         .gap(px(8.0))
-        .child(title_line(th, tr(lang, "Add a computer", "添加电脑")))
+        .child(div().text_size(px(12.0)).text_color(th.muted_fg).child(tr(lang, "Relay", "中继")))
         .child(
             div()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(div().flex_1().min_w_0().child(input_field("remote-address", &state.address, th)))
-                .child(action_button("remote-add", action, !busy && p.has_remote_address, th, move |_, _, _| {
-                    on_remote(RemoteAct::Add);
-                })),
+                .min_w_0()
+                .truncate()
+                .text_size(px(12.0))
+                .font_family(th.fonts.mono)
+                .text_color(th.fg_secondary)
+                .child(host),
         )
-}
-
-fn offer_form(p: &SettingsModalProps<'_>) -> Div {
-    let (th, lang, state) = (p.theme, p.lang, p.remote);
-    let asking = matches!(state.pairing, Pairing::Asking);
-    let action = if asking { tr(lang, "Asking…", "请求中…") } else { tr(lang, "Show code", "显示配对码") };
-    let (on_offer, on_relay) = (p.cb.on_remote.clone(), p.cb.on_remote.clone());
-    let relay = &p.cfg.relay;
-    let relay = relay.split_once("://").map_or(relay.as_str(), |(_, host)| host).to_string();
-    let half = |label, id, input| labelled(label, th, input_field(id, input, th)).flex_1().min_w_0();
-    div()
-        .p(px(12.0))
-        .flex()
-        .flex_col()
-        .gap(px(10.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .child(title_line(th, tr(lang, "Allow control of this Mac", "允许控制本机")))
-                        .child(
-                            div()
-                                .flex()
-                                .gap(px(8.0))
-                                .child(hint(th, format!("{} {relay}", tr(lang, "Relay", "中继"))).truncate())
-                                .child(
-                                    hint(th, tr(lang, "Change", "更改"))
-                                        .key("remote-change-relay")
-                                        .flex_shrink_0()
-                                        .cursor(CursorStyle::PointingHand)
-                                        .hover(move |s| s.text_color(th.fg))
-                                        .on_click(move |_, _, _| on_relay(RemoteAct::ShowRelay)),
-                                ),
-                        ),
-                )
-                .child(action_button("remote-offer", action, !asking, th, move |_, _, _| {
-                    on_offer(RemoteAct::Offer);
-                })),
-        )
-        .when(state.relay_open, |d| {
-            d.child(labelled(
-                tr(lang, "Relay", "中继地址"),
-                th,
-                input_field("remote-relay", &state.relay, th),
-            ))
+        .when(state.relay_saved, |d| {
+            d.child(hint(th, tr(lang, "Saved", "已保存")).text_color(th.success).flex_shrink_0())
+        })
+        .child(div().flex_1())
+        .child(ghost(
+            "remote-change-relay",
+            None,
+            tr(lang, "Change", "更改"),
+            Ghost::Quiet,
+            th,
+            act(p, RemoteAct::ShowRelay),
+        ));
+    let field = |label, field: Field| {
+        div().flex_1().min_w_0().flex().flex_col().gap(px(6.0)).child(field_label(label, th)).child(field)
+    };
+    let form = p.exits.relay.reveal("remote-relay-form", |()| {
+        div()
+            .px(px(EDGE))
+            .pt(px(6.0))
+            .pb(px(8.0))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(field(tr(lang, "Relay", "中继地址"), Field::new("remote-relay", &state.relay, th)))
             .child(
                 div()
                     .flex()
                     .gap(px(10.0))
-                    .child(half(tr(lang, "Account (optional)", "账号（可选）"), "remote-account", &state.account))
-                    .child(half(tr(lang, "Password (not saved)", "密码（不保存）"), "remote-password", &state.password)),
+                    .child(field(
+                        tr(lang, "Account (optional)", "账号（可选）"),
+                        Field::new("remote-account", &state.account, th),
+                    ))
+                    .child(field(
+                        tr(lang, "Password (not saved)", "密码（不保存）"),
+                        Field::new("remote-password", &state.password, th),
+                    )),
             )
-        })
+            .child(foot([
+                ghost("remote-relay-cancel", None, tr(lang, "Cancel", "取消"), Ghost::Quiet, th, act(p, RemoteAct::ShowRelay))
+                    .into_any_element(),
+                ghost("remote-relay-save", None, tr(lang, "Save", "保存"), Ghost::Accent, th, act(p, RemoteAct::SaveRelay))
+                    .into_any_element(),
+            ]))
+            .into_any_element()
+    });
+    div().pt(px(4.0)).pb(px(8.0)).when(!state.relay_open, |d| d.child(now)).child(form)
 }
 
-fn code_to_take(p: &SettingsModalProps<'_>, offered: &Offered) -> Div {
-    let (th, lang) = (p.theme, p.lang);
-    div()
-        .p(px(16.0))
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(12.0))
-        .child(qr_code(offered.image.clone()))
-        .child(title_line(th, tr(lang, "Scan on a phone, paste on a Mac", "手机扫码，Mac 粘贴配对码")))
-        .child(
-            div()
-                .flex()
-                .gap(px(8.0))
-                .child(
-                    CopyButton::new("remote-copy-code", offered.code(), th, lang)
-                        .pill(tr(lang, "Copy code", "复制配对码")),
-                )
-                .child(pill(p, "remote-cancel", tr(lang, "Cancel", "取消"), RemoteAct::Cancel)),
-        )
+fn trouble(p: &SettingsModalProps<'_>, closes: bool) -> Option<AnyElement> {
+    let text = p.remote.trouble.as_ref()?;
+    let on_remote = p.cb.on_remote.clone();
+    let close = closes.then(|| {
+        let close = Arc::new(move || on_remote(RemoteAct::Dismiss));
+        icon_button("remote-trouble-close", "icons/x.svg", 24.0, p.theme, close).into_any_element()
+    });
+    Some(alert("remote-trouble", text.clone(), p.theme.danger, close).into_any_element())
 }
 
-fn digits_form(p: &SettingsModalProps<'_>, offered: &Offered) -> Div {
+fn lists(p: &SettingsModalProps<'_>) -> Div {
     let (th, lang, state) = (p.theme, p.lang, p.remote);
-    let (cancel, confirm) = (p.cb.on_remote.clone(), p.cb.on_remote.clone());
-    let action = if offered.confirming { tr(lang, "Pairing…", "配对中…") } else { tr(lang, "Pair", "配对") };
-    div()
-        .p(px(12.0))
+    let (computers, devices) = (computer_rows(p), state.list());
+    let apart = || divider(th).mx(px(EDGE)).mt(px(4.0)).mb(px(6.0));
+    let page = div().flex().flex_col();
+    let page = if computers.is_empty() && devices.is_empty() {
+        page.child(first_steps(p))
+    } else {
+        let add = ("remote-go-add", tr(lang, "Add a computer", "添加电脑"), RemoteAct::GoAdd);
+        let allow = ("remote-offer", tr(lang, "Allow control of this Mac", "允许控制本机"), RemoteAct::Offer);
+        let rows = devices.iter().map(|phone| device_row(p, phone)).collect();
+        page.child(section(p, tr(lang, "Can control", "可控制"), add, tr(lang, "No computers", "暂无电脑"), computers))
+            .child(apart())
+            .when(state.blocked.is_none(), |page| {
+                let nothing = tr(lang, "No paired devices", "暂无已配对设备");
+                page.child(section(p, tr(lang, "Can control this Mac", "可控制本机"), allow, nothing, rows))
+            })
+    };
+    let blocked = state.blocked.as_ref().map(|why| alert("remote-blocked", why.clone(), th.danger, []));
+    page.children(blocked.map(|line| div().px(px(EDGE)).child(line)))
+        .child(apart())
+        .child(relay(p))
+        .children(trouble(p, true).map(|line| div().pl(px(EDGE)).pr(px(12.0)).pb(px(4.0)).child(line)))
+}
+
+fn part() -> Div {
+    div().px(px(EDGE)).pt(px(6.0)).pb(px(EDGE)).flex().flex_col().gap(px(14.0))
+}
+
+fn cancel(p: &SettingsModalProps<'_>) -> AnyElement {
+    let label = tr(p.lang, "Cancel", "取消");
+    ghost("remote-cancel", None, label, Ghost::Quiet, p.theme, act(p, RemoteAct::Back)).into_any_element()
+}
+
+fn add(p: &SettingsModalProps<'_>) -> Div {
+    let (th, lang, state) = (p.theme, p.lang, p.remote);
+    let busy = matches!(state.joining, Joining::Asking);
+    let label = if busy { tr(lang, "Connecting…", "连接中…") } else { tr(lang, "Connect", "连接") };
+    let does = act(p, RemoteAct::Add).filter(|_| !busy && p.has_remote_address);
+    let field = div()
         .flex()
         .flex_col()
-        .gap(px(12.0))
-        .child(labelled(
-            tr(lang, "Digits shown on the other device", "输入对方显示的数字"),
-            th,
-            input_field("remote-digits", &state.digits, th),
-        ))
-        .child(form_footer(
-            ("remote-cancel", "remote-confirm"),
-            None,
-            action,
-            !offered.confirming && digits_in(p.remote_digits).len() == 8,
-            th,
-            lang,
-            Arc::new(move || cancel(RemoteAct::Cancel)),
-            move |_, _, _| confirm(RemoteAct::Confirm),
-        ))
+        .gap(px(6.0))
+        .child(field_label(tr(lang, "Pairing code or ssh address", "配对码或 SSH 地址"), th))
+        .child(Field::new("remote-address", &state.address, th));
+    part()
+        .child(field)
+        .children(trouble(p, true))
+        .child(foot([cancel(p), ghost("remote-add", None, label, Ghost::Accent, th, does).into_any_element()]))
 }
 
 /// The digits to enter at the other computer.
-fn digits_to_enter(p: &SettingsModalProps<'_>, digits: &str, expires_at: i64) -> Div {
+fn digits(p: &SettingsModalProps<'_>, digits: &str, expires_at: i64) -> Div {
     let (th, lang) = (p.theme, p.lang);
     let left = ((expires_at - chrono::Utc::now().timestamp_millis()) / 1000).max(0);
     let (first, second) = digits.split_at(digits.len() / 2);
-    div()
-        .p(px(16.0))
+    let on_copy = p.cb.on_remote.clone();
+    let (below, color) = match p.remote.digits_copied {
+        true => (tr(lang, "Copied", "已复制").to_string(), th.success),
+        false => (format!("{} {}:{:02}", tr(lang, "Time left", "剩余"), left / 60, left % 60), th.muted_fg),
+    };
+    let stage = div()
+        .pt(px(EDGE))
+        .pb(px(10.0))
         .flex()
         .flex_col()
         .items_center()
         .gap(px(10.0))
-        .child(hint(th, tr(lang, "Enter on the other computer", "在对方电脑输入")))
+        .child(hint(th, tr(lang, "Enter on the other computer", "在对方电脑输入")).text_size(px(12.0)))
         .child(
             div()
                 .key("remote-shown-digits")
+                .px(px(14.0))
+                .py(px(6.0))
+                .rounded(px(8.0))
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(th.hover))
+                .on_click(move |_, _, _| on_copy(RemoteAct::CopyDigits))
                 .font_family(th.fonts.mono)
                 .text_size(px(30.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(th.fg)
                 .child(format!("{first} {second}")),
         )
-        .child(hint(th, format!("{} {}:{:02}", tr(lang, "Time left", "剩余"), left / 60, left % 60)))
-        .child(pill(p, "remote-cancel", tr(lang, "Cancel", "取消"), RemoteAct::CancelAdd))
+        .child(hint(th, below).font_family(th.fonts.mono).text_color(color));
+    part().child(stage).child(foot([cancel(p)]))
+}
+
+fn code(p: &SettingsModalProps<'_>, offered: Option<&Offered>) -> Div {
+    let (th, lang, state) = (p.theme, p.lang, p.remote);
+    let plate = match offered {
+        Some(offered) => div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.0))
+            .child(qr_code(offered.image.clone()))
+            .child(CopyButton::new("remote-copy-code", offered.code(), th, lang).ghost(tr(lang, "Copy code", "复制配对码"))),
+        None => div().size(px(190.0)).flex().items_center().justify_center().child(hint(th, tr(lang, "Asking…", "请求中…"))),
+    };
+    let jobs = (state.offers_jobs, Some(tr(lang, "Mac only", "仅 Mac")), RemoteAct::OfferJobs);
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+        .child(
+            div()
+                .text_size(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.fg)
+                .child(tr(lang, "Scan on a phone, paste on a Mac", "手机扫码，Mac 粘贴配对码")),
+        )
+        .child(hint(th, tr(lang, "Your own devices only", "仅限本人设备")).text_color(th.warning))
+        .child(powers(p, Some(jobs)).mt(px(4.0)));
+    part()
+        .child(div().flex().gap(px(18.0)).child(plate.flex_shrink_0()).child(words))
+        .child(foot([cancel(p)]))
+}
+
+/// Where the digits that the other device shows are entered.
+fn enter(p: &SettingsModalProps<'_>, offered: &Offered) -> Div {
+    let (th, lang, state) = (p.theme, p.lang, p.remote);
+    let label = if offered.confirming { tr(lang, "Pairing…", "配对中…") } else { tr(lang, "Pair", "配对") };
+    let does = act(p, RemoteAct::Confirm).filter(|_| !offered.confirming && digits_in(p.remote_digits).len() == 8);
+    let field = div()
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .child(field_label(tr(lang, "Digits shown on the other device", "对方显示的 8 位数字"), th))
+        .child(Field::new("remote-digits", &state.digits, th).height(44.0).middle(126.0));
+    part()
+        .child(field)
+        .child(foot([cancel(p), ghost("remote-confirm", None, label, Ghost::Accent, th, does).into_any_element()]))
 }
 
 pub fn render_remote_page(p: &SettingsModalProps<'_>) -> Div {
-    let (th, lang, state) = (p.theme, p.lang, p.remote);
-    let trouble = |text: &String| {
-        div()
-            .key("remote-trouble")
-            .px(px(10.0))
-            .py(px(8.0))
-            .rounded(px(8.0))
-            .bg(with_alpha(th.danger, 0.14))
-            .text_size(px(12.0))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(th.danger)
-            .child(text.clone())
-    };
-    let page = page_container();
-    let allow = group_title(th, tr(lang, "Allow control of this Mac", "允许控制本机"));
-    if let Joining::Shown(join) = &state.joining {
-        return page
-            .child(group_title(th, tr(lang, "Add a computer", "添加电脑")))
-            .child(settings_group(th).child(digits_to_enter(p, &join.digits, join.expires_at)));
+    let state = p.remote;
+    match (state.part(), &state.joining, &state.pairing) {
+        (Part::Digits, Joining::Shown(shown), _) => digits(p, &shown.digits, shown.expires_at),
+        (Part::Add, ..) => add(p),
+        (Part::Enter, _, Pairing::Offered(offered)) => enter(p, offered),
+        (Part::Code, _, Pairing::Offered(offered)) => code(p, Some(offered)),
+        (Part::Code, ..) => code(p, None),
+        _ => lists(p),
     }
-    match &state.pairing {
-        Pairing::Offered(offered) if offered.scanned => {
-            return page.child(allow).child(settings_group(th).child(digits_form(p, offered)));
-        }
-        Pairing::Offered(offered) => {
-            let jobs = (state.offers_jobs, Some(tr(lang, "Mac only", "仅 Mac")), RemoteAct::OfferJobs);
-            return page
-                .child(allow)
-                .child(settings_group(th).child(code_to_take(p, offered)))
-                .child(group_title(th, tr(lang, "Permissions", "权限")))
-                .child(
-                    settings_group(th).child(
-                        div()
-                            .p(px(12.0))
-                            .flex()
-                            .flex_col()
-                            .gap(px(10.0))
-                            .children(powers(p, Some(jobs)).into_iter().flatten())
-                            .child(
-                                hint(th, tr(lang, "Only pair your own devices", "仅与自己的设备配对"))
-                                    .text_color(th.warning),
-                            ),
-                    ),
-                );
-        }
-        Pairing::None | Pairing::Asking => {}
-    }
-
-    let (computers, devices) = (computer_rows(p), state.list());
-    page.when(!computers.is_empty(), |page| {
-        page.child(group_title(th, tr(lang, "Can control", "可控制"))).child(list(th, computers))
-    })
-    .when(!devices.is_empty(), |page| {
-        let rows = devices.iter().map(|phone| device_row(p, phone));
-        page.child(group_title(th, tr(lang, "Can control this Mac", "可控制本机"))).child(list(th, rows))
-    })
-    .child(list(th, [
-        Some(add_form(p)),
-        state.blocked.is_none().then(|| offer_form(p)),
-    ].into_iter().flatten()))
-    .children(state.blocked.as_ref().map(trouble))
-    .children(state.trouble.as_ref().map(trouble))
 }

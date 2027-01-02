@@ -9,26 +9,31 @@ use std::time::Duration;
 use anyhow::Result;
 use futures::StreamExt;
 use futures::channel::mpsc;
-use gpui::{Context, Entity, Focusable, Window, prelude::*};
+use gpui::{Context, Entity, Focusable, Task, Window, prelude::*};
 use karas_core::herdr::HerdrPane;
 use karas_core::herdr::machines::{Ask, Machine, Refusal};
 use karas_core::remote::computers::{Computer, Computers, computers_dir};
 use karas_core::remote::desk::{Desk, phones_dir};
-use karas_core::remote::pairing::{Binding, EXPIRED, Invite, Join, Offer, SignIn, explain};
+use karas_core::remote::pairing::{Binding, EXPIRED, Invite, Join, Offer, SignIn, explain, relay_origin};
 use karas_core::remote::phones::{Phone, Phones, Power};
 use karas_core::system::i18n::{Lang, tr};
 
 use super::computers::FarChat;
+use super::telling::About;
 use super::{ActiveModal, KarasApp};
 use crate::content::sketches;
 use crate::settings::remote_page::QrImage;
 use crate::settings::settings_modal::SettingsPage;
 use crate::ui::components::{InputEvent, KarasTextInput};
+use crate::ui::copy_button::{Copied, write_text};
 use crate::ui::theme::KarasTheme;
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// herdr-core doesn't tell when the line to a computer changes.
 const ASK_EVERY: Duration = Duration::from_secs(2);
+/// How long it is said that something was copied or saved.
+const SAID_FOR: Duration = Duration::from_millis(1600);
+const CALLS_FOR: Duration = Duration::from_secs(4);
 
 /// What can be done on the page. What removes something asks first, and does it when it comes again.
 #[derive(Clone)]
@@ -36,22 +41,45 @@ pub enum RemoteAct {
     /// Shows a code for another device.
     Offer,
     Confirm,
-    Cancel,
     /// Whether the device that takes the code may run jobs.
     OfferJobs,
+    /// Shows the fields for the relay, or puts them away as they were.
     ShowRelay,
+    SaveRelay,
     /// Shows or hides what a device may do.
     Open(String),
     AllowJobs(String, bool),
     Remove(String),
+    /// What was asked to be removed stays.
+    Keep,
+    /// Goes where a computer is added.
+    GoAdd,
     /// Adds the computer whose code or address was typed.
     Add,
-    CancelAdd,
+    /// Goes back to the lists, and gives up what is under way.
+    Back,
+    CopyDigits,
+    Dismiss,
     RemoveComputer(String),
     RemoveMachine(String),
     Login(String),
     Update(String),
     Reconnect(String),
+    /// Calls a paired computer now instead of in a while.
+    CallNow(String),
+}
+
+/// What of the page is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Part {
+    #[default]
+    Lists,
+    Add,
+    /// The digits to enter at the other computer.
+    Digits,
+    /// The code for another device, and then where its digits are entered.
+    Code,
+    Enter,
 }
 
 /// Adding a computer.
@@ -113,6 +141,13 @@ pub struct RemoteState {
     pub opened: Option<String>,
     pub offers_jobs: bool,
     pub relay_open: bool,
+    pub relay_saved: bool,
+    /// A computer is being added.
+    pub adding: bool,
+    pub digits_copied: bool,
+    /// The lists are there again after another part.
+    pub came_back: bool,
+    asks_machines: Option<Task<()>>,
     pub address: Entity<KarasTextInput>,
     pub relay: Entity<KarasTextInput>,
     pub account: Entity<KarasTextInput>,
@@ -130,11 +165,11 @@ impl RemoteState {
             })
         };
         let relay = input("https://relay.example.com");
-        let [address, account, password, digits] = [input(""), input(""), input(""), input("0000 0000")];
+        let [address, account, password, digits] = [input("user@host"), input(""), input(""), input("0000 0000")];
         password.update(cx, |input, _| input.secret = true);
         digits.update(cx, |input, _| {
             input.monospace = true;
-            input.font_size = 20.0;
+            input.font_size = 22.0;
         });
 
         cx.subscribe_in(&address, window, |app, _, event, _, cx| match event {
@@ -147,7 +182,7 @@ impl RemoteState {
         for (at, input) in form.into_iter().enumerate() {
             let next = form[(at + 1) % form.len()].clone();
             cx.subscribe_in(input, window, move |app, _, event, window, cx| match event {
-                InputEvent::Submitted(_) => app.start_pairing(window, cx),
+                InputEvent::Submitted(_) => app.save_relay(window, cx),
                 InputEvent::TabComplete => window.focus(&next.focus_handle(cx), cx),
                 _ => cx.notify(),
             })
@@ -155,7 +190,19 @@ impl RemoteState {
         }
         cx.subscribe(&digits, |app, _, event, cx| match event {
             InputEvent::Submitted(_) => app.confirm_pairing(cx),
-            _ => cx.notify(),
+            _ => {
+                // As the other device shows them.
+                let typed = app.remote.digits.read(cx).text().to_string();
+                let digits: String = digits_in(&typed).chars().take(8).collect();
+                let apart = match digits.split_at_checked(4) {
+                    Some((first, second)) if !second.is_empty() => format!("{first} {second}"),
+                    _ => digits,
+                };
+                if apart != typed {
+                    app.remote.digits.update(cx, |input, cx| input.set_text(apart, cx));
+                }
+                cx.notify();
+            }
         })
         .detach();
 
@@ -172,11 +219,26 @@ impl RemoteState {
             opened: None,
             offers_jobs: false,
             relay_open: false,
+            relay_saved: false,
+            adding: false,
+            digits_copied: false,
+            came_back: false,
+            asks_machines: None,
             address,
             relay,
             account,
             password,
             digits,
+        }
+    }
+
+    pub fn part(&self) -> Part {
+        match (&self.joining, &self.pairing) {
+            (Joining::Shown(_), _) => Part::Digits,
+            _ if self.adding => Part::Add,
+            (_, Pairing::Offered(offered)) if offered.scanned => Part::Enter,
+            (_, Pairing::Offered(_) | Pairing::Asking) => Part::Code,
+            (_, Pairing::None) => Part::Lists,
         }
     }
 
@@ -300,20 +362,18 @@ impl KarasApp {
         self.remote.trouble = None;
         self.remote.removing = None;
         self.remote.opened = None;
+        self.remote.adding = false;
+        self.remote.came_back = false;
         self.remote.relay_open = false;
         self.open_phones(cx);
         self.open_computers(cx);
-        let relay = self.cfg.relay.clone();
-        self.remote.relay.update(cx, |input, cx| input.set_text(relay, cx));
         self.watch_machines(cx);
     }
 
-    /// Asks herdr-core about the computers it reaches, for as long as the page is open.
-    fn watch_machines(&mut self, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            while let Ok(Some(client)) =
-                this.update(cx, |app, _| app.shows_remote_page().then(|| app.herdr.clone()))
-            {
+    /// Asks herdr-core about the computers it reaches, and again for as long as they are shown.
+    pub(super) fn watch_machines(&mut self, cx: &mut Context<Self>) {
+        let asks = cx.spawn(async move |this, cx| {
+            while let Ok(client) = this.update(cx, |app, _| app.herdr.clone()) {
                 if let Some(client) = client {
                     let asked = cx.background_executor().spawn(async move { client.machines() }).await;
                     let _ = this.update(cx, |app, cx| {
@@ -326,9 +386,15 @@ impl KarasApp {
                     });
                 }
                 cx.background_executor().timer(ASK_EVERY).await;
+                let shown = |app: &mut Self, _: &mut Context<Self>| {
+                    app.shows_remote_page() || app.active_modal == ActiveModal::NewChat
+                };
+                if !this.update(cx, shown).unwrap_or(false) {
+                    break;
+                }
             }
-        })
-        .detach();
+        });
+        self.remote.asks_machines = Some(asks);
     }
 
     fn shows_remote_page(&self) -> bool {
@@ -338,18 +404,13 @@ impl KarasApp {
     /// Whether what is typed goes to a field that is gone from the page, as after pairing.
     pub(super) fn is_in_hidden_remote_field(&self, window: &Window, cx: &Context<Self>) -> bool {
         let state = &self.remote;
-        let (main, digits) = match &state.pairing {
-            _ if matches!(state.joining, Joining::Shown(_)) => (false, false),
-            Pairing::None | Pairing::Asking => (true, false),
-            Pairing::Offered(offered) => (false, offered.scanned),
-        };
-        let form = main && state.relay_open && state.blocked.is_none();
+        let part = state.part();
         let shown = self.shows_remote_page();
         state.inputs().into_iter().any(|input| {
             let there = match input {
-                input if *input == state.digits => digits,
-                input if *input == state.address => main,
-                _ => form,
+                input if *input == state.digits => part == Part::Enter,
+                input if *input == state.address => part == Part::Add,
+                _ => part == Part::Lists && state.relay_open,
             };
             let there = shown && there;
             !there && input.read(cx).focus_handle(cx).is_focused(window)
@@ -362,12 +423,31 @@ impl KarasApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let before = self.remote.part();
         match act {
             RemoteAct::Offer => self.start_pairing(window, cx),
             RemoteAct::Confirm => self.confirm_pairing(cx),
-            RemoteAct::Cancel => self.cancel_pairing(cx),
             RemoteAct::OfferJobs => self.remote.offers_jobs ^= true,
-            RemoteAct::ShowRelay => self.remote.relay_open ^= true,
+            RemoteAct::ShowRelay => {
+                self.remote.relay_open ^= true;
+                self.remote.trouble = None;
+                let (relay, state) = (self.cfg.relay.clone(), &self.remote);
+                state.relay.update(cx, |input, cx| input.set_text(relay, cx));
+                for input in [&state.account, &state.password] {
+                    input.update(cx, |input, cx| input.clear(cx));
+                }
+            }
+            RemoteAct::SaveRelay => self.save_relay(window, cx),
+            RemoteAct::Keep => self.remote.removing = None,
+            RemoteAct::GoAdd => {
+                self.remote.adding = true;
+                self.remote.trouble = None;
+                window.focus(&self.remote.address.focus_handle(cx), cx);
+            }
+            RemoteAct::Back => self.leave_part(cx),
+            RemoteAct::CopyDigits => self.copy_digits(cx),
+            RemoteAct::Dismiss => self.remote.trouble = None,
+            RemoteAct::CallNow(id) => self.call_computer(id, cx),
             RemoteAct::Open(id) => {
                 let open = self.remote.opened.as_ref() == Some(&id);
                 self.remote.opened = (!open).then_some(id);
@@ -384,7 +464,6 @@ impl KarasApp {
                 self.remove_paired(id, cx, move |id| phones.map_or(Ok(()), |phones| phones.remove(id)));
             }
             RemoteAct::Add => self.add_computer(cx),
-            RemoteAct::CancelAdd => self.cancel_joining(cx),
             RemoteAct::RemoveComputer(id) => {
                 let computers = self.remote.computers.clone();
                 self.remove_paired(id, cx, move |id| computers.map_or(Ok(()), |all| all.remove(id)));
@@ -399,7 +478,80 @@ impl KarasApp {
             RemoteAct::Update(name) => self.ask_about_machine(MachineAsk::Update(name), cx),
             RemoteAct::Reconnect(name) => self.reconnect_machine(name, cx),
         }
+        self.remote.came_back = before != Part::Lists && self.remote.part() == Part::Lists;
         cx.notify();
+    }
+
+    /// Goes back to the lists, and gives up what is under way.
+    fn leave_part(&mut self, cx: &mut Context<Self>) {
+        self.remote.adding = false;
+        self.remote.trouble = None;
+        self.remote.came_back = true;
+        self.cancel_joining(cx);
+        self.cancel_pairing(cx);
+    }
+
+    /// Goes back one step on the page. False if there is none but to close it.
+    pub(super) fn step_back_on_remote_page(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.settings_page != SettingsPage::Remote {
+            return false;
+        }
+        if self.remote.part() != Part::Lists {
+            self.leave_part(cx);
+        } else if self.remote.removing.take().is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn save_relay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        let relay = match relay_origin(self.remote.relay.read(cx).text()) {
+            Ok(relay) => relay,
+            Err(err) => return self.remote.trouble = Some(explain(&err, self.lang)),
+        };
+        self.remote.trouble = None;
+        self.remote.relay_open = false;
+        self.remote.relay_saved = true;
+        if self.cfg.relay != relay {
+            self.mutate_config(window, cx, |cfg| cfg.relay = relay);
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SAID_FOR).await;
+            let _ = this.update(cx, |app, cx| {
+                app.remote.relay_saved = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn copy_digits(&mut self, cx: &mut Context<Self>) {
+        let Joining::Shown(shown) = &self.remote.joining else { return };
+        self.remote.digits_copied = write_text(&shown.digits, cx) == Copied::Yes;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SAID_FOR).await;
+            let _ = this.update(cx, |app, cx| {
+                app.remote.digits_copied = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn call_computer(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(computers) = &self.remote.computers else { return };
+        computers.call_now(&id);
+        self.dialing.insert(id.clone());
+        cx.spawn(async move |this, cx| {
+            // It is told once it is there. If it isn't by then, one can try again.
+            cx.background_executor().timer(CALLS_FOR).await;
+            let _ = this.update(cx, |app, cx| {
+                app.dialing.remove(&id);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn start_pairing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -407,7 +559,7 @@ impl KarasApp {
             return;
         }
         let text = |input: &Entity<KarasTextInput>| input.read(cx).text().to_string();
-        let relay = text(&self.remote.relay);
+        let relay = self.cfg.relay.clone();
         let account = text(&self.remote.account).trim().to_string();
         let password = text(&self.remote.password);
         let sign_in = (!account.is_empty()).then_some(SignIn { account, password });
@@ -430,7 +582,15 @@ impl KarasApp {
     }
 
     fn take_offer(&mut self, made: Result<Offer>, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.remote.pairing, Pairing::Asking) {
+            // It was cancelled meanwhile.
+            if let Ok(offer) = made {
+                cx.background_executor().spawn(async move { offer.cancel() }).detach();
+            }
+            return;
+        }
         self.remote.pairing = Pairing::None;
+        self.remote.came_back = true;
         cx.notify();
         let made = made.and_then(|offer| Ok((QrImage::new(&offer.invite.code())?, offer)));
         let (image, offer) = match made {
@@ -525,6 +685,7 @@ impl KarasApp {
         let current = self.remote.offered(offer).is_some();
         if current {
             self.remote.pairing = Pairing::None;
+            self.remote.came_back = true;
         }
         // Once the relay has paired them it is so, even if it was cancelled meanwhile.
         let added = paired.and_then(|binding| match &self.remote.phones {
@@ -646,6 +807,8 @@ impl KarasApp {
         let current = matches!(&self.remote.joining, Joining::Shown(shown) if Arc::ptr_eq(&shown.join, join));
         if current {
             self.remote.joining = Joining::None;
+            self.remote.adding = false;
+            self.remote.came_back = true;
         }
         // Once the relay has paired them it is so, even if it was cancelled meanwhile.
         let added = paired.and_then(|binding| match &self.remote.computers {
@@ -682,6 +845,8 @@ impl KarasApp {
                 cx.notify();
                 match added {
                     Ok(machine) => {
+                        app.remote.adding = false;
+                        app.remote.came_back = true;
                         app.remote.address.update(cx, |input, cx| input.clear(cx));
                         app.remote.machines.push(machine);
                     }
@@ -717,9 +882,13 @@ impl KarasApp {
                     app.sessions_changed(cx);
                     app.select_pane(id, cx);
                 }
-                Err(err) => {
+                Err(err) if app.shows_remote_page() => {
                     app.remote.trouble = Some(explain(&err, app.lang));
                     cx.notify();
+                }
+                Err(err) => {
+                    let failed = tr(app.lang, "No terminal can be opened for it", "打不开用来操作的终端");
+                    app.show_error(About::Other, failed, &err, cx);
                 }
             });
         })
@@ -728,14 +897,19 @@ impl KarasApp {
 
     fn reconnect_machine(&mut self, name: String, cx: &mut Context<Self>) {
         let Some(client) = self.herdr.clone() else { return };
-        let dialed = cx.background_executor().spawn(async move { client.reconnect_machine(&name) });
+        self.dialing.insert(name.clone());
+        let asked = name.clone();
+        let dialed = cx.background_executor().spawn(async move { client.reconnect_machine(&asked) });
         cx.spawn(async move |this, cx| {
-            if let Err(err) = dialed.await {
-                let _ = this.update(cx, |app, cx| {
-                    app.remote.trouble = Some(explain(&err, app.lang));
-                    cx.notify();
-                });
-            }
+            let dialed = dialed.await;
+            let _ = this.update(cx, |app, cx| {
+                app.dialing.remove(&name);
+                // Why it still isn't there is said where it is listed.
+                if let Err(err) = dialed {
+                    log::info!("{name} can't be reached: {err:#}");
+                }
+                cx.notify();
+            });
         })
         .detach();
     }

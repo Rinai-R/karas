@@ -12,7 +12,7 @@ use futures::channel::mpsc;
 use gpui::Context;
 use karas_core::herdr::far::make_folder;
 use karas_core::herdr::{HerdrClient, HerdrPane};
-use karas_core::remote::computers::{AWAY, Computer, Computers, Following, Refused, Told, UNSURE};
+use karas_core::remote::computers::{AWAY, Computers, Following, Refused, UNSURE};
 use karas_core::remote::told::{Chat, FIRST_ITEMS};
 use karas_core::sessions::outbox::{Attachment, Queued};
 use karas_core::sessions::prompt::Answer;
@@ -181,36 +181,8 @@ impl KarasApp {
         true
     }
 
-    /// Starts a session on another computer, and opens it.
-    pub(super) fn launch_far(&mut self, on: Computer, agent: String, folder: String, cx: &mut Context<Self>) {
-        let Some(computers) = self.remote.computers.clone() else { return };
-        let params = json!({ "agent": agent, "folder": folder });
-        let (id, name) = (on.id, on.name);
-        cx.spawn(async move |this, cx| {
-            let ask = async move { computers.ask(&id, "start", &params) };
-            let started = cx.background_executor().spawn(ask).await;
-            let _ = this.update(cx, |app, cx| match started {
-                Ok(started) => {
-                    let id = started["session"].as_str().unwrap_or_default().to_string();
-                    // Until that computer tells of it.
-                    let pane = Told { id, agent, folder, state: "done".into(), ..Default::default() }.pane(&name);
-                    let id = pane.id.clone();
-                    app.sessions.started(pane);
-                    app.sessions_changed(cx);
-                    app.select_pane(id, cx);
-                    app.feed.begins();
-                }
-                Err(err) => {
-                    let failed = tr(app.lang, "The session wasn't started", "会话没有启动");
-                    app.show_error(About::Other, failed, &app.told_by_far(err), cx);
-                }
-            });
-        })
-        .detach();
-    }
-
     /// An error as the other Karas told it, in the language here.
-    fn told_by_far(&self, err: anyhow::Error) -> anyhow::Error {
+    pub(super) fn told_by_far(&self, err: anyhow::Error) -> anyhow::Error {
         match err.downcast_ref::<Refused>() {
             Some(refused) => anyhow::anyhow!("{}", refused.text(self.lang)),
             None => err,

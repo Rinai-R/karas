@@ -34,6 +34,7 @@ use crate::bots::workspace::{
     update_workspace, workspace_path,
 };
 use crate::cli::topic_cli::{Runner, find_member};
+use crate::herdr::computer::folder_here;
 use crate::herdr::live::{self, Update};
 use crate::herdr::watch::{Watch, watch};
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
@@ -952,6 +953,8 @@ impl Shared {
                 Ok(Value::Null)
             }
             "start" => self.start(params),
+            // What a folder is called without links, or nothing if it isn't there.
+            "folder" => Ok(json!(folder_here(text(params, "folder")?))),
             "assign" => {
                 let (pane, _) = session()?;
                 let bot = params["bot"].as_str();

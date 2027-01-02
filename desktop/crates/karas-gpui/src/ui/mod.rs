@@ -15,6 +15,7 @@ pub mod mascot;
 pub mod motion;
 pub mod note_field;
 pub mod notice_bar;
+pub mod sheet;
 pub mod status;
 pub mod theme;
 pub mod trigger_icon;

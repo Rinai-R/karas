@@ -14,7 +14,6 @@ use crate::ui::mark::Key;
 use crate::ui::theme::{KarasTheme, with_alpha};
 
 /// `None` if it can be reached. `on_act` does what its button says, unless it is `dialing` already.
-/// Where it goes through the Karas there, that is called again without being told to.
 pub fn cut_off_line(
     pane: &HerdrPane,
     dialing: bool,
@@ -104,6 +103,6 @@ pub fn cut_off_line(
                 .text_color(th.muted_fg)
                 .child(format!("{said}{gap}{goes_on}")),
         )
-        .when(!pane.far, |d| d.child(button));
+        .when(!action.is_empty(), |d| d.child(button));
     Some(div().w_full().pb(px(6.0)).child(line))
 }

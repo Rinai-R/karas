@@ -17,6 +17,7 @@ use crate::chat::chat_view::is_away_from_end;
 use crate::chat::header::ActiveSurface;
 use crate::chat::model_picker::{active_effort, active_model};
 use crate::command::Def;
+use crate::app::launch::Choice;
 use crate::content::chat_selection::{SelectionEnd, Surface, selection_end};
 use crate::inspector::files_panel::is_code_selected;
 use crate::picture::PictureViewer;
@@ -47,6 +48,14 @@ pub struct Exits {
     /// What the editor of a bot says of its triggers. It may be deleted there.
     pub bot_triggers: Exit<Vec<Row>>,
     pub versions: Exit,
+    /// In the new session dialog: the folders, all there is to fill in, and what a computer that can't
+    /// be used says in its place.
+    pub new_folders: Exit,
+    pub new_form: Exit,
+    pub new_blocked: Exit<Choice>,
+    /// On the page of remote control: what each device may do, and the fields for the relay.
+    pub devices: HashMap<String, Exit>,
+    pub relay: Exit,
     pub here: Here,
 }
 
@@ -131,6 +140,18 @@ impl KarasApp {
         let triggers = (open == ActiveModal::BotEditor).then(|| self.bot_triggers());
         exits.bot_triggers.follow(triggers, LEAVE, cx);
         exits.versions.follow(self.settings_versions_open.then_some(()), FOLD, cx);
+        if self.active_modal == ActiveModal::NewChat {
+            let blocked = self.new_session_choice().filter(|choice| !choice.is_ready);
+            exits.new_form.follow(blocked.is_none().then_some(()), FOLD, cx);
+            exits.new_blocked.follow(blocked, FOLD, cx);
+            exits.new_folders.follow(self.new_session.folders_open.then_some(()), FOLD, cx);
+        } else if exits.modals.iter().all(|(modal, _)| *modal != ActiveModal::NewChat) {
+            exits.new_form.forget();
+            exits.new_blocked.forget();
+            exits.new_folders.forget();
+        }
+        follow_each(&mut exits.devices, &self.remote.opened.iter().cloned().collect(), FOLD, cx);
+        exits.relay.follow(self.remote.relay_open.then_some(()), FOLD, cx);
 
         let notice = self.notice();
         let said = |over: bool| {

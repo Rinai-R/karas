@@ -192,8 +192,9 @@ impl KarasApp {
         if self.active_modal == ActiveModal::NewChat
             && ks.key != "escape"
             && !ks.modifiers.platform
+            && !self.new_session.typing
         {
-            self.on_new_chat_key(&ks.key, cx);
+            self.on_new_chat_key(&ks.key, ks.modifiers.shift, window, cx);
             cx.stop_propagation();
             return;
         }
@@ -273,6 +274,10 @@ impl KarasApp {
                 // It gives the keyboard back.
                 self.viewer = None;
             }
+        } else if self.active_modal == ActiveModal::NewChat && self.step_back_in_new_session(window, cx)
+            || self.active_modal == ActiveModal::Settings && self.step_back_on_remote_page(cx)
+        {
+            // Only what is open in it is closed.
         } else if self.active_modal != ActiveModal::None {
             self.close_modal();
         } else if let Some(browser) = self.browser.clone().filter(|b| b.read(cx).noting_has_keys(window, cx)) {

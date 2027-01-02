@@ -48,3 +48,5 @@ A layout changes because the owner or an issue asked for it, not because a chang
 | Message of a trigger | A card with its name, what to do and what came in | A folded line, and a lightning icon on a tile |
 | Chats in the sidebar | One list | Headings by project |
 | Workspaces in the sidebar | Names that wrap | The three other designs: the owner asked for this one |
+| New session | One list in which the last choice is marked, so that Enter repeats it. Computers are names as those of the workspaces, and one that can't be used says what it needs in place of the list | A form of boxes with a label over each: everything weighed the same. A line under the picked computer: a second look for what the sidebar has already |
+| Remote control | Rows that stand apart by room alone, removing in sight only under the pointer and asked for once more in its place, and a page of its own for each way to pair | Cards with a line between rows and a filled button in each: the page was all frames and buttons |

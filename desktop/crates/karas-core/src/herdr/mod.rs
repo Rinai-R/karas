@@ -48,7 +48,7 @@ pub const FRAME_AUTOMATIC_INPUT: u8 = 6;
 pub const FRAME_HEADER_LEN: usize = 9;
 
 const MAX_RPC_LINE_BYTES: usize = 64 * 1024 * 1024;
-pub(crate) const KNOWN_AGENT_CLIS: &[&str] =
+pub const KNOWN_AGENT_CLIS: &[&str] =
     &["omp", "claude", "codex", "pi", "opencode", "agy", "grok"];
 
 static NEXT_RPC_ID: AtomicU64 = AtomicU64::new(1);

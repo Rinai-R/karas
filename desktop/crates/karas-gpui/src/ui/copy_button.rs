@@ -10,10 +10,10 @@ use karas_core::system::i18n::{Lang, tr};
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::NSString;
 
-use crate::settings::settings_modal::pill;
 use crate::ui::components::svg_icon;
 use crate::ui::mark::Key;
 use crate::ui::motion::tooltip_view;
+use crate::ui::sheet::GHOST_PAD;
 use crate::ui::theme::{KarasTheme, with_alpha};
 
 /// How long a button says what became of it.
@@ -122,8 +122,8 @@ thread_local! {
 enum Look {
     /// In the line above a block.
     Head,
-    /// Among the other buttons of a page, with this label.
-    Pill(&'static str),
+    /// On a page of its own, with this label.
+    Ghost(&'static str),
     /// In the actions of a message, which show the word.
     Icon,
 }
@@ -152,8 +152,8 @@ impl CopyButton {
         Self { look: Look::Icon, ..button }
     }
 
-    pub fn pill(self, label: &'static str) -> Self {
-        Self { look: Look::Pill(label), ..self }
+    pub fn ghost(self, label: &'static str) -> Self {
+        Self { look: Look::Ghost(label), ..self }
     }
 }
 
@@ -165,7 +165,7 @@ impl RenderOnce for CopyButton {
         let copied = last(cx).filter(|last| last.button == button).map(|last| last.copied);
 
         let label = match look {
-            Look::Pill(label) => label,
+            Look::Ghost(label) => label,
             _ => tr(lang, "Copy", "复制"),
         };
         let (icon, word, color) = match copied {
@@ -192,7 +192,16 @@ impl RenderOnce for CopyButton {
                 .rounded(px(5.0))
                 .text_size(px(11.0))
                 .child(words()),
-            Look::Pill(_) => pill(id, th, false).child(words()),
+            Look::Ghost(_) => div()
+                .key(id)
+                .h(px(26.0))
+                .px(px(GHOST_PAD))
+                .flex()
+                .items_center()
+                .rounded(px(6.0))
+                .text_size(px(12.0))
+                .font_weight(FontWeight::MEDIUM)
+                .child(words()),
             Look::Icon => div()
                 .key(id)
                 .px(px(4.0))

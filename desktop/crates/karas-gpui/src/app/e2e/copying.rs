@@ -312,6 +312,8 @@ fn the_code_for_a_phone_says_that_it_was_copied() {
         t.click("remote-relay");
         t.keys("cmd-a");
         t.type_text(&relay());
+        t.click("remote-relay-save");
+        t.run(400);
         t.click("remote-offer");
         t.bounds("remote-copy-code");
         t.run(400);

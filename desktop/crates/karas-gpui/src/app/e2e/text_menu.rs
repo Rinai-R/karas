@@ -269,6 +269,7 @@ fn a_password_is_neither_copied_nor_cut_from_its_menu() {
         t.bounds("remote-offer");
         t.run(400);
         t.click("remote-change-relay");
+        t.run(500);
         let account = t.bounds("remote-account");
         t.click("remote-account");
         t.type_text("me");

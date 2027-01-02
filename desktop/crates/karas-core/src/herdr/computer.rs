@@ -19,7 +19,8 @@ use crate::work::{Computer, Failure, Line, Order, Session, State, computer_of};
 /// How many of the last items of a conversation are looked at for what was said at its end.
 const ITEMS: usize = 80;
 
-/// Prints the folder `$1` without links, where `~` is the home, and whether the program `$2` is there.
+/// Prints the folder `$1` without links, where `~` is the home, and then the programs of the rest that
+/// are there.
 const LOOK: &str = r#"case "$1" in
   "~") folder=$HOME ;;
   "~/"*) folder=$HOME/${1#"~/"} ;;
@@ -27,7 +28,39 @@ const LOOK: &str = r#"case "$1" in
   *) folder=$HOME/$1 ;;
 esac
 cd "$folder" 2>/dev/null && pwd -P || echo
-command -v "$2" >/dev/null 2>&1 && echo yes || echo no"#;
+shift
+for program; do command -v "$program" >/dev/null 2>&1 && echo "$program"; done
+true"#;
+
+/// What a session could be started with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Found {
+    /// The folder without links, if it is there.
+    pub folder: Option<String>,
+    pub agents: Vec<String>,
+}
+
+impl HerdrClient {
+    /// Looks for a folder and for agents on a computer reached with ssh.
+    pub fn look_at(&self, machine: &str, folder: &str, agents: &[&str]) -> Result<Found> {
+        let args: Vec<&str> = std::iter::once(folder).chain(agents.iter().copied()).collect();
+        let said = self.run_script(machine, LOOK, &args)?;
+        let said = String::from_utf8_lossy(&said);
+        let mut lines = said.lines().map(str::to_string);
+        Ok(Found { folder: lines.next().filter(|folder| !folder.is_empty()), agents: lines.collect() })
+    }
+}
+
+/// A folder of this computer without links, where `~` is the home, if it is there.
+pub fn folder_here(folder: &str) -> Option<String> {
+    let home = dirs::home_dir();
+    let folder = match folder.strip_prefix('~').filter(|rest| rest.is_empty() || rest.starts_with('/')) {
+        Some(rest) => home?.join(rest.trim_start_matches('/')),
+        None => Path::new(folder).to_path_buf(),
+    };
+    let found = folder.canonicalize().ok().filter(|found| found.is_dir())?;
+    Some(found.to_string_lossy().into_owned())
+}
 
 pub struct HerdrComputer {
     client: HerdrClient,
@@ -114,17 +147,14 @@ impl HerdrComputer {
             Some(rest) => Path::new("~").join(rest).to_string_lossy().into_owned(),
             None => order.folder.clone(),
         };
-        let said = self.client.run_script(name, LOOK, &[&asked, agent])?;
-        let said = String::from_utf8_lossy(&said);
-        let mut lines = said.lines();
-        let folder = lines.next().unwrap_or_default();
-        if folder.is_empty() {
-            bail!("there is no folder {asked} on {name}; give one that is there with --folder");
-        }
-        if lines.next() != Some("yes") {
+        let found = self.client.look_at(name, &asked, &[agent])?;
+        let folder = found.folder.with_context(|| {
+            format!("there is no folder {asked} on {name}; give one that is there with --folder")
+        })?;
+        if found.agents.is_empty() {
             bail!("{agent} isn't installed on {name}, or not where programs are looked for there");
         }
-        Ok(folder.to_string())
+        Ok(folder)
     }
 }
 

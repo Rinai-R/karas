@@ -42,6 +42,12 @@ impl KarasApp {
         let (Some(off), Some(name)) = (pane.cut_off.clone(), pane.machine().map(str::to_string)) else {
             return;
         };
+        if pane.far {
+            if let Some((id, _)) = self.remote.computers.as_ref().and_then(|all| all.place(&pane.address)) {
+                self.call_computer(id, cx);
+            }
+            return;
+        }
         let about = About::Session(pane.id.clone());
         if !self.dialing.insert(name.clone()) {
             return;
