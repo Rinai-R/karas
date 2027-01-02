@@ -295,7 +295,7 @@ impl KarasApp {
         cx.notify();
         match event {
             Event::Changed => {}
-            Event::Went { address, id, shown } => self.note_sent(&address, &id, &shown),
+            Event::Went { address, id, went } => self.note_went(&address, &id, went),
             Event::Arrived { address, message } => {
                 self.settle(&About::Sending(format!("hc:{address}")), cx);
                 self.keep_queued_review(&message);

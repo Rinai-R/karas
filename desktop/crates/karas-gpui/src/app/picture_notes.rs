@@ -494,14 +494,19 @@ impl KarasApp {
             let out = outgoing(id, &draft, &drawn, &pane.id, &pane.session_id);
             let mut message = out.queued(self.lang)?;
             message.attachments = draft.attachments.iter().cloned().chain(drawn).collect();
-            self.outbox.post(&pane.address, message)
+            let queued = message.id.clone();
+            self.outbox.post(&pane.address, message).map(|_| queued)
         });
-        if let Err(err) = put {
-            self.forget_sent(&pane.id, id);
-            let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
-            self.put_back_draft(&pane.id, draft, cx);
-            return self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
-        }
+        let queued = match put {
+            Ok(queued) => queued,
+            Err(err) => {
+                self.forget_sent(&pane.id, id);
+                let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+                self.put_back_draft(&pane.id, draft, cx);
+                return self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
+            }
+        };
+        self.rename_sent(&pane.id, id, queued);
         for picture in &draft.notes {
             self.notes.items.remove(&picture.id);
         }

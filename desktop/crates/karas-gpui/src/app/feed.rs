@@ -294,10 +294,24 @@ impl KarasApp {
     pub(super) fn note_sent(&mut self, address: &str, id: &str, text: &str) {
         let pane = self.sessions.snapshot().panes.iter().find(|p| p.address == address);
         let turn = pane.map_or(0, |p| p.turns);
+        self.note_went(address, id, Went::now(text.to_string(), turn));
+    }
+
+    /// The same for one that set out before this was told. With a later time the one in the transcript
+    /// would pass for another.
+    pub(super) fn note_went(&mut self, address: &str, id: &str, went: Went) {
         let all = self.sent.entry(format!("hc:{address}")).or_default();
         // Nobody may have looked at those from earlier turns.
-        all.retain(|sent| sent.id != id && turn <= sent.went.turn + 1);
-        all.push(Sent { id: id.to_string(), went: Went::now(text.to_string(), turn) });
+        all.retain(|sent| sent.id != id && went.turn <= sent.went.turn + 1);
+        all.push(Sent { id: id.to_string(), went });
+    }
+
+    /// It goes through the queue, which knows it by another id.
+    pub(super) fn rename_sent(&mut self, pane_id: &str, id: &str, queued: String) {
+        let mut all = self.sent.get_mut(pane_id).into_iter().flatten();
+        if let Some(sent) = all.find(|sent| sent.id == id) {
+            sent.id = queued;
+        }
     }
 
     /// It didn't go.

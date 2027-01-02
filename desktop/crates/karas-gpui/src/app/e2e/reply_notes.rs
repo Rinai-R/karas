@@ -326,6 +326,8 @@ fn what_a_sent_note_is_on_is_shown_in_the_reply() {
         let is_seen = |t: &mut E2e| feed.contains(&t.text_bounds("Step 7:").center());
         assert!(!is_seen(t), "there is nothing to go to");
         let said = t.all("notes-passage-said-").remove(0);
+        // One that is shown twice would be.
+        assert!(t.app(|app, _| app.sent_messages().is_empty()));
         t.click(&said);
         assert_eq!(t.app(|app, _| app.said()), None);
         t.until("it to be seen", is_seen);
@@ -446,5 +448,96 @@ fn a_note_is_begun_from_the_menu_and_found_by_its_number() {
         t.shot("lost");
         t.click(&format!("reply-note-remove-{id}"));
         assert!(notes(t).is_empty());
+    });
+}
+
+#[test]
+fn notes_on_a_reply_go_with_those_on_pictures_but_not_with_changes_to_them() {
+    use super::sent_notes::{cards, change, done, note as note_picture, say};
+    let pictures = |core: &FakeCore| {
+        super::sent_notes::two_pictures(core);
+        core.reply("t1", "The first is the page, the second how one gets there.");
+    };
+    e2e(pictures, |t| {
+        t.open_session("t1");
+        note_picture(t, 0, &[(0.3, 0.4, "Too pale")]);
+        scroll(t, -9000.0);
+        note(t, "The first is", "Which page?");
+        t.keys("enter");
+        // The numbers go on from those on the picture.
+        assert!(t.sees("composer-notes-0") && t.sees("composer-note-2") && !t.sees("composer-note-1"));
+        t.run(600);
+        t.shot("with-picture");
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the message", |t| cards(t).len() == 1 && t.app(|app, _| app.reviews.history.len()) == 1);
+        let (review, images) = cards(t).remove(0);
+        assert_eq!((images, review.pictures.len(), review.passages.len()), (1, 1, 1));
+        let message = sent(t).remove(0);
+        assert!(message.contains("\n1. Too pale") && message.contains("\n2. In your message that begins “The first is"), "{message}");
+
+        t.core.reply("t1", "On it.");
+        t.until_text("On it.");
+        t.run(600);
+        note(t, "On it.", "On which?");
+        t.keys("enter");
+        // With a single picture that is opened at once.
+        change(t, 0);
+        t.bounds("viewer-picture");
+        t.run(500);
+        say(t, (0.5, 0.15), "New one");
+        done(t);
+        t.click("composer-input");
+        t.keys("enter");
+        t.until("the change", |t| cards(t).len() == 2);
+        assert!(sent(t)[1].contains("New one") && !sent(t)[1].contains("On which?"), "{}", sent(t)[1]);
+        assert_eq!(says(t), ["On which?"]);
+        assert!(t.app(|app, _| app.said()).is_some(), "nothing says that it stays");
+    });
+}
+
+#[test]
+fn notes_on_code_and_tables_are_below_them_and_sent_with_whole_lines() {
+    let mixed = |core: &FakeCore| {
+        let address = core.add_session("omp", "bakery");
+        core.reply(&address, "Run it:\n\n```sh\ncargo build --release\n```\n\n| Step | Takes |\n|---|---|\n| Knead | 12 min |\n| Bake | 40 min |\n\n> Keep it warm.\n\nThat is all.");
+    };
+    e2e(mixed, |t| {
+        t.open_session("t1");
+        for (on, next, says) in [
+            ("cargo build", "Knead", "Without release"),
+            ("40 min", "Keep it warm", "Too long"),
+            ("Keep it warm", "That is all", "How warm?"),
+        ] {
+            note(t, on, says);
+            t.keys("enter");
+            t.run(500);
+            let id = id_of(t, says);
+            let at = t.bounds(&format!("reply-note-{id}"));
+            assert!(at.top() >= t.text_bounds(on).bottom() && at.bottom() <= t.text_bounds(next).top(), "{on}");
+        }
+        t.shot("blocks");
+        t.core.fail_next("terminal.send", "no room");
+        t.click("composer-input");
+        t.type_text("Look:");
+        t.keys("enter");
+        // It waits in the queue then, with all that is in it.
+        t.until("it to be held", |t| t.app(|app, _| app.queue_view().waiting.first().is_some_and(|q| q.why.is_some())));
+        t.click("queued-edit-0");
+        assert_eq!((says(t).len(), draft(t).as_str()), (3, "Look:"));
+        // A command takes no notes with it.
+        t.keys("cmd-a");
+        t.type_text("/compact ");
+        t.keys("enter");
+        t.until("the command", |t| sent(t).last().is_some_and(|sent| sent == "/compact"));
+        assert_eq!(says(t).len(), 3);
+        t.keys("enter");
+        // The first is the one that failed.
+        t.until("the message", |t| sent(t).len() == 3);
+        let message = sent(t).remove(2);
+        for part in ["\n> cargo build --release\n", "\n> | Step | Takes |\n", "\n> | Bake | 40 min |\n", "\n> Keep it warm.\n"] {
+            assert!(message.contains(part), "{part:?} isn't in {message}");
+        }
+        assert!(!message.contains("Knead"), "{message}");
     });
 }

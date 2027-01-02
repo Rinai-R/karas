@@ -130,9 +130,18 @@ impl Place {
 pub struct NoteCells {
     was: Rc<RefCell<HashMap<String, (Pixels, Pixels)>>>,
     laid_out: Rc<RefCell<Vec<(String, Rc<Cell<Option<LayoutId>>>)>>>,
+    /// The column has another width, so they may have another height.
+    stale: Rc<Cell<bool>>,
 }
 
 impl NoteCells {
+    /// How high one is that is far from what is seen, and so needn't be drawn.
+    pub fn is_far(&self, id: &str, scroll: &ScrollHandle) -> Option<Pixels> {
+        let (from, high) = (-scroll.offset().y, scroll.bounds().size.height);
+        let (at, height) = self.was.borrow().get(id).copied().filter(|_| !self.stale.get())?;
+        (at + height < from - high || at > from + high * 2.0).then_some(height)
+    }
+
     pub fn mark(&self, id: &str, cell: AnyElement) -> AnyElement {
         let laid_out = Rc::new(Cell::new(None));
         self.laid_out.borrow_mut().push((id.to_string(), laid_out.clone()));
@@ -172,8 +181,8 @@ impl NoteCells {
 
 /// Keeps a conversation that is at its end there when the space for it or what is in it changes
 /// with the window, and otherwise the text the reader is at, which moves far when all of it breaks
-/// anew. Notes that come, grow and go above what is read don't move that either. Must fill the same space as the feed and come before it, which then moves within the same
-/// frame. `column` is how wide the column was in the last one.
+/// anew. Notes that come, grow and go above what is read don't move that either. Must fill the same
+/// space as the feed and come before it, which then moves within the same frame. `column` is how wide the column was in the last one.
 pub fn keep_place(
     scroll: ScrollHandle,
     at_end: bool,
@@ -188,6 +197,9 @@ pub fn keep_place(
             let rebroken = column.replace(now) != now;
             let offset = scroll.offset();
             let (notes_changed, above) = notes.follow(bounds.top(), -offset.y, window);
+            if notes.stale.replace(rebroken) != rebroken && rebroken {
+                window.request_animation_frame();
+            }
             if at_end {
                 // Every step counts: the last ones of an animation are tiny.
                 if rebroken || notes_changed || bounds.size.height != scroll.bounds().size.height {

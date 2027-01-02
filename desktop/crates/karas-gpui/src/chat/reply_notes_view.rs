@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use gpui::{AnyElement, CursorStyle, Entity, MouseButton, SharedString, div, prelude::*, px};
+use gpui::{ScrollHandle, AnyElement, CursorStyle, Entity, MouseButton, SharedString, div, prelude::*, px};
 use karas_core::review::review_drafts::PassageNote;
 use karas_core::system::i18n::{Lang, tr};
 
@@ -46,6 +46,8 @@ pub struct ReplyNotes {
     pub numbers: Vec<(usize, PassageNote)>,
     pub look: Option<Look>,
     pub cells: NoteCells,
+    /// Of the conversation.
+    pub scroll: ScrollHandle,
     pub on: OnNotes,
     pub th: KarasTheme,
     pub lang: Lang,
@@ -71,6 +73,9 @@ impl ReplyNotes {
 
     fn cell(&self, one: &ReplyNote) -> AnyElement {
         let id = &one.note.id;
+        if one.is_open && one.field.is_none() && let Some(high) = self.cells.is_far(id, &self.scroll) {
+            return self.cells.mark(id, div().h(high).flex_shrink_0().into_any_element());
+        }
         let content = div().w_full().pt(px(8.0)).child(self.view(one));
         let cell = Reveal::new(SharedString::from(format!("reply-note-cell-{id}")), one.is_open, Some(content.into_any_element()));
         self.cells.mark(id, div().w_full().flex_shrink_0().child(cell.quick()).into_any_element())

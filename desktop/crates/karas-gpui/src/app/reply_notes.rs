@@ -279,7 +279,8 @@ impl KarasApp {
             Some(Look { message: note.message.clone(), parts, on_look })
         });
         let cells = self.notes.cells.clone();
-        ReplyNotes { by_message, lost, numbers, look, cells, on, th: self.theme, lang: self.lang }
+        let scroll = self.chat_scroll_handle.clone();
+        ReplyNotes { by_message, lost, numbers, look, cells, scroll, on, th: self.theme, lang: self.lang }
     }
 }
 
