@@ -12,8 +12,12 @@ use std::process::{Child, Command};
 
 /// A connection to herdr-core.
 pub type Stream = std::os::unix::net::UnixStream;
-#[cfg(test)]
 pub(crate) type CoreListener = std::os::unix::net::UnixListener;
+
+/// Where the window of the Karas with these settings is reached.
+pub(crate) fn window_socket(settings: &Path) -> PathBuf {
+    settings.join("w.sock")
+}
 
 /// The user's folder.
 pub fn home_dir() -> Option<PathBuf> {
@@ -61,7 +65,13 @@ pub(crate) fn program_in(dir: &Path, name: &str) -> Option<PathBuf> {
 
 /// The program that agents and scripts run for Karas's commands.
 pub(crate) fn own_program() -> io::Result<PathBuf> {
-    std::env::current_exe()
+    let exe = std::env::current_exe()?;
+    // What is in an AppImage is only there while it runs.
+    let image = |name| std::env::var_os(name).filter(|path| !path.is_empty());
+    match (image("APPDIR"), image("APPIMAGE")) {
+        (Some(inside), Some(image)) if exe.starts_with(&inside) => Ok(image.into()),
+        _ => Ok(exe),
+    }
 }
 
 /// The command that starts a core with what the login shell sets up. An app opened from the desktop

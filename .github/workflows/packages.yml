@@ -1,0 +1,114 @@
+name: Packages
+
+# The installer for Windows and the AppImages for Linux, for a release and where they change. What they
+# install is opened and sent a message, as in platforms.yml.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/packages.yml"
+      - "desktop/package-linux.sh"
+      - "desktop/package-windows.ps1"
+      - "desktop/packaging/**"
+      - "desktop/.cargo/**"
+      - "desktop/crates/karas-gpui/build.rs"
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: desktop
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest there are, as Karas needs a glibc as new as the one it was built with.
+          - { name: x86_64, os: ubuntu-22.04 }
+          - { name: aarch64, os: ubuntu-22.04-arm }
+    name: AppImage ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install what it is built and tried with
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev \
+            patchelf file fuse3 desktop-file-utils \
+            libvulkan1 mesa-vulkan-drivers fonts-noto-cjk \
+            xvfb xfwm4 xfconf dbus xdotool xclip x11-utils imagemagick
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.0
+      - name: Package
+        run: ./package-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux-${{ matrix.name }}
+          path: desktop/dist/Karas-Linux-*.AppImage
+          if-no-files-found: error
+      - name: Install herdr-core
+        run: curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+      - name: Send a message in its window
+        timeout-minutes: 10
+        run: smoke/linux.sh dist/Karas-Linux-${{ matrix.name }}.AppImage
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: window-of-package-linux-${{ matrix.name }}
+          path: |
+            desktop/target/smoke/*.png
+            desktop/target/smoke/*.log
+
+  windows:
+    name: Installer x86_64
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Package
+        run: ./package-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows-x86_64
+          path: desktop/dist/Karas-Windows-*.exe
+          if-no-files-found: error
+      - name: Install herdr-core
+        run: |
+          irm https://releases.herdr.dev/core/install.ps1 | iex
+          "$env:LOCALAPPDATA\Programs\herdr-core" >> $env:GITHUB_PATH
+      - name: Install it and send a message in its window
+        timeout-minutes: 10
+        run: |
+          $done = Start-Process dist/Karas-Windows-x86_64.exe "/VERYSILENT /SUPPRESSMSGBOXES" -PassThru -Wait
+          if ($done.ExitCode) { throw "the installer ended with $($done.ExitCode)" }
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          smoke/windows.ps1 "$env:LOCALAPPDATA/Programs/Karas/Karas.exe"
+      - name: Uninstall it
+        run: |
+          $dir = "$env:LOCALAPPDATA/Programs/Karas"
+          Start-Process "$dir/unins000.exe" "/VERYSILENT" -Wait
+          # It goes on in a copy of itself for a moment.
+          foreach ($n in 1..50) { if (-not (Test-Path "$dir/Karas.exe")) { exit 0 }; Start-Sleep -Milliseconds 200 }
+          throw "Karas is still there"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: window-of-package-windows-x86_64
+          path: |
+            desktop/target/smoke/*.png
+            desktop/target/smoke/*.log

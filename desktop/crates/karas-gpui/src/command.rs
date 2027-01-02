@@ -233,6 +233,11 @@ fn for_agents() -> impl Iterator<Item = &'static Def> {
 
 /// Runs `Karas app …` with the arguments after `app` and returns what it prints.
 pub fn run_for_agent(args: &[String]) -> Result<String> {
+    run_in_window(args, opening::tell_window)
+}
+
+/// The same, where `tell` gives a link to the window.
+pub fn run_in_window(args: &[String], tell: impl FnOnce(&str) -> Result<()>) -> Result<String> {
     let name = args.first().filter(|name| !matches!(name.as_str(), "help" | "--help" | "-h"));
     let Some(name) = name else {
         let list = for_agents().map(|d| format!("  {:<20}{}", d.command.name(), d.title.0));
@@ -245,7 +250,7 @@ pub fn run_for_agent(args: &[String]) -> Result<String> {
     let link = format!("{SCHEME}://{name}");
     Command::of_link(&link)
         .with_context(|| format!("there is no command {name:?}; run `app` for the list"))?;
-    opening::tell_window(&link)?;
+    tell(&link)?;
     Ok(format!("told the window: {name}"))
 }
 

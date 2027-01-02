@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Karas
+Comment=Run and manage coding agents
+Comment[zh_CN]=运行和管理编程智能体
+Exec=Karas %u
+Icon=cn.rinai.karas.gpui
+Terminal=false
+Categories=Development;
+MimeType=x-scheme-handler/karas;
+StartupWMClass=cn.rinai.karas.gpui

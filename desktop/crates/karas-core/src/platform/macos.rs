@@ -13,6 +13,9 @@ pub(crate) const LOGIN_SHELL: &str = "/bin/zsh";
 /// How the names of networks begin that virtual machines and containers are in.
 pub(crate) const BRIDGES: &[&str] = &["bridge"];
 
+/// What downloads are fetched with, which the system has.
+pub(crate) const CURL: &str = "/usr/bin/curl";
+
 /// Where the core of this session listens, in the folder with the state of programs.
 pub(crate) fn core_socket(session: &str, state: Option<PathBuf>) -> Option<PathBuf> {
     Some(state?.join("herdr-core").join(session).join(format!("{session}.sock")))

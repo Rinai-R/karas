@@ -5,3 +5,4 @@ pub mod i18n;
 pub(crate) mod lock;
 pub mod logging;
 pub mod updates;
+pub mod window;

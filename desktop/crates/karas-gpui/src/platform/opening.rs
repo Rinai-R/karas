@@ -170,7 +170,7 @@ mod imp {
     use std::io;
     use std::path::Path;
 
-    use anyhow::{Result, bail};
+    use anyhow::Result;
     use karas_core::platform::command;
 
     use super::How;
@@ -207,8 +207,8 @@ mod imp {
     }
 
     /// Gives the open window a link of Karas's own.
-    pub fn tell_window(_: &str) -> Result<()> {
-        bail!("the window can't be told what to do on this system yet")
+    pub fn tell_window(link: &str) -> Result<()> {
+        karas_core::system::window::ask(&[link.to_string()]).map(drop)
     }
 
     /// Whether an app took it.

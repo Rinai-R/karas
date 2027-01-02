@@ -146,7 +146,10 @@ pub(crate) fn run(mut command: Command, limit: Duration) -> Result<String, Strin
     let name = command.get_program().to_string_lossy().into_owned();
     // What only concerns this process and the terminal it was started in: a core would pass it
     // on to every session.
-    for own in ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE", "KARAS_CONFIG_HOME", "KARAS_LANG"] {
+    const OWN: &[&str] = &["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE", "KARAS_CONFIG_HOME", "KARAS_LANG"];
+    /// An AppImage sets these for itself. With the last, zsh tells programs a wrong name.
+    const OF_IMAGE: &[&str] = &["APPDIR", "APPIMAGE", "OWD", "ARGV0"];
+    for own in OWN.iter().chain(OF_IMAGE) {
         command.env_remove(own);
     }
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());

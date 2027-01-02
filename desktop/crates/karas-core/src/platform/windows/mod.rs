@@ -16,6 +16,7 @@ use std::ptr::{null, null_mut};
 use std::sync::LazyLock;
 
 use parking_lot::Mutex;
+use sha2::{Digest, Sha256};
 use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
 use windows_sys::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, ERROR_SUCCESS, GetLastError, HANDLE,
@@ -45,7 +46,6 @@ use super::processes::look_at;
 
 mod pipe;
 
-#[cfg(test)]
 pub(crate) use pipe::CoreListener;
 pub use pipe::Stream;
 
@@ -58,6 +58,9 @@ fn wide(text: &OsStr) -> Vec<u16> {
 fn check(done: BOOL) -> io::Result<()> {
     if done == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
+
+/// What downloads are fetched with, which the system has.
+pub(crate) const CURL: &str = "curl.exe";
 
 /// The user's folder, as agents find it too: by the environment, if that says so.
 pub fn home_dir() -> Option<PathBuf> {
@@ -74,6 +77,13 @@ fn core_prefix() -> String {
     let user = std::env::var("USERNAME").unwrap_or_default();
     let user: String = user.chars().filter(char::is_ascii_alphanumeric).collect();
     format!("herdr-core-{user}-")
+}
+
+/// Where the window of the Karas with these settings is reached. All accounts share the names.
+pub(crate) fn window_socket(settings: &Path) -> PathBuf {
+    let digest = Sha256::digest(settings.as_os_str().as_encoded_bytes());
+    let name: String = digest[..8].iter().map(|byte| format!("{byte:02x}")).collect();
+    PathBuf::from(format!("{PIPES}karas-{name}"))
 }
 
 /// Where the core of this session listens, as herdr-core names it.

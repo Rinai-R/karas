@@ -131,6 +131,18 @@ pub fn bundled_fonts() -> Vec<Cow<'static, [u8]>> {
     ]
 }
 
+/// What a desktop on X11 shows for the window. The others go by the package.
+#[cfg(target_os = "linux")]
+pub fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
+    let png = include_bytes!("../../../../assets/app-icon/Karas-256.png");
+    image::load_from_memory(png).ok().map(|icon| icon.into_rgba8().into())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
+    None
+}
+
 pub fn app_icon_png() -> &'static [u8] {
     include_bytes!("../../../../assets/app-icon/Karas.png")
 }

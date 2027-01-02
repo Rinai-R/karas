@@ -13,10 +13,10 @@ The first build downloads a prebuilt `libghostty-vt` and checks its hash. To lin
 
 ### Windows and Linux
 
-There are no packages for them yet, and CI builds and tests what is there.
+- Windows, x86_64: rustup, the Visual Studio Build Tools and [Inno Setup](https://jrsoftware.org/isinfo.php) 6. `./package-windows.ps1` builds the installer `dist/Karas-Windows-x86_64.exe`. The commands, such as `workspace`, are in a program of their own there, `karas-cli.exe`.
+- Linux, x86_64 and aarch64: rustup, [Zig](https://ziglang.org) 0.17 for `libghostty-vt`, `patchelf` and the packages in [`platforms.yml`](../.github/workflows/platforms.yml). `./package-linux.sh` builds `dist/Karas-Linux-<arch>.AppImage`, which runs where glibc is as new as on the computer that built it.
 
-- Windows, x86_64: rustup and the Visual Studio Build Tools. `cargo build -p karas-core --bin karas-cli --features cli` builds the commands, which are in a program of their own there.
-- Linux, x86_64 and aarch64: rustup, [Zig](https://ziglang.org) 0.17 for `libghostty-vt`, and the packages in [`platforms.yml`](../.github/workflows/platforms.yml).
+`smoke/linux.sh` and `smoke/windows.ps1` open the window, send a message to a stand-in for omp and leave pictures in `target/smoke`. They are for CI: they type into whatever is in front.
 
 ## Build
 
@@ -34,7 +34,7 @@ The app is not notarized. Built like this it is ad-hoc signed as well, and doesn
 
 ## Releases
 
-Pushing a tag such as `v0.3.4`, the version in `Cargo.toml`, runs the tests and publishes Karas signed with the project's own certificate: a dmg to install it from, and a zip that updates are taken from. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
+Pushing a tag such as `v0.3.4`, the version in `Cargo.toml`, runs the tests and publishes the packages for all systems. For the Mac that is Karas signed with the project's own certificate: a dmg to install it from, and a zip that updates are taken from. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. On Windows and Linux it only says that there is one, and downloads it in the browser when asked. `"updates": false` turns that off. Settings > About looks at once.
 
 ## Settings
 

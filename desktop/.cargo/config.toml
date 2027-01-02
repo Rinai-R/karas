@@ -5,3 +5,5 @@ GHOSTTY_VT_PREBUILT_MSVC = "1"
 
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld"
+# With the C runtime in it: a fresh Windows has none.
+rustflags = ["-C", "target-feature=+crt-static"]

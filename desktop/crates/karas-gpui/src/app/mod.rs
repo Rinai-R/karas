@@ -65,6 +65,8 @@ pub mod updates;
 mod view;
 pub mod workspaces;
 
+pub(crate) use notices::come_forward;
+
 use archive::ArchiveState;
 use space_menu::SpaceMenu;
 use composer::DictationRun;
