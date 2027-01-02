@@ -717,6 +717,12 @@ mod tests {
         let first = send(vec![mark(0.1, "Larger", on("h1")), mark(0.2, "Here", None), mark(0.3, "Go", on("a"))], None).sent;
         assert_eq!(first.review.pictures[0].places, ["h1 · main > h1", "see the picture", "a · main > a"]);
         assert_eq!(Review::read(&first.review.message()), Some(first.review.clone()));
+        // Notes on what the agent said come after where those on the page are.
+        let mut both = first.review.clone();
+        let said = crate::review::Quoted { place: "In your message".into(), lines: vec!["Done.".into()], text: "Is it?".into() };
+        both.passages.push(said);
+        assert!(both.message().contains("\n4. In your message:\n> Done.\n\nIs it?"), "{}", both.message());
+        assert_eq!(Review::read(&both.message()), Some(both));
         // What is kept of it can be read again, with what the page knows it by.
         let kept = serde_json::to_string(&first).unwrap();
         assert_eq!(serde_json::from_str::<SentReview>(&kept).unwrap(), first);
