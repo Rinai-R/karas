@@ -17,7 +17,7 @@ Karas is a native macOS app for running and managing coding agents. It is writte
 
 Both apps are in the [latest release](https://github.com/Rinai-R/karas/releases/latest):
 
-- **Mac** with Apple silicon: unzip `Karas-macOS-arm64.zip` and move Karas to Applications. It isn't notarized by Apple, so the first time macOS refuses to open it: allow it in System Settings > Privacy & Security. From then on it updates itself.
+- **Mac** with Apple silicon: open `Karas-macOS-arm64.dmg` and drag Karas to Applications. It isn't notarized by Apple, so macOS blocks it the first time you open it: go to System Settings > Privacy & Security and click Open Anyway. From then on it updates itself.
 - **Android**: install `Karas-Android.apk`, then pair it in Settings > Phones on the Mac. A paired phone can read and answer sessions and manage bots and topics while Karas is open.
 
 There is no iPhone app to install yet. [`mobile`](mobile/README.md) says how to build it for the simulator.
