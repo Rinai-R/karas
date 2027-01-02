@@ -64,7 +64,7 @@ impl KarasApp {
     /// The user picked one in the sidebar. A search goes through all, so that ends.
     pub(super) fn pick_workspace(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         if self.search_open && !self.search_input.read(cx).text().trim().is_empty() {
-            self.toggle_search(cx);
+            self.search_open = false;
         }
         self.select_workspace(name, cx);
     }

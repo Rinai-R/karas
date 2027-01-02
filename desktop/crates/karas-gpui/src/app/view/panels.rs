@@ -9,6 +9,7 @@ use karas_core::system::i18n::tr;
 
 use crate::app::{ActiveModal, KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat::composer_extras::ComposerDraft;
+use crate::command::Command;
 use crate::content::chat_selection::clear_change_selection;
 use crate::inspector::files_panel::{FilesPanelCallbacks, FilesPanelProps, InspectorTab, ScopeProps, render_files_panel};
 use crate::platform::opening::{self, Kind};
@@ -32,10 +33,12 @@ impl KarasApp {
             false => String::new(),
         };
         let cb = SidebarCallbacks {
-            on_toggle_search: cb_app(|a, cx| {
-                a.toggle_search(cx);
-                cx.notify();
-            }),
+            on_toggle_search: {
+                let (e, acx) = (e.clone(), acx.clone());
+                Arc::new(move || {
+                    defer_win(&acx, wh, &e, |a, win, cx| a.run(Command::Search, win, cx));
+                })
+            },
             on_select_workspace: {
                 let (e, acx) = (e.clone(), acx.clone());
                 Arc::new(move |ws| {
