@@ -772,16 +772,18 @@ pub fn selection_surface(
     .size_full()
 }
 
-/// Scrolls faster the further `mouse` is past the edge. Returns whether it moved.
+/// How far a drag scrolls in a frame: faster the further the mouse is past the edge of what shows.
+pub fn edge_step(mouse: Pixels, shown: Range<Pixels>) -> Pixels {
+    let past = mouse - mouse.clamp(shown.start, shown.end);
+    px((f32::from(past) * 0.25).clamp(-24.0, 24.0))
+}
+
+/// Returns whether it moved.
 fn edge_scroll(scroll: &ScrollHandle, viewport: Bounds<Pixels>, mouse: Point<Pixels>) -> bool {
-    let past = if mouse.y > viewport.bottom() {
-        mouse.y - viewport.bottom()
-    } else if mouse.y < viewport.top() {
-        mouse.y - viewport.top()
-    } else {
+    let step = edge_step(mouse.y, viewport.top()..viewport.bottom());
+    if step == px(0.0) {
         return false;
-    };
-    let step = px((f32::from(past) * 0.25).clamp(-24.0, 24.0));
+    }
     let offset = scroll.offset();
     let y = (offset.y - step).clamp(-scroll.max_offset().y, px(0.0));
     if y == offset.y {
