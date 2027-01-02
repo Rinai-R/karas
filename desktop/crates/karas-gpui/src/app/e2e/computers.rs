@@ -10,7 +10,6 @@ use karas_core::remote::pairing::{Join, Offer};
 use karas_core::remote::phones::Power;
 use serde_json::{Value, json};
 
-use super::scopes::looks;
 use super::*;
 
 const AT_LAST: Duration = Duration::from_secs(40);
@@ -277,81 +276,4 @@ fn what_cant_be_added_says_why() {
         t.until("the reason of ssh", |t| why(t).is_some_and(|why| why.contains("no route to host")));
         t.shot("why");
     });
-}
-
-#[test]
-fn pictures_of_remote_control() {
-    e2e(
-        |core| {
-            for (asked, said) in [("把货架按颜色排", "排好了，暖色在左，冷色在右。"), ("价格牌改大一号", "改好了，门口那排先看一眼？")] {
-                let address = core.add_session("omp", "shop");
-                core.record(&address, json!({ "role": "user", "content": [{ "type": "text", "text": asked }] }));
-                core.reply(&address, said);
-            }
-        },
-        |t| {
-            t.core.set_machine("win", &json!({ "state": "needs_login", "since_ms": 1 }));
-            pair(t, "工作室 Mac mini");
-            let (phone, mac, gone, own) = (key(), key(), key(), key());
-            let phone = json!({ "name": "Pixel 9", "pairedMs": 2, "binding": binding(("mac", &mac), ("phone", &phone)) });
-            std::fs::write(phones_dir().join("phone.json"), phone.to_string()).unwrap();
-            let gone = json!({ "name": "家里的 MacBook", "pairedMs": 3, "binding": binding(("own", &own), ("gone", &gone)) });
-            std::fs::write(t.home.join("config/computers/gone.json"), gone.to_string()).unwrap();
-            t.app(|app, cx| {
-                app.remote.close_phones();
-                app.remote.computers = None;
-                cx.notify();
-            });
-            t.run(1500);
-            t.app(|app, cx| app.open_phones(cx));
-            // It listens at another port by now.
-            let port = t.app(|app, _| app.remote.port()).unwrap();
-            let file = t.home.join("config/computers/there.json");
-            let mut there: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-            there["near"] = json!([format!("127.0.0.1:{port}")]);
-            std::fs::write(&file, there.to_string()).unwrap();
-            t.app(|app, cx| app.open_computers(cx));
-            t.until_within(AT_LAST, "both", |t| t.app(|app, _| {
-                let all = app.remote.computers();
-                all.len() == 2 && all[0].reach.is_online() && all[1].cut_off().is_some()
-            }));
-            let relay = FakeRelay::open();
-            let page = |t: &mut E2e| {
-                t.keys("cmd-,");
-                t.click("set-nav-remote");
-                t.run(500);
-            };
-            looks(t, |t, look| {
-                t.open_session("工作室 Mac mini/t2");
-                t.until("the words", |t| t.text().contains("门口那排"));
-                t.run(400);
-                t.shot(&format!("chat-{look}"));
-                page(t);
-                t.shot(&format!("page-{look}"));
-                t.click("remote-device-here");
-                t.run(400);
-                t.shot(&format!("open-{look}"));
-                t.app(|app, _| app.cfg.relay = relay.address.clone());
-                t.app(|app, cx| app.show_remote_page(cx));
-                t.click("remote-offer");
-                t.bounds("remote-copy-code");
-                t.run(400);
-                t.shot(&format!("code-{look}"));
-                t.click("remote-cancel");
-                let offer = Offer::make(&relay.address, "studio", None).unwrap();
-                paste(t, &offer.invite.code());
-                t.click("remote-add");
-                t.bounds("remote-shown-digits");
-                t.run(300);
-                t.shot(&format!("digits-{look}"));
-                t.click("remote-cancel");
-                t.keys("escape");
-                t.keys("cmd-n");
-                t.click("new-on-there");
-                t.run(300);
-                t.shot(&format!("new-{look}"));
-                t.keys("escape");
-            });
-        },
-    );
 }

@@ -403,7 +403,7 @@ fn there_is_nothing_to_pick_where_there_are_no_scopes() {
 }
 
 /// In each look. `show` takes the pictures of it.
-pub(super) fn looks(t: &mut E2e, show: impl Fn(&mut E2e, &str)) {
+fn looks(t: &mut E2e, show: impl Fn(&mut E2e, &str)) {
     for look in ["dark", "light", "frosted"] {
         let window = match look {
             "frosted" => {
