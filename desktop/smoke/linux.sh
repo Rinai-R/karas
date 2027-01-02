@@ -42,9 +42,9 @@ until_true() {
 shot() { sleep 1.5; import -window root "$out/$1.png"; }
 
 until_true "X server" xdpyinfo
-openbox > "$out/openbox.log" 2>&1 &
-# Without one there is no see-through edge, and so no frame of Karas's own.
-picom --backend xrender > "$out/picom.log" 2>&1 &
+# It lets windows draw their own frame, as most desktops do and small window managers don't.
+dbus-run-session -- xfwm4 --compositor=on > "$out/xfwm4.log" 2>&1 &
+until_true "window manager" eval 'xprop -root _NET_SUPPORTED | grep -q _GTK_FRAME_EXTENTS'
 sleep 1
 
 target/debug/Karas > "$out/karas.log" 2>&1 &
