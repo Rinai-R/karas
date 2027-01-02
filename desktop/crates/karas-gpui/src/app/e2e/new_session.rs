@@ -59,6 +59,22 @@ fn what_was_started_last_is_what_enter_starts_again() {
 }
 
 #[test]
+fn a_folder_in_the_home_is_found_even_if_enter_comes_at_once() {
+    e2e(two_sessions, |t| {
+        let before = starts(t);
+        open(t);
+        let home = karas_core::herdr::computer::folder_here("~").unwrap();
+        // Nothing has looked for it by the time it is started.
+        t.window.update(&mut t.cx, |app, window, cx| {
+            app.new_session.folder = "~".into();
+            app.act_on_new_session(crate::app::launch::NewAct::Start("omp".into()), window, cx);
+        }).unwrap();
+        t.until("the session", |t| starts(t) == before + 1);
+        assert_eq!(t.core.calls("terminal.run").pop().unwrap()["cwd"], json!(home));
+    });
+}
+
+#[test]
 fn an_agent_that_isnt_installed_there_is_shown_and_never_started() {
     e2e(with_box, |t| {
         let before = starts(t);

@@ -3,8 +3,8 @@
 use gpui::{Context, Entity, Focusable, Window, prelude::*};
 use karas_core::bots::workspace::KarasProfileSession;
 use karas_core::herdr::computer::{Found, folder_here};
-use karas_core::herdr::{AgentStart, HerdrPane, KNOWN_AGENT_CLIS};
-use karas_core::remote::computers::Told;
+use karas_core::herdr::{AgentStart, HerdrClient, HerdrPane, KNOWN_AGENT_CLIS};
+use karas_core::remote::computers::{Computers, Told};
 use karas_core::remote::pairing::explain;
 use karas_core::system::i18n::{Trouble, tr};
 use karas_core::system::reason::Reason;
@@ -157,6 +157,23 @@ impl NewSession {
         (self.missing, self.failed, self.folders_open, self.typing) = (false, None, false, false);
         self.turn += 1;
         self.turn
+    }
+}
+
+/// Looks for a folder where a session is to be started, and for agents if that has to be asked.
+fn look_in(
+    place: &Place,
+    folder: &str,
+    client: Option<&HerdrClient>,
+    computers: Option<&Computers>,
+) -> anyhow::Result<Found> {
+    match place {
+        Place::Here => Ok(Found { folder: folder_here(folder), agents: Vec::new() }),
+        Place::Paired(id) => {
+            let found = computers.ok_or(OFFLINE)?.ask(id, "folder", &json!({ "folder": folder }))?;
+            Ok(Found { folder: found.as_str().map(str::to_string), agents: Vec::new() })
+        }
+        Place::Ssh(name) => client.ok_or(OFFLINE)?.look_at(name, folder, KNOWN_AGENT_CLIS),
     }
 }
 
@@ -326,18 +343,8 @@ impl KarasApp {
         let turn = self.new_session.begin_anew();
         let (place, client, computers) =
             (self.new_session.place.clone(), self.herdr.clone(), self.remote.computers.clone());
-        let look = move || -> anyhow::Result<Found> {
-            match place {
-                Place::Here => Ok(Found { folder: folder_here(&folder), agents: Vec::new() }),
-                Place::Paired(id) => {
-                    let asked = computers.map(|all| all.ask(&id, "folder", &json!({ "folder": folder })));
-                    let found = asked.ok_or(OFFLINE)??;
-                    Ok(Found { folder: found.as_str().map(str::to_string), agents: Vec::new() })
-                }
-                Place::Ssh(name) => client.ok_or(OFFLINE)?.look_at(&name, &folder, KNOWN_AGENT_CLIS),
-            }
-        };
         cx.notify();
+        let look = move || look_in(&place, &folder, client.as_ref(), computers.as_ref());
         let looked = cx.background_executor().spawn(async move { look() });
         cx.spawn(async move |this, cx| {
             let looked = looked.await;
@@ -566,8 +573,13 @@ impl KarasApp {
         let name = self.new_session_choice().map(|choice| choice.name).unwrap_or_default();
         let (client, computers) = (self.herdr.clone(), self.remote.computers.clone());
         let workspace = self.workspace_label();
-        let (on, kind, cwd) = (place.clone(), agent.clone(), folder.clone());
+        let (on, kind) = (place.clone(), agent.clone());
         let start = move || -> anyhow::Result<HerdrPane> {
+            // It may not have been looked for yet, and only that computer knows where its home is.
+            let is_in_home = folder.starts_with('~');
+            let found = is_in_home.then(|| look_in(&on, &folder, client.as_ref(), computers.as_ref()).ok()?.folder);
+            let folder = found.flatten().unwrap_or(folder);
+            let cwd = folder.clone();
             let here = |on: String, workspace: String| {
                 let start = AgentStart { cwd, agent: kind, workspace, on, ..Default::default() };
                 client.ok_or(OFFLINE)?.run_agent(&start)
