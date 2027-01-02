@@ -307,7 +307,7 @@ fn work_is_handed_to_a_computer_that_allows_it_and_comes_back() {
         assert_eq!(started["parent"], Value::Null);
         t.until("it below its bot", |t| t.app(|app, _| {
             let bot = &app.workspace.bots[0].id;
-            app.partition.worker_panes_by_bot[bot].contains(&"hc:studio/t4".to_string())
+            app.partition.worker_panes_by_bot.get(bot).is_some_and(|all| all.iter().any(|id| id == "hc:studio/t4"))
         }));
         assert!(karas(&["list"]).unwrap().contains("studio/t4"));
 
