@@ -56,6 +56,7 @@ pub enum TopicAction {
     /// Asks once more before it does.
     Delete,
     OpenFile(String),
+    ActOnNotice,
     CloseNotice,
     Lightbox(LightboxItem),
     FormChange(String, String, serde_json::Value),
@@ -529,9 +530,10 @@ fn composer(p: &TopicPageProps<'_>) -> AnyElement {
             .relative()
             .mb(px(16.0))
             .child(p.exits.here.banner.reveal("topic-banner", |notice| {
-                let on = p.on.clone();
-                let close = Arc::new(move || on(TopicAction::CloseNotice));
-                let bar = notice_bar(notice, false, th, lang, close);
+                let (on, on_close) = (p.on.clone(), p.on.clone());
+                let act = Arc::new(move || on(TopicAction::ActOnNotice));
+                let close = Arc::new(move || on_close(TopicAction::CloseNotice));
+                let bar = notice_bar(notice, false, th, lang, act, close);
                 div().key("topic-notice").pb(px(8.0)).child(bar).into_any_element()
             }))
             .children(popover)

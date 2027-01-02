@@ -1,6 +1,6 @@
 use super::*;
 
-fn one_session(core: &FakeCore) {
+pub(super) fn one_session(core: &FakeCore) {
     let address = core.add_session("omp", "work");
     let thinking = serde_json::json!([
         { "type": "thinking", "thinking": "a-secret-thought" },
@@ -14,7 +14,7 @@ fn saved(t: &E2e) -> String {
     std::fs::read_to_string(t.home.join("config/settings.jsonc")).unwrap_or_default()
 }
 
-fn open(t: &mut E2e, page: &str) {
+pub(super) fn open(t: &mut E2e, page: &str) {
     t.keys("cmd-,");
     t.bounds("settings-modal-card");
     t.click(page);
@@ -240,30 +240,32 @@ fn a_newer_karas_is_told_of_where_it_cannot_be_installed() {
     });
 }
 
+pub(super) fn does(program: &str, args: &[&str]) {
+    assert!(std::process::Command::new(program).args(args).status().unwrap().success(), "{program}");
+}
+
+/// An app in `folder` that says it is Karas, signed without a certificate.
+pub(super) fn app(folder: &std::path::Path, version: &str) -> PathBuf {
+    let app = folder.join("Karas.app");
+    std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+    std::fs::copy("/usr/bin/true", app.join("Contents/MacOS/Karas")).unwrap();
+    let plist = format!(
+        "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Karas</string>\
+         <key>CFBundleIdentifier</key><string>karas</string>\
+         <key>CFBundleShortVersionString</key><string>{version}</string></dict></plist>"
+    );
+    std::fs::write(app.join("Contents/Info.plist"), plist).unwrap();
+    does("/usr/bin/codesign", &["-f", "-s", "-", &app.to_string_lossy()]);
+    app
+}
+
 /// The files of a running app may not be touched: without them macOS opens no file dialog for it.
 #[test]
 fn a_newer_karas_takes_the_place_of_the_app_only_when_that_quits() {
     use std::os::unix::fs::MetadataExt;
-    use std::process::Command;
 
     use karas_core::system::updates::Installed;
 
-    fn does(program: &str, args: &[&std::ffi::OsStr]) {
-        assert!(Command::new(program).args(args).status().unwrap().success(), "{program}");
-    }
-    fn app(folder: &std::path::Path, version: &str) -> PathBuf {
-        let app = folder.join("Karas.app");
-        std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
-        std::fs::copy("/usr/bin/true", app.join("Contents/MacOS/Karas")).unwrap();
-        let plist = format!(
-            "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Karas</string>\
-             <key>CFBundleIdentifier</key><string>karas</string>\
-             <key>CFBundleShortVersionString</key><string>{version}</string></dict></plist>"
-        );
-        std::fs::write(app.join("Contents/Info.plist"), plist).unwrap();
-        does("/usr/bin/codesign", &["-f".as_ref(), "-s".as_ref(), "-".as_ref(), app.as_ref()]);
-        app
-    }
     fn plist(home: &std::path::Path) -> String {
         std::fs::read_to_string(home.join("Applications/Karas.app/Contents/Info.plist")).unwrap()
     }
@@ -276,7 +278,7 @@ fn a_newer_karas_takes_the_place_of_the_app_only_when_that_quits() {
         let folder = t.home.join("karas-releases");
         let new = app(&folder, "99.0.0");
         let zip = folder.join("new.zip");
-        does("/usr/bin/ditto", &["-c".as_ref(), "-k".as_ref(), "--keepParent".as_ref(), new.as_ref(), zip.as_ref()]);
+        does("/usr/bin/ditto", &["-c", "-k", "--keepParent", &new.to_string_lossy(), &zip.to_string_lossy()]);
         let assets = ["arm64", "x86_64"].map(|arch| serde_json::json!({
             "name": format!("Karas-macOS-{arch}.zip"),
             "browser_download_url": format!("file://{}", zip.display()),

@@ -60,6 +60,27 @@ fn is_newer(version: &str, than: &str) -> bool {
     numbers(version).zip(numbers(than)).is_some_and(|(a, b)| a > b)
 }
 
+/// Where apps belong.
+pub fn applications() -> PathBuf {
+    std::env::var_os("KARAS_APPLICATIONS").map_or_else(|| "/Applications".into(), PathBuf::from)
+}
+
+pub fn may_write_in(folder: &Path) -> bool {
+    // SAFETY: the path ends in a zero byte and outlives the call.
+    CString::new(folder.as_os_str().as_bytes())
+        .is_ok_and(|folder| unsafe { libc::access(folder.as_ptr(), libc::W_OK) } == 0)
+}
+
+/// Why the app wasn't copied.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotCopied {
+    /// There is one already, in this version. It is empty if that one doesn't tell.
+    Taken(String),
+    /// The one that is there is open. macOS opens no file dialog for it once its files are gone.
+    Open,
+    Failed(String),
+}
+
 /// The app this program runs from, if a newer one may take its place.
 #[derive(Debug, Clone)]
 pub struct Installed {
@@ -89,14 +110,64 @@ impl Installed {
             .then(|| Self::new(app.to_path_buf(), requirement.to_string()))
     }
 
-    /// Downloads a release and checks it. The app stays as it is.
-    pub fn fetch(&self, release: &Release) -> Result<Fetched, String> {
-        // On the same disk, so the two can trade places.
-        let beside = self.app.parent().ok_or("the app is nowhere")?;
+    /// Whether nothing can ever take its place where it is: on a disk image, or in the read-only
+    /// place that macOS runs a download from until somebody moves it.
+    pub fn is_stuck(&self) -> bool {
+        let Ok(app) = CString::new(self.app.as_os_str().as_bytes()) else { return false };
+        let mut disk = std::mem::MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: the path ends in a zero byte, and `disk` is only read once it was filled in.
+        unsafe {
+            libc::statfs(app.as_ptr(), disk.as_mut_ptr()) == 0
+                && disk.assume_init().f_flags & libc::MNT_RDONLY as u32 != 0
+        }
+    }
+
+    /// Copies the app into `folder`, and returns where it is there. What is there already only goes
+    /// if it is to `replace` that.
+    pub fn copy_to(&self, folder: &Path, replace: bool) -> Result<PathBuf, NotCopied> {
+        let there = folder.join("Karas.app");
+        let is_taken = there.symlink_metadata().is_ok();
+        if is_taken && !replace {
+            return Err(NotCopied::Taken(version_of(&there).unwrap_or_default()));
+        }
+        let mut look = Command::new("/usr/bin/pgrep");
+        look.arg("-xf").arg(there.join("Contents/MacOS/Karas"));
+        if is_taken && run(look, LOCAL_LIMIT).is_ok() {
+            return Err(NotCopied::Open);
+        }
+        self.copy_over(folder, &there, is_taken).map_err(NotCopied::Failed)?;
+        Ok(there)
+    }
+
+    fn copy_over(&self, folder: &Path, there: &Path, is_taken: bool) -> Result<(), String> {
+        let (_waits, new) = self.make_room(folder)?;
+        let mut copy = Command::new("/usr/bin/ditto");
+        copy.arg(&self.app).arg(&new);
+        run(copy, LOCAL_LIMIT)?;
+        self.check(&new, &version_of(&self.app)?)?;
+        // Still marked as a download, macOS would run the copy from a read-only place again. The
+        // user has allowed this very app already. `ditto --noqtn` leaves the mark.
+        let mut unmark = Command::new("/usr/bin/xattr");
+        unmark.args(["-dr", "com.apple.quarantine"]).arg(&new);
+        run(unmark, LOCAL_LIMIT)?;
+        let put = if is_taken { trade(&new, there) } else { std::fs::rename(&new, there) };
+        put.map_err(|err| format!("nothing can be put into {}: {err}", folder.display()))
+    }
+
+    /// Makes a folder in `beside` for a new app to wait in, on the same disk so that the two can
+    /// trade places, and says where the app goes.
+    fn make_room(&self, beside: &Path) -> Result<(Folder, PathBuf), String> {
         remove_left_behind(beside);
         let folder = Folder(beside.join(format!("{FOLDER}{}", std::process::id())));
         std::fs::create_dir(&folder.0)
             .map_err(|err| format!("nothing can be put into {}: {err}", beside.display()))?;
+        let new = folder.0.join("Karas.app");
+        Ok((folder, new))
+    }
+
+    /// Downloads a release and checks it. The app stays as it is.
+    pub fn fetch(&self, release: &Release) -> Result<Fetched, String> {
+        let (folder, new) = self.make_room(self.app.parent().ok_or("the app is nowhere")?)?;
         let archive = folder.0.join("Karas.zip");
         let mut download = curl(DOWNLOAD_LIMIT);
         download.arg("-o").arg(&archive).arg(&release.archive);
@@ -105,7 +176,6 @@ impl Installed {
         unpack.args(["-x", "-k"]).arg(&archive).arg(&folder.0);
         run(unpack, LOCAL_LIMIT)?;
 
-        let new = folder.0.join("Karas.app");
         self.check(&new, &release.version)?;
         let instead_of = version_of(&self.app)?;
         let version = release.version.clone();
@@ -116,11 +186,11 @@ impl Installed {
     fn check(&self, new: &Path, version: &str) -> Result<(), String> {
         let mut verify = Command::new("/usr/bin/codesign");
         verify.args(["--verify", "--strict", &format!("-R={}", self.requirement)]).arg(new);
-        run(verify, LOCAL_LIMIT).map_err(|why| format!("the download isn't from Karas: {why}"))?;
+        run(verify, LOCAL_LIMIT).map_err(|why| format!("the new app isn't from Karas: {why}"))?;
         // An older one, signed as well, could be passed off as new.
         let said = version_of(new)?;
         if said != version {
-            return Err(format!("the download is version {said}, not {version}"));
+            return Err(format!("the new app is version {said}, not {version}"));
         }
         Ok(())
     }
@@ -270,6 +340,13 @@ mod tests {
         app(&home.join("Applications"), "karas", "0.5.0");
         assert!(fetched.put_in_place().unwrap_err().contains("0.5.0 was installed meanwhile"));
         assert_eq!((version().as_str(), left()), ("0.5.0", 1));
+
+        let elsewhere = home.join("Elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        let other = Installed::new(installed.app.clone(), "identifier \"other\"".to_string());
+        let refused = other.copy_to(&elsewhere, false);
+        assert!(matches!(&refused, Err(NotCopied::Failed(why)) if why.contains("isn't from Karas")), "{refused:?}");
+        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0, "what was refused is left behind");
         drop(folder);
     }
 }

@@ -128,8 +128,8 @@ impl KarasApp {
     }
 
     pub(super) fn close_notice(&mut self, cx: &mut Context<Self>) {
-        if self.told.failed.take().is_none() {
-            self.told.lasting.pop_front();
+        if self.told.failed.take().is_none() && self.told.lasting.pop_front().is_none() {
+            self.close_stuck();
         }
         cx.notify();
     }
@@ -145,7 +145,8 @@ impl KarasApp {
 
     /// What there is to say, and where. Never in two places.
     pub(super) fn notice(&self) -> Option<(Notice, Place)> {
-        let notice = |text: String, is_error, stays| Notice { text: text.into(), is_error, stays };
+        let notice =
+            |text: String, is_error, stays| Notice { text: text.into(), is_error, stays, action: None };
         let (notice, over) = if let Some((text, _)) = &self.told.passing {
             (notice(text.clone(), false, false), true)
         } else if let Some(failed) = &self.told.failed {
@@ -157,6 +158,8 @@ impl KarasApp {
             (notice(text, true, true), failed.over)
         } else if let Some(text) = self.told.lasting.front() {
             (notice(text.clone(), false, true), false)
+        } else if let Some(stuck) = self.update.notice(self.lang) {
+            (stuck, false)
         } else {
             let waits = if self.topics.is_shown() { self.leaderless() } else { self.slow_notice() };
             (notice(waits?.to_string(), false, false), false)

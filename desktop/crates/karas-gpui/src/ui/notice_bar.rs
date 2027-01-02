@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gpui::{CursorStyle, Div, SharedString, Stateful, div, prelude::*, px};
+use gpui::{CursorStyle, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::ui::components::svg_icon;
@@ -16,6 +16,8 @@ pub struct Notice {
     pub is_error: bool,
     /// Until it is closed. Others go by themselves.
     pub stays: bool,
+    /// What can be done about it.
+    pub action: Option<&'static str>,
 }
 
 /// `in_line`: it has one line and is as wide as what it says, which is all in its tooltip.
@@ -24,6 +26,7 @@ pub fn notice_bar(
     in_line: bool,
     th: KarasTheme,
     lang: Lang,
+    on_action: Arc<dyn Fn() + 'static>,
     on_close: Arc<dyn Fn() + 'static>,
 ) -> Stateful<Div> {
     let tint = if notice.is_error { th.danger } else { th.primary };
@@ -45,6 +48,27 @@ pub fn notice_bar(
         .gap(px(7.0))
         .when(notice.is_error, |d| d.child(svg_icon("icons/shield-alert.svg", 13.0, th.danger)))
         .child(text)
+        .children(notice.action.map(|label| {
+            div()
+                .key("notice-action")
+                .flex_shrink_0()
+                .px(px(7.0))
+                .py(px(1.5))
+                .rounded(px(5.0))
+                .cursor(CursorStyle::PointingHand)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(th.primary)
+                .hover(move |s| s.bg(with_alpha(th.fg, 0.10)))
+                .active(|s| s.opacity(0.68))
+                .on_click(move |click, _, cx| {
+                    cx.stop_propagation();
+                    // The first click may have put another question in the same place.
+                    if click.click_count() == 1 {
+                        on_action();
+                    }
+                })
+                .child(label)
+        }))
         .when(notice.stays, |d| {
             d.child(
                 div()

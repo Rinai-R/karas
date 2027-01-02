@@ -226,7 +226,8 @@ pub(super) fn render_composer(
                 .child(todo_list)
                 .children(queue_strip)
                 .child(p.exits.here.banner.reveal("chat-banner", |notice| {
-                    let bar = notice_bar(notice, false, th, lang, p.cb.on_close_notice.clone());
+                    let (act, close) = (p.cb.on_notice_action.clone(), p.cb.on_close_notice.clone());
+                    let bar = notice_bar(notice, false, th, lang, act, close);
                     div().key("chat-notice").pb(px(6.0)).child(bar).into_any_element()
                 }))
                 .child(div().relative().w_full().children(model_popover).children(effort_popover).child(

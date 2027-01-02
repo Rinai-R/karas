@@ -70,6 +70,7 @@ pub struct ChatBodyCallbacks {
     pub on_openui_submit:
         Arc<dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
+    pub on_notice_action: Arc<dyn Fn() + 'static>,
     pub on_close_notice: Arc<dyn Fn() + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_core_action: Arc<dyn Fn() + 'static>,
