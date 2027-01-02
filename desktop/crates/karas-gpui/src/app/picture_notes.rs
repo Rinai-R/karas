@@ -22,6 +22,7 @@ use super::reply_notes::{Found, Looking, Writing};
 use super::topics::bot_key;
 use super::KarasApp;
 use crate::chat::composer_extras::ComposerDraft;
+use crate::chat::column::NoteCells;
 use crate::chat::notes_view::{NotesAct, RemovedPart};
 use crate::content::image_cache::forget_thumb;
 use crate::content::rich_media::LightboxItem;
@@ -70,6 +71,13 @@ pub(super) struct Notes {
     pub passages: Vec<PassageNote>,
     pub writing: Option<Writing>,
     pub look: Option<Looking>,
+    /// What was selected last is a part of a reply.
+    pub can_note: bool,
+    pub cells: NoteCells,
+    /// Those that unfold from the next frame on.
+    pub fresh: RefCell<HashSet<String>>,
+    /// Those that were removed and still fold away, each with its place and number.
+    pub going: Vec<(usize, usize, PassageNote, Task<()>)>,
     /// By the note.
     pub found: RefCell<HashMap<String, Found>>,
     removed: Option<Removed>,
@@ -100,8 +108,11 @@ impl Notes {
 
     pub fn fill(&mut self, notes: Vec<NotedPicture>, follows: Option<Base>, passages: Vec<PassageNote>) {
         (self.here, self.follows, self.passages) = (notes, follows, passages);
-        (self.removed, self.writing) = (None, None);
+        (self.removed, self.writing, self.look) = (None, None, None);
         self.found.take();
+        self.fresh.take();
+        self.going.clear();
+        self.cells.forget();
     }
 
     pub fn is_empty(&self) -> bool {
@@ -305,7 +316,10 @@ impl KarasApp {
                     Some(_) => Vec::new(),
                     None => {
                         self.close_note(cx);
-                        std::mem::take(&mut self.notes.passages).into_iter().enumerate().collect()
+                        let all: Vec<_> = std::mem::take(&mut self.notes.passages).into_iter().enumerate().collect();
+                        let first = count_marks(&notes) + 1;
+                        all.iter().for_each(|(at, note)| self.fold_away(*at, first + at, note.clone(), cx));
+                        all
                     }
                 };
                 let forgets = Some(Self::forget_removed_later(cx));
@@ -340,6 +354,7 @@ impl KarasApp {
                 (self.notes.here, self.notes.follows) = (draft.notes, draft.follows);
                 for (at, note) in passages.into_iter().rev() {
                     let at = at.min(self.notes.passages.len());
+                    self.notes.fresh.borrow_mut().insert(note.id.clone());
                     self.notes.passages.insert(at, note);
                 }
             }

@@ -7,13 +7,14 @@ use gpui::{AnyElement, CursorStyle, Entity, MouseButton, SharedString, div, prel
 use karas_core::review::review_drafts::PassageNote;
 use karas_core::system::i18n::{Lang, tr};
 
+use crate::chat::column::NoteCells;
 use crate::chat::notes_view::{NotesAct, OnNotes, PassageAct};
 use crate::content::chat_selection::OnLook;
 use crate::content::markdown::{AnswerNote, AnswerNotes};
 use crate::picture::notes::PICKED;
 use crate::ui::components::{KarasTextInput, svg_icon};
 use crate::ui::mark::Key;
-use crate::ui::motion::tooltip_view;
+use crate::ui::motion::{Reveal, tooltip_view};
 use crate::ui::note_field::disc;
 use crate::ui::theme::{KarasTheme, with_alpha};
 
@@ -22,6 +23,9 @@ pub struct ReplyNote {
     pub number: usize,
     /// Where it is in its message, empty if that is gone.
     pub parts: Vec<(usize, Range<usize>)>,
+    /// Not in its first frame, and not once it was removed.
+    pub is_open: bool,
+    pub is_gone: bool,
     /// While it is written.
     pub field: Option<Entity<KarasTextInput>>,
 }
@@ -36,7 +40,12 @@ pub struct Look {
 /// Those that go with the next message, by the message they are on.
 pub struct ReplyNotes {
     pub by_message: HashMap<String, Vec<ReplyNote>>,
+    /// Those whose message isn't there any more.
+    pub lost: Vec<ReplyNote>,
+    /// The numbers of all that say something, with what that is.
+    pub numbers: Vec<(usize, PassageNote)>,
     pub look: Option<Look>,
+    pub cells: NoteCells,
     pub on: OnNotes,
     pub th: KarasTheme,
     pub lang: Lang,
@@ -52,14 +61,32 @@ impl ReplyNotes {
         let places = notes.iter().map(|one| AnswerNote {
             number: Some(one.number),
             is_lit: one.field.is_some(),
+            is_gone: one.is_gone,
             parts: one.parts.clone(),
         });
-        let looked_at = look.map(|look| AnswerNote { number: None, is_lit: true, parts: look.parts.clone() });
+        let looked_at = look.map(|look| AnswerNote { number: None, is_lit: true, is_gone: false, parts: look.parts.clone() });
         let places = places.chain(looked_at).collect();
-        Some(AnswerNotes::new(places, Box::new(|at| self.view(&notes[at])), look.map(|look| look.on_look.clone())))
+        Some(AnswerNotes::new(places, Box::new(|at| self.cell(&notes[at])), look.map(|look| look.on_look.clone())))
     }
 
-    fn view(&self, ReplyNote { note, number, parts, field }: &ReplyNote) -> AnyElement {
+    fn cell(&self, one: &ReplyNote) -> AnyElement {
+        let id = &one.note.id;
+        let content = div().w_full().pt(px(8.0)).child(self.view(one));
+        let cell = Reveal::new(SharedString::from(format!("reply-note-cell-{id}")), one.is_open, Some(content.into_any_element()));
+        self.cells.mark(id, div().w_full().flex_shrink_0().child(cell.quick()).into_any_element())
+    }
+
+    /// Those that have no place in the conversation, for above the composer.
+    pub fn lost(&self) -> Option<AnyElement> {
+        let all = || self.lost.iter().map(|one| self.view(one));
+        let list = || div().key("composer-lost-notes").max_h(px(200.0)).overflow_y_scroll();
+        (!self.lost.is_empty()).then(|| {
+            list().px(px(14.0)).pt(px(10.0)).flex().flex_col().gap(px(6.0)).children(all()).into_any_element()
+        })
+    }
+
+    fn view(&self, one: &ReplyNote) -> AnyElement {
+        let ReplyNote { note, number, parts, field, .. } = one;
         let (th, lang) = (self.th, self.lang);
         let act = |act: fn(String) -> PassageAct| {
             let (on, id) = (self.on.clone(), note.id.clone());

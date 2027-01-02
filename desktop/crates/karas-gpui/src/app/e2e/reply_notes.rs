@@ -187,7 +187,8 @@ fn notes_on_a_reply_are_written_below_it_changed_and_sent_together() {
         assert_eq!(says(t).len(), 2);
         // The same part again is the same note.
         super::selection::select(t, "To go back", "To go back");
-        t.keys("cmd-alt-m cmd-a");
+        t.click("sel-note");
+        t.keys("cmd-a");
         t.type_text("Which?");
         t.keys("enter");
         assert_eq!(says(t), ["Roll it\nout.", "Which?"]);
@@ -307,12 +308,7 @@ fn a_note_stays_with_its_part_when_the_reply_goes_on_or_changes() {
 
 #[test]
 fn what_a_sent_note_is_on_is_shown_in_the_reply() {
-    let long = |core: &FakeCore| {
-        let address = core.add_session("omp", "bakery");
-        let parts: Vec<_> = (1..=60).map(|n| format!("Step {n}: knead for {n} minutes.")).collect();
-        core.reply(&address, &parts.join("\n\n"));
-    };
-    e2e(long, |t| {
+    e2e(steps, |t| {
         t.open_session("t1");
         t.until_text("Step 60:");
         let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
@@ -339,5 +335,116 @@ fn what_a_sent_note_is_on_is_shown_in_the_reply() {
         t.run(2400);
         assert!(t.app(|app, _| app.notes.look.is_none() && app.said().is_none()));
         assert!(is_seen(t));
+    });
+}
+
+/// A reply of sixty lines, seen from somewhere in the middle.
+fn in_the_middle(t: &mut E2e) {
+    t.open_session("t1");
+    t.until_text("Step 60:");
+    scroll(t, 900.0);
+}
+
+fn scroll(t: &mut E2e, by: f32) {
+    let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+    t.move_to(feed.center(), None);
+    t.wheel(by);
+    t.run(300);
+}
+
+fn steps(core: &FakeCore) {
+    let address = core.add_session("omp", "bakery");
+    let parts: Vec<_> = (1..=60).map(|n| format!("Step {n}: knead for {n} minutes.")).collect();
+    core.reply(&address, &parts.join("\n\n"));
+}
+
+/// The steps that are wholly in sight.
+fn seen(t: &mut E2e) -> Vec<String> {
+    let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+    let steps = (1..=60).map(|n| format!("Step {n}:"));
+    steps.filter(|step| {
+        let at = t.text_bounds(step);
+        at.top() > feed.top() + px(30.0) && at.bottom() < feed.bottom()
+    }).collect()
+}
+
+#[test]
+fn notes_dont_move_what_is_read() {
+    e2e(steps, |t| {
+        in_the_middle(t);
+        let all = seen(t);
+        let (first, second, last) = (all[0].clone(), all[1].clone(), all.last().unwrap().clone());
+        let top = |t: &mut E2e, text: &str| f32::from(t.text_bounds(text).top());
+        let before = (top(t, &first), top(t, &second));
+        note(t, &first, "Shorter.");
+        t.run(600);
+        // It makes room for itself below, at the cost of what comes after.
+        assert_eq!(top(t, &first), before.0);
+        assert!(top(t, &second) > before.1 + 30.0);
+        t.keys("enter");
+
+        // Out of sight above, it comes and goes without a move, in every frame.
+        scroll(t, -300.0);
+        let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+        assert!(t.text_bounds(&second).bottom() < feed.top());
+        let at = top(t, &last);
+        for key in ["composer-notes-remove", "composer-notes-undo"] {
+            t.click(key);
+            for _ in 0..12 {
+                t.run(50);
+                assert!((top(t, &last) - at).abs() < 1.0, "{key}: {at} -> {}", top(t, &last));
+            }
+        }
+        assert_eq!(says(t), ["Shorter."]);
+
+        // Who is at the end stays there.
+        scroll(t, -9000.0);
+        let end = top(t, "Step 60:");
+        note(t, "Step 57:", "Longer.");
+        for _ in 0..12 {
+            t.run(50);
+            assert!((top(t, "Step 60:") - end).abs() < 1.0);
+        }
+        // What the agent goes on with doesn't take away what is being written.
+        let at = top(t, "Step 57:");
+        t.core.reply("t1", "And then bake it.");
+        t.until_text("And then bake it.");
+        t.run(600);
+        assert!((top(t, "Step 57:") - at).abs() < 1.0);
+    });
+}
+
+#[test]
+fn a_note_is_begun_from_the_menu_and_found_by_its_number() {
+    e2e(steps, |t| {
+        in_the_middle(t);
+        let all = seen(t);
+        super::selection::select(t, &all[2], &all[2]);
+        let at = t.text_bounds(&all[2]);
+        super::text_menu::right_click(t, point(at.left() + px(20.0), at.center().y));
+        t.click("text-menu-note");
+        t.until("the field", |t| t.app(|app, _| app.notes.writing.is_some()));
+        // One that says nothing yet is none.
+        assert!(!t.sees("composer-notes"));
+        t.type_text("Shorter.");
+        t.keys("enter");
+        assert!(t.sees("composer-note-1"));
+        scroll(t, -9000.0);
+        assert!(!seen(t).contains(&all[2]));
+        t.click("composer-note-1");
+        t.until("it in sight", |t| seen(t).contains(&all[2]));
+
+        // Without its message it is above the composer, where it can be changed and removed.
+        t.app(|app, cx| {
+            app.feed.snapshot.items.retain(|item| !matches!(item.kind, karas_core::transcript::ChatItemKind::Assistant { .. }));
+            app.feed.snapshot.total_items = app.feed.snapshot.items.len();
+            cx.notify();
+        });
+        t.run(60);
+        let id = id_of(t, "Shorter.");
+        assert!(t.sees("composer-lost-notes"));
+        t.shot("lost");
+        t.click(&format!("reply-note-remove-{id}"));
+        assert!(notes(t).is_empty());
     });
 }

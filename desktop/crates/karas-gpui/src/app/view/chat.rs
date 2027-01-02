@@ -356,6 +356,12 @@ impl KarasApp {
                             });
                         })
                     },
+                    on_note_selection: self.notes.can_note.then(|| {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            defer_win(&acx, wh, &e, |a, win, cx| a.note_selection(win, cx));
+                        }) as Arc<dyn Fn()>
+                    }),
                     on_quote_selection: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move || {

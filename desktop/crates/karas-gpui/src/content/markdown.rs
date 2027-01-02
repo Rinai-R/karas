@@ -290,6 +290,8 @@ pub struct AnswerNote {
     /// A part that is only looked at has none, and nothing below it.
     pub number: Option<usize>,
     pub is_lit: bool,
+    /// It was removed, and only what is below still folds away.
+    pub is_gone: bool,
     /// The texts it is on, numbered as they are drawn, with what of each. Empty if that is gone.
     pub parts: Vec<(usize, Range<usize>)>,
 }
@@ -319,7 +321,7 @@ impl<'a> AnswerNotes<'a> {
             let begins = (at == 0).then(|| (note.number, self.lines.clone()));
             Some(Noted { range: note.parts[at].1.clone(), is_lit: note.is_lit, begins })
         };
-        self.notes.iter().filter_map(of_note).collect()
+        self.notes.iter().filter(|note| !note.is_gone).filter_map(of_note).collect()
     }
 
     /// What goes below a block that has these texts.
@@ -448,7 +450,9 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
     if let Some(noted) = noted {
         // Those whose passage is gone.
         let lost = noted.notes.iter().enumerate().filter(|(_, note)| note.number.is_some() && note.parts.is_empty());
-        children.extend(lost.map(|(at, _)| (noted.below)(at)));
+        let lost = lost.map(|(at, _)| (noted.below)(at)).collect();
+        let last = children.pop().unwrap_or_else(|| div().into_any_element());
+        children.push(with_below(last, lost));
     }
 
     if !doc.file_cards.is_empty() {
@@ -478,14 +482,21 @@ fn render_blocks(
     let mut all = Vec::with_capacity(blocks.len());
     for block in blocks {
         let first = *id_counter;
-        all.push(render_block(block, mctx, id_counter, in_blockquote));
+        let drawn = render_block(block, mctx, id_counter, in_blockquote);
         // What has blocks of its own has put them below these.
         let is_inner = matches!(block, Block::BlockQuote(_) | Block::List { .. } | Block::Callout { .. });
-        if let Some(notes) = mctx.notes.as_ref().filter(|_| !is_inner) {
-            all.extend(notes.below(first..*id_counter));
-        }
+        let notes = mctx.notes.as_ref().filter(|_| !is_inner);
+        all.push(with_below(drawn, notes.map(|notes| notes.below(first..*id_counter)).unwrap_or_default()));
     }
     all
+}
+
+/// Notes bring their own room, so that it comes and goes with them.
+fn with_below(block: AnyElement, notes: Vec<AnyElement>) -> AnyElement {
+    if notes.is_empty() {
+        return block;
+    }
+    div().w_full().min_w_0().flex().flex_col().child(block).children(notes).into_any_element()
 }
 
 /// The cards in a message that can be drawn, each with the line its block starts at.

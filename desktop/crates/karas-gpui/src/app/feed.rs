@@ -70,7 +70,7 @@ pub(super) struct Feed {
     /// Tells when the file changes, for as long as the conversation is on screen.
     watch: Option<(PathBuf, Watch)>,
     /// The first read finished, whether or not it found a transcript.
-    resolved: bool,
+    pub(super) resolved: bool,
     /// Changes whenever other content comes up, to fade it in.
     pub(super) shown_seq: u64,
 }
@@ -432,6 +432,8 @@ impl KarasApp {
 
     fn follow_feed(&mut self, slot: FeedSlot, first: bool) {
         match slot {
+            // Following would take away what is written below a part of a reply.
+            FeedSlot::Main if self.notes.writing.is_some() => self.chat_pinned_bottom = false,
             FeedSlot::Main if self.chat_pinned_bottom => {
                 self.chat_scroll_handle.scroll_to_bottom();
                 self.chat_follow_until.set(Some(Instant::now() + REVEAL_CLOSE));

@@ -1,7 +1,8 @@
 //! The column a conversation is written in: how wide it is, the edges it is widened by, and what
 //! keeps the reader's place while its text breaks anew.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -123,9 +124,55 @@ impl Place {
     }
 }
 
+/// The notes below parts of replies, by their ids: how far below the top of the conversation each was
+/// in the last frame and how high, and where it is laid out in this one.
+#[derive(Clone, Default)]
+pub struct NoteCells {
+    was: Rc<RefCell<HashMap<String, (Pixels, Pixels)>>>,
+    laid_out: Rc<RefCell<Vec<(String, Rc<Cell<Option<LayoutId>>>)>>>,
+}
+
+impl NoteCells {
+    pub fn mark(&self, id: &str, cell: AnyElement) -> AnyElement {
+        let laid_out = Rc::new(Cell::new(None));
+        self.laid_out.borrow_mut().push((id.to_string(), laid_out.clone()));
+        Marked { row: cell, laid_out }.into_any_element()
+    }
+
+    /// Whether any changed its height, and by how much those that are wholly above `seen` did.
+    fn follow(&self, top: Pixels, seen: Pixels, window: &mut Window) -> (bool, Pixels) {
+        let cells = self.laid_out.take().into_iter();
+        let cells = cells.filter_map(|(id, laid_out)| Some((id, window.layout_bounds(laid_out.get()?))));
+        let mut cells: Vec<_> = cells.map(|(id, is)| (id, is.top() - top, is.size.height)).collect();
+        cells.sort_by(|a, b| f32::from(a.1).total_cmp(&f32::from(b.1)));
+        let mut was = self.was.borrow_mut();
+        let (mut changed, mut above) = (false, Pixels::ZERO);
+        for (id, at, high) in &cells {
+            let before = was.remove(id).map_or(Pixels::ZERO, |(_, high)| high);
+            changed |= before != *high;
+            if *at - above + before <= seen {
+                above += *high - before;
+            }
+        }
+        for (at, high) in was.drain().map(|(_, was)| was) {
+            changed = true;
+            if at + high <= seen {
+                above -= high;
+            }
+        }
+        was.extend(cells.into_iter().map(|(id, at, high)| (id, (at, high))));
+        (changed, above)
+    }
+
+    /// Another conversation is shown, whose notes have been there all along.
+    pub fn forget(&self) {
+        self.was.take();
+    }
+}
+
 /// Keeps a conversation that is at its end there when the space for it or what is in it changes
 /// with the window, and otherwise the text the reader is at, which moves far when all of it breaks
-/// anew. Must fill the same space as the feed and come before it, which then moves within the same
+/// anew. Notes that come, grow and go above what is read don't move that either. Must fill the same space as the feed and come before it, which then moves within the same
 /// frame. `column` is how wide the column was in the last one.
 pub fn keep_place(
     scroll: ScrollHandle,
@@ -133,17 +180,23 @@ pub fn keep_place(
     place: Place,
     width: u32,
     column: Rc<Cell<f32>>,
+    notes: NoteCells,
 ) -> impl IntoElement {
     canvas(
         move |bounds, window, _| {
             let now = column_in(bounds.size.width, width);
             let rebroken = column.replace(now) != now;
+            let offset = scroll.offset();
+            let (notes_changed, above) = notes.follow(bounds.top(), -offset.y, window);
             if at_end {
                 // Every step counts: the last ones of an animation are tiny.
-                if rebroken || bounds.size.height != scroll.bounds().size.height {
+                if rebroken || notes_changed || bounds.size.height != scroll.bounds().size.height {
                     scroll.scroll_to_bottom();
                 }
                 return;
+            }
+            if !rebroken && above != Pixels::ZERO {
+                return scroll.set_offset(point(offset.x, offset.y - above));
             }
             let (Some(was), Some(id)) = (scroll.bounds_for_item(place.row), place.laid_out.get())
             else {
@@ -152,7 +205,6 @@ pub fn keep_place(
             if !rebroken || was.size.height <= px(0.0) {
                 return;
             }
-            let offset = scroll.offset();
             let read = (scroll.bounds().top() - was.top() - offset.y) / was.size.height;
             let is = window.layout_bounds(id);
             scroll.set_offset(point(offset.x, bounds.top() - is.top() - is.size.height * read));

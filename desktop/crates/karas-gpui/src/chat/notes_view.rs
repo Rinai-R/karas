@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, App, CursorStyle, Div, FontWeight, Hsla, ImageSource, ObjectFit, Pixels, Point,
     SharedString, Stateful, Window, canvas, div, img, prelude::*, px, relative,
 };
-use karas_core::review::review_drafts::{Base, NotedPicture, count_marks};
+use karas_core::review::review_drafts::{Base, NotedPicture, PassageNote, count_marks};
 use karas_core::review::{Change, Picture, Quoted, Review, count_changes, count_notes};
 use karas_core::system::i18n::{Lang, tr};
 
@@ -46,6 +46,8 @@ pub enum NotesAct {
 pub enum PassageAct {
     Edit(String),
     Remove(String),
+    /// Shows what it is on.
+    Show(String),
     /// Shows what the `at`th note of a review that was sent is on.
     GoTo { review: String, at: usize },
 }
@@ -136,17 +138,34 @@ pub fn removed_notes(count: usize, th: KarasTheme, lang: Lang, on: OnNotes) -> A
         .into_any_element()
 }
 
-/// The notes that go with what is in the composer.
+/// The notes that go with what is in the composer. `passages` are those on replies, by their numbers.
 pub fn composer_notes(
     notes: &[NotedPicture],
     follows: Option<&Base>,
+    passages: &[(usize, PassageNote)],
     th: KarasTheme,
     lang: Lang,
     on: OnNotes,
 ) -> Option<AnyElement> {
-    if notes.is_empty() {
+    if notes.is_empty() && passages.is_empty() {
         return None;
     }
+    let numbers = passages.iter().map(|(number, note)| {
+        let (on, id) = (on.clone(), note.id.clone());
+        let says: String = note.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        div()
+            .key(SharedString::from(format!("composer-note-{number}")))
+            .p(px(2.0))
+            .rounded_full()
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(th.hover))
+            .tooltip(tooltip_view(says, None, th))
+            .on_click(move |_, _, _| on(NotesAct::Passage(PassageAct::Show(id.clone()))))
+            .child(disc(*number, PICKED, 18.0))
+    });
+    let numbers = (!passages.is_empty()).then(|| {
+        div().min_w_0().max_w(px(240.0)).flex().flex_wrap().gap(px(2.0)).children(numbers)
+    });
     let pictures = notes.iter().enumerate().map(|(at, picture)| {
         let on = on.clone();
         let copy = copy_of(picture);
@@ -212,7 +231,7 @@ pub fn composer_notes(
     let (head, more) = match changed {
         Some(changed) => (tr(lang, "Changing your notes", "正在修改批注").to_string(), changed),
         None => (
-            count_notes(count_marks(notes), notes.len(), lang),
+            count_notes(count_marks(notes) + passages.len(), notes.len(), lang),
             tr(lang, "Sent with this message", "随这条消息一起发送").to_string(),
         ),
     };
@@ -238,6 +257,7 @@ pub fn composer_notes(
                 .child(more),
         );
     let pictures = div().min_w_0().flex().flex_wrap().gap(px(12.0)).children(pictures);
+    let pictures = (!notes.is_empty()).then_some(pictures);
     let remove = match follows {
         Some(_) => div()
             .key("composer-notes-remove")
@@ -255,7 +275,7 @@ pub fn composer_notes(
     };
     let remove = remove.on_click(move |click, _, _| on(NotesAct::Remove(click.position())));
     let row = composer_row(th).when(follows.is_some(), |d| d.bg(with_alpha(th.primary, 0.10)));
-    let row = row.key("composer-notes").py(px(8.0)).child(pictures).child(words).child(remove);
+    let row = row.key("composer-notes").py(px(8.0)).children(pictures).children(numbers).child(words).child(remove);
     Some(row.into_any_element())
 }
 

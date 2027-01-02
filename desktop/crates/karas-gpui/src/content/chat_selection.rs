@@ -725,7 +725,9 @@ pub fn selection_surface(
                 {
                     cx.stop_propagation();
                     let copy = |_, _: &mut Window, cx: &mut App| copy_selection(cx);
-                    TextMenu::open(ev.position, vec![(Edit::Copy, true)], copy, window, cx);
+                    let edits = vec![(Edit::Copy, true), (Edit::Note, surface == Surface::Main)];
+                    let edits = edits.into_iter().filter(|(_, can)| *can).collect();
+                    TextMenu::open(ev.position, edits, copy, window, cx);
                 }
             });
             let owns_drag = move || {

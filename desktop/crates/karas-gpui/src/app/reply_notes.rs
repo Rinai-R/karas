@@ -19,6 +19,7 @@ use crate::chat::notes_view::{OnNotes, PassageAct};
 use crate::chat::reply_notes_view::{Look, ReplyNote, ReplyNotes};
 use crate::content::chat_selection::{clear_selection, selected_ends};
 use crate::content::markdown::{answer_of, text_number};
+use crate::ui::motion::FOLD;
 use crate::ui::note_field::{NoteEvent, NoteField, NoteKind};
 
 /// The note that is being written.
@@ -56,7 +57,7 @@ impl KarasApp {
     }
 
     /// What is selected, if that is a part of a single answer a note can be on.
-    fn selected_passage(&self) -> Option<(String, Passage)> {
+    pub(super) fn selected_passage(&self) -> Option<(String, Passage)> {
         let can_write = self.active_pane().is_some_and(|pane| pane.has_agent() && pane.ended.is_none());
         if self.topics.is_shown() || !can_write {
             return None;
@@ -80,6 +81,7 @@ impl KarasApp {
         let same = self.notes.passages.iter().find(|note| note.message == message && note.passage == passage);
         let id = same.map(|note| note.id.clone()).unwrap_or_else(|| {
             let id = short_id();
+            self.notes.fresh.borrow_mut().insert(id.clone());
             self.notes.passages.push(PassageNote { id: id.clone(), message, passage, text: String::new() });
             id
         });
@@ -94,6 +96,7 @@ impl KarasApp {
                 let was_written = self.notes.writing.take_if(|writing| writing.id == id).is_some();
                 if let Some(at) = self.notes.passages.iter().position(is_it) {
                     let note = self.notes.passages.remove(at);
+                    self.fold_away(at, self.notes.first_passage() + at, note.clone(), cx);
                     // There is nothing to have back of one without words.
                     if !note.text.trim().is_empty() {
                         self.note_removed(at, note, cx);
@@ -104,6 +107,11 @@ impl KarasApp {
                 }
                 cx.notify();
             }
+            PassageAct::Show(id) => {
+                if let Some(note) = self.notes.passages.iter().find(|note| note.id == id).cloned() {
+                    self.look_at(note, cx);
+                }
+            }
             PassageAct::GoTo { review, at } => {
                 match self.notes.sent_passages.get(&review).and_then(|sent| sent.get(at)).cloned() {
                     Some(note) => self.look_at(note, cx),
@@ -111,6 +119,19 @@ impl KarasApp {
                 }
             }
         }
+    }
+
+    /// What was just removed still shows while it folds.
+    pub(super) fn fold_away(&mut self, at: usize, number: usize, note: PassageNote, cx: &Context<Self>) {
+        let id = note.id.clone();
+        let ends = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FOLD).await;
+            let _ = this.update(cx, |app, cx| {
+                app.notes.going.retain(|(_, _, note, _)| note.id != id);
+                cx.notify();
+            });
+        });
+        self.notes.going.push((at, number, note, ends));
     }
 
     fn say_passage_is_gone(&mut self, cx: &mut Context<Self>) {
@@ -200,7 +221,13 @@ impl KarasApp {
     /// Ends writing a note, if one is written. What it says stays, and one that says nothing goes.
     pub(super) fn close_note(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(Writing { id, .. }) = self.notes.writing.take() else { return false };
-        self.notes.passages.retain(|note| note.id != id || !note.text.trim().is_empty());
+        let is_empty = |note: &PassageNote| note.id == id && note.text.trim().is_empty();
+        if let Some(at) = self.notes.passages.iter().position(is_empty) {
+            let note = self.notes.passages.remove(at);
+            self.fold_away(at, self.notes.first_passage() + at, note, cx);
+        }
+        // It wasn't followed while this was written.
+        self.sync_chat_pin_from_scroll();
         cx.notify();
         true
     }
@@ -208,20 +235,42 @@ impl KarasApp {
     /// The notes of the composer, each where it is now.
     pub(super) fn reply_notes(&self, on: OnNotes, cx: &Context<Self>) -> ReplyNotes {
         let mut by_message: HashMap<String, Vec<ReplyNote>> = HashMap::new();
+        let mut lost = Vec::new();
+        let feed = &self.feed;
+        let has_all = feed.resolved && feed.snapshot.total_items <= feed.snapshot.items.len();
         let first = self.notes.first_passage();
         let folder = if self.notes.passages.is_empty() { String::new() } else { self.answer_folder() };
         let mut answers: HashMap<&str, Option<Arc<Answer>>> = HashMap::new();
         for (at, note) in self.notes.passages.iter().enumerate() {
             let answer = answers.entry(&note.message).or_insert_with(|| self.answer_in(&note.message, &folder));
-            let Some(answer) = answer else { continue };
             let field = self.notes.writing.as_ref().filter(|writing| writing.id == note.id);
-            by_message.entry(note.message.clone()).or_default().push(ReplyNote {
+            let one = ReplyNote {
                 note: note.clone(),
                 number: first + at,
-                parts: self.notes.parts_of(note, answer),
+                parts: answer.as_ref().map(|answer| self.notes.parts_of(note, answer)).unwrap_or_default(),
+                is_open: !self.notes.fresh.borrow_mut().remove(&note.id),
+                is_gone: false,
                 field: field.map(|writing| writing.field.read(cx).input().clone()),
-            });
+            };
+            match answer {
+                Some(_) => by_message.entry(note.message.clone()).or_default().push(one),
+                None if has_all => lost.push(one),
+                // Its message may be among the earlier ones.
+                None => {}
+            }
         }
+        for (at, number, note, _) in &self.notes.going {
+            let is_back = self.notes.passages.iter().any(|here| here.id == note.id);
+            let Some(answer) = self.answer_in(&note.message, &self.answer_folder()).filter(|_| !is_back) else { continue };
+            let all = by_message.entry(note.message.clone()).or_default();
+            let parts = self.notes.parts_of(note, &answer);
+            // Among the others of this message it is before those with a later place.
+            let before = all.iter().take_while(|one| one.number < first + at).count();
+            let (note, number) = (note.clone(), *number);
+            all.insert(before, ReplyNote { note, number, parts, is_open: false, is_gone: true, field: None });
+        }
+        let says = self.notes.passages.iter().enumerate().filter(|(_, note)| !note.text.trim().is_empty());
+        let numbers = says.map(|(at, note)| (first + at, note.clone())).collect();
         let look = self.notes.look.as_ref().and_then(|look| {
             let note = &look.note;
             let parts = self.notes.parts_of(note, &self.answer_in(&note.message, &self.answer_folder())?);
@@ -229,7 +278,8 @@ impl KarasApp {
             let on_look = Rc::new(move |at| defer_app(&acx, &app, move |app, cx| app.scroll_to_look(at, cx)));
             Some(Look { message: note.message.clone(), parts, on_look })
         });
-        ReplyNotes { by_message, look, on, th: self.theme, lang: self.lang }
+        let cells = self.notes.cells.clone();
+        ReplyNotes { by_message, lost, numbers, look, cells, on, th: self.theme, lang: self.lang }
     }
 }
 

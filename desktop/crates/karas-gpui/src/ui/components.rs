@@ -1079,7 +1079,7 @@ impl KarasTextInput {
             Edit::Cut => return self.cut(window, cx),
             Edit::Paste => self.on_paste(&InputPaste, window, cx),
             Edit::SelectAll => self.on_select_all(&InputSelectAll, window, cx),
-            Edit::Quote | Edit::QuoteScreen | Edit::SideChat => {}
+            Edit::Note | Edit::Quote | Edit::QuoteScreen | Edit::SideChat => {}
         }
         None
     }

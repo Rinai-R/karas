@@ -86,6 +86,8 @@ pub struct ChatBodyCallbacks {
     pub on_find_next: Arc<dyn Fn() + 'static>,
     pub on_find_close: Arc<dyn Fn() + 'static>,
     pub on_quote_message: Arc<dyn Fn(String) + 'static>,
+    /// Unless no note can be on what is selected.
+    pub on_note_selection: Option<Arc<dyn Fn() + 'static>>,
     pub on_quote_selection: Arc<dyn Fn() + 'static>,
     pub on_side_chat_selection: Arc<dyn Fn() + 'static>,
     pub on_resend_message: Arc<dyn Fn(String) + 'static>,
@@ -379,10 +381,16 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .collect();
 
     let on_edge_scroll = p.cb.on_feed_scroll.clone();
+    let note = p.cb.on_note_selection.clone().map(|run| SelectionAction {
+        id: "sel-note",
+        icon: "icons/pencil.svg",
+        label: tr(lang, "Note", "批注"),
+        run,
+    });
     let selection_bar = render_selection_bar(
         p.exits.here.selection.shown(),
         &p.chat_scroll_handle,
-        vec![
+        note.into_iter().chain([
             SelectionAction {
                 id: "sel-quote",
                 icon: "icons/quote.svg",
@@ -395,7 +403,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 label: tr(lang, "Side chat", "侧聊"),
                 run: p.cb.on_side_chat_selection.clone(),
             },
-        ],
+        ])
+        .collect(),
         th,
     );
     div()
@@ -437,6 +446,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     place,
                     p.cfg.chat.width,
                     p.column.clone(),
+                    p.reply_notes.cells.clone(),
                 ))
                 .child(
                     div()
