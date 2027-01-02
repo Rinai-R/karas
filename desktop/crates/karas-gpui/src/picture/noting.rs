@@ -9,18 +9,18 @@ use crate::ui::note_field::disc;
 
 /// The words of a note: how large they are, and the most of them that is shown of one that nobody
 /// reads, and of one that is written. More of it is scrolled.
-const TEXT: f32 = 13.0;
-const LINE_HEIGHT: f32 = 18.85;
-const SHORT: usize = 2;
-pub(super) const LONG: usize = 4;
+pub const TEXT: f32 = 13.0;
+pub const LINE_HEIGHT: f32 = 18.85;
+pub const SHORT: usize = 2;
+pub const LONG: usize = 4;
 /// What is around them: the number before, the button behind, and above and below.
-const DISC: f32 = 16.0;
-const BUTTON: f32 = 20.0;
-const PAD: f32 = 5.0;
-const SIDES: f32 = 2.0 + PAD + DISC + 6.0 + 2.0 + BUTTON + 3.0;
-const MOST_WIDE: f32 = 300.0;
+pub const DISC: f32 = 16.0;
+pub const BUTTON: f32 = 20.0;
+pub const PAD: f32 = 5.0;
+pub const SIDES: f32 = 2.0 + PAD + DISC + 6.0 + 2.0 + BUTTON + 3.0;
+pub const MOST_WIDE: f32 = 300.0;
 /// Room for the caret, which an input keeps free.
-const CARET: f32 = 1.5;
+pub const CARET: f32 = 1.5;
 /// What the numbers and the list take of the window at the right.
 const STRIP: f32 = 60.0;
 const PANEL: f32 = 312.0;
@@ -51,9 +51,9 @@ pub(super) enum At {
 
 /// How much room the words of a note take, without what is around them.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Extent {
-    wide: f32,
-    rows: usize,
+pub struct Extent {
+    pub wide: f32,
+    pub rows: usize,
 }
 
 /// How wide a text is, and where each of its rows begins. They break as those of an input do, so that
@@ -93,19 +93,19 @@ pub fn shortened(text: &str, rows: usize, window: &Window) -> Option<String> {
 }
 
 impl Extent {
-    fn of(text: &str, window: &Window) -> Self {
+    pub fn of(text: &str, window: &Window) -> Self {
         let (wide, rows) = rows_of(text, window);
         Self { wide, rows: rows.len().max(1) }
     }
 
     /// With all that is around so many rows.
-    fn with_sides(self, rows: usize) -> Size<f32> {
+    pub fn with_sides(self, rows: usize) -> Size<f32> {
         size(self.wide + SIDES, 2.0 + 2.0 * PAD + rows as f32 * LINE_HEIGHT)
     }
 }
 
 /// As `floating`, but over a light picture the shadow of that looks like dirt.
-pub(super) fn over_picture<E: Styled>(el: E, radius: f32, th: KarasTheme) -> E {
+pub fn over_picture<E: Styled>(el: E, radius: f32, th: KarasTheme) -> E {
     let shade = gpui::hsla(0.0, 0.0, 0.0, if th.dark { 0.22 } else { 0.12 });
     floating(el, radius, th).shadow(vec![BoxShadow::new(px(0.0), px(2.0), shade).blur_radius(px(8.0))])
 }

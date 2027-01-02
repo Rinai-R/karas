@@ -77,6 +77,8 @@
 //! 3. is taken back. It said: Why here?
 //! ```
 //!
+//! If it is of a page, where the things are follows here as well, for those that weren't taken back.
+//!
 //! After `c:` is the number of each, and how many lines it had and has, or `-`. One whose mark is
 //! elsewhere on the picture begins with `m`, and has only one count if it says the same as before:
 //!
@@ -96,6 +98,7 @@ use serde::{Deserialize, Serialize};
 use crate::system::i18n::{Lang, tr};
 use review_drafts::DrawnFrom;
 
+pub mod page;
 pub mod review_drafts;
 pub mod snapshot;
 pub mod starts;
@@ -246,7 +249,7 @@ pub struct Picture {
     /// They are numbered through all pictures of a message.
     pub notes: Vec<String>,
     /// Where on its page each of them belongs, if it is of one. The page says so, so it is for the
-    /// agent to find it, and nothing the user said.
+    /// agent to find it, and nothing the user said. With `changes` it is for each that there is now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<String>,
     /// What is changed about notes that were sent before, in place of new ones.
@@ -261,6 +264,11 @@ pub struct Picture {
 pub const DRAWN_OVER: &str = "drawn over ";
 
 impl Picture {
+    /// Those of the changed notes that weren't taken back.
+    pub fn numbers_now(&self) -> Vec<usize> {
+        self.changes.iter().filter(|change| change.now.is_some()).map(|change| change.number).collect()
+    }
+
     /// Whether the note at this place in `notes` is on something that was drawn over. Only known of
     /// those on pages, and only good for a colour, as a page may say so too.
     pub fn is_drawn(&self, at: usize) -> bool {
@@ -516,6 +524,16 @@ impl Review {
                     let _ = write!(shape, ";s:{}", line_count(from.source()));
                 }
             };
+            let add_places = |body: &mut String, shape: &mut String, numbers: &[usize]| {
+                if places.is_empty() {
+                    return;
+                }
+                let _ = write!(body, "\n{ON_THE_PAGE}");
+                for (number, place) in numbers.iter().zip(places) {
+                    let _ = write!(body, "\n{number}. {place}");
+                }
+                let _ = write!(shape, ";w:{}", places.len());
+            };
             let sent = if sent.is_empty() { NONE_LEFT } else { sent };
             let _ = write!(body, "\n\nPicture {}: {name}\n{PICTURE_SENT}{sent}", at + 1);
             let mut lines = Vec::new();
@@ -540,6 +558,7 @@ impl Review {
             }
             if self.follows.is_some() {
                 let _ = write!(shape, ";c:{}", lines.join(","));
+                add_places(&mut body, &mut shape, &picture.numbers_now());
                 add_source(&mut body, &mut shape);
                 continue;
             }
@@ -549,13 +568,8 @@ impl Review {
                 lines.push(line_count(note).to_string());
             }
             let _ = write!(shape, ";p:{}", lines.join(","));
-            if !places.is_empty() {
-                let _ = write!(body, "\n{ON_THE_PAGE}");
-                for (number, place) in (number + 1 - notes.len()..).zip(places) {
-                    let _ = write!(body, "\n{number}. {place}");
-                }
-                let _ = write!(shape, ";w:{}", places.len());
-            }
+            let numbers: Vec<_> = (number + 1 - notes.len()..=number).collect();
+            add_places(&mut body, &mut shape, &numbers);
             add_source(&mut body, &mut shape);
         }
         (body, shape)
@@ -589,11 +603,14 @@ impl Review {
             let (code, text) = part.split_once(':')?;
             if code == "w" {
                 let picture = review.pictures.last_mut().filter(|picture| picture.places.is_empty())?;
-                let count = picture.notes.len();
-                if text.parse() != Ok(count) || next()? != ON_THE_PAGE {
+                let numbers = match picture.changes.is_empty() {
+                    true => (number + 1 - picture.notes.len()..=number).collect(),
+                    false => picture.numbers_now(),
+                };
+                if text.parse() != Ok(numbers.len()) || next()? != ON_THE_PAGE {
                     return None;
                 }
-                for number in number + 1 - count..=number {
+                for number in numbers {
                     picture.places.push(next()?.strip_prefix(&format!("{number}. "))?.to_string());
                 }
                 continue;
