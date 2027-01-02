@@ -247,6 +247,8 @@ pub struct KarasApp {
     picture_marks: HashMap<(Desk, String), Vec<Mark>>,
     /// What had the keyboard before the viewer took it.
     focus_before_viewer: Option<FocusHandle>,
+    /// What had it before the search of the sidebar, unless that was the message.
+    focus_before_search: Option<FocusHandle>,
     settings_page: SettingsPage,
     settings_page_seq: u64,
     settings_page_dir: f32,
@@ -718,6 +720,7 @@ impl KarasApp {
             viewer: None,
             picture_marks: HashMap::new(),
             focus_before_viewer: None,
+            focus_before_search: None,
             settings_page: SettingsPage::Home,
             settings_page_seq: 0,
             settings_page_dir: 0.0,
@@ -1376,6 +1379,13 @@ impl KarasApp {
         if self.active_modal == ActiveModal::NewChat {
             return;
         }
+        let searches = self.search_open && self.sidebar_open;
+        if !searches
+            && let Some(before) = self.focus_before_search.take()
+            && self.search_input.read(cx).focus_handle(cx).is_focused(window)
+        {
+            window.focus(&before, cx);
+        }
         let modal_closed =
             self.active_modal == ActiveModal::None && self.modal_shown != ActiveModal::None;
         let terminal = self.terminal_view.read(cx).focus_handle(cx);
@@ -1403,7 +1413,7 @@ impl KarasApp {
         }
         // It is still drawn for a moment, but what is typed isn't meant for it anymore.
         let in_closed_field = [
-            (self.search_open, &self.search_input),
+            (searches, &self.search_input),
             (self.chat_find_open, &self.chat_find_input),
             (self.model_menu_open, &self.model_search_input),
             (self.side_open, &self.side_input),

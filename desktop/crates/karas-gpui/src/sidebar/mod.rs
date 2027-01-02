@@ -233,6 +233,8 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                             Some(Command::Search.shortcut()),
                             th,
                         ))
+                        // Else the click takes the keyboard from where it goes back to later.
+                        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                         .on_click(move |_, _, _| on_search()),
                 )
                 .child(
