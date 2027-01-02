@@ -47,6 +47,8 @@ function answer(text) {
 	const message = (role, content) =>
 		note({ type: "message", id: `${role}-${Date.now()}`, message: { role, content: [{ type: "text", text: content }] } });
 	message("user", text);
+	// Stays at work, so that the next message has to wait.
+	if (text.includes("keep on")) return;
 	setTimeout(() => {
 		message("assistant", ANSWER);
 		tell("agent_end");

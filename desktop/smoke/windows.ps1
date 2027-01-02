@@ -114,9 +114,28 @@ try {
   if ($LASTEXITCODE) { throw "the window can't be told what to do" }
   Save-Screen "split"
 
+  $picture = New-Object System.Drawing.Bitmap 320, 180
+  [System.Drawing.Graphics]::FromImage($picture).Clear([System.Drawing.Color]::SteelBlue)
+  [System.Windows.Forms.Clipboard]::SetImage($picture)
+  Send-Keys "^v"
+  Start-Sleep 1
+  Send-Keys "keep on"
+  Save-Screen "picture-draft"
+  Send-Keys "{ENTER}"
+  Wait-Until "message with the picture" {
+    Get-ChildItem -Recurse $sessions -Filter *.jsonl | Select-String -Quiet '"role":"user".*\.png.*keep on|"role":"user".*keep on.*\.png'
+  }
+  Save-Screen "picture"
+  Send-Keys "and then this{ENTER}"
+  Save-Screen "waiting"
+
+  # It asks, as a message waits.
   Move-Mouse 23 16
   Save-Screen "close"
   Click-Mouse
+  Save-Screen "quit"
+  if ($karas.HasExited) { throw "Karas ended without asking" }
+  Send-Keys "{ENTER}"
   if (-not $karas.WaitForExit(30000)) { throw "Karas still runs after its window closed" }
   if (-not (Get-Session).Contains("karas.session")) { throw "the session ended with the window" }
 } catch {
