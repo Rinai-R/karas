@@ -157,7 +157,7 @@ impl KarasApp {
         here.text_menu.follow(self.text_menu.clone(), LEAVE, cx);
         here.banner.follow(said(false), FOLD, cx);
         here.removed_notes.follow(self.notes.removed_here(), FOLD, cx);
-        if !self.notes.here.is_empty() {
+        if !self.notes.is_empty() && self.notes.removed_here().is_none() {
             // They are back, at the same place.
             here.removed_notes.forget();
         }
@@ -183,7 +183,12 @@ impl KarasApp {
         let end = |surface, scroll: &ScrollHandle| {
             selection_end(surface, scroll.bounds()).filter(|_| !has_menu).map(Rc::new)
         };
-        here.selection.follow(end(Surface::Main, &self.chat_scroll_handle), LEAVE, cx);
+        let selected = end(Surface::Main, &self.chat_scroll_handle);
+        if selected.is_some() {
+            // Kept while the bar goes, which then has nothing selected.
+            self.notes.can_note = self.selected_passage().is_some();
+        }
+        here.selection.follow(selected, LEAVE, cx);
         here.side_selection.follow(end(Surface::Side, &self.side_scroll), LEAVE, cx);
         let picked = !has_menu && self.has_picked_in_terminal(cx);
         here.terminal_selection.follow(picked.then_some(()), LEAVE, cx);

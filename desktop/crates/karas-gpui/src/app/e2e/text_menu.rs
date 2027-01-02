@@ -13,6 +13,8 @@ use crate::ui::copy_button::IS_STUCK;
 
 const MENU: &str = "text-menu";
 const COPY: &str = "text-menu-copy";
+/// Where a note can be on what is selected.
+const IN_REPLY: [&str; 2] = [COPY, "text-menu-note"];
 const FIELD: [&str; 4] =
     ["text-menu-copy", "text-menu-cut", "text-menu-paste", "text-menu-select-all"];
 /// Those of the terminal with a selection, and without one, where `rows` puts what is dimmed first.
@@ -22,7 +24,7 @@ const UNSELECTED: [&str; 4] = [COPY, "text-menu-side-chat", "text-menu-paste", "
 /// Everything a selection toolbar does: no key of a keyboard, and no menu in the menu bar.
 const TOOL: CopySigns = CopySigns { key_is_posted: None, menu_in_use: false };
 
-fn right_click(t: &mut E2e, at: Point<Pixels>) {
+pub(super) fn right_click(t: &mut E2e, at: Point<Pixels>) {
     t.move_to(at, None);
     t.press(MouseButton::Right, 1);
     t.release(MouseButton::Right, 1);
@@ -85,7 +87,8 @@ fn assert_copies_selection(t: &mut E2e, at: Point<Pixels>, what: &str) {
     assert_eq!(t.clipboard(), selected, "{what}");
     set_clipboard(t, "before");
     right_click(t, at);
-    assert_eq!(rows(t), [COPY], "{what}");
+    let in_reply = ["code", "text", "end"].contains(&what);
+    assert_eq!(rows(t), if in_reply { &IN_REPLY[..] } else { &[COPY] }, "{what}");
     t.shot(what);
     assert!(t.all("selection-bar").is_empty(), "{what}: the bar is still there");
     assert_eq!(selected_text().as_deref(), Some(selected.as_str()), "{what}");
@@ -139,7 +142,7 @@ fn without_a_selection_or_far_from_it_there_is_no_menu() {
         assert_eq!(selected_text(), selected);
         // Beside it is near enough.
         right_click(t, text + point(px(0.0), px(20.0)));
-        assert_eq!(rows(t), [COPY]);
+        assert_eq!(rows(t), IN_REPLY);
     });
 }
 
@@ -400,7 +403,7 @@ fn the_menu_goes_with_whatever_else_is_done() {
         let selected = selected_text();
         let open = |t: &mut E2e| {
             right_click(t, text.center());
-            assert_eq!(rows(t), [COPY]);
+            assert_eq!(rows(t), IN_REPLY);
         };
 
         open(t);

@@ -17,6 +17,7 @@ use crate::app::telling::Place;
 use crate::app::{KarasApp, app_callbacks, defer_app, defer_win};
 use crate::chat::chat_view::{ChatBodyCallbacks, ChatBodyProps, render_chat_body};
 use crate::chat::header::{ActiveSurface, ChatHeaderProps, render_chat_header};
+use crate::chat::notes_view::{NotesAct, OnNotes};
 use crate::chat::side_chat::quote_block;
 use crate::command::matching_slash_commands;
 use crate::content::chat_selection::selected_text;
@@ -157,6 +158,16 @@ impl KarasApp {
                 self.exits.here.commands.follow(commands, FOLD, cx);
                 let files = (!file_mentions.is_empty()).then(|| (file_mentions, self.file_mention_idx));
                 self.exits.here.files.follow(files, FOLD, cx);
+                let on_notes: OnNotes = {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |act| match act {
+                        NotesAct::Passage(act) => {
+                            defer_win(&acx, wh, &e, move |a, win, cx| a.act_on_passage(act, win, cx));
+                        }
+                        act => defer_app(&acx, &e, move |a, cx| a.act_on_notes(act, cx)),
+                    })
+                };
+                let reply_notes = self.reply_notes(on_notes.clone(), cx);
                 let cb = ChatBodyCallbacks {
                     on_set_open: {
                         let (e, acx) = (e.clone(), acx.clone());
@@ -222,10 +233,7 @@ impl KarasApp {
                             });
                         })
                     },
-                    on_notes: {
-                        let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |act| defer_app(&acx, &e, move |a, cx| a.act_on_notes(act, cx)))
-                    },
+                    on_notes,
                     on_toggle_model_menu: cb_app(|a, cx| {
                         a.model_menu_open = !a.model_menu_open;
                         a.effort_menu_open = false;
@@ -348,6 +356,12 @@ impl KarasApp {
                             });
                         })
                     },
+                    on_note_selection: self.notes.can_note.then(|| {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            defer_win(&acx, wh, &e, |a, win, cx| a.note_selection(win, cx));
+                        }) as Arc<dyn Fn()>
+                    }),
                     on_quote_selection: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move || {
@@ -522,6 +536,7 @@ impl KarasApp {
                     attachments: &self.attachments,
                     notes: &self.notes.here,
                     follows: self.notes.follows.as_ref(),
+                    reply_notes: &reply_notes,
                     noted: &self.notes.sent,
                     cb,
                 });

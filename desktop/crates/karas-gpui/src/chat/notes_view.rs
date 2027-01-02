@@ -9,8 +9,8 @@ use gpui::{
     AnyElement, App, CursorStyle, Div, FontWeight, Hsla, ImageSource, ObjectFit, Pixels, Point,
     SharedString, Stateful, Window, canvas, div, img, prelude::*, px, relative,
 };
-use karas_core::review::review_drafts::{Base, NotedPicture, count_marks};
-use karas_core::review::{Change, Picture, Review, count_changes, count_notes};
+use karas_core::review::review_drafts::{Base, NotedPicture, PassageNote, count_marks};
+use karas_core::review::{Change, Picture, Quoted, Review, count_changes, count_notes};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::chat::open_state::{OpenState, resolve_open};
@@ -39,6 +39,17 @@ pub enum NotesAct {
     Forget,
     /// Changes the notes that were first sent with the review with this id.
     Change(String),
+    /// Something with a note on a reply, by its id.
+    Passage(PassageAct),
+}
+
+pub enum PassageAct {
+    Edit(String),
+    Remove(String),
+    /// Shows what it is on.
+    Show(String),
+    /// Shows what the `at`th note of a review that was sent is on.
+    GoTo { review: String, at: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,17 +138,34 @@ pub fn removed_notes(count: usize, th: KarasTheme, lang: Lang, on: OnNotes) -> A
         .into_any_element()
 }
 
-/// The notes that go with what is in the composer.
+/// The notes that go with what is in the composer. `passages` are those on replies, by their numbers.
 pub fn composer_notes(
     notes: &[NotedPicture],
     follows: Option<&Base>,
+    passages: &[(usize, PassageNote)],
     th: KarasTheme,
     lang: Lang,
     on: OnNotes,
 ) -> Option<AnyElement> {
-    if notes.is_empty() {
+    if notes.is_empty() && passages.is_empty() {
         return None;
     }
+    let numbers = passages.iter().map(|(number, note)| {
+        let (on, id) = (on.clone(), note.id.clone());
+        let says: String = note.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        div()
+            .key(SharedString::from(format!("composer-note-{number}")))
+            .p(px(2.0))
+            .rounded_full()
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(th.hover))
+            .tooltip(tooltip_view(says, None, th))
+            .on_click(move |_, _, _| on(NotesAct::Passage(PassageAct::Show(id.clone()))))
+            .child(disc(*number, PICKED, 18.0))
+    });
+    let numbers = (!passages.is_empty()).then(|| {
+        div().min_w_0().max_w(px(240.0)).flex().flex_wrap().gap(px(2.0)).children(numbers)
+    });
     let pictures = notes.iter().enumerate().map(|(at, picture)| {
         let on = on.clone();
         let copy = copy_of(picture);
@@ -203,7 +231,7 @@ pub fn composer_notes(
     let (head, more) = match changed {
         Some(changed) => (tr(lang, "Changing your notes", "正在修改批注").to_string(), changed),
         None => (
-            count_notes(count_marks(notes), notes.len(), lang),
+            count_notes(count_marks(notes) + passages.len(), notes.len(), lang),
             tr(lang, "Sent with this message", "随这条消息一起发送").to_string(),
         ),
     };
@@ -229,6 +257,7 @@ pub fn composer_notes(
                 .child(more),
         );
     let pictures = div().min_w_0().flex().flex_wrap().gap(px(12.0)).children(pictures);
+    let pictures = (!notes.is_empty()).then_some(pictures);
     let remove = match follows {
         Some(_) => div()
             .key("composer-notes-remove")
@@ -246,7 +275,7 @@ pub fn composer_notes(
     };
     let remove = remove.on_click(move |click, _, _| on(NotesAct::Remove(click.position())));
     let row = composer_row(th).when(follows.is_some(), |d| d.bg(with_alpha(th.primary, 0.10)));
-    let row = row.key("composer-notes").py(px(8.0)).child(pictures).child(words).child(remove);
+    let row = row.key("composer-notes").py(px(8.0)).children(pictures).children(numbers).child(words).child(remove);
     Some(row.into_any_element())
 }
 
@@ -275,6 +304,7 @@ pub struct NotesCard<'a> {
     pub open_state: &'a OpenState,
     pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
+    pub on_notes: OnNotes,
     pub actions: Option<AnyElement>,
     pub th: KarasTheme,
     pub lang: Lang,
@@ -310,6 +340,8 @@ impl NotesCard<'_> {
             pictures.push(self.picture(at, picture, noted, image, first));
             first += picture.notes.len();
         }
+        let passages = review.passages.iter().enumerate().map(|(at, note)| self.passage(at, note, first + 1 + at));
+        let passages: Vec<_> = passages.collect();
         let others = std::mem::take(&mut self.others);
         let card = div()
             .key(SharedString::from(format!("notes-card-{}", review.id)))
@@ -356,6 +388,9 @@ impl NotesCard<'_> {
                 )
             })
             .children(pictures)
+            .when(!passages.is_empty(), |d| {
+                d.child(div().w_full().flex().flex_col().gap(px(11.0)).children(passages))
+            })
             .children(self.actions.take());
         div()
             .w_full()
@@ -365,6 +400,39 @@ impl NotesCard<'_> {
             .justify_end()
             .child(card)
             .into_any_element()
+    }
+
+    /// What the agent had said, and below it what the user says about that.
+    fn passage(&self, at: usize, note: &Quoted, number: usize) -> Div {
+        let (th, small) = (self.th, (self.font - 1.0).max(10.0));
+        let (on, review) = (self.on_notes.clone(), self.review.id.clone());
+        let said = div()
+            .key(SharedString::from(format!("notes-passage-said-{}-{at}", self.review.id)))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.text_color(th.fg).border_color(th.primary))
+            .tooltip(tooltip_view(tr(self.lang, "Show it in the reply", "在回复里查看"), None, th))
+            .on_click(move |_, _, _| on(NotesAct::Passage(PassageAct::GoTo { review: review.clone(), at })))
+            .pl(px(8.0))
+            .border_l_2()
+            .border_color(with_alpha(th.muted_fg, 0.35))
+            .text_size(px(small - 0.5))
+            .line_height(px(small * 1.45))
+            .text_color(th.muted_fg)
+            .line_clamp(3)
+            .child(note.words().split_whitespace().collect::<Vec<_>>().join(" "));
+        let id = SharedString::from(format!("notes-passage-{}-{number}", self.review.id));
+        let words = div()
+            .text_size(px(small))
+            .line_height(px(small * 1.45))
+            .text_color(th.fg)
+            .child(selectable_plain_text(id, note.text.clone(), th));
+        div()
+            .w_full()
+            .flex()
+            .items_start()
+            .gap(px(8.0))
+            .child(div().pt(px((small * 1.45 - 16.0) / 2.0)).child(disc(number, PICKED, 16.0)))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(3.0)).child(said).child(words))
     }
 
     fn picture(

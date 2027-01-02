@@ -12,7 +12,7 @@ use super::*;
 use crate::chat::composer_extras::ComposerDraft;
 
 /// Two pictures: one that has its notes beside it, and one that has them below.
-fn two_pictures(core: &FakeCore) {
+pub(super) fn two_pictures(core: &FakeCore) {
     core.keep_files();
     let address = core.add_session("omp", "work");
     let cwd = core.terminal(&address)["cwd"].as_str().unwrap().to_string();
@@ -23,7 +23,7 @@ fn two_pictures(core: &FakeCore) {
     core.reply(&address, "![home](home.png)\n\n![flow](flow.png)");
 }
 
-fn say(t: &mut E2e, at: (f32, f32), words: &str) {
+pub(super) fn say(t: &mut E2e, at: (f32, f32), words: &str) {
     let place = t.bounds("viewer-picture");
     t.click_at(place.origin + point(place.size.width * at.0, place.size.height * at.1));
     t.bounds("viewer-note");
@@ -33,7 +33,7 @@ fn say(t: &mut E2e, at: (f32, f32), words: &str) {
 }
 
 /// Writes notes on a picture of the conversation.
-fn note(t: &mut E2e, picture: usize, notes: &[(f32, f32, &str)]) {
+pub(super) fn note(t: &mut E2e, picture: usize, notes: &[(f32, f32, &str)]) {
     let feed = t.bounds("chat-feed-scroll").center();
     t.move_to(feed, None);
     scroll(t, ScrollDelta::Pixels(point(px(0.0), px(9000.0))), Modifiers::default());
@@ -52,7 +52,7 @@ fn note(t: &mut E2e, picture: usize, notes: &[(f32, f32, &str)]) {
     done(t);
 }
 
-fn done(t: &mut E2e) {
+pub(super) fn done(t: &mut E2e) {
     t.click("viewer-put-notes");
     t.until("the viewer to go", |t| !t.sees("viewer"));
 }
@@ -509,7 +509,7 @@ fn an_archived_session_gets_the_notes_once_it_is_awake() {
 }
 
 /// Takes the notes of a card back into the composer.
-fn change(t: &mut E2e, card: usize) {
+pub(super) fn change(t: &mut E2e, card: usize) {
     let id = cards(t)[card].0.id.clone();
     let there = t.bounds(&format!("notes-card-{id}")).bottom_right();
     t.move_to(there - point(px(30.0), px(8.0)), None);

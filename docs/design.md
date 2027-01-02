@@ -41,8 +41,9 @@ A layout changes because the owner or an issue asked for it, not because a chang
 
 | What | Picked | Not taken |
 |---|---|---|
-| Bar beside a selection | Quote and side chat, at the pointer | The place that hides the least text: it was somewhere else each time |
+| Bar beside a selection | Note, quote and side chat, at the pointer | The place that hides the least text: it was somewhere else each time |
 | Notes on a picture | Written at the mark | In a list at the side: it makes the picture smaller |
+| Notes on a reply | Written below the part they are on | Above the composer, like Alma: one reads them away from what they are about |
 | Marks on a page, on the phone | Tap an element or draw, with nothing to choose first | A bar of eight tools |
 | Message of a trigger | A card with its name, what to do and what came in | A folded line, and a lightning icon on a tile |
 | Chats in the sidebar | One list | Headings by project |

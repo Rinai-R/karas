@@ -17,6 +17,7 @@ pub mod model_picker;
 pub mod notes_view;
 pub mod open_state;
 pub mod prompt_card;
+pub mod reply_notes_view;
 pub mod side_chat;
 pub mod step_text;
 pub mod steps;

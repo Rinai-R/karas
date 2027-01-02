@@ -103,7 +103,7 @@ pub(super) fn render_composer(
         th,
         p.cb.on_remove_attachment.clone(),
     );
-    let notes_row = composer_notes(p.notes, p.follows, th, lang, p.cb.on_notes.clone());
+    let notes_row = composer_notes(p.notes, p.follows, &p.reply_notes.numbers, th, lang, p.cb.on_notes.clone());
     // There at once, where the notes were, and only its going is seen.
     let removed = p.exits.here.removed_notes.shown().map(|_| {
         p.exits.here.removed_notes.reveal("composer-notes-gone", |count| {
@@ -168,7 +168,7 @@ pub(super) fn render_composer(
             .child(div().size(px(9.0)).rounded(px(2.0)).bg(th.fg))
     });
 
-    let can_send = p.composer_has_text || !p.attachments.is_empty() || !p.notes.is_empty();
+    let can_send = p.composer_has_text || !p.attachments.is_empty() || !p.notes.is_empty() || !p.reply_notes.numbers.is_empty();
     let on_compact = p.cb.on_compact_context.clone();
     let folder_disp = place_name(pane);
     let branch_disp = if !p.transcript.settings.git_branch.is_empty() {
@@ -246,6 +246,7 @@ pub(super) fn render_composer(
                         .flex()
                         .flex_col()
                         .gap(px(8.0))
+                        .children(p.reply_notes.lost())
                         .when_some(notes_row, |d, row| d.child(div().px(px(14.0)).child(row)))
                         // The gap to what follows folds with it.
                         .when_some(removed, |d, line| d.child(div().mb(px(-8.0)).child(line)))

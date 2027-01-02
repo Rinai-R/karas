@@ -1,6 +1,7 @@
 //! Notes on pictures as a part of what is being written: they are in the draft of the composer from
 //! the first mark on, and go with it as one message, with their numbers drawn on the pictures.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
@@ -9,7 +10,7 @@ use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Entity, Pixels, Point, Task};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::review::review_drafts::{
-    Base, NotedPicture, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
+    Base, NotedPicture, PassageNote, Outgoing, SentReview, count_marks, drop_pictures, keep_picture, to_draw,
 };
 use karas_core::sessions::outbox::{Attachment, Queued};
 use karas_core::system::i18n::{Trouble, tr};
@@ -17,9 +18,11 @@ use karas_core::system::i18n::{Trouble, tr};
 use super::launch::OFFLINE;
 use super::reviews::short_id;
 use super::telling::About;
+use super::reply_notes::{Found, Looking, Writing};
 use super::topics::bot_key;
 use super::KarasApp;
 use crate::chat::composer_extras::ComposerDraft;
+use crate::chat::column::NoteCells;
 use crate::chat::notes_view::{NotesAct, RemovedPart};
 use crate::content::image_cache::forget_thumb;
 use crate::content::rich_media::LightboxItem;
@@ -46,6 +49,8 @@ struct Leaving {
 /// Notes that were just removed from the composer.
 struct Removed {
     notes: Vec<NotedPicture>,
+    /// Each with its place among the others then.
+    passages: Vec<(usize, PassageNote)>,
     follows: Option<Base>,
     /// Where the mouse was then, until it goes elsewhere. The line that says so comes up below it,
     /// and nobody has moved there to have them back.
@@ -62,29 +67,62 @@ pub(super) struct Notes {
     pub here: Vec<NotedPicture>,
     /// What these change, if they were sent before.
     pub follows: Option<Base>,
+    /// The notes on replies, which go with what is in the composer too.
+    pub passages: Vec<PassageNote>,
+    pub writing: Option<Writing>,
+    pub look: Option<Looking>,
+    /// What was selected last is a part of a reply.
+    pub can_note: bool,
+    pub cells: NoteCells,
+    /// Those that unfold from the next frame on.
+    pub fresh: RefCell<HashSet<String>>,
+    /// Those that were removed and still fold away, each with its place and number.
+    pub going: Vec<(usize, usize, PassageNote, Task<()>)>,
+    /// By the note.
+    pub found: RefCell<HashMap<String, Found>>,
     removed: Option<Removed>,
     leaving: Vec<Leaving>,
     /// The pictures of messages that were sent, by review.
     pub sent: HashMap<String, Vec<NotedPicture>>,
+    /// The notes on replies of messages that were sent, by review.
+    pub sent_passages: HashMap<String, Vec<PassageNote>>,
     /// Pictures that were marked since Karas runs, which needn't be read again.
     pub items: HashMap<String, LightboxItem>,
 }
 
 impl Notes {
     pub fn load(&mut self, history: &[SentReview]) {
-        let noted = history.iter().filter(|sent| !sent.pictures.is_empty());
-        self.sent = noted.map(|sent| (sent.review.id.clone(), sent.shown())).collect();
+        history.iter().for_each(|sent| self.note_sent(sent));
     }
 
-    pub fn fill(&mut self, notes: Vec<NotedPicture>, follows: Option<Base>) {
-        (self.here, self.follows) = (notes, follows);
-        self.removed = None;
+    /// Keeps what its card needs of a message that is sent.
+    pub fn note_sent(&mut self, sent: &SentReview) {
+        let id = &sent.review.id;
+        if !sent.pictures.is_empty() {
+            self.sent.insert(id.clone(), sent.shown());
+        }
+        if !sent.passages.is_empty() {
+            self.sent_passages.insert(id.clone(), sent.passages.clone());
+        }
+    }
+
+    pub fn fill(&mut self, notes: Vec<NotedPicture>, follows: Option<Base>, passages: Vec<PassageNote>) {
+        (self.here, self.follows, self.passages) = (notes, follows, passages);
+        (self.removed, self.writing, self.look) = (None, None, None);
+        self.found.take();
+        self.fresh.take();
+        self.going.clear();
+        self.cells.forget();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.here.is_empty() && self.passages.is_empty()
     }
 
     /// How many were removed. With none of them changes were.
     pub fn removed_here(&self) -> Option<usize> {
-        let Removed { notes, follows, .. } = self.removed.as_ref()?;
-        Some(if follows.is_some() { 0 } else { count_marks(notes) })
+        let Removed { notes, passages, follows, .. } = self.removed.as_ref()?;
+        Some(if follows.is_some() { 0 } else { count_marks(notes) + passages.len() })
     }
 
     /// The pictures of notes for this session are being drawn.
@@ -273,8 +311,19 @@ impl KarasApp {
             }
             NotesAct::Remove(at) => {
                 let (notes, follows) = (std::mem::take(&mut self.notes.here), self.notes.follows.take());
+                // Those on replies have nothing to do with changes to earlier ones.
+                let passages = match follows {
+                    Some(_) => Vec::new(),
+                    None => {
+                        self.close_note(cx);
+                        let all: Vec<_> = std::mem::take(&mut self.notes.passages).into_iter().enumerate().collect();
+                        let first = count_marks(&notes) + 1;
+                        all.iter().for_each(|(at, note)| self.fold_away(*at, first + at, note.clone(), cx));
+                        all
+                    }
+                };
                 let forgets = Some(Self::forget_removed_later(cx));
-                self.notes.removed = Some(Removed { notes, follows, clicked: Some(at), over: Vec::new(), forgets });
+                self.notes.removed = Some(Removed { notes, passages, follows, clicked: Some(at), over: Vec::new(), forgets });
             }
             NotesAct::Hover { on, is_over, at } => {
                 let Some(removed) = &mut self.notes.removed else { return };
@@ -298,15 +347,38 @@ impl KarasApp {
             }
             NotesAct::Forget => self.notes.removed = None,
             NotesAct::Undo => {
-                let Some(Removed { notes, follows, .. }) = self.notes.removed.take() else { return };
+                let Some(Removed { notes, passages, follows, .. }) = self.notes.removed.take() else { return };
                 let of = |notes, follows| ComposerDraft { notes, follows, ..ComposerDraft::default() };
                 let mut draft = of(notes, follows);
                 draft.append_draft(of(std::mem::take(&mut self.notes.here), self.notes.follows.take()));
                 (self.notes.here, self.notes.follows) = (draft.notes, draft.follows);
+                for (at, note) in passages.into_iter().rev() {
+                    let at = at.min(self.notes.passages.len());
+                    self.notes.fresh.borrow_mut().insert(note.id.clone());
+                    self.notes.passages.insert(at, note);
+                }
             }
             NotesAct::Change(id) => return self.change_notes(&id, cx),
+            // It needs the window, and has it already.
+            NotesAct::Passage(_) => return,
         }
         cx.notify();
+    }
+
+    /// Offers a note on a reply back for a while, with those removed shortly before.
+    pub(super) fn note_removed(&mut self, at: usize, note: PassageNote, cx: &mut Context<Self>) {
+        let forgets = Some(Self::forget_removed_later(cx));
+        match &mut self.notes.removed {
+            Some(removed) if removed.follows.is_none() => {
+                // All of them at once are in order, and are put back from the last one on.
+                removed.passages.push((at, note));
+                removed.forgets = forgets;
+            }
+            removed => {
+                let (notes, passages) = (Vec::new(), vec![(at, note)]);
+                *removed = Some(Removed { notes, passages, follows: None, clicked: None, over: Vec::new(), forgets });
+            }
+        }
     }
 
     fn forget_removed_later(cx: &Context<Self>) -> Task<()> {
@@ -347,7 +419,8 @@ impl KarasApp {
                 return self.flash_banner(tr(self.lang, en, zh).to_string(), cx);
             }
         };
-        self.notes.fill(base.pictures.clone(), Some(base));
+        let passages = std::mem::take(&mut self.notes.passages);
+        self.notes.fill(base.pictures.clone(), Some(base), passages);
         cx.notify();
         if self.notes.here.len() == 1 {
             self.act_on_notes(NotesAct::Open(0), cx);
@@ -378,7 +451,7 @@ impl KarasApp {
     pub(super) fn shown_with_notes(&mut self, draft: &ComposerDraft) -> (String, String) {
         let id = short_id();
         let out = outgoing(&id, draft, &[], "", "");
-        self.notes.sent.insert(id.clone(), out.sent.shown());
+        self.notes.note_sent(&out.sent);
         let files = draft.attachments.iter().map(|file| format!("@{}\n", file.path));
         (id, files.chain([out.sent.review.message()]).collect())
     }
@@ -421,14 +494,19 @@ impl KarasApp {
             let out = outgoing(id, &draft, &drawn, &pane.id, &pane.session_id);
             let mut message = out.queued(self.lang)?;
             message.attachments = draft.attachments.iter().cloned().chain(drawn).collect();
-            self.outbox.post(&pane.address, message)
+            let queued = message.id.clone();
+            self.outbox.post(&pane.address, message).map(|_| queued)
         });
-        if let Err(err) = put {
-            self.forget_sent(&pane.id, id);
-            let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
-            self.put_back_draft(&pane.id, draft, cx);
-            return self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
-        }
+        let queued = match put {
+            Ok(queued) => queued,
+            Err(err) => {
+                self.forget_sent(&pane.id, id);
+                let failed = tr(self.lang, "Not sent, your message is back", "没有发出去，内容已放回");
+                self.put_back_draft(&pane.id, draft, cx);
+                return self.show_error(About::Sending(pane.id.clone()), failed, &err, cx);
+            }
+        };
+        self.rename_sent(&pane.id, id, queued);
         for picture in &draft.notes {
             self.notes.items.remove(&picture.id);
         }
@@ -474,7 +552,7 @@ impl KarasApp {
 
 fn outgoing(id: &str, draft: &ComposerDraft, drawn: &[Attachment], pane: &str, session: &str) -> Outgoing {
     let (notes, follows) = (draft.notes.clone(), draft.follows.clone());
-    Outgoing::of_notes(id, &draft.text, notes, follows, drawn, pane, session)
+    Outgoing::of_notes(id, &draft.text, notes, follows, drawn, pane, session).with_passages(draft.passages.clone())
 }
 
 /// The highest number that is taken before a picture that comes after these.

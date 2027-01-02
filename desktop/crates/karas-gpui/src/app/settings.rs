@@ -131,6 +131,9 @@ impl KarasApp {
         }
         self.search_input.update(cx, |i, _| i.apply_theme(&th));
         self.chat_find_input.update(cx, |i, _| i.apply_theme(&th));
+        if let Some(writing) = &self.notes.writing {
+            writing.field.update(cx, |field, cx| field.apply_theme(&th, cx));
+        }
         self.palette_input.update(cx, |i, _| i.apply_theme(&th));
         self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
         self.spaces.input.update(cx, |i, _| i.apply_theme(&th));

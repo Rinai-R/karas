@@ -32,6 +32,7 @@ use crate::chat::find_bar::{render_find_bar, render_jump_pill};
 use crate::chat::live_line::{live_label, live_status, render_live_line, waiting_label};
 use crate::chat::notes_view::OnNotes;
 use crate::chat::open_state::OpenState;
+use crate::chat::reply_notes_view::ReplyNotes;
 use crate::command::Command;
 use crate::content::chat_selection::{Surface, selection_surface};
 use crate::content::markdown::MarkdownRenderCtx;
@@ -85,6 +86,8 @@ pub struct ChatBodyCallbacks {
     pub on_find_next: Arc<dyn Fn() + 'static>,
     pub on_find_close: Arc<dyn Fn() + 'static>,
     pub on_quote_message: Arc<dyn Fn(String) + 'static>,
+    /// Unless no note can be on what is selected.
+    pub on_note_selection: Option<Arc<dyn Fn() + 'static>>,
     pub on_quote_selection: Arc<dyn Fn() + 'static>,
     pub on_side_chat_selection: Arc<dyn Fn() + 'static>,
     pub on_resend_message: Arc<dyn Fn(String) + 'static>,
@@ -151,6 +154,8 @@ pub struct ChatBodyProps<'a> {
     pub notes: &'a [NotedPicture],
     /// What they change, if they were sent before.
     pub follows: Option<&'a Base>,
+    /// The notes on replies, which go with the message too.
+    pub reply_notes: &'a ReplyNotes,
     /// The pictures of notes that were sent, by the message.
     pub noted: &'a HashMap<String, Vec<NotedPicture>>,
     pub find_open: bool,
@@ -191,6 +196,7 @@ pub(super) fn markdown_ctx<'a>(
         on_openui_change: p.cb.on_openui_change.clone(),
         on_openui_submit: p.cb.on_openui_submit.clone(),
         on_open_lightbox: p.cb.on_open_lightbox.clone(),
+        notes: p.reply_notes.of(message_id),
     }
 }
 
@@ -375,10 +381,16 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .collect();
 
     let on_edge_scroll = p.cb.on_feed_scroll.clone();
+    let note = p.cb.on_note_selection.clone().map(|run| SelectionAction {
+        id: "sel-note",
+        icon: "icons/pencil.svg",
+        label: tr(lang, "Note", "批注"),
+        run,
+    });
     let selection_bar = render_selection_bar(
         p.exits.here.selection.shown(),
         &p.chat_scroll_handle,
-        vec![
+        note.into_iter().chain([
             SelectionAction {
                 id: "sel-quote",
                 icon: "icons/quote.svg",
@@ -391,7 +403,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 label: tr(lang, "Side chat", "侧聊"),
                 run: p.cb.on_side_chat_selection.clone(),
             },
-        ],
+        ])
+        .collect(),
         th,
     );
     div()
@@ -433,6 +446,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     place,
                     p.cfg.chat.width,
                     p.column.clone(),
+                    p.reply_notes.cells.clone(),
                 ))
                 .child(
                     div()

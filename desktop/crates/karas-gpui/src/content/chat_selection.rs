@@ -123,6 +123,27 @@ pub struct LineNumber {
     pub color: Hsla,
 }
 
+/// What of a text a note is on.
+#[derive(Clone)]
+pub struct Noted {
+    pub range: Range<usize>,
+    /// It is the one that is talked about.
+    pub is_lit: bool,
+    /// Where the line it begins on is told, if it begins in this text.
+    pub begins: Option<(Option<usize>, NoteLines)>,
+}
+
+/// By the number of each note, the middle of the line it begins on, in the window. What is only looked
+/// at has no number.
+pub type NoteLines = Rc<RefCell<Vec<(Option<usize>, Pixels)>>>;
+
+/// Is told where the line is that is looked at.
+pub type OnLook = Rc<dyn Fn(Pixels)>;
+
+/// How far from what is laid out its numbers are, and how large.
+const NOTE_LEFT: f32 = 15.0;
+const NOTE_DISC: f32 = 16.0;
+
 /// How far numbers are from their lines.
 pub const NUMBER_GAP: f32 = 10.0;
 
@@ -540,6 +561,17 @@ fn is_near_selection(surface: Surface, position: Point<Pixels>) -> bool {
     })
 }
 
+/// What is selected in the conversation, as the keys of the first and the last text of it, with where in
+/// each that begins and ends.
+pub fn selected_ends() -> Option<[(SharedString, usize); 2]> {
+    with_selection(|s| {
+        s.selected.as_ref().filter(|sel| sel.surface == Surface::Main)?;
+        let runs = s.selected_runs();
+        let ((first, from), (last, to)) = (runs.first()?, runs.last()?);
+        Some([(first.key.clone(), from.start), (last.key.clone(), to.end)])
+    })
+}
+
 /// What is selected of a file in [`Surface::Changes`]: the key of its run, and where in its text.
 pub fn selected_change() -> Option<(SharedString, Range<usize>)> {
     with_selection(|s| {
@@ -552,6 +584,12 @@ pub fn selected_change() -> Option<(SharedString, Range<usize>)> {
 #[cfg(test)]
 pub fn painted() -> Vec<(String, Bounds<Pixels>)> {
     with_selection(|s| s.runs.iter().map(|r| (r.text.to_string(), r.shown)).collect())
+}
+
+/// The texts drawn last, by their keys.
+#[cfg(test)]
+pub fn painted_keys() -> Vec<(String, String)> {
+    with_selection(|s| s.runs.iter().map(|r| (r.key.to_string(), r.text.to_string())).collect())
 }
 
 /// The fonts `words` were drawn in last, wherever a run has them.
@@ -687,7 +725,9 @@ pub fn selection_surface(
                 {
                     cx.stop_propagation();
                     let copy = |_, _: &mut Window, cx: &mut App| copy_selection(cx);
-                    TextMenu::open(ev.position, vec![(Edit::Copy, true)], copy, window, cx);
+                    let edits = vec![(Edit::Copy, true), (Edit::Note, surface == Surface::Main)];
+                    let edits = edits.into_iter().filter(|(_, can)| *can).collect();
+                    TextMenu::open(ev.position, edits, copy, window, cx);
                 }
             });
             let owns_drag = move || {
@@ -763,6 +803,7 @@ pub struct SelectableText {
     highlight: Hsla,
     links: Vec<(Range<usize>, String)>,
     cwd: SharedString,
+    noted: Vec<Noted>,
 }
 
 impl SelectableText {
@@ -780,7 +821,12 @@ impl SelectableText {
             highlight: highlight_color(th),
             links: Vec::new(),
             cwd: SharedString::default(),
+            noted: Vec::new(),
         }
+    }
+
+    pub fn noted(self, noted: Vec<Noted>) -> Self {
+        Self { noted, ..self }
     }
 
     pub fn links(mut self, links: &[(Range<usize>, String)], cwd: &str) -> Self {
@@ -1013,12 +1059,91 @@ fn paint_highlight(
     bg: Hsla,
     window: &mut Window,
 ) {
+    for row in rows_of(layout, range, bounds) {
+        window.paint_quad(fill(row, bg));
+    }
+}
+
+/// The ground of what a note is on, with a line below. `colour` is that of a selection.
+fn paint_noted(note: &Noted, text: &str, layout: &TextLayout, bounds: Bounds<Pixels>, colour: Hsla, window: &mut Window) {
+    let rows = worded_rows(layout, text, &note.range, bounds);
+    if let (Some((number, lines)), Some(row)) = (&note.begins, rows.first()) {
+        lines.borrow_mut().push((*number, row.center().y));
+    }
+    let view = window.content_mask().bounds;
+    for row in rows.into_iter().filter(|row| row.bottom() > view.top() && row.top() < view.bottom()) {
+        window.paint_quad(fill(row, colour.opacity(if note.is_lit { 1.0 } else { 0.5 })));
+        let line = Bounds::new(point(row.left(), row.bottom() - px(1.5)), size(row.size.width, px(1.5)));
+        window.paint_quad(fill(line, colour.alpha(0.75)));
+    }
+}
+
+/// A formula or a drawing that notes are on.
+pub fn noted_block(noted: Vec<Noted>, th: KarasTheme, block: AnyElement) -> AnyElement {
+    let paint = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            for Noted { is_lit, begins, .. } in &noted {
+                if let Some((number, lines)) = begins {
+                    lines.borrow_mut().push((*number, bounds.top() + px(12.0)));
+                }
+                let colour = highlight_color(th).opacity(if *is_lit { 1.0 } else { 0.5 });
+                window.paint_quad(fill(bounds, colour).corner_radii(px(9.0)));
+            }
+        },
+    );
+    gpui::div().relative().w_full().min_w_0().child(block).child(paint.absolute().inset_0()).into_any_element()
+}
+
+/// The numbers of notes left of a message, each beside the line its passage begins on. Has to paint
+/// after the texts that tell of these, and its parent be as wide as the message.
+pub fn note_numbers(lines: NoteLines, colour: u32, on_look: Option<OnLook>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, cx| {
+            let mut lines = std::mem::take(&mut *lines.borrow_mut());
+            lines.sort_by(|a, b| f32::from(a.1).total_cmp(&f32::from(b.1)).then(a.0.cmp(&b.0)));
+            let (disc, mut free) = (px(NOTE_DISC), px(f32::MIN));
+            let mut style = window.text_style();
+            style.font_weight = gpui::FontWeight::BOLD;
+            for (number, middle) in lines {
+                let Some(number) = number else {
+                    on_look.iter().for_each(|on_look| on_look(middle));
+                    continue;
+                };
+                // Two on one line stand below each other.
+                let top = (middle - disc / 2.0).max(free).round();
+                free = top + disc + px(1.0);
+                let left = bounds.left() - px(NOTE_LEFT) - disc / 2.0;
+                let place = Bounds::new(point(left, top), size(disc, disc));
+                if !place.intersects(&window.content_mask().bounds) {
+                    continue;
+                }
+                window.paint_quad(fill(place, gpui::rgb(colour)).corner_radii(disc / 2.0));
+                let text = SharedString::from(number.to_string());
+                let mut run = style.to_run(text.len());
+                run.color = gpui::white();
+                let letters = px(if number < 100 { 9.6 } else { 7.2 });
+                let text = window.text_system().shape_line(text, letters, &[run], None);
+                let at = point(place.center().x - text.width() / 2.0, top);
+                // It only fails for a glyph that can't be drawn.
+                let _ = text.paint(at, disc, TextAlign::Left, None, window, cx);
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// The parts of the lines that `range` is on.
+fn rows_of(layout: &TextLayout, range: Range<usize>, bounds: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
+    let mut rows = Vec::new();
     if range.is_empty() {
-        return;
+        return rows;
     }
     let lh = layout.line_height();
     let Some(start) = layout.position_for_index(range.start) else {
-        return;
+        return rows;
     };
     let end = layout
         .position_for_index(range.end)
@@ -1029,15 +1154,12 @@ fn paint_highlight(
     let mut row = |x0: Pixels, x1: Pixels, y: Pixels| {
         let (x0, x1) = (x0.max(bounds.left()), x1.min(bounds.right()));
         if x1 > x0 {
-            window.paint_quad(fill(
-                Bounds::new(point(x0, y + pad), size(x1 - x0, height)),
-                bg,
-            ));
+            rows.push(Bounds::new(point(x0, y + pad), size(x1 - x0, height)));
         }
     };
     if (start.y - end.y).abs() < lh * 0.5 {
         row(start.x, end.x, start.y);
-        return;
+        return rows;
     }
     row(start.x, bounds.right(), start.y);
     let mut y = start.y + lh;
@@ -1046,6 +1168,42 @@ fn paint_highlight(
         y += lh;
     }
     row(bounds.left(), end.x, end.y);
+    rows
+}
+
+/// The same without what has no words: the room after the end of a line, and the blanks around it.
+fn worded_rows(
+    layout: &TextLayout,
+    text: &str,
+    range: &Range<usize>,
+    bounds: Bounds<Pixels>,
+) -> Vec<Bounds<Pixels>> {
+    let (high, pad) = (layout.line_height(), px(1.0));
+    let (mut rows, mut top, mut start) = (Vec::new(), bounds.top(), 0);
+    for line in layout.line_layouts() {
+        let end = start + line.len();
+        let (from, to) = (range.start.max(start), range.end.min(end));
+        let words = if from < to { text.get(from..to).unwrap_or_default() } else { "" };
+        let from = from + words.len() - words.trim_start().len();
+        let to = from + words.trim().len();
+        if from < to {
+            let shaped = &line.unwrapped_layout;
+            let (from, to) = (shaped.x_for_index(from - start), shaped.x_for_index(to - start));
+            let breaks = line.wrap_boundaries().iter().map(|at| shaped.runs[at.run_ix].glyphs[at.glyph_ix].position.x);
+            let mut left = Pixels::ZERO;
+            for (n, right) in breaks.chain([shaped.width]).enumerate() {
+                let (x0, x1) = (from.max(left) - left, to.min(right) - left);
+                if x1 > x0 {
+                    let at = point(bounds.left() + x0, top + high * n as f32 + pad);
+                    rows.push(Bounds::new(at, size(x1 - x0, (high - pad * 2.0).max(px(4.0)))));
+                }
+                left = right;
+            }
+        }
+        top += line.size(high).height;
+        start = end + 1;
+    }
+    rows
 }
 
 impl Element for SelectableText {
@@ -1134,6 +1292,9 @@ impl Element for SelectableText {
         let range = with_selection(|s| {
             s.paint_run(self.key.clone(), self.text.clone(), bounds, Some(body))
         });
+        for note in &self.noted {
+            paint_noted(note, &self.text, &layout, bounds, self.highlight, window);
+        }
         paint_highlight(&layout, range, bounds, self.highlight, window);
         if strips.is_empty() {
             self.styled.paint(None, None, bounds, &mut (), &mut (), window, cx);

@@ -24,6 +24,8 @@ pub enum Edit {
     Cut,
     Paste,
     SelectAll,
+    /// On a part of a reply, if that is what is selected.
+    Note,
     Quote,
     /// Without a selection.
     QuoteScreen,
@@ -54,7 +56,12 @@ impl TextMenu {
             let Some(app) = window.root::<KarasApp>().flatten() else { return };
             app.update(cx, |app, cx| {
                 let writes = app.can_quote_terminal();
-                let can = |edit: &Edit| writes || !matches!(edit, Edit::Quote | Edit::QuoteScreen);
+                let notes = edits.iter().any(|(edit, _)| *edit == Edit::Note) && app.selected_passage().is_some();
+                let can = |edit: &Edit| match edit {
+                    Edit::Note => notes,
+                    Edit::Quote | Edit::QuoteScreen => writes,
+                    _ => true,
+                };
                 let edits = edits.into_iter().filter(|(edit, _)| can(edit)).collect();
                 app.sidebar_context_menu = None;
                 app.text_menu = Some(Rc::new(Self { at, edits, run }));
@@ -96,6 +103,7 @@ impl KarasApp {
         match edit {
             Edit::Quote | Edit::QuoteScreen => return self.quote_terminal(window, cx),
             Edit::SideChat => return self.ask_about_terminal(window, cx),
+            Edit::Note => return self.note_selection(window, cx),
             _ => {}
         }
         match (menu.run)(edit, window, cx) {
@@ -126,6 +134,12 @@ impl KarasApp {
                     "icons/text-select.svg",
                     tr(lang, "Select All", "全选"),
                     "⌘A",
+                ),
+                Edit::Note => (
+                    "text-menu-note",
+                    "icons/pencil.svg",
+                    tr(lang, "Note", "批注"),
+                    Command::Note.shortcut(),
                 ),
                 Edit::Quote => (
                     "text-menu-quote",

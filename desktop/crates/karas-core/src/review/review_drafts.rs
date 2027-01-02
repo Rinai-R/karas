@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::review::page::OnPage;
+use crate::review::passage::Passage;
 use crate::review::{Anchor, Change, Comment, Hole, Line, Picture, Review, Verdict};
 use crate::sessions::outbox::{Attachment, Extra, Queued};
 use crate::system::config::{karas_config_dir, write_file_atomic};
@@ -113,6 +114,7 @@ impl ReviewDraft {
             opinion: self.opinion.trim().to_string(),
             comments: self.comments.iter().map(comment).collect(),
             pictures: Vec::new(),
+            passages: Vec::new(),
             follows: None,
         }
     }
@@ -172,6 +174,16 @@ impl ReviewDraft {
     }
 }
 
+/// A note on a part of an answer, that is being written or was sent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PassageNote {
+    pub id: String,
+    /// The message it is on, as the conversation knows it.
+    pub message: String,
+    pub passage: Passage,
+    pub text: String,
+}
+
 /// A review that was sent, with the code as it was then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SentReview {
@@ -189,12 +201,20 @@ pub struct SentReview {
     /// those that weren't changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<NotedPicture>,
+    /// The notes on what the agent said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passages: Vec<PassageNote>,
     /// The notes that it changes, as they were before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows: Option<Base>,
 }
 
 impl SentReview {
+    /// It is a review of code, and no notes.
+    pub fn is_on_code(&self) -> bool {
+        self.pictures.is_empty() && self.passages.is_empty()
+    }
+
     /// The pictures that its review tells of, in that order.
     pub fn shown(&self) -> Vec<NotedPicture> {
         match &self.follows {
@@ -253,8 +273,15 @@ impl Outgoing {
             ..Review::default()
         };
         let (pane, session) = (pane.to_string(), session.to_string());
-        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures, follows };
+        let sent = SentReview { review, at: 0, pane, session, places: Vec::new(), pictures, passages: Vec::new(), follows };
         Self { draft: ReviewDraft::default(), sent }
+    }
+
+    /// Adds notes on what the agent said, which come after those on pictures.
+    pub fn with_passages(mut self, passages: Vec<PassageNote>) -> Self {
+        self.sent.review.passages = passages.iter().map(|note| note.passage.quoted(&note.text)).collect();
+        self.sent.passages = passages;
+        self
     }
 
     /// The review that waits as this message.
@@ -630,6 +657,7 @@ mod tests {
             session: String::new(),
             places: Vec::new(),
             pictures: Vec::new(),
+            passages: Vec::new(),
             follows: None,
         };
         let mut history = Vec::new();
@@ -689,6 +717,12 @@ mod tests {
         let first = send(vec![mark(0.1, "Larger", on("h1")), mark(0.2, "Here", None), mark(0.3, "Go", on("a"))], None).sent;
         assert_eq!(first.review.pictures[0].places, ["h1 · main > h1", "see the picture", "a · main > a"]);
         assert_eq!(Review::read(&first.review.message()), Some(first.review.clone()));
+        // Notes on what the agent said come after where those on the page are.
+        let mut both = first.review.clone();
+        let said = crate::review::Quoted { place: "In your message".into(), lines: vec!["Done.".into()], text: "Is it?".into() };
+        both.passages.push(said);
+        assert!(both.message().contains("\n4. In your message:\n> Done.\n\nIs it?"), "{}", both.message());
+        assert_eq!(Review::read(&both.message()), Some(both));
         // What is kept of it can be read again, with what the page knows it by.
         let kept = serde_json::to_string(&first).unwrap();
         assert_eq!(serde_json::from_str::<SentReview>(&kept).unwrap(), first);

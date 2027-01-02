@@ -348,8 +348,8 @@ pub struct View {
 pub enum Event {
     /// Something else is to be shown.
     Changed,
-    /// A message from the queue is on its way, and will be shown like this.
-    Went { address: String, id: String, shown: String },
+    /// A message from the queue is on its way.
+    Went { address: String, id: String, went: Went },
     Arrived { address: String, message: Queued },
     /// It is first in line again, and nothing goes on by itself. `unsure`: it may have arrived.
     Back { address: String, id: String, err: anyhow::Error, unsure: bool },
@@ -922,7 +922,7 @@ impl Inner {
         ensure!(are_there(client, &pane, &message.attachments), FILE_GONE);
         let (id, message) = (message.id.clone(), message.message(Some(&pane)));
         let went = Went::now(message.shown(), pane.turns);
-        let _ = self.events.send(Event::Went { address: address.to_string(), id, shown: went.shown.clone() });
+        let _ = self.events.send(Event::Went { address: address.to_string(), id, went: went.clone() });
         Ok(match message.send(client, address) {
             (Ok(turn), _) => Trip::Arrived(Went { arrived: Instant::now(), turn, ..went }),
             (Err(err), pasted) => Trip::Failed(err, pasted),
