@@ -101,6 +101,8 @@ pub(super) struct PaneRowFlags {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_pane_row(
     pane: &HerdrPane,
+    // Said when the pointer is on it.
+    note: Option<String>,
     kind: PaneRowKind,
     flags: PaneRowFlags,
     anchor: Option<AnyElement>,
@@ -143,7 +145,8 @@ pub(super) fn render_pane_row(
         };
         let error: String = why.chars().take(240).collect();
         let gap = if error.is_empty() { "" } else { "\n" };
-        SharedString::from(format!("{error}{gap}{agent} · {cwd}"))
+        let note = note.map(|note| format!("\n{note}")).unwrap_or_default();
+        SharedString::from(format!("{error}{gap}{agent} · {cwd}{note}"))
     });
 
     let title_color = if flags.active || flags.unread {

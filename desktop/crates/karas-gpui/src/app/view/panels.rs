@@ -253,6 +253,7 @@ impl KarasApp {
             bots: &self.workspace.bots,
             partition: &self.partition,
             archived: &archived,
+            kept_by: &self.archive.kept_by,
             open_archived: self.open_archived_of().filter(|_| !topic_shown),
             active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
             active_bot_id: self.active_bot_id.as_deref().filter(|_| !topic_shown),

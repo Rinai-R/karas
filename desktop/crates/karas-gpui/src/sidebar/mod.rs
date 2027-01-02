@@ -19,7 +19,7 @@ use karas_core::bots::topic::Topic;
 use karas_core::bots::workspace::{BotPartition, KarasBot};
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::system::config::KarasConfig;
-use karas_core::system::i18n::{Lang, tr};
+use karas_core::system::i18n::{Lang, TroubleWith, tr};
 use crate::app::core_host::CoreNotice;
 use crate::app::exits::Exits;
 use crate::app::updates::Update;
@@ -108,6 +108,8 @@ pub struct SidebarViewData<'a> {
     pub partition: &'a BotPartition,
     /// How many sessions of each bot are archived, if any are.
     pub archived: &'a HashMap<String, usize>,
+    /// What keeps those from the archive that are due, by address.
+    pub kept_by: &'a HashMap<String, TroubleWith>,
     /// The bot of the archived session that is open.
     pub open_archived: Option<&'a str>,
     pub active_pane_id: Option<&'a str>,

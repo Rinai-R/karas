@@ -89,6 +89,7 @@ pub(super) fn render_chats(
         for pane in &pinned_list {
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
+                None,
                 PaneRowKind::of(pane),
                 make_flags(pane),
                 pane_anchor(pane),
@@ -125,6 +126,7 @@ pub(super) fn render_chats(
         for pane in &needs_you {
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
+                None,
                 PaneRowKind::NeedsYou,
                 make_flags(pane),
                 pane_anchor(pane),
@@ -163,6 +165,7 @@ pub(super) fn render_chats(
         for pane in panes {
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
+                None,
                 kind,
                 make_flags(pane),
                 pane_anchor(pane),
