@@ -18,7 +18,7 @@ use crate::platform::opening::{self, Kind};
 use crate::settings::settings_modal::{
     PaletteAction, PaletteItem, SettingsPage, filter_palette_items, palette_row,
 };
-use crate::sidebar::panes::{ordered_quick_jump_panes, pane_needs_attention};
+use crate::sidebar::panes::{chats_and_waiting, ordered_quick_jump_panes, pane_needs_attention};
 
 impl KarasApp {
     /// Runs the command of a link. An agent's leaves the window where it is, unless it was closed.
@@ -368,7 +368,7 @@ impl KarasApp {
     }
 
     fn jump_next_attention_pane(&mut self, cx: &mut Context<Self>) {
-        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition, None);
+        let ordered = chats_and_waiting(self.sessions.snapshot(), &self.partition);
         let unread = self.activity.unread_set();
         let candidate = ordered
             .iter()
@@ -459,7 +459,7 @@ impl KarasApp {
 
         // Any can be looked for. The numbers go by those in the sidebar.
         let numbered = self.sessions_in_view();
-        let ordered = ordered_quick_jump_panes(self.sessions.snapshot(), &self.partition, None);
+        let ordered = chats_and_waiting(self.sessions.snapshot(), &self.partition);
         for p in ordered {
             let number = numbered.iter().position(|shown| shown.id == p.id);
             out.push(PaletteItem {
