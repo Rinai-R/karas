@@ -33,6 +33,7 @@ mod core_host;
 mod diff;
 mod elsewhere;
 mod exits;
+mod long_text;
 mod memory;
 mod notices;
 mod page_notes;

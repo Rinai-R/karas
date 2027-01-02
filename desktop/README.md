@@ -61,7 +61,7 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "skills": { "openui": true, "diagrams": true, "workspace": true, "topic": true },
   "archive": { "enabled": true, "afterHours": 24 }, // 1 to 8760
   "updates": true,
-  "relay": "https://dsh.r2049.cn", // what phones are paired through
+  "relay": "https://dsh.r2049.cn", // what phones and other Macs are paired through
   // a script wakes the bot with: Karas trigger emit Deploys "v2.4.1 failed"
   "triggers": [{ "name": "Deploys", "bot": "ATRI", "prompt": "See whether something is wrong." }]
 }
@@ -178,14 +178,19 @@ A topic is a group chat for the few jobs in which several agents have to know wh
 - It is an inbox beside the members' work. Only an `@` wakes a member, in the one session it has: a bot in its main conversation, a worker in the session it already works in. An agent brought in by name gets a new session. The call brings that post, and one line each of up to 12 others. Members can call each other 60 times until you speak again.
 - The others hear of new posts in passing: up to 8 headlines, only when there is something new, and at most every three minutes while they work. A decision is told right away. omp and Claude Code get this from a hook that Karas passes when it starts them. Codex and the others get it only with the topic commands they run.
 
-## Phones
+## Remote control
 
-Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and shows eight digits, and those are entered in Karas. A wrong number takes a new code.
+Settings > Remote control lists the computers this Mac can control, and the phones and Macs that can control it.
 
-- Phones connect through a [DSH](https://dsh.r2049.cn) relay, which can be one of your own. It passes on what is encrypted between the phone and this computer. If the relay has an account, it is needed to pair, and its password isn't kept.
-- On the same network, or one that Tailscale makes, a phone connects directly, and through the relay if that fails. For this Karas listens on port 47821, or another one if that is taken, once a phone is paired. Only paired phones get an answer, and all of it is encrypted the same way.
+To let a device control this Mac, choose **Show code**. A phone scans it, and on another Mac it is pasted under **Add a computer**. That device shows eight digits, which are entered here. A wrong number takes a new code. Two Macs that control each other are paired once in each direction. An ssh address in the same field adds a computer that herdr-core reaches with ssh.
+
+- The sessions of a paired Mac are in the sidebar with its name. They are read, written to, started, renamed and closed like those here. Their terminals are only on that Mac.
+- A paired Mac has to have Karas open. If the connection is lost, its sessions stay listed with since when, and Karas connects again by itself.
+
+- Devices connect through a [DSH](https://dsh.r2049.cn) relay, which can be one of your own. It passes on what is encrypted between the two. If the relay has an account, it is needed to pair, and its password isn't kept.
+- On the same network, or one that Tailscale makes, a device connects directly, and through the relay if that fails. For this Karas listens on port 47821, or another one if that is taken, once a device is paired. Only paired devices get an answer, and all of it is encrypted the same way.
 - A paired phone can read, answer and rename sessions, start and close them, and change bots and topics, while Karas is open. Remove it in the same place and it is cut off at once.
-- The pairings and their keys are in `phones` beside `settings.jsonc`, readable only by you. With several copies of Karas open, phones reach the first.
+- The pairings and their keys are in `phones` and `computers` beside `settings.jsonc`, readable only by you. With several copies of Karas open, devices reach the first, and only that one is connected to other Macs.
 
 ## Layout
 
@@ -198,7 +203,7 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 - `agents`: models, hooks, skills, and the forms agents can show
 - `bots`: bots, workspaces, memory, topics and triggers
 - `cli`: the `workspace`, `topic` and `memory` commands
-- `remote`: paired phones
+- `remote`: paired phones and computers
 - `system`: settings, updates, the log, locks and languages
 
 `crates/karas-gpui` has the app's windows and views:
@@ -210,6 +215,6 @@ Settings > Phones pairs a phone. Karas shows a QR code, the phone scans it and s
 - `picture`: pictures and the notes on them
 - `inspector`: the panel at the right, with changes, files and the browser. What runs in a page while notes are written on it is the phone's, `mobile/src/desk/markup-page.ts`
 - `terminal`: the terminal of a session
-- `settings`: the settings, with the editor of bots and the phones
+- `settings`: the settings, with the editor of bots and remote control
 - `ui`: inputs, buttons, dialogs, motion, icons and the theme, for all views
 - `platform`: what goes through macOS, as menus, opening files and dictation
