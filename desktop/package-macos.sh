@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the app into dist/.
 #
-#   ./package-macos.sh          Karas, and a zip of it
+#   ./package-macos.sh          Karas, a zip of it for updates and a dmg to install it from
 #   ./package-macos.sh install  the same, then puts it in /Applications
 #   ./package-macos.sh dev      Karas Dev, which has its own settings and runs beside Karas
 #
@@ -17,6 +17,16 @@ case "$kind" in
 esac
 register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+
+# Ahead of the build, so that a Mac without the right Python hears of it at once.
+if [ "$kind" = stable ]; then
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
+    { echo "The dmg needs Python 3.11 or newer as python3" >&2; exit 1; }
+  dmgbuild="${CARGO_TARGET_DIR:-target}/dmgbuild"
+  python3 -m venv --clear "$dmgbuild"
+  "$dmgbuild/bin/pip" install -q --disable-pip-version-check --only-binary :all: --require-hashes \
+    -r assets/dmg/requirements.txt
+fi
 
 cargo build --release --bin Karas
 app="dist/$name.app"
@@ -66,10 +76,13 @@ case "$kind" in
   stable)
     "$register" -f "$app" || true
     zip="dist/Karas-macOS-$(uname -m).zip"
-    rm -f dist/Karas-macOS-*.zip
+    dmg="${zip%.zip}.dmg"
+    rm -f dist/Karas-macOS-*.{zip,dmg}
     ditto -c -k --keepParent "$app" "$zip"
     unzip -tq "$zip"
-    ls -lh "$app/Contents/MacOS/Karas" "$zip"
+    # Not signed: without notarization, macOS blocks a signed dmg as well as the app in it.
+    "$dmgbuild/bin/dmgbuild" -s assets/dmg/layout.json Karas "$dmg"
+    ls -lh "$app/Contents/MacOS/Karas" "$zip" "$dmg"
     ;;
   install)
     # Swapped by renaming, so a Karas that is open keeps running until it is quit. Its files have to
