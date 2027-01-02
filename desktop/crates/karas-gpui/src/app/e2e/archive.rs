@@ -1,9 +1,10 @@
 //! Workers that are put away and come back.
 
+use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::LazyLock;
 
-use karas_core::bots::workspace::{KarasProfileSession, load_workspace};
+use karas_core::bots::workspace::{KarasProfileSession, load_workspace, update_workspace};
 use karas_core::review::review_drafts::ReviewDraft;
 use karas_core::sessions::outbox::Queued;
 use serde_json::{Value, json};
@@ -52,6 +53,40 @@ pub(super) fn look(t: &mut E2e) {
         app.archive.steady.is_steady(Instant::now() - long, wall);
         app.archive_quiet(cx);
     });
+}
+
+/// Stands for an omp that has its Python kernel, which ran `started` and is done with it or not.
+/// All of it ends with the test, whose pipe it reads from.
+struct WithKernel(Child);
+
+impl WithKernel {
+    fn start(t: &mut E2e, name: &str, started: &str) -> Self {
+        let dir = t.home.join(name);
+        let kernel = dir.join("omp-python-runner-501/runner-k5.py");
+        std::fs::create_dir_all(kernel.parent().unwrap()).unwrap();
+        std::fs::write(&kernel, format!("{started}\nread line\n")).unwrap();
+        std::fs::write(dir.join("dev-server"), "read line\n").unwrap();
+        // What comes with the agent isn't its work, so the kernel is later than that.
+        let agent = "sleep 5\nsh \"$1\" <&0 &\nsleep 1\necho up\nread line\n";
+        let mut run = Command::new("/bin/sh");
+        run.args(["-c", agent, "omp"]).arg(&kernel).current_dir(&dir);
+        let mut agent = run.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut said = String::new();
+        BufReader::new(agent.stdout.take().unwrap()).read_line(&mut said).unwrap();
+        assert_eq!(said, "up\n");
+        Self(agent)
+    }
+
+    fn is_in(&self, t: &E2e, address: &str) {
+        t.core.set(address, "foreground", json!({ "name": "omp", "pid": self.0.id() }));
+    }
+}
+
+impl Drop for WithKernel {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
 }
 
 fn record(address: &str) -> Option<KarasProfileSession> {
@@ -243,7 +278,7 @@ fn a_bot_finds_archives_and_wakes_its_workers() {
             run.join().unwrap()
         };
         let no = karas(t, &["archive", "t3"]).unwrap_err().to_string();
-        assert!(no.contains("only a worker"), "{no}");
+        assert!(no.contains("only a session below a bot"), "{no}");
         assert!(karas(t, &["archive", &old]).unwrap().contains("workspace wake"));
         t.until("it to go", |t| t.row(&old).is_none());
         let list: Value = serde_json::from_str(&karas(t, &["archived"]).unwrap()).unwrap();
@@ -267,5 +302,65 @@ fn a_bot_finds_archives_and_wakes_its_workers() {
         assert!(sent["terminal"] == new && sent["text"].as_str().unwrap().starts_with("And the chimney?"));
         assert!(sent["text"].as_str().unwrap().contains("workspace tell t3"));
         assert!(karas(t, &["wake", &id]).is_err());
+    });
+}
+
+#[test]
+fn a_kernel_at_rest_keeps_no_session_from_the_archive_but_what_it_runs_does() {
+    e2e(two_sessions, |t| {
+        working_bot(t);
+        let (rests, serves) = (worker(t, "Fix the roof", 30), worker(t, "Paint the door", 30));
+        let idle = WithKernel::start(t, "idle", "");
+        let busy = WithKernel::start(t, "busy", "sh \"$PWD/dev-server\" --port 5173 <&0 &");
+        idle.is_in(t, &rests);
+        busy.is_in(t, &serves);
+        look(t);
+        t.until("the one that is done to go", |t| t.row(&rests).is_none() && is_archived(&rests));
+        t.run(1500);
+        assert!(!is_archived(&serves) && t.row(&serves).is_some());
+        assert_eq!(told_to_leave(t), [json!(rests)]);
+
+        // The log isn't the only one to know why.
+        let row = t.row(&serves).unwrap();
+        t.hover(&row);
+        t.run(1500);
+        t.shot("why-it-stays");
+        menu(t, &serves, "sb-ctx-archive");
+        t.until("what runs", |t| {
+            t.app(|app, _| app.said().is_some_and(|said| said.contains("sh dev-server --port 5173")))
+        });
+        t.shot("what-runs");
+        assert!(!is_archived(&serves));
+    });
+}
+
+#[test]
+fn a_session_a_trigger_woke_is_archived_too_and_is_the_bot_again_once_it_goes_on() {
+    e2e(two_sessions, |t| {
+        let bot = working_bot(t);
+        let old = worker(t, "Morning brief", 30);
+        update_workspace(|file| {
+            let record = KarasProfileSession::of_bot(&bot, "I am Ann.", false, &old);
+            Ok(file.sessions.push(KarasProfileSession { woken: true, ..record }))
+        })
+        .unwrap();
+        was_quiet(t, "t3", 90);
+        t.until("its record", |t| t.app(|app, _| app.workspace.bot_itself_at(&old).is_some()));
+        look(t);
+        t.until("it to go", |t| t.row(&old).is_none() && is_archived(&old));
+        t.run(1000);
+        // The bot's main session stays, however long it was quiet.
+        assert_eq!(told_to_leave(t), [json!(old)]);
+
+        let id = record(&old).unwrap().id;
+        t.click(&format!("sb-archived-{bot}"));
+        t.keys("enter");
+        t.until("its conversation", |t| t.sees("archived-note"));
+        t.send("And tomorrow?");
+        let now = |id: &str| load_workspace().unwrap().0.sessions.into_iter().find(|s| s.id == id).unwrap();
+        t.until("it to run again", |_| now(&id).kept().is_none());
+        let run = words(&t.core.calls("terminal.run").pop().unwrap());
+        assert!(run.iter().any(|word| word.contains(&format!("omp-memory-{bot}"))), "{run:?}");
+        assert!(now(&id).woken);
     });
 }

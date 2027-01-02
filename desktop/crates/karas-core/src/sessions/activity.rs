@@ -15,8 +15,11 @@ pub struct UiPrefsState {
     pub muted_panes: HashSet<String>,
     /// The workspace the sidebar shows, or nothing if it shows all.
     pub workspace: String,
-    /// The agent last started from the new session picker.
+    /// The agent last started from the new session dialog, the computer it was started on, and the
+    /// folder on each. This computer is the empty one.
     pub last_agent: String,
+    pub last_place: String,
+    pub last_folders: HashMap<String, String>,
     /// The notes on a picture are listed beside it.
     pub lists_notes: bool,
 }
@@ -141,8 +144,18 @@ impl ActivityTracker {
         &self.prefs.last_agent
     }
 
-    pub fn set_last_agent(&mut self, agent: &str) {
+    pub fn last_place(&self) -> &str {
+        &self.prefs.last_place
+    }
+
+    pub fn last_folder(&self, place: &str) -> Option<&str> {
+        self.prefs.last_folders.get(place).map(String::as_str)
+    }
+
+    pub fn note_start(&mut self, agent: &str, place: &str, folder: &str) {
         self.prefs.last_agent = agent.to_string();
+        self.prefs.last_place = place.to_string();
+        self.prefs.last_folders.insert(place.to_string(), folder.to_string());
         self.save();
     }
 

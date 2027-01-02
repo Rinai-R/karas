@@ -89,6 +89,7 @@ pub(super) fn render_chats(
         for pane in &pinned_list {
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
+                None,
                 PaneRowKind::of(pane),
                 make_flags(pane),
                 pane_anchor(pane),
@@ -125,6 +126,7 @@ pub(super) fn render_chats(
         for pane in &needs_you {
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
+                None,
                 PaneRowKind::NeedsYou,
                 make_flags(pane),
                 pane_anchor(pane),
@@ -152,9 +154,12 @@ pub(super) fn render_chats(
         })
         .collect();
     rest.sort_by_key(|p| Reverse(p.last_active_ms));
-    let (working, settled): (Vec<&HerdrPane>, Vec<_>) = rest.iter().partition(|p| pane_is_working(p));
+    // What they do now isn't known.
+    let (cut_off, known): (Vec<&HerdrPane>, Vec<_>) = rest.iter().partition(|p| p.cut_off.is_some());
+    let (working, settled): (Vec<&HerdrPane>, Vec<_>) = known.into_iter().partition(|p| pane_is_working(p));
     for (key, label, kind, panes) in [
         ("label-working", tr(lang, "Working", "运行中"), PaneRowKind::Working, working),
+        ("label-cut-off", tr(lang, "Cut off", "已断开"), PaneRowKind::Settled, cut_off),
         ("label-settled", tr(lang, "Settled", "已完成"), PaneRowKind::Settled, settled),
     ] {
         if !panes.is_empty() {
@@ -163,6 +168,7 @@ pub(super) fn render_chats(
         for pane in panes {
             scroll_children.push(pane.id.clone(), render_pane_row(
                 pane,
+                None,
                 kind,
                 make_flags(pane),
                 pane_anchor(pane),

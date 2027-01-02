@@ -138,7 +138,7 @@ fn a_session_on_another_computer_shows_its_conversation() {
         // A new session starts here, in a folder there is here.
         let folder = t.home.join("work").to_string_lossy().into_owned();
         t.keys("cmd-n");
-        assert_eq!(t.app(|app, _| app.new_chat_cwd.clone()), folder);
+        assert_eq!(t.app(|app, _| app.new_session.folder.clone()), folder);
     });
 }
 
@@ -524,7 +524,8 @@ fn everything_new_is_made_in_the_same_kind_of_dialog() {
             t.run(700);
             let card = t.bounds(&format!("{dialog}-card"));
             let cross = t.bounds(&format!("{dialog}-close"));
-            places.push((card.left(), card.size.width, card.right() - cross.right(), cross.top() - card.top()));
+            assert!(card.right() - cross.right() < px(20.0) && cross.top() - card.top() < px(20.0), "{dialog}");
+            places.push((card.left(), card.size.width));
             t.shot(dialog);
             // The session stays where it is, under the dialog.
             assert!(t.is_open("t1") && t.sees("composer-input"));

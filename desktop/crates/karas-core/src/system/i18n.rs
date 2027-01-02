@@ -60,6 +60,24 @@ impl fmt::Display for Trouble {
 
 impl std::error::Error for Trouble {}
 
+/// What went wrong, and with what, which is only known then and follows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TroubleWith(pub Trouble, pub String);
+
+impl TroubleWith {
+    pub fn in_lang(&self, lang: Lang) -> String {
+        format!("{} {}", tr(lang, self.0.0, self.0.1), self.1)
+    }
+}
+
+impl fmt::Display for TroubleWith {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.in_lang(Lang::En))
+    }
+}
+
+impl std::error::Error for TroubleWith {}
+
 #[cfg(test)]
 mod tests {
     use super::*;

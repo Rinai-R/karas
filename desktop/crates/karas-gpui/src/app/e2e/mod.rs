@@ -35,6 +35,7 @@ mod elsewhere;
 mod exits;
 mod long_text;
 mod memory;
+mod new_session;
 mod notices;
 mod page_notes;
 mod phone_notes;

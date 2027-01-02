@@ -76,12 +76,19 @@ impl KarasApp {
         cx.notify();
     }
 
+    pub(super) fn composer_hint(&self) -> &'static str {
+        match self.active_pane().is_some_and(|pane| pane.cut_off.is_some()) {
+            true => tr(self.lang, "Sends once reconnected", "重连后发送"),
+            false => tr(self.lang, "Ask anything…", "输入消息…"),
+        }
+    }
+
     /// Takes the interface language from the settings, for what doesn't get it at every render.
     pub(super) fn apply_language(&mut self, cx: &mut Context<Self>) {
         let lang = resolve_lang(&self.cfg.language);
         self.lang = lang;
         for (input, text) in [
-            (&self.composer_input, tr(lang, "Ask anything…", "输入消息…")),
+            (&self.composer_input, self.composer_hint()),
             (&self.side_input, tr(lang, "Ask on the side…", "在旁边问一句…")),
             (
                 &self.topics.input,
@@ -100,6 +107,8 @@ impl KarasApp {
                 tr(lang, "Optional default instructions…", "可选默认指令…"),
             ),
             (&self.remote.address, tr(lang, "Pairing code or SSH address", "配对码或 SSH 地址")),
+            (&self.remote.account, tr(lang, "Anonymous if empty", "留空则匿名")),
+            (&self.remote.password, tr(lang, "Optional", "可选")),
             (&self.chat_find_input, tr(lang, "Find in conversation…", "在会话中查找…")),
             (&self.palette_input, self.palette_hint()),
         ] {

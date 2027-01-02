@@ -59,6 +59,18 @@ pub fn rotating_chevron(
         .into_any_element()
 }
 
+/// The same for one that points down, and up once it is open.
+pub fn turning_chevron(id: impl Into<ElementId>, open: bool, size_px: f32, color: Hsla) -> AnyElement {
+    let turned = SpringAnimation::new(TAB_SPRING).to(if open { 0.5 } else { 0.0 }).with_epsilon(0.002);
+    svg()
+        .path("icons/chevron-down.svg")
+        .size(px(size_px))
+        .text_color(color)
+        .flex_shrink_0()
+        .with_spring(id, turned, |el, turns| el.with_transformation(Transformation::rotate(radians(turns * TAU))))
+        .into_any_element()
+}
+
 /// Alma `hdcRise`: smoothly glides an element vertically from `dy` to `0` while fading `0 -> 1`.
 pub fn rise_in(
     id: impl Into<ElementId>,

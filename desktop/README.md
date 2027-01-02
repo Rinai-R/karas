@@ -16,7 +16,7 @@ The first build downloads a prebuilt `libghostty-vt` and checks its hash. To lin
 ```bash
 cargo run --release --bin Karas             # run Karas Dev from source
 cargo test -p karas-core -p karas-gpui      # test
-./package-macos.sh                          # build dist/Karas.app and a zip
+./package-macos.sh                          # build dist/Karas.app, a zip and a dmg (needs Python 3.11)
 ./package-macos.sh install                  # build Karas and put it in /Applications
 ./package-macos.sh dev                      # build dist/Karas Dev.app
 ```
@@ -27,7 +27,7 @@ The app is not notarized. Built like this it is ad-hoc signed as well, and doesn
 
 ## Releases
 
-Pushing a tag such as `v0.3.4`, the version in `Cargo.toml`, runs the tests and publishes a zip signed with the project's own certificate. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
+Pushing a tag such as `v0.3.4`, the version in `Cargo.toml`, runs the tests and publishes Karas signed with the project's own certificate: a dmg to install it from, and a zip that updates are taken from. A Karas from there looks for new releases every few hours, puts a newer one in its own place if it is signed with the same certificate, and offers to restart. `"updates": false` turns that off. Settings > About looks at once.
 
 ## Settings
 
@@ -110,6 +110,8 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 - While a computer is cut off, its sessions stay listed with how long that has been, and so they do in `Karas workspace list`. What runs there may go on. Messages wait and go once it is back. The bot is told after two minutes.
 - It can take about a minute until a lost connection is noticed.
 - If it isn't known whether a worker was started, Karas looks for it once the computer is back, and never starts a second one. If it was never started, the bot is told.
+- If that computer itself restarts, herdr-core starts the agent there again, which may begin a new conversation and not know its task anymore. The bot is told after five minutes that there is no report.
+- A newly installed agent may first want to be set up in its terminal. The bot is told after a minute that the worker hasn't begun.
 - What was handed out is in `jobs.json` in Karas's folder, until the session is over.
 - If both folders are in the same git repository, the worker gets a branch `karas/<id>` and a folder of its own there, in `~/.local/share/karas`. All that is committed here goes along, pushed or not. What isn't committed stays, and Karas says how many files that is. `Karas workspace fetch <computer> <branch>` brings the branch back, and with `--clear` then removes it there. It only becomes a branch here: nothing is checked out, merged or pushed. At most 8 MB go at once.
 - `Karas workspace exec <computer> -- <command>` runs a command there, such as the tests, for 10 minutes at most.
@@ -117,12 +119,13 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 
 `Karas workspace tell`, `read` and `computers` are for bots to talk to sessions on any computer, and to see which can be reached.
 
-### Archived workers
+### Archived sessions
 
-A bot's worker that was quiet for a day is archived: its agent is quit and its row goes. **Archived** below the bot's sessions lists them, with search. Opening one shows its conversation and starts nothing. A message or **Wake** has it go on where it was, in a new terminal. The time, and whether this happens at all, is in Settings > Conversation.
+A session below a bot that was quiet for a day is archived: its agent is quit and its row goes. That goes for its workers and for the sessions its triggers start, not for its main session. **Archived** below the bot's sessions lists them, with search. Opening one shows its conversation and starts nothing. A message or **Wake** has it go on where it was, in a new terminal. The time, and whether this happens at all, is in Settings > Conversation.
 
 - One stays if it works, asks something, has something running in the background, has a message waiting or something you wrote and didn't send, is pinned, is open, has a side chat or an open session it started, or is in an open topic. So do sessions on other machines, and agents that can't go on with an earlier conversation.
-- **Archive** in a worker's menu does it at once, also for one that is pinned or open.
+- **Archive** in its menu does it at once, also for one that is pinned or open.
+- One that still runs something stays, and its row says what when the pointer is on it. What agents only keep, such as language servers and omp's Python and JavaScript kernels at rest, doesn't count.
 - What starts it again is written down before its agent is quit. If that fails, nothing is closed. If waking fails, it stays archived and what you wrote is back in the composer.
 - After Karas was started, or the Mac slept, nothing is archived for 10 minutes. With several copies of Karas on the same settings, only the first one archives.
 - Bots do the same with `Karas workspace archived`, `archive` and `wake`. `archive` needs an open Karas, as only that knows what you haven't sent.

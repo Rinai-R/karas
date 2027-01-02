@@ -99,8 +99,8 @@ where
 pub fn cut_off_label(off: &Off, far: bool, now_ms: i64, lang: Lang) -> String {
     match off.why {
         Why::NeedsLogin if far => return tr(lang, "Pairing expired", "配对已失效").to_string(),
-        Why::NeedsLogin => return tr(lang, "Log in again", "要重新登录").to_string(),
-        Why::NeedsUpdate => return tr(lang, "Needs an update", "要更新").to_string(),
+        Why::NeedsLogin => return tr(lang, "Needs login", "需要登录").to_string(),
+        Why::NeedsUpdate => return tr(lang, "Needs an update", "需要更新").to_string(),
         Why::Lost(_) => {}
     }
     match (ago(off.since_ms, now_ms, lang), lang) {

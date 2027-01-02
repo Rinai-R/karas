@@ -215,7 +215,7 @@ fn what_is_started_in_a_workspace_is_in_it() {
         pick(t, "商城");
         for start in ["cmd-n", "sb-chats-new-btn", "sb-new-chat-btn"] {
             if start.starts_with("cmd") { t.keys("cmd-n") } else { t.click(start) }
-            assert_eq!(t.app(|app, _| PathBuf::from(&app.new_chat_cwd)), shop, "{start}");
+            assert_eq!(t.app(|app, _| PathBuf::from(&app.new_session.folder)), shop, "{start}");
             t.run(SETTLES);
             t.keys("escape");
             t.run(SETTLES);

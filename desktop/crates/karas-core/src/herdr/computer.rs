@@ -41,9 +41,46 @@ export PATH
 command -v "$1" >/dev/null || { echo "$1 isn't installed there" >&2; exit 127; }
 exec "$@""#;
 
-/// Prints the folder without links, and whether the program `$2` is there.
+/// Prints the folder without links, and then those programs of the rest that are there.
 const LOOK: &str = r#"cd "$folder" 2>/dev/null && pwd -P || echo
-command -v "$2" >/dev/null 2>&1 && echo yes || echo no"#;
+shift
+for program; do command -v "$program" >/dev/null 2>&1 && echo "$program"; done
+true"#;
+
+/// What a session could be started with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Found {
+    /// The folder without links, if it is there.
+    pub folder: Option<String>,
+    pub agents: Vec<String>,
+}
+
+impl HerdrClient {
+    /// Looks for a folder and for agents on a computer reached with ssh.
+    pub fn look_at(&self, machine: &str, folder: &str, agents: &[&str]) -> Result<Found> {
+        let args: Vec<&str> = std::iter::once(folder).chain(agents.iter().copied()).collect();
+        Ok(Found::read(&self.run_script(machine, &format!("{GO}{LOOK}"), &args)?))
+    }
+}
+
+impl Found {
+    fn read(said: &[u8]) -> Self {
+        let said = String::from_utf8_lossy(said);
+        let mut lines = said.lines().map(str::to_string);
+        Self { folder: lines.next().filter(|folder| !folder.is_empty()), agents: lines.collect() }
+    }
+}
+
+/// A folder of this computer without links, where `~` is the home, if it is there.
+pub fn folder_here(folder: &str) -> Option<String> {
+    let home = dirs::home_dir();
+    let folder = match folder.strip_prefix('~').filter(|rest| rest.is_empty() || rest.starts_with('/')) {
+        Some(rest) => home?.join(rest.trim_start_matches('/')),
+        None => Path::new(folder).to_path_buf(),
+    };
+    let found = folder.canonicalize().ok().filter(|found| found.is_dir())?;
+    Some(found.to_string_lossy().into_owned())
+}
 
 pub struct HerdrComputer {
     client: HerdrClient,
@@ -126,19 +163,16 @@ impl HerdrComputer {
     pub(crate) fn folder(&self, order: &Order) -> Result<String> {
         let (name, agent) = (&self.name, order.agent.as_str());
         let asked = from_home(&order.folder);
-        let said = self.exec(&format!("{GO}{LOOK}"), &[&asked, agent], &[])?.out;
-        let said = String::from_utf8_lossy(&said);
-        let mut lines = said.lines();
-        let folder = lines.next().unwrap_or_default();
-        if folder.is_empty() {
-            bail!("there is no folder {asked} on {name}; give one that is there with --folder");
-        }
+        let found = Found::read(&self.exec(&format!("{GO}{LOOK}"), &[&asked, agent], &[])?.out);
+        let folder = found.folder.with_context(|| {
+            format!("there is no folder {asked} on {name}; give one that is there with --folder")
+        })?;
         // Here it may be where only Karas looks.
         let is_known = || self.here && detect_installed_agents().iter().any(|known| known == agent);
-        if lines.next() != Some("yes") && !is_known() {
+        if found.agents.is_empty() && !is_known() {
             bail!("{agent} isn't installed on {name}, or not where programs are looked for there");
         }
-        Ok(folder.to_string())
+        Ok(folder)
     }
 }
 
@@ -225,7 +259,8 @@ impl Computer for HerdrComputer {
         if self.here {
             start.space = boss.space;
         } else {
-            start.cwd = self.folder(order).map_err(Failure::No)?;
+            let folder = self.folder(order).context("nothing was started");
+            start.cwd = folder.map_err(Failure::No)?;
             start.on = self.name.clone();
         }
         let started = self.client.run_agent(&start).map_err(failure)?;
@@ -286,6 +321,7 @@ impl HerdrComputer {
     fn conversation(&self, session: &str) -> Result<Vec<ChatItem>> {
         let pane = self.client.session_at(&self.address(session))?;
         let run = |script: &str, args: &[&str]| self.client.run_script(&self.name, script, args);
+        self.transcripts.look_again(&pane);
         match self.transcripts.load(&pane, ITEMS, None, &run) {
             TranscriptLoad::Loaded(snapshot) => Ok(snapshot.items.to_vec()),
             _ => bail!("its conversation can't be read"),

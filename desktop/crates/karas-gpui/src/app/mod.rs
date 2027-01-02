@@ -44,7 +44,7 @@ mod elsewhere;
 pub mod exits;
 mod feed;
 mod inspector;
-mod launch;
+pub mod launch;
 mod notices;
 mod page_notes;
 pub mod remote;
@@ -271,11 +271,7 @@ pub struct KarasApp {
     bot_is_new: bool,
     /// Where the bot in the editor keeps its memory, if it has one.
     bot_memory: Option<PathBuf>,
-    /// The new session picker: the folder it starts in and the highlighted agent.
-    new_chat_cwd: String,
-    /// The id of the computer it is for, unless that is this one.
-    new_chat_on: Option<String>,
-    new_chat_sel: usize,
+    new_session: launch::NewSession,
     /// First messages of bots whose session is being started, by bot.
     starting_bots: HashMap<String, String>,
     /// The model and effort picked for a bot that has no session yet.
@@ -748,9 +744,7 @@ impl KarasApp {
             bot_draft: KarasBot::default(),
             bot_is_new: true,
             bot_memory: None,
-            new_chat_cwd: String::new(),
-            new_chat_on: None,
-            new_chat_sel: 0,
+            new_session: launch::NewSession::new(&theme, window, cx),
             starting_bots: HashMap::new(),
             start_model: String::new(),
             start_effort: String::new(),

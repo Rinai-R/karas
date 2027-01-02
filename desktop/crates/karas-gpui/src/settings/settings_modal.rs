@@ -7,6 +7,7 @@
 //! - Theme, Dictation, Remote control (in `remote_page`), Shortcuts, Config (`settings.jsonc` with its
 //!   version history), About.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,14 +17,13 @@ use gpui::{
     SharedString, Window, canvas, div, fill, hsla, point, prelude::*, px, uniform_list,
 };
 use karas_core::bots::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
-use karas_core::cli::topic_cli::agent_name;
 use karas_core::herdr::core_setup::is_ours;
-use karas_core::remote::computers::Computer;
 use karas_core::system::config::{BackgroundImage, KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
 use karas_core::system::i18n::{Lang, tr};
 
 use crate::app::core_host::CoreHost;
-use crate::app::remote::{RemoteAct, RemoteState};
+use crate::app::exits::Exits;
+use crate::app::remote::{Part, RemoteAct, RemoteState};
 use crate::app::updates::Update;
 use crate::command::{COMMANDS, Command};
 use crate::settings::remote_page::render_remote_page;
@@ -31,13 +31,14 @@ use crate::ui::avatar::render_bot_avatar;
 use crate::ui::backdrop::paint_around;
 use crate::ui::background::{Drag, Laid};
 use crate::ui::components::{KarasTextInput, floating, menu_row, svg_icon};
-use crate::ui::dialog::{dialog, folder_field, form_footer, input_field, label, labelled, scrolled};
+use crate::ui::dialog::{dialog, form_footer, input_field, label, labelled, scrolled};
 use crate::ui::mark::Key;
 use crate::ui::mascot::corner;
 use crate::ui::motion::{
     Reveal, SegmentedItem, modal_backdrop_fade, modal_card_glide,
     segmented_pill_control, slide_page_entrance, spring_width, toggle_switch, tooltip_view,
 };
+use crate::ui::sheet::{card, dim, on_card};
 use crate::ui::theme::{KarasTheme, font_family, hex_to_hsla, resolve_terminal_font, with_alpha};
 
 /// The three places whose font can be chosen.
@@ -181,6 +182,11 @@ pub struct SettingsModalProps<'a> {
     pub font_query: &'a str,
     pub remote: &'a RemoteState,
     pub remote_summary: String,
+    pub exits: &'a Exits,
+    /// What is called just now.
+    pub dialing: &'a HashSet<String>,
+    /// What is behind the window shows through it.
+    pub clear: bool,
     /// What is typed as the digits the phone shows.
     pub remote_digits: &'a str,
     pub has_remote_address: bool,
@@ -481,7 +487,10 @@ fn stepper_row(
         )
 }
 
-pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
+pub fn render_settings_modal(mut p: SettingsModalProps<'_>) -> AnyElement {
+    if p.page == SettingsPage::Remote {
+        p.theme = on_card(p.clear, p.theme);
+    }
     let th = p.theme;
     let lang = p.lang;
     let on_close_bg = p.cb.on_close.clone();
@@ -509,11 +518,19 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         SettingsPage::About => render_about_page(&p),
     };
 
+    // The page of remote control has parts that come and go like pages.
+    let part = (p.page == SettingsPage::Remote).then(|| p.remote.part()).unwrap_or_default();
+    let (in_part, page_dir) = match part {
+        Part::Lists if p.page == SettingsPage::Remote && p.remote.came_back => (false, -1.0),
+        Part::Lists => (false, p.page_dir),
+        _ => (true, 1.0),
+    };
     let animated_page = slide_page_entrance(
-        SharedString::from(format!("settings-page-{}", p.page_seq)),
-        p.page_dir,
+        SharedString::from(format!("settings-page-{}-{part:?}", p.page_seq)),
+        page_dir,
         page_content,
     );
+    let clear = p.clear && p.page == SettingsPage::Remote;
 
     let header = div()
         .w_full()
@@ -525,7 +542,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         .items_center()
         .gap(px(8.0))
         .when(p.page != SettingsPage::Home, |d| {
-            let nav = on_back.clone();
+            let (nav, on_remote) = (on_back.clone(), p.cb.on_remote.clone());
             let parent = p.page.parent();
             d.child(
                 div()
@@ -537,7 +554,10 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
                     .justify_center()
                     .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(th.hover))
-                    .on_click(move |_, _, _| nav(parent, -1.0))
+                    .on_click(move |_, _, _| match in_part {
+                        true => on_remote(RemoteAct::Back),
+                        false => nav(parent, -1.0),
+                    })
                     .child(svg_icon("icons/chevron-left.svg", 15.0, th.muted_fg)),
             )
         })
@@ -547,7 +567,11 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
                 .text_size(px(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(th.fg)
-                .child(page_title(p.page, lang)),
+                .child(match part {
+                    Part::Lists => page_title(p.page, lang),
+                    Part::Add | Part::Digits => tr(lang, "Add a computer", "添加电脑"),
+                    Part::Code | Part::Enter => tr(lang, "Allow control of this Mac", "允许控制本机"),
+                }),
         )
         .child(
             div()
@@ -563,7 +587,10 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
                 .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
         );
 
-    let card = floating(div().key("settings-modal-card"), 16.0, th)
+    let look = div().key("settings-modal-card");
+    let is_sheet = p.page == SettingsPage::Remote;
+    let card = if is_sheet { card(look, clear, th) } else { floating(look, 16.0, th) };
+    let card = card
         .max_h(px(640.0))
         .flex()
         .flex_col()
@@ -576,6 +603,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .when(is_sheet, |d| d.track_scroll(&p.remote.scroll))
                 .child(animated_page),
         );
 
@@ -588,7 +616,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> AnyElement {
         .key("settings-modal-backdrop")
         .absolute()
         .inset_0()
-        .bg(hsla(0.0, 0.0, 0.0, 0.50))
+        .bg(dim(p.clear, th))
         .flex()
         .items_center()
         .justify_center()
@@ -2496,160 +2524,6 @@ pub fn launchable_agents(installed: &[String]) -> Vec<String> {
     };
     agents.push("shell".to_string());
     agents
-}
-
-pub struct NewChatModalProps<'a> {
-    pub agents: &'a [String],
-    /// The others it can be started on, and the id of the one it will be.
-    pub computers: &'a [Computer],
-    pub on_computer: Option<&'a str>,
-    pub on_pick_computer: Arc<dyn Fn(Option<String>) + 'static>,
-    pub selected: usize,
-    pub folder: &'a str,
-    /// There are other folders to step to.
-    pub many_folders: bool,
-    pub theme: KarasTheme,
-    pub lang: Lang,
-    pub on_close: Arc<dyn Fn() + 'static>,
-    pub on_highlight: Arc<dyn Fn(usize) + 'static>,
-    pub on_step_folder: Arc<dyn Fn(isize) + 'static>,
-    pub on_browse_folder: Arc<dyn Fn() + 'static>,
-    pub on_launch: Arc<dyn Fn(usize) + 'static>,
-}
-
-pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> AnyElement {
-    let (th, lang) = (p.theme, p.lang);
-
-    let chevron = |id: &'static str, icon: &'static str, dir: isize| {
-        let step = p.on_step_folder.clone();
-        div()
-            .key(id)
-            .size(px(26.0))
-            .flex_shrink_0()
-            .rounded(px(6.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor(CursorStyle::PointingHand)
-            .hover(move |s| s.bg(th.hover))
-            .on_click(move |_, _, _| step(dir))
-            .child(svg_icon(icon, 13.0, th.muted_fg))
-    };
-    let on_browse = p.on_browse_folder.clone();
-    let folder = div()
-        .flex()
-        .items_center()
-        .gap(px(4.0))
-        .when(p.many_folders, |d| d.child(chevron("new-ws-prev", "icons/chevron-left.svg", -1)))
-        .child(
-            folder_field("new-ws", p.folder, th, lang, move |_, _, _| on_browse())
-                .flex_1()
-                .min_w_0(),
-        )
-        .when(p.many_folders, |d| d.child(chevron("new-ws-next", "icons/chevron-right.svg", 1)));
-
-    let mut rows = div()
-        .p(px(4.0))
-        .rounded(px(10.0))
-        .bg(th.group_bg())
-        .flex()
-        .flex_col();
-    for (i, agent) in p.agents.iter().enumerate() {
-        let on = i == p.selected;
-        let is_shell = agent == "shell";
-        let (highlight, launch) = (p.on_highlight.clone(), p.on_launch.clone());
-        if is_shell && i > 0 {
-            rows = rows.child(
-                div().h(px(1.0)).my(px(3.0)).mx(px(5.0)).bg(with_alpha(th.divider, 0.65)),
-            );
-        }
-        rows = rows.child(
-            div()
-                .key(SharedString::from(format!("new-ag-{agent}")))
-                .h(px(34.0))
-                .px(px(10.0))
-                .rounded(px(8.0))
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .cursor(CursorStyle::PointingHand)
-                .when(on, |d| d.bg(th.selected))
-                // Only a moving pointer picks a row, not one that happens to rest where it opens.
-                .on_mouse_move(move |_, _, _| {
-                    if !on {
-                        highlight(i);
-                    }
-                })
-                .on_click(move |_, _, _| launch(i))
-                .child(crate::ui::avatar::render_agent_mark(agent, true, 16.0, th))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(px(13.0))
-                        .text_color(th.fg)
-                        .child(if is_shell {
-                            tr(lang, "Terminal", "终端").to_string()
-                        } else {
-                            agent_name(agent)
-                        }),
-                )
-                .when(i < 9, |d| {
-                    d.child(
-                        div()
-                            .text_size(px(11.0))
-                            .font_family(th.fonts.mono)
-                            .text_color(with_alpha(th.muted_fg, if on { 1.0 } else { 0.55 }))
-                            .child((i + 1).to_string()),
-                    )
-                }),
-        );
-    }
-
-    let hint = |key: &'static str, text: &'static str| {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(5.0))
-            .child(
-                div()
-                    .px(px(5.0))
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(with_alpha(th.border, 0.6))
-                    .text_size(px(10.0))
-                    .font_family(th.fonts.mono)
-                    .child(key),
-            )
-            .child(text)
-    };
-    let footer = div()
-        .flex()
-        .items_center()
-        .gap(px(12.0))
-        .text_size(px(11.0))
-        .text_color(with_alpha(th.muted_fg, 0.8))
-        .child(hint("↑↓", tr(lang, "navigate", "选择")))
-        .when(p.many_folders, |d| d.child(hint("←→", tr(lang, "folder", "文件夹"))))
-        .when(!p.computers.is_empty(), |d| d.child(hint("⇥", tr(lang, "computer", "电脑"))))
-        .child(hint("↵", tr(lang, "start", "启动")))
-        .child(hint("esc", tr(lang, "close", "关闭")));
-
-    let computers = (!p.computers.is_empty()).then(|| {
-        let choice = |id: Option<&str>, name: &str| {
-            let (pick, own) = (p.on_pick_computer.clone(), id.map(str::to_string));
-            let key = format!("new-on-{}", id.unwrap_or("here"));
-            pill_btn(key, th, name.to_string(), p.on_computer == id, Arc::new(move || pick(own.clone())))
-        };
-        let others = p.computers.iter().map(|computer| choice(Some(&computer.id), &computer.name));
-        let all = div().flex().flex_wrap().gap(px(6.0)).child(choice(None, tr(lang, "This Mac", "本机")));
-        labelled(tr(lang, "Computer", "电脑"), th, all.children(others)).into_any_element()
-    });
-    let body = computers.into_iter().chain([
-        labelled(tr(lang, "Where does it work?", "在哪个文件夹里做"), th, folder).into_any_element(),
-        labelled(tr(lang, "What to start", "启动什么"), th, rows).into_any_element(),
-    ]);
-    let body = body.collect();
-    dialog("new-chat", tr(lang, "New session", "新建会话"), body, footer, p.on_close, th)
 }
 
 // =========================================================================

@@ -13,7 +13,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::runtime::{Builder, Handle};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 use tokio::time::{sleep, timeout};
 
@@ -256,6 +256,8 @@ struct Entry {
     at_work: Value,
     /// What requests are made with, while it is connected.
     caller: watch::Sender<Option<Caller>>,
+    /// Ends the wait for the next try.
+    hurry: Arc<Notify>,
     task: AbortHandle,
 }
 
@@ -392,6 +394,13 @@ impl Computers {
             Err(why) => log::warn!("a computer is removed here, but the relay wasn't told: {why}"),
         }
         Ok(())
+    }
+
+    /// Tries now to connect to one that is gone, instead of in a while.
+    pub fn call_now(&self, id: &str) {
+        if let Some(entry) = self.0.entries.lock().iter().find(|entry| entry.id == id) {
+            entry.hurry.notify_one();
+        }
     }
 
     /// Which computer a session's address is on, and what it is called there.
@@ -536,11 +545,12 @@ impl Computers {
         });
         // Its first state must find it here.
         let mut entries = self.0.entries.lock();
-        let keep = stay(Arc::downgrade(&self.0), id.clone(), kept.clone());
+        let hurry = Arc::<Notify>::default();
+        let keep = stay(Arc::downgrade(&self.0), id.clone(), kept.clone(), hurry.clone());
         let task = self.0.connections.spawn(keep).abort_handle();
         let (caller, _) = watch::channel(None);
         entries.push(Entry { id, kept, reach: Reach::Connecting, home: Arc::default(),
-            at_work: Value::Null, caller, task });
+            at_work: Value::Null, caller, hurry, task });
     }
 }
 
@@ -590,7 +600,7 @@ fn change(inner: &Weak<Inner>, id: &str, change: impl FnOnce(&mut Entry) -> bool
 }
 
 /// Keeps a computer connected until it takes nothing from here anymore.
-async fn stay(inner: Weak<Inner>, id: String, kept: Arc<Kept>) {
+async fn stay(inner: Weak<Inner>, id: String, kept: Arc<Kept>, hurry: Arc<Notify>) {
     let mut delay = FIRST_RETRY;
     loop {
         let why = match connect(&inner, &kept).await {
@@ -629,7 +639,7 @@ async fn stay(inner: Weak<Inner>, id: String, kept: Arc<Kept>) {
         if !there || why == Unreached::Unpaired {
             return;
         }
-        sleep(delay).await;
+        tokio::select! { () = sleep(delay) => {} () = hurry.notified() => {} }
         delay = (delay * 2).min(LAST_RETRY);
     }
 }

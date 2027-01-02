@@ -10,7 +10,7 @@ use karas_core::system::i18n::{Lang, tr};
 
 use crate::ui::components::{KarasTextInput, floating, svg_icon};
 use crate::ui::mark::Key;
-use crate::ui::motion::{modal_backdrop_fade, modal_card_glide, tooltip_view};
+use crate::ui::motion::{modal_backdrop_fade, modal_card_glide};
 use crate::ui::theme::{KarasTheme, with_alpha};
 
 const FIELD_H: f32 = 34.0;
@@ -120,34 +120,6 @@ pub fn input_field(id: &'static str, input: &Entity<KarasTextInput>, th: KarasTh
             window.focus(&handle, cx);
         })
         .child(input.clone())
-}
-
-/// Shows a folder; a click chooses another.
-pub fn folder_field(
-    id: &'static str,
-    folder: &str,
-    th: KarasTheme,
-    lang: Lang,
-    on_browse: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    frame(id, th)
-        .flex()
-        .items_center()
-        .gap(px(8.0))
-        .cursor(CursorStyle::PointingHand)
-        .hover(move |s| s.bg(th.hover))
-        .tooltip(tooltip_view(tr(lang, "Choose a folder", "选择文件夹"), None, th))
-        .on_click(on_browse)
-        .child(svg_icon("icons/folder.svg", 13.0, th.muted_fg))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_size(px(12.5))
-                .text_color(th.fg)
-                .child(folder.to_string()),
-        )
 }
 
 fn button(id: &'static str, text: &'static str) -> Stateful<Div> {

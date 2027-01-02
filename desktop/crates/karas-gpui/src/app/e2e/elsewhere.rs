@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::sessions::{two_sessions, words, working_bot};
 use super::*;
+use crate::chat::cut_off::cut_off_text;
 
 /// What the bot in `t3` or a worker does in its terminal.
 pub(super) fn karas(args: &[&str]) -> anyhow::Result<String> {
@@ -37,7 +38,7 @@ fn a_bots_worker_on_another_computer_is_listed_below_it_and_its_report_gets_ther
     e2e(with_box, |t| {
         working_bot(t);
         let run = |args: &[&str]| karas(&[&["run", "alpha", "--on", "box"], args].concat());
-        let why = |args: &[&str]| run(args).unwrap_err().to_string();
+        let why = |args: &[&str]| format!("{:#}", run(args).unwrap_err());
         assert!(why(&["--folder", "~/alpha", "Fix."]).contains("no folder ~/alpha on box"));
         std::fs::create_dir_all(t.home.join("box/alpha")).unwrap();
         assert!(why(&["--folder", "~/alpha", "--agent", "codex", "Fix."]).contains("codex isn't installed on box"));
@@ -106,7 +107,18 @@ fn a_session_that_is_cut_off_says_so_instead_of_working_on() {
         let err = karas(&["run", "alpha", "--on", "box", "--folder", "~/alpha", "More."]).unwrap_err();
         assert!(err.to_string().contains("3 minutes ago"), "{err:#}");
 
+        let said = |t: &mut E2e| {
+            t.app(|app, _| {
+                let off = app.active_pane().unwrap().cut_off.clone().unwrap();
+                cut_off_text("box", &off, false, off.since_ms + 3 * 60_000, app.lang)
+            })
+        };
+        let whole = "connect to host box port 22: Connection refused";
+        assert_eq!(said(t), ("box disconnected 3 min ago · Connection refused".into(), whole.into()));
+
         // A message waits for the computer.
+        let hint = t.app(|app, cx| app.composer_input.read(cx).placeholder.clone());
+        assert!(hint.contains("once reconnected"), "{hint}");
         let sent = |t: &E2e| t.core.calls("terminal.send").iter().filter(|s| s["terminal"] == "box/t4").count();
         t.send("And the gutter?");
         t.run(1500);
@@ -136,7 +148,7 @@ fn what_has_to_be_done_to_get_a_computer_back_is_said() {
             let pane = app.active_pane().unwrap();
             crate::sidebar::panes::cut_off_label(pane.cut_off.as_ref().unwrap(), pane.far, 0, app.lang)
         });
-        assert_eq!(asks(t), "Log in again");
+        assert_eq!(asks(t), "Needs login");
         t.core.cut_box(3, "needs_update");
         t.until("the other reason", |t| asks(t) == "Needs an update");
     });
@@ -173,4 +185,32 @@ fn a_report_from_while_karas_was_closed_is_passed_on_once() {
             assert_eq!(told(t), [("box/t4".to_string(), "The roof is fixed.".to_string())]);
         },
     );
+}
+
+#[test]
+fn the_name_of_a_session_goes_before_that_of_its_computer() {
+    const MAC: &str = "Studio Mac mini in the back room";
+    let rows = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+        for title in ["omp", "Fix the roof", "Move the shop to the new address and tell everyone"] {
+            let address = core.add_session_on(MAC, "omp", "alpha");
+            core.set(&address, "title", json!(title));
+        }
+    };
+    e2e(rows, |t| {
+        t.until("the rows", |t| t.row(&format!("{MAC}/t4")).is_some());
+        t.run(300);
+        let wide = |t: &mut E2e, id: String| t.find(&id).map_or(0.0, |at| f32::from(at.size.width));
+        let here = wide(t, "sb-title-hc:t1".into());
+        // Two are called omp, so their addresses are shown.
+        assert_eq!(wide(t, format!("sb-title-hc:{MAC}/t2")), here);
+        assert!(t.sees(&format!("sb-machine-hc:{MAC}/t2")) && t.sees(&format!("sb-machine-hc:{MAC}/t3")));
+        // There is no room for both, and its tooltip has it.
+        assert!(!t.sees(&format!("sb-machine-hc:{MAC}/t4")));
+        // The actions take some of the room.
+        let row = t.row(&format!("{MAC}/t2")).unwrap();
+        t.hover(&row);
+        t.run(300);
+        assert_eq!(wide(t, format!("sb-title-hc:{MAC}/t2")), here);
+    });
 }

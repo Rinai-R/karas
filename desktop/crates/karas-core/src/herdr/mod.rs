@@ -48,7 +48,7 @@ pub const FRAME_AUTOMATIC_INPUT: u8 = 6;
 pub const FRAME_HEADER_LEN: usize = 9;
 
 const MAX_RPC_LINE_BYTES: usize = 64 * 1024 * 1024;
-pub(crate) const KNOWN_AGENT_CLIS: &[&str] =
+pub const KNOWN_AGENT_CLIS: &[&str] =
     &["omp", "claude", "codex", "pi", "opencode", "agy", "grok"];
 
 static NEXT_RPC_ID: AtomicU64 = AtomicU64::new(1);
@@ -150,6 +150,9 @@ const SPACE_LABEL: &str = "herdr.space";
 /// Terminal label with the last turn a person looked at. Herdr's own apps share it.
 const SEEN_LABEL: &str = "herdr.seen";
 
+/// As much of what a session was asked first is enough to know its conversation by.
+const ASKED: usize = 200;
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HerdrPane {
     pub id: String,
@@ -203,6 +206,12 @@ pub struct HerdrPane {
     pub ended: Option<Ended>,
     /// It only stands in for the archived session with this record. There is no terminal.
     pub away: String,
+    /// The process of its agent, 0 if that isn't known.
+    #[serde(skip)]
+    pub pid: i64,
+    /// How the first thing it was told when it was started begins, empty if it was told nothing.
+    #[serde(skip)]
+    pub asked: String,
     /// It was started to go on with an earlier conversation, by an agent that may never say which.
     pub picks_up: bool,
     /// It is on another computer and worked with through the Karas there, which tells what is said in
@@ -1757,6 +1766,10 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         "codex" => arg == "resume",
         _ => false,
     });
+    // An agent takes it as its last argument, and options have no spaces in them.
+    let asked = argv_of(fg, obj).skip(1).last().and_then(|arg| arg.trim().lines().next());
+    let asked = asked.filter(|arg| !arg.starts_with('-') && arg.contains(' ')).unwrap_or_default();
+    let asked = asked.chars().take(ASKED).collect();
     let permission_mode = detect_permission_mode(&agent, fg, obj, labels);
     // What is left of a session whose agent was quit is the shell it was started from. Alma does
     // that to idle ones, for example.
@@ -1843,6 +1856,8 @@ fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
         background: 0,
         ended: None,
         away: String::new(),
+        pid: pid.unwrap_or(0),
+        asked,
         picks_up,
         far: false,
         job: label_str(JOB_LABEL),

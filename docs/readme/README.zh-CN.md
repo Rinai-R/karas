@@ -17,7 +17,7 @@ Karas 是用来运行和管理编程智能体的 macOS 原生应用，用 Rust �
 
 两个 App 都在[最新的发布版](https://github.com/Rinai-R/karas/releases/latest)里：
 
-- **Mac**（Apple 芯片）：解压 `Karas-macOS-arm64.zip`，把 Karas 拖进「应用程序」。它没有经过 Apple 公证，第一次打开会被 macOS 拦住，到「系统设置 > 隐私与安全性」里允许即可。之后它会自动更新。
+- **Mac**（Apple 芯片）：打开 `Karas-macOS-arm64.dmg`，把 Karas 拖到旁边的「Applications」（应用程序）里。它没有经过 Apple 公证，第一次打开会被 macOS 拦住，到「系统设置 > 隐私与安全性」里点「仍要打开」即可。之后它会自动更新。
 - **安卓**：安装 `Karas-Android.apk`，再到 Mac 上的「设置 > 远程控制」里配对。Karas 开着时，配对过的手机可以查看和回复会话，管理机器人和话题。
 
 iPhone 版还不能安装，在模拟器里编译运行的方法见 [`mobile`](../../mobile/README.md)。

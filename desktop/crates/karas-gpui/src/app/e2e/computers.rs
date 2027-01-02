@@ -118,7 +118,8 @@ fn what_was_there_stays_in_view_while_the_computer_is_gone_and_goes_with_its_pai
         t.until_within(AT_LAST, "the line to be cut", |t| far(t).is_some_and(|p| p.cut_off.is_some()));
         assert!(t.text().contains("sorted by color"), "what was read stays");
         t.bounds("cut-off");
-        assert!(!t.sees("cut-off-act"), "it is called again by itself");
+        t.click("cut-off-act");
+        t.until("it to be called", |t| t.app(|app, _| !app.dialing.is_empty()));
         t.shot("cut-off");
         t.app(|app, cx| app.open_phones(cx));
         let port = t.app(|app, _| app.remote.port());
@@ -172,10 +173,6 @@ fn a_device_is_allowed_to_run_jobs_only_where_it_makes_sense() {
 #[test]
 fn a_session_is_started_on_another_computer() {
     e2e(a_session, |t| {
-        t.keys("cmd-n");
-        t.bounds("new-ws");
-        assert!(!t.sees("new-on-here"), "there is no other computer to choose");
-        t.keys("escape");
         pair(t, "studio");
         t.keys("cmd-n");
         t.click("new-on-there");
@@ -202,6 +199,10 @@ fn open_page(t: &mut E2e) {
 /// Pastes `text` into the field for an address.
 fn paste(t: &mut E2e, text: &str) {
     t.window(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.into())));
+    if !t.sees("remote-address") {
+        t.click("remote-go-add");
+        t.run(300);
+    }
     t.click("remote-address");
     t.keys("cmd-a cmd-v");
 }
