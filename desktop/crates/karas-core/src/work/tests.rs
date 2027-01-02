@@ -148,7 +148,9 @@ fn an_order_nobody_answered_is_not_taken_twice_and_settled_once_the_computer_is_
     assert!(again.contains("Don't start it again"), "{again}");
     assert_eq!(o.mini.orders().len(), 1);
     o.restart();
-    let told = o.after(0);
+    o.now_ms = o.jobs()[0].started_ms;
+    assert_eq!(o.after(MINUTE), [], "who gives it may still find out");
+    let told = o.after(MINUTE);
     assert!(told.len() == 1 && told[0].0 == "mini/s1" && told[0].1.contains("at work"), "{told:?}");
     o.mini.done("s1", "The roof is fixed.");
     assert_eq!(o.after(0), says("mini/s1", "The roof is fixed."));
@@ -168,6 +170,8 @@ fn an_order_that_never_got_there_is_told_after_the_sessions_had_time_to_be_liste
         ..Default::default()
     };
     o.desk.jobs.keep(&job).unwrap();
+    assert_eq!(o.after(0), []);
+    assert_eq!(o.after(MINUTE), [], "a slow computer may take so long");
     o.mini.cut(o.now_ms);
     assert_eq!(o.after(10 * MINUTE), []);
     o.mini.back();

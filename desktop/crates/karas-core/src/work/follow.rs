@@ -32,6 +32,10 @@ const COVERED_MS: i64 = 30_000;
 /// How long an agent may take to begin with its task.
 const BEGINS_MS: i64 = 60_000;
 
+/// Longer than it ever takes until whoever gives an order knows, or gives up on knowing, whether it was
+/// started.
+const GIVEN_MS: i64 = 120_000;
+
 /// An agent that has said nothing of what it does for this long won't.
 const SILENT_MS: i64 = 90_000;
 
@@ -74,7 +78,9 @@ impl Follower {
 
     /// Looks once at everything that is handed out.
     pub fn look(&mut self, computers: impl FnOnce() -> Option<Computers>, now_ms: i64) -> Result<()> {
-        let jobs = self.desk.jobs.all()?;
+        let mut jobs = self.desk.jobs.all()?;
+        // Who gives an order that was just written down still waits for its answer.
+        jobs.retain(|job| !job.session.is_empty() || now_ms - job.started_ms >= GIVEN_MS);
         if jobs.is_empty() {
             return Ok(());
         }

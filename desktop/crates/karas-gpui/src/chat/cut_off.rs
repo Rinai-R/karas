@@ -73,7 +73,7 @@ pub fn cut_off_line(
         .py(px(3.0))
         .rounded(px(7.0))
         .text_size(px(12.0))
-        .text_color(th.fg_secondary)
+        .text_color(th.fg)
         .bg(with_alpha(th.fg, 0.07))
         .map(|d| match dialing {
             true => d.opacity(0.6).child(tr(lang, "Connecting…", "正在连接…")),
@@ -87,20 +87,20 @@ pub fn cut_off_line(
     let line = div()
         .key("cut-off")
         .w_full()
-        .px(px(12.0))
+        .px(px(10.0))
         .py(px(6.0))
-        .rounded(px(10.0))
-        .bg(with_alpha(th.fg, 0.04))
+        .rounded(px(7.0))
+        .bg(with_alpha(th.danger, 0.14))
         .flex()
         .items_center()
         .gap(px(8.0))
-        .child(svg_icon("icons/signal.svg", 13.0, th.muted_fg))
+        .child(svg_icon("icons/shield-alert.svg", 13.0, th.danger))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .text_size(px(12.5))
-                .text_color(th.muted_fg)
+                .text_size(px(11.5))
+                .text_color(th.fg)
                 .child(format!("{said}{gap}{goes_on}")),
         )
         .when(!action.is_empty(), |d| d.child(button));

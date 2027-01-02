@@ -84,6 +84,7 @@ pub(super) fn render_composer(
     glide: &impl Fn(&str) -> SharedString,
 ) -> Div {
     let (th, lang) = (p.theme, p.lang);
+    let waits = is_working || pane.cut_off.is_some();
     let (todo_line, todo_list, todo_mark) = render_todos(p, pane, is_working);
     // Current Model & Effort labels for Composer toolbar.
     let active_model_id = active_model(p.transcript, p.launch);
@@ -452,7 +453,7 @@ pub(super) fn render_composer(
                                                         .active(|s| s.opacity(0.68))
                                                 })
                                                 .tooltip(tooltip_view(
-                                                    if is_working {
+                                                    if waits {
                                                         tr(lang, "Queue message", "排队发送")
                                                     } else {
                                                         tr(lang, "Send message", "发送消息")
@@ -516,7 +517,7 @@ pub(super) fn render_composer(
                             div()
                                 .text_size(px(10.5))
                                 .text_color(with_alpha(th.muted_fg, 0.52))
-                                .child(if is_working {
+                                .child(if waits {
                                     tr(lang, "↵ queue · ⇧↵ newline", "↵ 排队发送 · ⇧↵ 换行")
                                 } else {
                                     tr(lang, "↵ send · ⇧↵ newline", "↵ 发送 · ⇧↵ 换行")

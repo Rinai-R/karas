@@ -37,7 +37,7 @@ fn a_bots_worker_on_another_computer_is_listed_below_it_and_its_report_gets_ther
     e2e(with_box, |t| {
         working_bot(t);
         let run = |args: &[&str]| karas(&[&["run", "alpha", "--on", "box"], args].concat());
-        let why = |args: &[&str]| run(args).unwrap_err().to_string();
+        let why = |args: &[&str]| format!("{:#}", run(args).unwrap_err());
         assert!(why(&["--folder", "~/alpha", "Fix."]).contains("no folder ~/alpha on box"));
         std::fs::create_dir_all(t.home.join("box/alpha")).unwrap();
         assert!(why(&["--folder", "~/alpha", "--agent", "codex", "Fix."]).contains("codex isn't installed on box"));
@@ -107,6 +107,8 @@ fn a_session_that_is_cut_off_says_so_instead_of_working_on() {
         assert!(err.to_string().contains("3 minutes ago"), "{err:#}");
 
         // A message waits for the computer.
+        let hint = t.app(|app, cx| app.composer_input.read(cx).placeholder.clone());
+        assert!(hint.contains("connected again"), "{hint}");
         let sent = |t: &E2e| t.core.calls("terminal.send").iter().filter(|s| s["terminal"] == "box/t4").count();
         t.send("And the gutter?");
         t.run(1500);
@@ -173,4 +175,32 @@ fn a_report_from_while_karas_was_closed_is_passed_on_once() {
             assert_eq!(told(t), [("box/t4".to_string(), "The roof is fixed.".to_string())]);
         },
     );
+}
+
+#[test]
+fn the_name_of_a_session_goes_before_that_of_its_computer() {
+    const MAC: &str = "Studio Mac mini in the back room";
+    let rows = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+        for title in ["omp", "Fix the roof", "Move the shop to the new address and tell everyone"] {
+            let address = core.add_session_on(MAC, "omp", "alpha");
+            core.set(&address, "title", json!(title));
+        }
+    };
+    e2e(rows, |t| {
+        t.until("the rows", |t| t.row(&format!("{MAC}/t4")).is_some());
+        t.run(300);
+        let wide = |t: &mut E2e, id: String| t.find(&id).map_or(0.0, |at| f32::from(at.size.width));
+        let here = wide(t, "sb-title-hc:t1".into());
+        // Two are called omp, so their addresses are shown.
+        assert_eq!(wide(t, format!("sb-title-hc:{MAC}/t2")), here);
+        assert!(t.sees(&format!("sb-machine-hc:{MAC}/t2")) && t.sees(&format!("sb-machine-hc:{MAC}/t3")));
+        // There is no room for both, and its tooltip has it.
+        assert!(!t.sees(&format!("sb-machine-hc:{MAC}/t4")));
+        // The actions take some of the room.
+        let row = t.row(&format!("{MAC}/t2")).unwrap();
+        t.hover(&row);
+        t.run(300);
+        assert_eq!(wide(t, format!("sb-title-hc:{MAC}/t2")), here);
+    });
 }

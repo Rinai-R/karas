@@ -110,6 +110,8 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 - While a computer is cut off, its sessions stay listed with how long that has been, and so they do in `Karas workspace list`. What runs there may go on. Messages wait and go once it is back. The bot is told after two minutes.
 - It can take about a minute until a lost connection is noticed.
 - If it isn't known whether a worker was started, Karas looks for it once the computer is back, and never starts a second one. If it was never started, the bot is told.
+- If that computer itself restarts, herdr-core starts the agent there again, which may begin a new conversation and not know its task anymore. The bot is told after five minutes that there is no report.
+- A newly installed agent may first want to be set up in its terminal. The bot is told after a minute that the worker hasn't begun.
 - What was handed out is in `jobs.json` in Karas's folder, until the session is over.
 
 `Karas workspace tell`, `read` and `computers` are for bots to talk to sessions on any computer, and to see which can be reached.
