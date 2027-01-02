@@ -1,7 +1,10 @@
 //! What goes to sessions: messages, the ones that wait for their turn, and answers to questions.
 
+use std::time::{Duration, Instant};
+
+use futures::channel::oneshot;
 use gpui::Context;
-use karas_core::herdr::{HerdrClient, HerdrPane};
+use karas_core::herdr::{HerdrClient, HerdrPane, STOPPED};
 use karas_core::sessions::asks::{ASKS, screen_asks};
 use karas_core::system::i18n::{Trouble, tr};
 pub(super) use karas_core::sessions::prompt::Answer;
@@ -11,9 +14,16 @@ use karas_core::sessions::prompt::{PendingPrompt, answer_prompt, parse_screen_pr
 
 use super::launch::OFFLINE;
 use super::telling::About;
+use super::topics::bot_key;
 use super::{KarasApp, address_in};
 use crate::chat::composer_extras::ComposerDraft;
+use crate::chat::live_line::Way;
 use crate::sidebar::panes::pane_needs_attention;
+
+/// How long a session may take to be at work on what it was told, for a stop that came before.
+const WORKS_WITHIN: Duration = Duration::from_secs(5);
+/// The same for one that only starts.
+const STARTS_WITHIN: Duration = Duration::from_secs(60);
 
 const CHANGED: Trouble = Trouble("the question has changed", "问题已经变了");
 
@@ -90,12 +100,25 @@ impl KarasApp {
         }
     }
 
-    /// The open session has a message that its status doesn't show yet, perhaps as it only starts.
-    pub(super) fn is_open_told(&self) -> bool {
-        self.active_pane().is_some_and(|pane| {
-            let starts = || pane.is_new_conversation() && !self.sent_messages().is_empty();
-            !asks(pane) && (self.outbox.is_told(pane) || starts())
-        })
+    /// Where the message is that the open session has, or is to get once it is started, if its status
+    /// doesn't show it yet.
+    pub(super) fn way(&self) -> Option<Way> {
+        let sending = |stops: bool| Some(if stops { Way::Stopping } else { Way::Sending });
+        let Some(pane) = self.active_pane() else {
+            let bot = self.active_bot_id.as_ref().filter(|bot| self.starting_bots.contains_key(*bot))?;
+            return sending(self.stops.contains_key(&bot_key(bot)));
+        };
+        if self.told_on_waking().is_some_and(|text| !text.is_empty()) {
+            return sending(false);
+        }
+        let starts = pane.is_new_conversation() && !self.sent_messages().is_empty();
+        if asks(pane) || !(starts || self.outbox.is_told(pane)) {
+            return None;
+        }
+        if starts || self.outbox.is_under_way(&pane.address) {
+            return sending(self.stops.contains_key(&pane.id) || self.outbox.is_stopping(&pane.address));
+        }
+        Some(if self.stops.contains_key(&pane.id) { Way::Stopping } else { Way::Arrived })
     }
 
     /// Answers the question of the open session, if it is still what its screen asks.
@@ -166,6 +189,7 @@ impl KarasApp {
             return self.flash_banner(wait.to_string(), cx);
         }
         self.dictation = None;
+        self.stops.remove(&pane.id);
         if !text.is_empty() {
             self.composer_mem.push_history(&pane.id, text.clone());
         }
@@ -245,8 +269,10 @@ impl KarasApp {
         self.note_sent(address, &id, &message.shown());
         let (mut ride, address) = (ride, address.to_string());
         let to = address.clone();
-        cx.spawn(async move |this, cx| {
-            let send = async move {
+        let (tell, told) = oneshot::channel();
+        // Not one of the few that the app has for its work: this can take more than a minute.
+        std::thread::spawn(move || {
+            let send = || {
                 let (sent, pasted) = ride.send(&client, &message);
                 drop(ride);
                 // The core doesn't tell of this question, or the message had waited for it.
@@ -254,7 +280,10 @@ impl KarasApp {
                 let screen = asks.then(|| client.read_screen(&to, 0).ok()).flatten();
                 (sent, pasted, screen)
             };
-            let (sent, pasted, screen) = cx.background_executor().spawn(send).await;
+            let _ = tell.send(send());
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok((sent, pasted, screen)) = told.await else { return };
             let _ = this.update(cx, |app, cx| {
                 match sent {
                     Ok(_) => {
@@ -273,6 +302,9 @@ impl KarasApp {
                             "Not sent, your message is back",
                             "没有发出去，内容已放回",
                         );
+                        if err.downcast_ref() == Some(&STOPPED) {
+                            return app.flash_banner(failed.to_string(), cx);
+                        }
                         app.show_error(About::Sending(pane_id.clone()), failed, &err, cx);
                         if err.downcast_ref() == Some(&ASKS) {
                             app.unsaid.insert(address);
@@ -303,6 +335,13 @@ impl KarasApp {
             }
             Event::Back { address, id, err, unsure } => {
                 self.forget_sent(&format!("hc:{address}"), &id);
+                let is_ours = self.takes_back.remove(&address);
+                if err.downcast_ref() == Some(&STOPPED) {
+                    if is_ours {
+                        self.take_stopped(&address, &id, cx);
+                    }
+                    return;
+                }
                 let failed = if unsure {
                     tr(self.lang, "It may not have arrived, and stays in the queue", "不确定有没有送达，内容留在队列里")
                 } else {
@@ -411,10 +450,45 @@ impl KarasApp {
     }
 
     /// Stops the open session. What waits for it doesn't go on by itself then.
+    /// A message that isn't there yet comes back to the composer.
     pub(super) fn stop_session(&mut self, cx: &mut Context<Self>) {
-        let Some(pane) = self.active_pane().cloned() else { return };
-        self.outbox.hold(&pane.address);
         cx.notify();
+        let Some(pane) = self.active_pane().cloned() else {
+            // It has its first message from the start on, which can't be taken out of that.
+            let bot = self.active_bot_id.as_ref().filter(|bot| self.starting_bots.contains_key(*bot));
+            self.stops.extend(bot.map(|bot| (bot_key(bot), Instant::now() + STARTS_WITHIN)));
+            return;
+        };
+        if self.keep_from_waking(cx) {
+            return;
+        }
+        let is_on_its_way = self.outbox.stop(&pane.address);
+        if is_on_its_way {
+            self.takes_back.insert(pane.address.clone());
+        }
+        if pane.is_working() {
+            self.interrupt(pane, cx);
+        } else if !is_on_its_way {
+            let within = if pane.is_new_conversation() { STARTS_WITHIN } else { WORKS_WITHIN };
+            self.stops.insert(pane.id, Instant::now() + within);
+        }
+    }
+
+    /// Stops the sessions that were to be stopped before they had begun.
+    pub(super) fn stop_those_at_work(&mut self, cx: &mut Context<Self>) {
+        if self.stops.is_empty() {
+            return;
+        }
+        self.stops.retain(|_, until| Instant::now() < *until);
+        let panes = self.sessions.snapshot().panes.iter();
+        let due: Vec<_> = panes.filter(|p| p.is_working() && self.stops.contains_key(&p.id)).cloned().collect();
+        for pane in due {
+            self.stops.remove(&pane.id);
+            self.interrupt(pane, cx);
+        }
+    }
+
+    fn interrupt(&mut self, pane: HerdrPane, cx: &mut Context<Self>) {
         let Some(client) = self.herdr.clone() else {
             return self.stop_failed(&pane, &OFFLINE.into(), cx);
         };

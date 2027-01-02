@@ -74,7 +74,9 @@ impl KarasApp {
             if !home {
                 return;
             }
+            let stop = app.stops.remove(&key);
             if let Ok(address) = started {
+                app.stops.extend(stop.map(|until| (format!("hc:{address}"), until)));
                 return app.note_sent(address, "start", &message);
             }
             app.starting_bots.remove(&bot_id);

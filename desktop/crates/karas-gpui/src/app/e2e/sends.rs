@@ -435,7 +435,7 @@ fn a_message_waits_until_an_agent_that_the_core_started_again_takes_it() {
             too_early
         });
         t.send("Go on.");
-        t.until("it to work on it", |t| t.sees("cmp-stop-btn"));
+        t.until("it to work on it", |t| t.core.terminal("t1")["status"]["state"] == "working");
         assert_eq!(too_early.join().unwrap(), Vec::<serde_json::Value>::new());
         assert_eq!(sent(t), ["Go on."]);
     });
@@ -501,7 +501,7 @@ fn a_message_that_stays_in_the_input_of_the_agent_is_not_shown_as_sent() {
         t.send("Paint the fence.");
         t.until("it to come back", |t| written(t) == "Paint the fence.");
         let said = t.app(|app, _| app.said().unwrap());
-        assert!(said.contains("input of its terminal"), "{said}");
+        assert!(said.ends_with("the agent didn't respond"), "{said}");
         assert!(!t.sees("cmp-stop-btn"));
         assert!(!t.sees("prompt-opt-1"), "taken for a question");
         t.shot("back");

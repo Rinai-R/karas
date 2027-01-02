@@ -29,7 +29,7 @@ use crate::chat::composer_extras::ComposerDraft;
 use crate::chat::empty::render_welcome;
 use crate::chat::feed::render_feed;
 use crate::chat::find_bar::{render_find_bar, render_jump_pill};
-use crate::chat::live_line::{live_label, live_status, render_live_line, waiting_label};
+use crate::chat::live_line::{Way, live_label, live_status, render_live_line, waiting_label};
 use crate::chat::notes_view::OnNotes;
 use crate::chat::open_state::OpenState;
 use crate::chat::reply_notes_view::ReplyNotes;
@@ -145,7 +145,7 @@ pub struct ChatBodyProps<'a> {
     pub dictating: bool,
     pub working_elapsed_secs: Option<u64>,
     /// It was told something, which its status doesn't show yet.
-    pub told: bool,
+    pub told: Option<Way>,
     pub model_search_input: Entity<KarasTextInput>,
     pub model_search_query: &'a str,
     pub model_menu_open: bool,
@@ -245,7 +245,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let pane = p.pane.unwrap();
     let is_working = pane.status == "working" || pane.status == "running";
     // It stopped, but goes on once what it left running in the background is done.
-    let waits = !is_working && !p.told && pane.background > 0 && pane.error.is_empty();
+    let waits = !is_working && p.told.is_none() && pane.background > 0 && pane.error.is_empty();
     let step_size = (chat_font - 1.0).max(10.0);
     // Group first, then slice the tail N visible conversation blocks so a tool-heavy turn
     // (e.g., 80 consecutive tool/thinking events = 1 collapsed block) never hides the chat history!
@@ -272,7 +272,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         && pane.is_new_conversation()
         && pane.ended.is_none()
         && p.sent.is_empty()
-        && !p.told
+        && p.told.is_none()
         && p.pending_prompt.is_none();
     // Another conversation is simply there. Only sending the first message moves the composer,
     // also if that starts the session of a bot.
@@ -335,7 +335,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     let unread = p.transcript_loading && feed_els.is_empty();
     // Else what it asks is right below.
     let asks = pane_needs_attention(pane) && pane.error.is_empty() && pane.ended.is_none();
-    let is_busy = is_working || waits || p.told || asks;
+    let is_busy = is_working || waits || p.told.is_some() || asks;
     let live_status = if asks {
         Status::Ask
     } else if waits || !p.sent.is_empty() {
@@ -349,7 +349,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         let label = if waits && !asks {
             Some(waiting_label(pane.background, lang))
         } else {
-            (!step_tells).then(|| live_label(live_status, lang).into())
+            let way = p.told.filter(|_| !is_working).map(|way| way.label(lang));
+            (!step_tells).then(|| way.unwrap_or_else(|| live_label(live_status, lang)).into())
         };
         let id = SharedString::from(format!("chat-working-{}", pane.id));
         render_live_line(id, live_status, label, p.working_elapsed_secs, step_size, th, lang)

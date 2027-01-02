@@ -32,6 +32,7 @@ mod core_host;
 mod diff;
 mod exits;
 mod input_habits;
+mod long_messages;
 mod long_text;
 mod memory;
 mod notices;

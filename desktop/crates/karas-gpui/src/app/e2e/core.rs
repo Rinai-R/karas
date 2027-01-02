@@ -33,12 +33,16 @@ struct State {
     failures: HashMap<String, String>,
     /// The next call of this gets no answer: the connection breaks.
     unanswered: Option<String>,
+    /// The core is gone once it has pasted the next message, or also pressed Enter.
+    gone_after: Option<bool>,
     /// Calls of this wait until it is let go.
     held: Option<String>,
     /// The next message stays in the input of the agent it is for.
     deaf: bool,
     /// What was told to agents that take it when a test says so.
     late: Option<Vec<(String, String)>>,
+    /// ctrl+c doesn't clear an input.
+    keeps_input: bool,
     /// Files are really put, and omp has the pictures it was given in its transcript.
     keeps_files: bool,
     screens: HashMap<String, Screen>,
@@ -229,7 +233,10 @@ impl FakeCore {
             }
         }
         drop(state);
-        if let Some(task) = task {
+        let late = task.as_ref().filter(|_| self.0.lock().late.is_some());
+        if let Some(task) = late {
+            self.0.lock().late.as_mut().unwrap().push((address.clone(), task.clone()));
+        } else if let Some(task) = task {
             self.told(&address, &task);
         }
         address
@@ -237,10 +244,10 @@ impl FakeCore {
 
     /// The agent got a message and works on it.
     fn told(&self, address: &str, text: &str) {
-        if text.starts_with('/') {
+        let (before, pictures) = self.take_input(address);
+        if before.starts_with('/') || text.starts_with('/') {
             return;
         }
-        let (before, pictures) = self.take_input(address);
         let mut content = vec![json!({ "type": "text", "text": format!("{before}{text}") })];
         content.extend(pictures);
         self.record(address, json!({ "role": "user", "content": content }));
@@ -250,13 +257,46 @@ impl FakeCore {
         }
     }
 
+    /// A paste into the input of an agent. omp asks what to do with one of 100 lines and more, and the
+    /// Enter after it picks what it offers first. One over 2000 lines it saves. Gives whether an Enter
+    /// still submits it.
+    fn paste(&self, address: &str, text: &str) -> bool {
+        let is_omp = self.terminal(address)["agent"] == "omp";
+        let mut state = self.0.lock();
+        let input = &mut state.screens.get_mut(address).unwrap().input;
+        let (pasted, submits) = match text.split('\n').count() {
+            lines if is_omp && lines > 2000 => ("local://paste-1.md ".to_string(), true),
+            lines if is_omp && lines >= 100 => (format!("<attachment>\n{text}\n</attachment> "), false),
+            // It is folded, and a space follows it.
+            lines if is_omp && (lines > 10 || text.encode_utf16().count() > 1000) => (format!("{text} "), true),
+            _ => (text.to_string(), true),
+        };
+        input.extend(format!("\x1b[200~{pasted}\x1b[201~").bytes());
+        submits
+    }
+
+    /// What was pasted and isn't a picture, which goes with the message that is sent next.
+    fn words_ahead(&self, address: &str) -> String {
+        let state = self.0.lock();
+        let input = String::from_utf8_lossy(&state.screens[address].input).into_owned();
+        let pasted = input.split("\x1b[200~").skip(1).filter_map(|part| part.split("\x1b[201~").next());
+        pasted.filter(|part| !(part.starts_with('\'') && part.ends_with('\''))).collect()
+    }
+
+    /// What is in the input, as it is seen.
+    pub fn in_input(&self, address: &str) -> String {
+        let input = String::from_utf8_lossy(&self.0.lock().screens[address].input).into_owned();
+        let parts = input.split("\x1b[200~").flat_map(|part| part.split("\x1b[201~"));
+        parts.map(|part| if part.starts_with("'/") { "🖼#1 " } else { part }).collect()
+    }
+
     /// What was in the input before a message, as omp writes it down: words, and pictures of which
     /// only a space is left in the text.
     fn take_input(&self, address: &str) -> (String, Vec<Value>) {
         let mut state = self.0.lock();
         let keeps_files = state.keeps_files;
         let input = state.screens.get_mut(address).map(|screen| std::mem::take(&mut screen.input));
-        let input = String::from_utf8(input.filter(|_| keeps_files).unwrap_or_default()).unwrap();
+        let input = String::from_utf8(input.unwrap_or_default()).unwrap();
         let (mut words, mut pictures) = (String::new(), Vec::new());
         for part in input.split("\x1b[200~").flat_map(|part| part.split("\x1b[201~")) {
             let file = part.strip_prefix('\'').and_then(|part| part.strip_suffix('\''));
@@ -266,6 +306,7 @@ impl FakeCore {
                     pictures.push(json!({ "type": "image", "mimeType": kind, "data": BASE64.encode(bytes) }));
                     words.push(' ');
                 }
+                None if file.is_some() && !keeps_files => {}
                 None => words += part,
             }
         }
@@ -274,6 +315,16 @@ impl FakeCore {
 
     pub fn keep_files(&self) {
         self.0.lock().keeps_files = true;
+    }
+
+    /// Nothing but [`Self::empty_input`] clears an input from now on.
+    pub fn keep_input(&self) {
+        self.0.lock().keeps_input = true;
+    }
+
+    /// Someone clears it in the terminal.
+    pub fn empty_input(&self, address: &str) {
+        self.0.lock().screens.get_mut(address).unwrap().input.clear();
     }
 
     /// Something was typed in the terminal and not sent.
@@ -446,6 +497,11 @@ impl FakeCore {
         self.0.lock().unanswered = Some(method.to_string());
     }
 
+    /// The core restarts right after it has pasted the next message, or also pressed Enter.
+    pub fn restart_after_paste(&self, has_entered: bool) {
+        self.0.lock().gone_after = Some(has_entered);
+    }
+
     /// Has calls of `method` take until this is called with `None`.
     pub fn hold(&self, method: Option<&str>) {
         self.0.lock().held = method.map(str::to_string);
@@ -470,6 +526,10 @@ impl FakeCore {
     /// Has the agent that gets the next message leave it in its input.
     pub fn ignore_next_message(&self) {
         self.0.lock().deaf = true;
+    }
+
+    fn ignores_it(&self) -> bool {
+        std::mem::take(&mut self.0.lock().deaf)
     }
 
     /// Agents that are at work take what they are told later, when this is called again.
@@ -580,8 +640,24 @@ impl FakeCore {
                 self.0.lock().calls.push((method, request["params"].clone()));
                 return;
             }
+            let mut is_late = false;
             while self.0.lock().held.as_deref().is_some_and(|method| request["method"] == *method) {
+                is_late = true;
                 std::thread::sleep(Duration::from_millis(5));
+            }
+            // It types nothing for one who has hung up meanwhile.
+            if is_late && has_hung_up(&mut reader) {
+                return;
+            }
+            let gone = self.0.lock().gone_after.take_if(|_| request["method"] == "terminal.send");
+            if let Some(has_entered) = gone {
+                let of = |key: &str| request["params"][key].as_str().unwrap().to_string();
+                if has_entered {
+                    self.answer("terminal.send", &request["params"]);
+                } else {
+                    self.paste(&of("terminal"), &of("text"));
+                }
+                return;
             }
             let framed = request["params"]["framed"] == true;
             let mut reply = self.answer(request["method"].as_str().unwrap(), &request["params"]);
@@ -640,6 +716,17 @@ impl FakeCore {
                     let _ = writer.write_all(&encode_frame(0, FRAME_DATA, reply.as_bytes()));
                     let mut state = self.0.lock();
                     let screen = state.screens.get_mut(&address).unwrap();
+                    if params["observe"] == true && params["resize_notifications"].is_null() {
+                        // Someone who only looks where the cursor is, in the input below all else.
+                        drop(state);
+                        let input = self.in_input(&address);
+                        let input = input.trim_end_matches('\n').replace('\n', "\r\n  ");
+                        let row = input.matches('\n').count() + 3;
+                        let paint = format!("\x18\x1b[!p\x1b[H\x1b[2Ja reply\r\n─────\r\n❯ {input}\x1b[{row};999H");
+                        let _ = writer.write_all(&encode_frame(CHANNEL, FRAME_DATA, paint.as_bytes()));
+                        *attached = Some(address);
+                        continue;
+                    }
                     if params["observe"] == true {
                         let shown = writer.try_clone().unwrap();
                         let (cols, rows) = screen.size;
@@ -685,7 +772,15 @@ impl FakeCore {
                     }
                     FRAME_AUTOMATIC_INPUT => {
                         screen.pasted.extend_from_slice(&frame.payload);
-                        screen.input.extend_from_slice(&frame.payload);
+                        let typed = String::from_utf8_lossy(&frame.payload).into_owned();
+                        let paste = typed.strip_prefix("\x1b[200~").and_then(|p| p.strip_suffix("\x1b[201~"));
+                        match paste {
+                            Some(text) => {
+                                drop(state);
+                                self.paste(address, text);
+                            }
+                            None => screen.input.extend_from_slice(&frame.payload),
+                        }
                     }
                     FRAME_FOCUS => {
                         screen.focused = frame.payload == [1];
@@ -715,7 +810,14 @@ impl FakeCore {
                 | "machine.list"
         );
         if !reads {
-            self.0.lock().calls.push((method.to_string(), params.clone()));
+            let mut params = params.clone();
+            // What the agent gets with this Enter.
+            if method == "terminal.send" {
+                let address = params["terminal"].as_str().unwrap();
+                let ahead = if self.terminal(address).is_null() { String::new() } else { self.words_ahead(address) };
+                params["text"] = json!(format!("{ahead}{}", params["text"].as_str().unwrap()));
+            }
+            self.0.lock().calls.push((method.to_string(), params));
         }
         if method == "terminal.read" {
             let address = params["terminal"].as_str().unwrap().to_string();
@@ -767,12 +869,13 @@ impl FakeCore {
                     }
                 } else if self.is_starting(&address) {
                     // It leaves it in its input.
-                } else if std::mem::take(&mut self.0.lock().deaf) {
+                } else if !self.paste(&address, text) || self.ignores_it() {
                     started = json!(false);
-                } else if let Some(late) = &mut self.0.lock().late {
-                    late.push((address.clone(), text.to_string()));
+                } else if self.0.lock().late.is_some() {
+                    let (text, _) = self.take_input(&address);
+                    self.0.lock().late.as_mut().unwrap().push((address.clone(), text));
                 } else {
-                    self.told(&address, text);
+                    self.told(&address, "");
                     // The core takes one that says nothing for idle if another in the same terminal
                     // had told what it does.
                     if status.is_null() && self.terminal(&address)["reported"] == true {
@@ -805,8 +908,13 @@ impl FakeCore {
                 if self.terminal(&address)["foreground"]["name"] == "sh" {
                     self.set(&address, "foreground", json!({ "name": "zsh", "argv": ["/bin/zsh", "-l"] }));
                 }
+                let is_full = !self.0.lock().screens[&address].input.is_empty();
+                if params["keys"] == json!(["ctrl+c"]) && is_full {
+                    if !self.0.lock().keeps_input {
+                        self.0.lock().screens.get_mut(&address).unwrap().input.clear();
+                    }
                 // An agent leaves at the second.
-                if params["keys"] == json!(["ctrl+c"]) {
+                } else if params["keys"] == json!(["ctrl+c"]) {
                     let presses = self.0.lock().calls.iter().filter(|(method, p)| {
                         method == "terminal.keys" && p["terminal"] == address && p["keys"] == params["keys"]
                     }).count();
@@ -846,6 +954,14 @@ impl FakeCore {
         };
         json!({ "result": result })
     }
+}
+
+/// Whether nobody waits for an answer anymore.
+fn has_hung_up(reader: &mut BufReader<UnixStream>) -> bool {
+    reader.get_ref().set_nonblocking(true).unwrap();
+    let is_over = reader.fill_buf().is_ok_and(<[u8]>::is_empty);
+    reader.get_ref().set_nonblocking(false).unwrap();
+    is_over
 }
 
 fn size(cols: u16, rows: u16) -> [u8; 4] {
