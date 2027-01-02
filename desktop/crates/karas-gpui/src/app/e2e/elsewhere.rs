@@ -6,7 +6,7 @@ use super::sessions::{two_sessions, words, working_bot};
 use super::*;
 
 /// What the bot in `t3` or a worker does in its terminal.
-fn karas(args: &[&str]) -> anyhow::Result<String> {
+pub(super) fn karas(args: &[&str]) -> anyhow::Result<String> {
     // This process is the test's own.
     unsafe { std::env::set_var("HC_TERMINAL_ID", "t3") };
     karas_core::cli::workspace_cli::run(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
@@ -26,7 +26,7 @@ fn at_work(t: &mut E2e) {
 }
 
 /// What the bot was told, by whom.
-fn told(t: &E2e) -> Vec<(String, String)> {
+pub(super) fn told(t: &E2e) -> Vec<(String, String)> {
     let sent = t.core.calls("terminal.send").into_iter().filter(|sent| sent["terminal"] == "t3");
     let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
     sent.filter(|sent| !sent["caller"].is_null()).map(|sent| (text(&sent["caller"]), text(&sent["text"]))).collect()

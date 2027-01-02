@@ -15,12 +15,14 @@ use crate::bots::workspace::{
     load_workspace, partition_bot_panes, update_workspace,
 };
 use crate::cli::memory_cli::from_memory;
-use crate::herdr::computer::HerdrComputer;
+use crate::herdr::computer::{HerdrComputer, from_home};
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
+use crate::remote::computers::computers_dir;
+use crate::remote::work::{paired, panes};
 use crate::sessions::archive::{ask_to_put_away, bring_back};
 use crate::system::config::karas_config_dir;
 use crate::transcript::{TranscriptLoad, TranscriptStore};
-use crate::work::{Computer, Desk, Failure, Jobs, Line, Order, State, Why, computer_of};
+use crate::work::{Computer, Desk, Failure, Jobs, Line, Order, State, Why, code, computer_of, new_id};
 
 pub(crate) const HELP: &str = "\
 Create and arrange the workspaces in the Karas sidebar.
@@ -40,7 +42,9 @@ Usage: Karas workspace <command>
       --on <computer>               start it on another computer, in the folder there; without
                                     --folder in the one that is at the same place in the home. It has
                                     the agent's own model and effort unless they are given. What it
-                                    says at the end of each turn is passed on to you
+                                    says at the end of each turn is passed on to you. If the folder is
+                                    in the same repository as the one here, it gets a branch and a
+                                    folder of its own there, with all that is committed here
       --model <id>, --effort <level>
                                     default: as in the session this runs in, if the agent is the
                                     same, else the agent's own
@@ -51,6 +55,12 @@ Usage: Karas workspace <command>
   tell <terminal> [<text>]          give a session its next task, an answer or a report, also one on
                                     another computer; - reads the text from stdin
   read <terminal>                   what a session said last
+  fetch <computer> <branch>         bring back the branch such a session works on. It only becomes a
+                                    branch here: look at it and its tests before you merge it
+      --folder <dir>                the repository here; default: the one this runs in
+      --clear                       then remove it there, unless something in it isn't committed
+  exec <computer> -- <command>      run a command there and print what it prints, for 10 minutes at most
+      --folder <dir>                there; default: the one at the same place as this one
   computers                         this computer and the others: which can be reached now, since when
                                     not and why, and how many sessions are at work there (JSON)
   archived                          the workers that were put away, those of the bot this runs in or
@@ -282,7 +292,7 @@ pub fn run(args: &[String]) -> Result<String> {
             let own = own_terminal().unwrap_or_default();
             // Here it answers by itself.
             let told = match computer_of(&to).0 {
-                Some(_) if !own.is_empty() => desk().tell(&computer, &session, &own, text.trim()),
+                Some(_) if !own.is_empty() => desk().tell(&*computer, &session, &own, text.trim()),
                 _ => computer.tell(&session, &own, text.trim()),
             };
             match told {
@@ -299,13 +309,61 @@ pub fn run(args: &[String]) -> Result<String> {
             let (computer, session) = at(&of)?;
             computer.said(&session)
         }
+        "fetch" => {
+            let computer = args.next().context("from which computer?")?;
+            let branch = args.next().context("which branch? it was told when the session was started")?;
+            let folder = args.folder.take().unwrap_or_else(|| ".".to_string());
+            let clear = std::mem::take(&mut args.clear);
+            args.done()?;
+            let on = other(&computer)?;
+            let got = code::fetch(Path::new(&folder), &*on, &branch)?;
+            let mut said = match got.commits.as_slice() {
+                [] => format!("{branch} has nothing that isn't here already"),
+                commits => format!("{branch} is here now, with:\n{}", commits.join("\n")),
+            };
+            if got.left > 0 {
+                said += &format!("\n{} files there aren't committed, so they aren't here", got.left);
+            }
+            if clear {
+                code::clear(&*on, &branch).with_context(|| format!("{said}\nIt wasn't removed there"))?;
+                said += "\nIt is removed there";
+            }
+            Ok(said)
+        }
+        "exec" => {
+            let computer = args.next().context("on which computer?")?;
+            let folder = args.folder.take();
+            let argv = args.rest();
+            args.done()?;
+            ensure!(!argv.is_empty(), "which command? give it after --");
+            let folder = match folder {
+                Some(folder) => folder,
+                None => std::env::current_dir()?.to_string_lossy().into_owned(),
+            };
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let ran = match other(&computer)?.run(&from_home(&folder), &argv, &[]) {
+                Ok(ran) => ran,
+                Err(Failure::No(err)) => return Err(err),
+                Err(Failure::Unsure(err)) => return Err(err.context("it may have run, or still do")),
+            };
+            let mut said = String::from_utf8_lossy(&[ran.out, ran.err].concat()).trim_end().to_string();
+            if ran.cut {
+                said += "\n[it printed more than this]";
+            }
+            match ran.code {
+                _ if ran.late => bail!("{said}\nit was ended after 10 minutes"),
+                Some(0) => Ok(said),
+                Some(code) => bail!("{said}\nit ended with {code}"),
+                None => bail!("{said}\nit was ended by a signal"),
+            }
+        }
         "computers" => {
             args.done()?;
             let client = HerdrClient::connect_default().context("herdr isn't running")?;
-            let here = HerdrComputer::here(&client, &Arc::default())?;
-            let others = HerdrComputer::others(&client, &Arc::default())?;
+            let here: Box<dyn Computer> = Box::new(HerdrComputer::here(&client, &Arc::default())?);
+            let others = others(&client)?;
             let all = std::iter::once((&here, true)).chain(others.iter().map(|other| (other, false)));
-            let all: Vec<_> = all.map(|(computer, is_this)| told_of(computer, is_this)).collect();
+            let all: Vec<_> = all.map(|(computer, is_this)| told_of(&**computer, is_this)).collect();
             Ok(serde_json::to_string_pretty(&all)?)
         }
         "archived" => {
@@ -357,14 +415,8 @@ pub fn run(args: &[String]) -> Result<String> {
 
 /// Starts a session on another computer, or gives the task to a worker there that is free for it.
 fn run_on(name: &str, workspace: &str, mut args: Args) -> Result<String> {
-    let (client, snapshot) = current()?;
-    let mut others = HerdrComputer::others(&client, &Arc::default())?;
-    let Some(at) = others.iter().position(|other| other.name() == name) else {
-        let names: Vec<&str> = others.iter().map(Computer::name).collect();
-        ensure!(!names.is_empty(), "no other computer is connected; the user can add one in the settings");
-        bail!("no computer {name:?} is connected; there are: {}", names.join(", "));
-    };
-    let on = others.swap_remove(at);
+    let snapshot = current()?.1;
+    let on = other(name)?;
     let here = find(&snapshot, workspace)?;
     let folder = match args.folder.take() {
         Some(folder) => folder,
@@ -388,6 +440,26 @@ fn run_on(name: &str, workspace: &str, mut args: Args) -> Result<String> {
     let domain = given.or_else(|| domain_name(&last?).ok()).unwrap_or_default();
     // Held until it is dropped, as where a session is started on this computer.
     let _dispatch;
+    // What is committed here goes along, pushed or not.
+    let job = new_id();
+    let sent = code::send(Path::new(&folder), &*on, &from_home(&folder), &job)?;
+    let mut note = String::new();
+    let folder = match &sent {
+        None => folder,
+        Some(sent) => {
+            task = format!(
+                "{}\n\nYou are on the branch {} in a folder of its own. Commit what you do there, and don't \
+                 push it: it is brought back from there.",
+                task.trim(),
+                sent.branch
+            );
+            note = format!(" on the branch {}. Bring it back with `workspace fetch {name} {0}`", sent.branch);
+            if sent.left > 0 {
+                note += &format!(". {} files here aren't committed and didn't go along", sent.left);
+            }
+            sent.folder.clone()
+        }
+    };
     if let Some((caller, bot)) = bot {
         let lock = std::fs::File::create(karas_config_dir().join("dispatch.lock"))?;
         lock.lock()?;
@@ -397,8 +469,8 @@ fn run_on(name: &str, workspace: &str, mut args: Args) -> Result<String> {
         let free = workers.iter().find(|(pane, free)| *free && agent.eq_ignore_ascii_case(pane.display_agent()));
         if let Some((pane, _)) = free.filter(|_| !fresh && !domain.is_empty()) {
             let text = format!("Work in {folder}.\n\n{task}");
-            return match desk().tell(&on, computer_of(&pane.address).1, &caller.address, &text) {
-                Ok(()) => Ok(format!("gave it to {}, which has {domain}", pane.address)),
+            return match desk().tell(&*on, computer_of(&pane.address).1, &caller.address, &text) {
+                Ok(()) => Ok(format!("gave it to {}, which has {domain}{note}", pane.address)),
                 Err(Failure::No(err)) => Err(err),
                 Err(Failure::Unsure(err)) => Err(err.context(format!(
                     "{} may have got it or not. Look with `workspace read {0}` before you do anything else",
@@ -408,6 +480,7 @@ fn run_on(name: &str, workspace: &str, mut args: Args) -> Result<String> {
         }
     }
     let order = Order {
+        job,
         agent: agent.clone(),
         model,
         effort,
@@ -416,26 +489,42 @@ fn run_on(name: &str, workspace: &str, mut args: Args) -> Result<String> {
         domain,
         boss: caller.map(|caller| caller.address.clone()).unwrap_or_default(),
         task,
-        ..Default::default()
     };
-    let address = desk().give(&on, order)?;
-    Ok(format!("started {address} in {workspace:?}: {agent} on {name}"))
+    let address = desk().give(&*on, order)?;
+    Ok(format!("started {address} in {workspace:?}: {agent} on {name}{note}"))
 }
 
 fn desk() -> Desk {
     Desk::new(Jobs::new(karas_config_dir()))
 }
 
-/// The computer of a session, and what it is called there.
-fn at(terminal: &str) -> Result<(HerdrComputer, String)> {
+/// The computers work can be handed to, by either way.
+fn others(client: &HerdrClient) -> Result<Vec<Box<dyn Computer>>> {
+    let by_ssh = HerdrComputer::others(client, &Arc::default())?.into_iter().map(|o| Box::new(o) as Box<dyn Computer>);
+    let paired = paired(&computers_dir())?.into_iter().map(|o| Box::new(o) as Box<dyn Computer>);
+    Ok(by_ssh.chain(paired).collect())
+}
+
+fn other(name: &str) -> Result<Box<dyn Computer>> {
     let client = HerdrClient::connect_default().context("herdr isn't running")?;
+    let mut others = others(&client)?;
+    let Some(at) = others.iter().position(|other| other.name() == name) else {
+        let names: Vec<&str> = others.iter().map(|other| other.name()).collect();
+        ensure!(!names.is_empty(), "no other computer is connected; the user can add one in the settings");
+        bail!("no computer {name:?} is connected; there are: {}", names.join(", "));
+    };
+    Ok(others.swap_remove(at))
+}
+
+/// The computer of a session, and what it is called there.
+fn at(terminal: &str) -> Result<(Box<dyn Computer>, String)> {
     let (name, session) = computer_of(terminal);
-    let computer = match name {
-        None => HerdrComputer::here(&client, &Arc::default())?,
-        Some(name) => {
-            let found = HerdrComputer::others(&client, &Arc::default())?.into_iter().find(|other| other.name() == name);
-            found.with_context(|| format!("no computer {name:?} is connected"))?
+    let computer: Box<dyn Computer> = match name {
+        None => {
+            let client = HerdrClient::connect_default().context("herdr isn't running")?;
+            Box::new(HerdrComputer::here(&client, &Arc::default())?)
         }
+        Some(name) => other(name)?,
     };
     Ok((computer, session.to_string()))
 }
@@ -601,6 +690,7 @@ struct Args {
     domain: Option<String>,
     on: Option<String>,
     fresh: bool,
+    clear: bool,
 }
 
 impl Args {
@@ -617,6 +707,10 @@ impl Args {
                 "--on" => &mut parsed.on,
                 "--new" => {
                     parsed.fresh = true;
+                    continue;
+                }
+                "--clear" => {
+                    parsed.clear = true;
                     continue;
                 }
                 "--" => {
@@ -658,7 +752,7 @@ impl Args {
             bail!("unexpected {extra:?}; quote names with spaces");
         }
         let options = [&self.folder, &self.agent, &self.model, &self.effort, &self.domain, &self.on];
-        if self.fresh || options.iter().any(|o| o.is_some()) {
+        if self.fresh || self.clear || options.iter().any(|o| o.is_some()) {
             bail!("this command takes no such option\n\n{HELP}");
         }
         Ok(())
@@ -669,6 +763,11 @@ impl Args {
 pub(crate) fn current() -> Result<(HerdrClient, HerdrSnapshot)> {
     let client = HerdrClient::connect_default().context("herdr isn't running")?;
     let mut snapshot = client.fetch_snapshot()?;
+    match panes(&computers_dir()) {
+        Ok(panes) => snapshot.panes.extend(panes),
+        Err(err) => log::warn!("the sessions of paired computers aren't known: {err:#}"),
+    }
+    Jobs::new(karas_config_dir()).mark_bosses(&mut snapshot.panes);
     arrange_workspaces(&mut snapshot, &load_workspace()?.0.workspaces);
     Ok((client, snapshot))
 }

@@ -10,6 +10,8 @@ use anyhow::Result;
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{Context, Entity, Focusable, Window, prelude::*};
+use karas_core::system::config::karas_config_dir;
+use karas_core::work::Jobs;
 use karas_core::herdr::HerdrPane;
 use karas_core::herdr::machines::{Ask, Machine, Refusal};
 use karas_core::remote::computers::{Computer, Computers, computers_dir};
@@ -743,7 +745,8 @@ impl KarasApp {
     /// Shows the sessions of the other computers as they are told now.
     pub(super) fn take_far_sessions(&mut self, cx: &mut Context<Self>) {
         let computers = self.remote.computers();
-        let panes = computers.iter().flat_map(Computer::panes).collect();
+        let mut panes: Vec<_> = computers.iter().flat_map(Computer::panes).collect();
+        Jobs::new(karas_config_dir()).mark_bosses(&mut panes);
         self.sessions.take_far(panes);
         self.sessions_changed(cx);
         cx.notify();

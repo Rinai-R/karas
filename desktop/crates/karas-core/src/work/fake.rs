@@ -1,10 +1,13 @@
 //! A computer that is only in memory. All that is done with others is tried with it, which shows that
 //! handing out work needs nothing of what runs sessions for real.
 
+use std::io::Write;
+use std::path::PathBuf;
+
 use anyhow::{Result, anyhow, bail};
 use parking_lot::Mutex;
 
-use super::{Computer, Failure, Line, Off, Order, Session, State, Why};
+use super::{Computer, Failure, Line, Off, Order, Output, Session, State, Why};
 
 /// What becomes of the next order or message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +21,7 @@ pub enum Fate {
 #[derive(Default)]
 struct Inside {
     line: Option<Line>,
+    home: PathBuf,
     sessions: Vec<Session>,
     said: Vec<(String, String)>,
     said_before: Vec<(String, String)>,
@@ -38,6 +42,13 @@ pub struct Fake {
 impl Fake {
     pub fn new(name: &str) -> Self {
         Self { id: format!("id-{name}"), name: name.to_string(), inside: Mutex::default() }
+    }
+
+    /// Commands run in folders of `home`.
+    pub fn at(name: &str, home: &std::path::Path) -> Self {
+        let fake = Self::new(name);
+        fake.inside.lock().home = home.to_path_buf();
+        fake
     }
 
     pub fn cut(&self, since_ms: i64) {
@@ -174,6 +185,27 @@ impl Computer for Fake {
 
     fn said_before(&self, session: &str) -> Result<String> {
         said_by(session, &self.inside.lock().said_before)
+    }
+
+    /// Runs it for real, with the folder of this computer as its home.
+    fn run(&self, folder: &str, argv: &[&str], input: &[u8]) -> Result<Output, Failure> {
+        self.fails(|_| ())?;
+        let home = self.inside.lock().home.clone();
+        let folder = match folder.strip_prefix("~") {
+            Some(rest) => home.join(rest.trim_start_matches('/')),
+            None => folder.into(),
+        };
+        let run = || -> Result<Output> {
+            let mut command = std::process::Command::new(argv[0]);
+            command.args(&argv[1..]).current_dir(&folder).env("HOME", &home).env_remove("XDG_DATA_HOME");
+            let pipe = std::process::Stdio::piped;
+            let mut child = command.stdin(pipe()).stdout(pipe()).stderr(pipe()).spawn()?;
+            // One that doesn't hear all of it may be done already.
+            let _ = child.stdin.take().unwrap().write_all(input);
+            let done = child.wait_with_output()?;
+            Ok(Output { code: done.status.code(), out: done.stdout, err: done.stderr, ..Default::default() })
+        };
+        run().map_err(Failure::No)
     }
 }
 

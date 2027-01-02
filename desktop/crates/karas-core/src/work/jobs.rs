@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::herdr::HerdrPane;
 use crate::system::config::write_file_atomic;
 
 const FILE: &str = "jobs.json";
@@ -62,6 +63,19 @@ impl Jobs {
             Ok(bytes) => serde_json::from_slice(&bytes).with_context(|| format!("{FILE} can't be read")),
             Err(err) if err.kind() == ErrorKind::NotFound => Ok(Vec::new()),
             Err(err) => Err(err).with_context(|| format!("{FILE} can't be read")),
+        }
+    }
+
+    /// Notes who on this computer had the sessions on others started, whose own computer can't know.
+    pub fn mark_bosses(&self, panes: &mut [HerdrPane]) {
+        if panes.iter().all(|pane| pane.job.is_empty()) {
+            return;
+        }
+        let jobs = self.all().inspect_err(|err| log::warn!("who started what elsewhere isn't known: {err:#}"));
+        let jobs = jobs.unwrap_or_default();
+        for pane in panes.iter_mut().filter(|pane| !pane.job.is_empty() && pane.started_by.is_empty()) {
+            let boss = jobs.iter().find(|job| job.id == pane.job).map(|job| &job.boss);
+            pane.started_by.extend(boss.filter(|boss| !boss.is_empty()).cloned());
         }
     }
 

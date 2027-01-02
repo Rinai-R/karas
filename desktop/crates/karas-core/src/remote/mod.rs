@@ -20,3 +20,4 @@ pub mod sketches;
 pub mod streams;
 pub mod told;
 pub mod wire;
+pub mod work;

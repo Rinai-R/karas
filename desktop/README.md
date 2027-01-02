@@ -102,7 +102,7 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 
 ### Workers on other computers
 
-`Karas workspace run <workspace> --on <computer>` starts a worker on a computer that herdr-core reaches with ssh, in the folder at the same place in the home there, or the one given with `--folder`. The agent has to be installed there. Its row and its header name the computer.
+`Karas workspace run <workspace> --on <computer>` starts a worker on another computer, in the folder at the same place in the home there, or the one given with `--folder`. That is one that herdr-core reaches with ssh, or a Mac that is paired in **Settings > Remote control** and allows this Mac to hand out work there. The agent has to be installed there. Its row and its header name the computer.
 
 - It has the agent's own model and effort there, unless `--model` and `--effort` say otherwise.
 - What a worker says at the end of each turn is passed on to the session that gave it the work. Karas does that, so it has to be open. What was missed while it was closed or the computer was cut off is passed on afterwards. Of several turns that ended meanwhile, only the last one is.
@@ -111,6 +111,9 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 - It can take about a minute until a lost connection is noticed.
 - If it isn't known whether a worker was started, Karas looks for it once the computer is back, and never starts a second one. If it was never started, the bot is told.
 - What was handed out is in `jobs.json` in Karas's folder, until the session is over.
+- If both folders are in the same git repository, the worker gets a branch `karas/<id>` and a folder of its own there, in `~/.local/share/karas`. All that is committed here goes along, pushed or not. What isn't committed stays, and Karas says how many files that is. `Karas workspace fetch <computer> <branch>` brings the branch back, and with `--clear` then removes it there. It only becomes a branch here: nothing is checked out, merged or pushed. At most 8 MB go at once.
+- `Karas workspace exec <computer> -- <command>` runs a command there, such as the tests, for 10 minutes at most.
+- A paired Mac has to have Karas open, and so does this one.
 
 `Karas workspace tell`, `read` and `computers` are for bots to talk to sessions on any computer, and to see which can be reached.
 

@@ -25,7 +25,7 @@ use crate::herdr::HerdrPane;
 use crate::system::config::{karas_config_dir, write_file_atomic};
 use crate::system::i18n::{Lang, Trouble};
 use crate::system::lock::Lock;
-use crate::work::{Off, Why};
+use crate::work::{Line, Off, Why};
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const LAST_RETRY: Duration = Duration::from_secs(10);
@@ -76,6 +76,14 @@ pub struct Computer {
 }
 
 impl Computer {
+    pub(super) fn line(&self) -> Line {
+        match (self.reach, self.cut_off()) {
+            (_, Some(off)) => Line::Off(off),
+            (Reach::Connecting, None) => Line::Connecting,
+            (_, None) => Line::Connected,
+        }
+    }
+
     /// Since when nothing is known of what happens there, and why.
     pub fn cut_off(&self) -> Option<Off> {
         match self.reach {
@@ -106,7 +114,7 @@ pub struct Home {
 }
 
 /// A session of another computer.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Told {
     pub id: String,
@@ -119,6 +127,8 @@ pub struct Told {
     pub at: i64,
     pub turn: u64,
     pub seen: Option<u64>,
+    pub job: String,
+    pub domain: String,
 }
 
 impl Told {
@@ -144,6 +154,8 @@ impl Told {
             last_active_ms: self.at,
             turns: self.turn,
             seen: self.seen,
+            job: self.job.clone(),
+            domain: self.domain.clone(),
             far: true,
             ..Default::default()
         }
@@ -155,6 +167,8 @@ impl Told {
 pub struct Refused {
     en: String,
     zh: String,
+    /// It may have been done all the same.
+    pub(super) unsure: bool,
 }
 
 impl Refused {
@@ -180,7 +194,7 @@ pub const UNSURE: Trouble =
 /// A pairing as it is on disk. The file is only for the user to read: it has the keys.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Record {
+pub(super) struct Record {
     /// Empty until it first connected.
     #[serde(default)]
     name: String,
@@ -189,6 +203,13 @@ struct Record {
     #[serde(default)]
     near: Vec<String>,
     binding: Binding,
+}
+
+impl Record {
+    /// The id and the name of its computer.
+    pub(super) fn who(&self) -> (String, String) {
+        (self.binding.peer.device_id.clone(), self.name.clone())
+    }
 }
 
 /// A pairing, and the file it is kept in until it is undone.
@@ -231,12 +252,14 @@ struct Entry {
     kept: Arc<Kept>,
     reach: Reach,
     home: Arc<Home>,
+    /// What it said last to who asked for the sessions work is handed to.
+    at_work: Value,
     /// What requests are made with, while it is connected.
     caller: watch::Sender<Option<Caller>>,
     task: AbortHandle,
 }
 
-struct Inner {
+pub(super) struct Inner {
     dir: PathBuf,
     /// What this computer is called over there.
     name: Mutex<String>,
@@ -249,7 +272,7 @@ struct Inner {
 }
 
 #[derive(Clone)]
-pub struct Computers(Arc<Inner>);
+pub struct Computers(pub(super) Arc<Inner>);
 
 /// A request that goes on until this is dropped.
 pub struct Following {
@@ -304,6 +327,12 @@ impl Computers {
         }));
         for record in read_records(&computers.0.dir) {
             computers.start(record);
+        }
+        {
+            let _in = computers.0.connections.enter();
+            if let Err(err) = super::work::open(&computers.0.dir, Arc::downgrade(&computers.0)) {
+                log::warn!("only the window can work with other computers: {err:#}");
+            }
         }
         Ok(computers)
     }
@@ -403,21 +432,46 @@ impl Computers {
     /// Asks for something that is answered with what it is, and then with its bytes. Call it off the
     /// main thread.
     pub fn fetch(&self, id: &str, method: &str, params: &Value) -> Result<(Value, Vec<u8>)> {
-        let caller = self.caller(id)?.borrow().clone().ok_or(AWAY)?;
+        self.exchange(id, method, params, &[], ANSWER_LIMIT)
+    }
+
+    /// The same, with bytes that follow the request.
+    pub(super) fn exchange(
+        &self,
+        id: &str,
+        method: &str,
+        params: &Value,
+        input: &[u8],
+        limit: Duration,
+    ) -> Result<(Value, Vec<u8>)> {
+        let lists = method == "work.sessions";
+        let caller = self.caller(id)?.borrow().clone();
+        let Some(caller) = caller else {
+            let entries = self.0.entries.lock();
+            let known = entries.iter().find(|entry| lists && entry.id == id).map(|entry| &entry.at_work);
+            return Ok((known.filter(|known| !known.is_null()).ok_or(AWAY)?.clone(), Vec::new()));
+        };
         let fetch = async {
             let mut asked = caller.open(method, params);
-            let Some(Message::Text(text)) = asked.next().await else { return Err(anyhow!(AWAY)) };
+            for piece in input.chunks(PIECE) {
+                asked.say(Message::Binary(piece.to_vec()));
+            }
+            let Some(Message::Text(text)) = asked.next().await else { return Err(anyhow!(UNSURE)) };
             let what = read_answer(&text)?;
             let mut bytes = Vec::new();
             while let Some(Message::Binary(more)) = asked.next().await {
                 bytes.extend_from_slice(&more);
             }
-            ensure!(what["bytes"].as_u64() == Some(bytes.len() as u64), AWAY);
+            ensure!(what["bytes"].as_u64().unwrap_or(0) == bytes.len() as u64, UNSURE);
             Ok((what, bytes))
         };
-        self.0.connections.block_on(async {
-            timeout(ANSWER_LIMIT, fetch).await.map_err(|_| anyhow!(AWAY))?
-        })
+        let done = self.0.connections.block_on(async {
+            timeout(limit, fetch).await.map_err(|_| anyhow!(UNSURE))?
+        })?;
+        if lists && let Some(entry) = self.0.entries.lock().iter_mut().find(|entry| entry.id == id) {
+            entry.at_work = done.0.clone();
+        }
+        Ok(done)
     }
 
     /// Asks for something that goes on, and again whenever the computer is connected anew. `heard`
@@ -485,11 +539,12 @@ impl Computers {
         let keep = stay(Arc::downgrade(&self.0), id.clone(), kept.clone());
         let task = self.0.connections.spawn(keep).abort_handle();
         let (caller, _) = watch::channel(None);
-        entries.push(Entry { id, kept, reach: Reach::Connecting, home: Arc::default(), caller, task });
+        entries.push(Entry { id, kept, reach: Reach::Connecting, home: Arc::default(),
+            at_work: Value::Null, caller, task });
     }
 }
 
-fn read_records(dir: &Path) -> Vec<Record> {
+pub(super) fn read_records(dir: &Path) -> Vec<Record> {
     let Ok(files) = std::fs::read_dir(dir) else { return Vec::new() };
     let read = |path: PathBuf| -> Option<Record> {
         let read = std::fs::read(&path).map_err(anyhow::Error::from);
@@ -507,7 +562,7 @@ fn read_answer(text: &str) -> Result<Value> {
     let mut answer: Value = serde_json::from_str(text)?;
     if let Some(en) = answer["error"].as_str() {
         let zh = answer["zh"].as_str().unwrap_or(en).to_string();
-        return Err(Refused { en: en.to_string(), zh }.into());
+        return Err(Refused { en: en.to_string(), zh, unsure: answer["unsure"] == true }.into());
     }
     Ok(answer["ok"].take())
 }

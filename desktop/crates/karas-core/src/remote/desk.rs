@@ -22,11 +22,12 @@ use tokio::sync::{Semaphore, mpsc, watch as state};
 use super::link::Request;
 use super::notes::{self, message_of};
 use super::pages::{Files, Target, serve};
-use super::phones::{Phones, Service};
+use super::phones::{Phones, Power, Service};
 use super::pictures::{Pictures, Place};
 use super::ports::of_session;
 use super::sketches::{Draw, Sketch};
 use super::streams::Message;
+use super::work::{self, WORK};
 use crate::agents::models::{effort_switch_command, load_agent_models_cached, model_switch_command};
 use crate::bots::topic::{Draft, Member, Post, Topic, Topics, open_questions};
 use crate::bots::workspace::{
@@ -34,6 +35,7 @@ use crate::bots::workspace::{
     update_workspace, workspace_path,
 };
 use crate::cli::topic_cli::{Runner, find_member};
+use crate::herdr::computer::HerdrComputer;
 use crate::herdr::live::{self, Update};
 use crate::herdr::watch::{Watch, watch};
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot, SESSION_OVER};
@@ -48,6 +50,7 @@ use crate::transcript::{
     ChatItem, ChatItemKind, SentBy, SubagentState, ToolCall, ToolKind, TranscriptLoad, TranscriptSnapshot,
     TranscriptStore, Writing, writing, writing_file,
 };
+use crate::work::{Failure, LARGEST};
 
 const GATHER: Duration = Duration::from_millis(60);
 /// How often a session is looked at that asks something or is at work: its screen tells nobody
@@ -82,6 +85,8 @@ const ELSEWHERE: Trouble = Trouble(
     "this session runs on another computer, whose pages can't be opened here",
     "这个会话在另一台电脑上运行，这里打不开它的页面",
 );
+const NO_JOBS: Trouble =
+    Trouble("handing out work isn't allowed there, the user can allow it in its settings", "对方没有允许派活");
 const NO_BOT: Trouble = Trouble("this bot is gone", "这个机器人已经不在了");
 
 impl Now {
@@ -335,8 +340,23 @@ impl Service for Desk {
                 } }));
                 return;
             }
+            let allowed = method.starts_with(WORK).then(|| {
+                let by = phones.list().into_iter().find(|device| device.id == phone);
+                by.filter(|by| by.may(Power::Jobs)).map(|by| by.name)
+            });
             // What goes on for long must not keep the connections when Karas closes them.
             drop(phones);
+            if let Some(by) = allowed {
+                let (err, unsure) = match shared.work(&mut request, by, method, params).await {
+                    Ok(()) => return,
+                    Err(Failure::No(err)) => (err, false),
+                    Err(Failure::Unsure(err)) => (err, true),
+                };
+                let mut refusal = refusal(&err);
+                refusal["unsure"] = json!(unsure);
+                request.say(&refusal);
+                return;
+            }
             let done = match method.as_str() {
                 "home" => shared.home(&mut request).await,
                 "chat" => shared.chat(&mut request, &params).await,
@@ -377,6 +397,20 @@ fn text<'a>(params: &'a Value, name: &str) -> Result<&'a str> {
 /// Text that may be left out.
 fn maybe(params: &Value, name: &str) -> String {
     params[name].as_str().unwrap_or_default().trim().to_string()
+}
+
+/// The `size` bytes that follow a request. `None` if it was given up.
+async fn take(request: &mut Request, size: usize) -> Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::with_capacity(size);
+    while bytes.len() < size {
+        match request.next().await {
+            None => return Ok(None),
+            Some(Message::Binary(more)) => bytes.extend_from_slice(&more),
+            Some(Message::Text(_)) => bail!("these aren't the bytes of a file"),
+        }
+    }
+    ensure!(bytes.len() == size, "this is longer than it was said to be");
+    Ok(Some(bytes))
 }
 
 async fn blocking<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> Result<T> {
@@ -590,6 +624,36 @@ impl Shared {
         }
     }
 
+    /// Does what only a computer may ask for that is allowed to hand out work here. `by` is what it is
+    /// called, if it is.
+    async fn work(
+        &self,
+        request: &mut Request,
+        by: Option<String>,
+        method: String,
+        params: Value,
+    ) -> Result<(), Failure> {
+        let by = by.context(NO_JOBS).map_err(Failure::No)?;
+        let client = self.now.borrow().client().map_err(Failure::No)?;
+        let size = params["input"].as_u64().unwrap_or(0) as usize;
+        if size > LARGEST {
+            return Err(Failure::No(anyhow!("that is too much for a command, 8 MB is the most")));
+        }
+        let Some(input) = take(request, size).await.map_err(Failure::No)? else { return Ok(()) };
+        let transcripts = self.transcripts.clone();
+        let done = blocking(move || {
+            let here = HerdrComputer::here(&client, &transcripts).map_err(Failure::No)?;
+            work::serve(&here, &by, &method, &params, &input)
+        });
+        let (mut what, bytes) = done.await.map_err(Failure::Unsure)??;
+        if !bytes.is_empty() {
+            what["bytes"] = json!(bytes.len());
+        }
+        request.say(&json!({ "ok": what }));
+        request.say_bytes(&bytes);
+        Ok(())
+    }
+
     /// Takes a file, whose bytes follow the request, and keeps it beside a session.
     async fn put(&self, request: &mut Request, params: &Value) -> Result<()> {
         let address = text(params, "session")?.to_string();
@@ -605,15 +669,7 @@ impl Shared {
             now.session(&address)?;
             now.client()?
         };
-        let mut bytes = Vec::with_capacity(size);
-        while bytes.len() < size {
-            match request.next().await {
-                None => return Ok(()),
-                Some(Message::Binary(more)) => bytes.extend_from_slice(&more),
-                Some(Message::Text(_)) => bail!("these aren't the bytes of a file"),
-            }
-        }
-        ensure!(bytes.len() == size, "this file is longer than it was said to be");
+        let Some(bytes) = take(request, size).await? else { return Ok(()) };
         let path = blocking(move || client.put_file(&address, &name, &bytes)).await??;
         request.say(&json!({ "ok": { "path": path } }));
         Ok(())
@@ -1260,6 +1316,8 @@ fn session(pane: &HerdrPane) -> Value {
         "at": pane.last_active_ms,
         "turn": pane.turns,
         "seen": pane.seen,
+        "job": pane.job,
+        "domain": pane.domain,
     })
 }
 

@@ -2,31 +2,47 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value, json};
 
 use crate::herdr::machines::Machine;
 use crate::herdr::{
-    AgentStart, HerdrClient, HerdrPane, JOB_LABEL, LEFT_IN_INPUT, RpcError, parse_terminal_pane,
+    AgentStart, HerdrClient, HerdrPane, JOB_LABEL, LEFT_IN_INPUT, RpcError, detect_installed_agents,
+    parse_terminal_pane,
 };
 use crate::sessions::asks::is_silent;
 use crate::sessions::outbox::is_certain;
 use crate::system::i18n::Trouble;
 use crate::transcript::{ChatItem, ChatItemKind, TranscriptLoad, TranscriptStore};
-use crate::work::{Computer, Failure, Line, Order, Session, State, computer_of};
+use crate::work::{Computer, Failure, Line, Order, Output, RUN_LIMIT, Session, State, computer_of};
 
 /// How many of the last items of a conversation are looked at for what was said at its end.
 const ITEMS: usize = 80;
 
-/// Prints the folder `$1` without links, where `~` is the home, and whether the program `$2` is there.
-const LOOK: &str = r#"case "$1" in
+/// Goes to the folder `$1`, where `~` is the home.
+const GO: &str = r#"case "$1" in
   "~") folder=$HOME ;;
   "~/"*) folder=$HOME/${1#"~/"} ;;
   /*) folder=$1 ;;
   *) folder=$HOME/$1 ;;
 esac
-cd "$folder" 2>/dev/null && pwd -P || echo
+"#;
+
+/// Runs the rest as a command in the folder `$1`. 126 is only this script's: the folder isn't there.
+const RUN: &str = r#"cd "$folder" || exit 126
+shift
+paths=$("${SHELL:-/bin/sh}" -lc 'printf "\n%s" "$PATH"' </dev/null 2>/dev/null | tail -n 1)
+[ -z "$paths" ] || PATH=$paths:$PATH
+export PATH
+command -v "$1" >/dev/null || { echo "$1 isn't installed there" >&2; exit 127; }
+exec "$@""#;
+
+/// Prints the folder without links, and whether the program `$2` is there.
+const LOOK: &str = r#"cd "$folder" 2>/dev/null && pwd -P || echo
 command -v "$2" >/dev/null 2>&1 && echo yes || echo no"#;
 
 pub struct HerdrComputer {
@@ -107,24 +123,31 @@ impl HerdrComputer {
 
     /// The folder of an order as the system there calls it, once it is certain that the agent can be
     /// started in it.
-    fn folder(&self, order: &Order) -> Result<String> {
+    pub(crate) fn folder(&self, order: &Order) -> Result<String> {
         let (name, agent) = (&self.name, order.agent.as_str());
-        let asked = match dirs::home_dir().and_then(|home| Some(Path::new(&order.folder).strip_prefix(home).ok()?)) {
-            // The shell it was typed in has put the home of this computer there.
-            Some(rest) => Path::new("~").join(rest).to_string_lossy().into_owned(),
-            None => order.folder.clone(),
-        };
-        let said = self.client.run_script(name, LOOK, &[&asked, agent])?;
+        let asked = from_home(&order.folder);
+        let said = self.exec(&format!("{GO}{LOOK}"), &[&asked, agent], &[])?.out;
         let said = String::from_utf8_lossy(&said);
         let mut lines = said.lines();
         let folder = lines.next().unwrap_or_default();
         if folder.is_empty() {
             bail!("there is no folder {asked} on {name}; give one that is there with --folder");
         }
-        if lines.next() != Some("yes") {
+        // Here it may be where only Karas looks.
+        let is_known = || self.here && detect_installed_agents().iter().any(|known| known == agent);
+        if lines.next() != Some("yes") && !is_known() {
             bail!("{agent} isn't installed on {name}, or not where programs are looked for there");
         }
         Ok(folder.to_string())
+    }
+}
+
+/// A folder, with `~` for the home of this computer: the shell it was typed in has put that there.
+pub fn from_home(folder: &str) -> String {
+    match dirs::home_dir().as_ref().and_then(|home| Path::new(folder).strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => folder.to_string(),
     }
 }
 
@@ -134,7 +157,7 @@ impl HerdrComputer {
 fn failure(err: anyhow::Error) -> Failure {
     const NEVER_BEGUN: &[&str] = &[
         "invalid_params", "invalid_template", "config", "name_taken", "not_found", "machine_unknown",
-        "unknown_method", "needs_update", "denied", "blocked", "finished",
+        "unknown_method", "needs_update", "denied", "blocked", "finished", "too_large",
     ];
     let certain = match err.downcast_ref::<RpcError>() {
         Some(err) => {
@@ -226,9 +249,40 @@ impl Computer for HerdrComputer {
         let told = items.iter().rposition(|item| matches!(item.kind, ChatItemKind::User { .. }));
         last_words(&items[..told.unwrap_or(0)])
     }
+
+    fn run(&self, folder: &str, argv: &[&str], input: &[u8]) -> Result<Output, Failure> {
+        let (folder, name) = (from_home(folder), &self.name);
+        let args: Vec<&str> = std::iter::once(folder.as_str()).chain(argv.iter().copied()).collect();
+        let ran = self.exec(&format!("{GO}{RUN}"), &args, input).map_err(failure)?;
+        if ran.code == Some(126) && ran.out.is_empty() {
+            return Err(Failure::No(anyhow!("there is no folder {folder} on {name}")));
+        }
+        Ok(ran)
+    }
 }
 
 impl HerdrComputer {
+    /// Runs a shell script there, for as long as the core lets it.
+    fn exec(&self, script: &str, args: &[&str], input: &[u8]) -> Result<Output> {
+        let argv: Vec<&str> = ["sh", "-c", script, "sh"].into_iter().chain(args.iter().copied()).collect();
+        let mut params = json!({ "argv": argv, "timeout": RUN_LIMIT.as_secs() });
+        if !self.here {
+            params["on"] = json!(self.name);
+        }
+        if !input.is_empty() {
+            params["input"] = json!(BASE64.encode(input));
+        }
+        let done = self.client.call("machine.exec", params, RUN_LIMIT + Duration::from_secs(15))?;
+        let written = |at: &str| BASE64.decode(done[at].as_str().unwrap_or_default());
+        Ok(Output {
+            code: done["code"].as_i64().map(|code| code as i32),
+            out: written("stdout")?,
+            err: written("stderr")?,
+            cut: done["truncated"] == true,
+            late: done["timed_out"] == true,
+        })
+    }
+
     fn conversation(&self, session: &str) -> Result<Vec<ChatItem>> {
         let pane = self.client.session_at(&self.address(session))?;
         let run = |script: &str, args: &[&str]| self.client.run_script(&self.name, script, args);

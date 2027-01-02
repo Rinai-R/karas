@@ -6,6 +6,8 @@ use gpui::Context;
 use karas_core::herdr::HerdrClient;
 use karas_core::herdr::computer::HerdrComputer;
 use karas_core::herdr::machines::Ask;
+use karas_core::remote::computers::computers_dir;
+use karas_core::remote::work::paired;
 use karas_core::system::config::karas_config_dir;
 use karas_core::system::i18n::tr;
 use karas_core::transcript::TranscriptStore;
@@ -30,9 +32,11 @@ pub(super) fn follow_nothing() -> Following {
 fn computers(transcripts: &Arc<TranscriptStore>) -> Option<Computers> {
     let client = HerdrClient::connect_default()?;
     let here = HerdrComputer::here(&client, transcripts).ok()?;
-    let others = HerdrComputer::others(&client, transcripts).unwrap_or_default();
-    let others = others.into_iter().map(|other| Arc::new(other) as Arc<dyn Computer>);
-    Some((Arc::new(here), others.collect()))
+    let by_ssh = HerdrComputer::others(&client, transcripts).unwrap_or_default();
+    let by_ssh = by_ssh.into_iter().map(|other| Arc::new(other) as Arc<dyn Computer>);
+    let paired = paired(&computers_dir()).unwrap_or_default();
+    let paired = paired.into_iter().map(|other| Arc::new(other) as Arc<dyn Computer>);
+    Some((Arc::new(here), by_ssh.chain(paired).collect()))
 }
 
 impl KarasApp {

@@ -76,14 +76,16 @@ impl Desk {
     }
 
     /// Has a session started on another computer and gives its address. It is never asked for twice:
-    /// if the answer is lost, the session is looked for instead.
+    /// if the answer is lost, the session is looked for instead. The order may have its id already.
     pub fn give(&self, on: &dyn Computer, mut order: Order) -> Result<String> {
         let (name, now_ms) = (on.name(), chrono::Utc::now().timestamp_millis());
         if let Line::Off(off) = on.line() {
             bail!("{name} can't be reached: {}. Nothing was started", said_of(&off, now_ms));
         }
         let task = start_of(&order.task);
-        order.job = new_id();
+        if order.job.is_empty() {
+            order.job = new_id();
+        }
         let job = Job {
             id: order.job.clone(),
             computer: on.id().to_string(),
@@ -184,7 +186,8 @@ impl Desk {
     }
 }
 
-fn new_id() -> String {
+/// For a job, and what belongs to it.
+pub fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()[..12].to_string()
 }
 

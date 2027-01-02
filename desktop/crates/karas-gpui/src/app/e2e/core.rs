@@ -860,9 +860,14 @@ impl FakeCore {
             "machine.exec" => {
                 let argv: Vec<&str> =
                     params["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-                let there = self.0.lock().home.join(params["on"].as_str().unwrap());
+                let home = self.0.lock().home.join(params["on"].as_str().unwrap_or_default());
+                let input = BASE64.decode(params["input"].as_str().unwrap_or_default()).unwrap();
                 let mut program = std::process::Command::new(argv[0]);
-                let out = program.args(&argv[1..]).env("HOME", there).output().unwrap();
+                let piped = std::process::Stdio::piped;
+                program.args(&argv[1..]).env("HOME", home).stdin(piped()).stdout(piped()).stderr(piped());
+                let mut program = program.spawn().unwrap();
+                let _ = program.stdin.take().unwrap().write_all(&input);
+                let out = program.wait_with_output().unwrap();
                 json!({
                     "code": out.status.code(),
                     "stdout": BASE64.encode(out.stdout),

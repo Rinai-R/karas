@@ -10,7 +10,9 @@ use karas_core::remote::pairing::{Join, Offer};
 use karas_core::remote::phones::Power;
 use serde_json::{Value, json};
 
+use super::elsewhere::{karas, told};
 use super::scopes::looks;
+use super::sessions::{two_sessions, working_bot};
 use super::*;
 
 const AT_LAST: Duration = Duration::from_secs(40);
@@ -259,6 +261,69 @@ fn another_device_is_let_in_with_the_digits_it_shows() {
         assert!(join.look().unwrap().is_some());
         // Nothing may run commands that hasn't said that it is a computer.
         assert!(!t.app(|app, _| app.remote.list()[0].may(Power::Jobs)));
+    });
+}
+
+#[test]
+fn work_is_handed_to_a_computer_that_allows_it_and_comes_back() {
+    e2e(two_sessions, |t| {
+        working_bot(t);
+        pair(t, "studio");
+        let git = |folder: &std::path::Path, script: &str| {
+            let who = "export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@a GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@a";
+            let mut done = std::process::Command::new("sh");
+            done.args(["-c", &format!("set -e; {who}; {script}")]);
+            assert!(done.current_dir(folder).status().unwrap().success(), "{script}");
+        };
+        let alpha = t.home.join("alpha");
+        git(&alpha, "git init -q -b main; echo 1 > price; git add .; git commit -qm one; echo 2 > draft");
+        let run = ["run", "alpha", "--on", "studio", "--folder", alpha.to_str().unwrap(), "Fix the roof."];
+        let exec = |script: &str| karas(&["exec", "studio", "--folder", "~/alpha", "--", "sh", "-c", script]);
+
+        let computers = karas(&["computers"]).unwrap();
+        assert!(computers.contains("\"studio\""), "{computers}");
+        for refused in [karas(&run), exec("touch ran"), karas(&["tell", "studio/t1", "Hello."]), karas(&["read", "studio/t1"])] {
+            let why = refused.unwrap_err();
+            assert!(format!("{why:#}").contains("isn't allowed there"), "{why:#}");
+        }
+        assert!(!alpha.join("ran").exists() && t.core.calls("terminal.run").len() == 1, "nothing was done");
+        assert!(!t.home.join("config/jobs.json").exists() || !karas(&["list"]).unwrap().contains("Fix the roof"));
+
+        let allow = |t: &mut E2e, on| {
+            let act = crate::app::remote::RemoteAct::AllowJobs("here".into(), on);
+            let app = t.window;
+            app.update(&mut t.cx, |app, window, cx| app.act_on_remote(act, window, cx)).unwrap();
+        };
+        allow(t, true);
+        assert_eq!(exec("cat price; cat draft").unwrap(), "1\n2");
+        assert!(exec("echo bad >&2; exit 3").unwrap_err().to_string().contains("bad\nit ended with 3"));
+        let said = karas(&run).unwrap();
+        assert!(said.contains("started studio/t4") && said.contains("1 files here aren't committed"), "{said}");
+        let branch = said.split_whitespace().find(|word| word.starts_with("karas/")).unwrap().trim_end_matches('.');
+        let started = &t.core.calls("terminal.run")[1];
+        let work = started["cwd"].as_str().unwrap();
+        assert!(work.ends_with(branch), "{work}");
+        // Who gave it is a session of this computer, which that one knows nothing of.
+        assert_eq!(started["parent"], Value::Null);
+        t.until("it below its bot", |t| t.app(|app, _| {
+            let bot = &app.workspace.bots[0].id;
+            app.partition.worker_panes_by_bot[bot].contains(&"hc:studio/t4".to_string())
+        }));
+        assert!(karas(&["list"]).unwrap().contains("studio/t4"));
+
+        git(std::path::Path::new(work), "echo 5 > price; git commit -qam Dearer");
+        t.core.reply("t4", "The roof is fixed.");
+        t.until_within(AT_LAST, "the report", |t| !told(t).is_empty());
+        assert_eq!(told(t), [("studio/t4".to_string(), "The roof is fixed.".to_string())]);
+        let fetched = karas(&["fetch", "studio", branch, "--folder", alpha.to_str().unwrap()]).unwrap();
+        assert!(fetched.contains("Dearer"), "{fetched}");
+        assert_eq!(std::fs::read_to_string(alpha.join("price")).unwrap(), "1\n");
+
+        // What runs goes on, and nothing new is begun.
+        allow(t, false);
+        assert!(exec("true").unwrap_err().to_string().contains("isn't allowed"));
+        assert!(karas(&run).is_err() && t.core.calls("terminal.run").len() == 2);
+        assert!(t.row("t4").is_some());
     });
 }
 
