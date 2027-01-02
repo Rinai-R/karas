@@ -30,6 +30,7 @@ use crate::system::i18n::Trouble;
 pub mod core_setup;
 pub mod far;
 pub mod live;
+pub mod machines;
 pub mod watch;
 
 /// Framed binary stream frame types spoken by `herdr-core`.
