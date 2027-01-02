@@ -174,3 +174,31 @@ fn a_report_from_while_karas_was_closed_is_passed_on_once() {
         },
     );
 }
+
+#[test]
+fn the_name_of_a_session_goes_before_that_of_its_computer() {
+    const MAC: &str = "Studio Mac mini in the back room";
+    let rows = |core: &FakeCore| {
+        core.add_session("omp", "alpha");
+        for title in ["omp", "Fix the roof", "Move the shop to the new address and tell everyone"] {
+            let address = core.add_session_on(MAC, "omp", "alpha");
+            core.set(&address, "title", json!(title));
+        }
+    };
+    e2e(rows, |t| {
+        t.until("the rows", |t| t.row(&format!("{MAC}/t4")).is_some());
+        t.run(300);
+        let wide = |t: &mut E2e, id: String| t.find(&id).map_or(0.0, |at| f32::from(at.size.width));
+        let here = wide(t, "sb-title-hc:t1".into());
+        // Two are called omp, so their addresses are shown.
+        assert_eq!(wide(t, format!("sb-title-hc:{MAC}/t2")), here);
+        assert!(t.sees(&format!("sb-machine-hc:{MAC}/t2")) && t.sees(&format!("sb-machine-hc:{MAC}/t3")));
+        // There is no room for both, and its tooltip has it.
+        assert!(!t.sees(&format!("sb-machine-hc:{MAC}/t4")));
+        // The actions take some of the room.
+        let row = t.row(&format!("{MAC}/t2")).unwrap();
+        t.hover(&row);
+        t.run(300);
+        assert_eq!(wide(t, format!("sb-title-hc:{MAC}/t2")), here);
+    });
+}

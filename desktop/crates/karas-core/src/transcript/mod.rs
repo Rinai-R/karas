@@ -437,17 +437,22 @@ fn agents_of(pane: &HerdrPane) -> Vec<&'static str> {
 
 /// Which of these transcripts from its folder is the pane's, if its agent doesn't say. Others may
 /// be at work there, so that one was written since the terminal was started isn't enough: it began
-/// since then, has the title the agent shows, or the pane is known to go on with an earlier one.
+/// since then, has the title the agent shows or what it was asked first, or the pane is known to go on with an earlier one.
 /// Better none than another's.
 fn its_own(pane: &HerdrPane, files: Vec<Found>) -> Option<PathBuf> {
     let title = title_shown(pane);
     // After a whole turn it has one, which is an earlier one if none began since.
     let goes_on = pane.picks_up || pane.turns > 0;
     let recent = files.into_iter().filter(|f| f.written_ms >= pane.created_ms);
+    let asked = serde_json::to_string(&pane.asked).unwrap_or_default();
+    // As it stands in a transcript, without the quotes around it.
+    let asked = asked.strip_prefix('"').and_then(|asked| asked.strip_suffix('"')).unwrap_or_default();
     let own = recent.filter_map(|f| {
         let titled = title.is_some_and(|title| head_has_title(&f.head, title));
         let new = began(&f.head).is_some_and(|at| at >= pane.created_ms);
-        (titled || new || goes_on).then_some(((titled, new, f.written_ms), f.path))
+        // Also of several that began at once.
+        let asked = new && !asked.is_empty() && f.head.iter().any(|line| line.contains(asked));
+        (titled || new || goes_on).then_some(((titled || asked, new, f.written_ms), f.path))
     });
     own.max_by_key(|(fits, _)| *fits).map(|(_, path)| path)
 }
@@ -1116,6 +1121,12 @@ impl TranscriptStore {
         let snapshot = reader.snapshot(limit, len, far);
         self.keep(reader);
         TranscriptLoad::Loaded(snapshot)
+    }
+
+    /// The conversation of a session on another machine is looked for anew when it is loaded next. It
+    /// may have been guessed before its agent had begun one.
+    pub fn look_again(&self, pane: &HerdrPane) {
+        self.far.look_again(&pane.address);
     }
 
     /// Each is read by one at a time. Another reader would begin at its start.
@@ -3928,6 +3939,21 @@ mod tests {
         // Nothing tells when it began.
         let bare = || vec![Found { path: "x".into(), written_ms: 200, head: vec!["{}".into()] }];
         assert_eq!(taken(&untold("claude", ""), bare), None);
+    }
+
+    #[test]
+    fn of_several_that_began_at_once_each_has_what_it_was_asked() {
+        let all = || {
+            ["Fix the \"roof\" now", "Paint the door"].map(|asked| {
+                let mut found = conversation(asked, "", 150, 200);
+                found.head.push(json!({ "type": "user", "message": { "content": asked } }).to_string());
+                found
+            })
+        };
+        for asked in ["Fix the \"roof\" now", "Paint the door"] {
+            let pane = HerdrPane { asked: asked.into(), ..untold("claude", "") };
+            assert_eq!(taken(&pane, || all().into()).as_deref(), Some(asked));
+        }
     }
 
     #[test]

@@ -233,9 +233,18 @@ impl FakeCore {
     /// A session on `box`.
     pub fn add_far_session(&self, agent: &str, folder: &str) -> String {
         self.add_box();
-        let cwd = self.0.lock().home.join("box").join(folder);
+        self.add_session_on("box", agent, folder)
+    }
+
+    pub fn add_session_on(&self, computer: &str, agent: &str, folder: &str) -> String {
+        let mut state = self.0.lock();
+        let cwd = state.home.join(computer).join(folder);
         fs::create_dir_all(&cwd).unwrap();
-        self.start(&json!({ "argv": [agent], "cwd": cwd, "on": "box" }))
+        if !state.machines.iter().any(|m| m["name"] == computer) {
+            state.machines.push(machine(computer));
+        }
+        drop(state);
+        self.start(&json!({ "argv": [agent], "cwd": cwd, "on": computer }))
     }
 
     fn start(&self, params: &Value) -> String {

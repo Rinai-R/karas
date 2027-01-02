@@ -21,7 +21,7 @@ pub(crate) fn of_process(pid: i32) -> Option<String> {
 
 /// The id in `sessions/<folder>/<time>_<id>.jsonl`. Files of subagents are named otherwise, and one
 /// kept elsewhere isn't found by this id.
-fn session_of(path: &Path) -> Option<String> {
+pub(crate) fn session_of(path: &Path) -> Option<String> {
     let (_, id) = path.file_name()?.to_str()?.strip_suffix(".jsonl")?.rsplit_once('_')?;
     let kept = path.parent()?.parent()?.ends_with("agent/sessions");
     (kept && uuid::Uuid::parse_str(id).is_ok()).then(|| id.to_owned())

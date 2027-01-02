@@ -202,7 +202,8 @@ impl Computer for HerdrComputer {
         if self.here {
             start.space = boss.space;
         } else {
-            start.cwd = self.folder(order).map_err(Failure::No)?;
+            let folder = self.folder(order).context("nothing was started");
+            start.cwd = folder.map_err(Failure::No)?;
             start.on = self.name.clone();
         }
         let started = self.client.run_agent(&start).map_err(failure)?;
@@ -232,6 +233,7 @@ impl HerdrComputer {
     fn conversation(&self, session: &str) -> Result<Vec<ChatItem>> {
         let pane = self.client.session_at(&self.address(session))?;
         let run = |script: &str, args: &[&str]| self.client.run_script(&self.name, script, args);
+        self.transcripts.look_again(&pane);
         match self.transcripts.load(&pane, ITEMS, None, &run) {
             TranscriptLoad::Loaded(snapshot) => Ok(snapshot.items.to_vec()),
             _ => bail!("its conversation can't be read"),

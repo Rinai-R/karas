@@ -14,6 +14,7 @@ use parking_lot::Mutex;
 
 use crate::herdr::core_setup::has_ended;
 use crate::herdr::HerdrPane;
+use crate::sessions::open_session::session_of;
 use crate::transcript::{Found, Places, pick_transcript};
 
 /// Of a longer transcript only its first line and this much of its end are copied.
@@ -23,10 +24,17 @@ const CHUNK: u64 = 6 * 1024 * 1024;
 /// An agent goes on in another file after `/new`, so it is looked for again after this long.
 const LOOK_AGAIN: Duration = Duration::from_secs(10);
 
-/// Prints the home, the temporary folder and the folder `$1`, without links.
+/// Prints the home, the temporary folder and the folder `$1`, without links, and then which
+/// transcripts the process `$2` has open.
 const PLACES: &str = r#"cd && pwd -P
 (cd "${TMPDIR:-/tmp}" && pwd -P)
-(cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1""#;
+(cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"
+if [ -d "/proc/$2/fd" ]; then
+  ls -l "/proc/$2/fd" 2>/dev/null | sed -n 's/^.* -> \(.*\.jsonl\)$/\1/p'
+elif [ "$2" -gt 0 ]; then
+  PATH=$PATH:/usr/sbin lsof -a -p "$2" -Fn 2>/dev/null | sed -n 's/^n\(.*\.jsonl\)$/\1/p'
+fi
+exit 0"#;
 
 /// Prints the last written files called `$2` up to `$1` levels down in the folders after it: a
 /// line with a byte 1, when it was written and its path, and then how it begins.
@@ -108,6 +116,13 @@ impl Mirrors {
         self.copies.lock().clear();
         if let Some(folder) = self.folder.lock().take() {
             let _ = fs::remove_dir_all(folder);
+        }
+    }
+
+    pub fn look_again(&self, address: &str) {
+        let copy = self.copies.lock().get(address).cloned();
+        if let Some(copy) = copy {
+            copy.lock().looked = None;
         }
     }
 
@@ -211,9 +226,13 @@ impl<'a> Part<'a> {
 }
 
 fn find(pane: &HerdrPane, run: Run) -> Result<Option<PathBuf>> {
-    let out = String::from_utf8(run(PLACES, &[&pane.cwd])?)?;
+    let out = String::from_utf8(run(PLACES, &[&pane.cwd, &pane.pid.to_string()])?)?;
     let lines: Vec<&str> = out.lines().collect();
-    let [home, tmp, cwd] = lines[..] else { bail!("unexpected places {out:?}") };
+    let [home, tmp, cwd, open @ ..] = &lines[..] else { bail!("unexpected places {out:?}") };
+    // Of several sessions in one folder nothing else tells for certain whose is whose.
+    if let Some(own) = open.iter().map(Path::new).find(|path| session_of(path).is_some()) {
+        return Ok(Some(own.to_path_buf()));
+    }
     let places = Places { home: Path::new(home), tmp: Path::new(tmp), cwd: Path::new(cwd) };
     pick_transcript(pane, &places, |depth, name, folders| {
         let folders = folders.iter().filter_map(|f| f.to_str());
@@ -240,7 +259,7 @@ fn listed(out: &[u8]) -> Vec<Found> {
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
+    use std::process::{Command, Stdio};
 
     use super::*;
 
@@ -322,6 +341,25 @@ mod tests {
         assert!(anew != here && !here.exists());
         assert!(copied.starts_with(&title("Fix the parser")) && copied.ends_with("a line\nlast\n"));
         assert_eq!(copied.len() as u64, MAX_COPY + title("Fix the parser").len() as u64);
+
+        // What its agent has open is its own, whatever it is called.
+        let open = folder.join(format!("2027_{}.jsonl", uuid::Uuid::new_v4()));
+        fs::write(&open, title("Another")).unwrap();
+        let mut agent = Command::new("/usr/bin/tail").arg("-f").arg(&open).stdout(Stdio::null()).spawn().unwrap();
+        let pane = HerdrPane { pid: agent.id().into(), ..pane };
+        mirrors.look_again(&pane.address);
+        // It may only be starting.
+        let since = Instant::now();
+        let own = loop {
+            let (_, from) = mirrors.update(&pane, &run).unwrap();
+            if from.file_name() == open.file_name() || since.elapsed() > Duration::from_secs(5) {
+                break from;
+            }
+            mirrors.look_again(&pane.address);
+        };
+        agent.kill().unwrap();
+        agent.wait().unwrap();
+        assert_eq!(own.file_name(), open.file_name());
 
         drop(mirrors);
         assert!(!anew.exists());
