@@ -28,9 +28,6 @@ use crate::platform::frame::first_size;
 use crate::platform::macos_chrome::{
     ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
 };
-use crate::platform::macos_chrome::{
-    ignore_toolbar_keys, install_dock_and_tray_icons, wants_less_motion, watch_menus,
-};
 use crate::ui::assets::{KarasAssets, bundled_fonts};
 use crate::ui::components::register_input_keybindings;
 
