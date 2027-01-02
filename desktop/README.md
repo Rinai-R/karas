@@ -100,6 +100,20 @@ A bot leads: it splits what you ask for, gives the work to workers, checks what 
 - `Karas workspace run` uses the model and effort of the session it is called from, unless `--model` and `--effort` say otherwise or it starts another agent. If that session is in a Herdr space, the new one gets a tab in the same space. Herdr doesn't show sessions that are in no space, such as those of a bot started in Karas.
 - If herdr-core or the computer goes down, a worker comes back in its conversation with its instructions and goes on with what it was doing. omp does that by itself, unless the bot's prompt has an `@` in it. Other agents, and such a bot, come back once you write to them.
 
+### Workers on other computers
+
+`Karas workspace run <workspace> --on <computer>` starts a worker on a computer that herdr-core reaches with ssh, in the folder at the same place in the home there, or the one given with `--folder`. The agent has to be installed there. Its row and its header name the computer.
+
+- It has the agent's own model and effort there, unless `--model` and `--effort` say otherwise.
+- What a worker says at the end of each turn is passed on to the session that gave it the work. Karas does that, so it has to be open. What was missed while it was closed or the computer was cut off is passed on afterwards. Of several turns that ended meanwhile, only the last one is.
+- This needs an agent that says when it is done. For others, such as Codex, the bot is told that it won't hear of that and can look with `Karas workspace read`.
+- While a computer is cut off, its sessions stay listed with how long that has been, and so they do in `Karas workspace list`. What runs there may go on. Messages wait and go once it is back. The bot is told after two minutes.
+- It can take about a minute until a lost connection is noticed.
+- If it isn't known whether a worker was started, Karas looks for it once the computer is back, and never starts a second one. If it was never started, the bot is told.
+- What was handed out is in `jobs.json` in Karas's folder, until the session is over.
+
+`Karas workspace tell`, `read` and `computers` are for bots to talk to sessions on any computer, and to see which can be reached.
+
 ### Archived workers
 
 A bot's worker that was quiet for a day is archived: its agent is quit and its row goes. **Archived** below the bot's sessions lists them, with search. Opening one shows its conversation and starts nothing. A message or **Wake** has it go on where it was, in a new terminal. The time, and whether this happens at all, is in Settings > Conversation.

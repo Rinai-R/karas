@@ -31,6 +31,7 @@ mod copying;
 mod core;
 mod core_host;
 mod diff;
+mod elsewhere;
 mod exits;
 mod memory;
 mod notices;

@@ -42,8 +42,8 @@ Only for bots, and all but the first only for the one that leads the topic:
 
 <topic> is an id as `list` prints it. A topic is an inbox: a post that calls you is typed into your
 session and wakes you, what calls nobody waits until you read it. So don't wait or poll for
-answers; end your turn, and the next call starts another. Sessions on other machines can't take
-part; a member works there with `hc exec --on <machine>`.
+answers; end your turn, and the next call starts another. Sessions on other computers can't take
+part.
 Post what the others need, such as a result, a blocker or a question, and not how you got there.";
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -96,8 +96,7 @@ impl Runner {
         let address = terminal["address"].as_str().unwrap_or(name);
         ensure!(
             !address.contains('/'),
-            "{name} is on another machine, where it can't reach the topic; bring in an agent here \
-             that works there with `hc exec --on <machine>`"
+            "{name} is on another computer, where it can't reach the topic; bring in an agent here"
         );
         ensure!(runs_agent(&terminal), "no agent runs in {name}");
         if let Some(bot) = self.workspace.bot_at(address) {

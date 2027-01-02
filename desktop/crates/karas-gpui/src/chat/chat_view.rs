@@ -71,6 +71,8 @@ pub struct ChatBodyCallbacks {
         Arc<dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_close_notice: Arc<dyn Fn() + 'static>,
+    /// Gets the computer of the session back.
+    pub on_get_back: Arc<dyn Fn() + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_core_action: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
@@ -120,6 +122,8 @@ pub struct ChatBodyProps<'a> {
     pub sent: &'a [(&'a str, &'a str)],
     /// Its first read is still running, so an empty transcript isn't final.
     pub transcript_loading: bool,
+    /// Its computer is being connected again.
+    pub dialing: bool,
     /// Changes when another conversation is shown, to fade it in.
     pub shown_seq: u64,
     pub launch: &'a AgentLaunch,
@@ -243,7 +247,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
     }
 
     let pane = p.pane.unwrap();
-    let is_working = pane.status == "working" || pane.status == "running";
+    let is_working = pane.is_working();
     // It stopped, but goes on once what it left running in the background is done.
     let waits = !is_working && !p.told && pane.background > 0 && pane.error.is_empty();
     let step_size = (chat_font - 1.0).max(10.0);

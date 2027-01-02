@@ -323,7 +323,7 @@ fn list(at: &At, today: NaiveDate) -> String {
         out += "\n\nNotes";
     }
     for (domain, _, about) in &notes {
-        let workers = snapshot.as_ref().map(|s| workers_on(&file, s, &at.bot.id, domain)).unwrap_or_default();
+        let workers = snapshot.as_ref().map(|s| workers_on(&file, s, &at.bot.id, domain, None)).unwrap_or_default();
         let workers: Vec<String> = workers.iter().map(|(pane, free)| {
             format!("{} ({})", pane.address, if *free { "free" } else { "busy" })
         }).collect();

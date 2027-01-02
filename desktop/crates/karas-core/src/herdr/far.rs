@@ -126,7 +126,9 @@ impl Mirrors {
     pub fn update(&self, pane: &HerdrPane, run: Run) -> Option<(PathBuf, PathBuf)> {
         let copy = self.copies.lock().entry(pane.address.clone()).or_default().clone();
         let mut copy = copy.lock();
-        if let Err(err) = self.bring_up(&mut copy, pane, run) {
+        if pane.cut_off.is_none()
+            && let Err(err) = self.bring_up(&mut copy, pane, run)
+        {
             log::warn!("the conversation of {} can't be read: {err:#}", pane.address);
         }
         Some((copy.here.clone()?, copy.from.clone()?))

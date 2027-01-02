@@ -116,6 +116,8 @@ fn what_was_there_stays_in_view_while_the_computer_is_gone_and_goes_with_its_pai
         t.app(|app, _| app.remote.close_phones());
         t.until_within(AT_LAST, "the line to be cut", |t| far(t).is_some_and(|p| p.cut_off.is_some()));
         assert!(t.text().contains("sorted by color"), "what was read stays");
+        t.bounds("cut-off");
+        assert!(!t.sees("cut-off-act"), "it is called again by itself");
         t.shot("cut-off");
         t.app(|app, cx| app.open_phones(cx));
         let port = t.app(|app, _| app.remote.port());
@@ -288,6 +290,7 @@ fn pictures_of_remote_control() {
             }
         },
         |t| {
+            t.core.set_machine("win", &json!({ "state": "needs_login", "since_ms": 1 }));
             pair(t, "工作室 Mac mini");
             let (phone, mac, gone, own) = (key(), key(), key(), key());
             let phone = json!({ "name": "Pixel 9", "pairedMs": 2, "binding": binding(("mac", &mac), ("phone", &phone)) });

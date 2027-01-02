@@ -379,7 +379,7 @@ fn a_worker_joins_its_bot_in_herdr_and_keeps_its_model() {
             // The space, but a tab of its own.
             assert_eq!(run["labels"]["herdr.space"], "sp1");
             assert!(run["labels"]["herdr.tab"].is_null());
-            assert!(words(run).last().unwrap().contains("hc send t3 "));
+            assert!(words(run).last().unwrap().contains("workspace tell t3 "));
         }
         assert_eq!(words(&runs[1])[..5], ["omp", "--model", "fake/large", "--thinking", "auto"]);
         assert_eq!(words(&runs[2])[..5], ["omp", "--model", "fake/small", "--thinking", "high"]);

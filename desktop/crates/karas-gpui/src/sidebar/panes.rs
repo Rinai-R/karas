@@ -6,6 +6,7 @@ use chrono::TimeZone;
 use karas_core::bots::workspace::BotPartition;
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::system::i18n::{Lang, tr};
+use karas_core::work::{Off, Why};
 use crate::sidebar::pane_row::PaneRowKind;
 
 pub fn pane_needs_attention(pane: &HerdrPane) -> bool {
@@ -91,6 +92,33 @@ where
     } else {
         format!("{}d", diff_secs / 86_400)
     }
+}
+
+/// Since when a session is cut off, or what has to be done about it, as its row says it. `far`: it is
+/// worked with through the Karas there.
+pub fn cut_off_label(off: &Off, far: bool, now_ms: i64, lang: Lang) -> String {
+    match off.why {
+        Why::NeedsLogin if far => return tr(lang, "Pairing expired", "配对已失效").to_string(),
+        Why::NeedsLogin => return tr(lang, "Log in again", "要重新登录").to_string(),
+        Why::NeedsUpdate => return tr(lang, "Needs an update", "要更新").to_string(),
+        Why::Lost(_) => {}
+    }
+    match (ago(off.since_ms, now_ms, lang), lang) {
+        (None, _) => tr(lang, "Just cut off", "刚刚断开").to_string(),
+        (Some(ago), Lang::Zh) => format!("{ago}前断开"),
+        (Some(ago), Lang::En) => format!("Cut off {ago} ago"),
+    }
+}
+
+/// `3 min`, or `None` for less than one.
+pub fn ago(since_ms: i64, now_ms: i64, lang: Lang) -> Option<String> {
+    let minutes = (now_ms - since_ms).max(0) / 60_000;
+    Some(match minutes {
+        0 => return None,
+        1..60 => format!("{minutes} {}", tr(lang, "min", "分钟")),
+        60..1440 => format!("{} {}", minutes / 60, tr(lang, "h", "小时")),
+        _ => format!("{} {}", minutes / 1440, tr(lang, "d", "天")),
+    })
 }
 
 #[cfg(test)]

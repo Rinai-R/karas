@@ -4,6 +4,7 @@
 //! session is in is a label on its terminal, so it holds for as long as the session does.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
@@ -14,10 +15,12 @@ use crate::bots::workspace::{
     load_workspace, partition_bot_panes, update_workspace,
 };
 use crate::cli::memory_cli::from_memory;
+use crate::herdr::computer::HerdrComputer;
 use crate::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
 use crate::sessions::archive::{ask_to_put_away, bring_back};
 use crate::system::config::karas_config_dir;
 use crate::transcript::{TranscriptLoad, TranscriptStore};
+use crate::work::{Computer, Desk, Failure, Jobs, Line, Order, State, Why, computer_of};
 
 pub(crate) const HELP: &str = "\
 Create and arrange the workspaces in the Karas sidebar.
@@ -34,6 +37,10 @@ Usage: Karas workspace <command>
   run <name> [<task>]               start a session in it; - reads the task from stdin
       --agent <agent>               default: omp
       --folder <dir>                default: the workspace's
+      --on <computer>               start it on another computer, in the folder there; without
+                                    --folder in the one that is at the same place in the home. It has
+                                    the agent's own model and effort unless they are given. What it
+                                    says at the end of each turn is passed on to you
       --model <id>, --effort <level>
                                     default: as in the session this runs in, if the agent is the
                                     same, else the agent's own
@@ -41,6 +48,11 @@ Usage: Karas workspace <command>
                                     that has the domain gets the task, else a new one, which has it
                                     from then on. A model or effort makes it a new one
       --new                         a new one in any case
+  tell <terminal> [<text>]          give a session its next task, an answer or a report, also one on
+                                    another computer; - reads the text from stdin
+  read <terminal>                   what a session said last
+  computers                         this computer and the others: which can be reached now, since when
+                                    not and why, and how many sessions are at work there (JSON)
   archived                          the workers that were put away, those of the bot this runs in or
                                     of all, with what each is about and said last (JSON)
   archive <terminal>                put a worker away: its agent is quit and its row goes. Not one
@@ -52,7 +64,8 @@ Karas archives workers by itself that were quiet for long. `run` never wakes one
 had the domain. A worker that a bot starts is also told what the bot's memory has on the domain,
 which is the folder's repository if none is given.
 
-<terminal> is an address such as t7, as `list` prints it. Quote names with spaces.
+<terminal> is an address such as t7, or mini/t7 on another computer, as `list` prints it. Quote names
+with spaces. A computer that is cut off still has its sessions in `list`, as they were then.
 
 `Karas app` lists what the window itself can be told, such as to show the terminal beside the
 conversation. Only tell it something when the user asks for that.";
@@ -179,6 +192,9 @@ pub fn run(args: &[String]) -> Result<String> {
         }
         "run" => {
             let name = args.name()?;
+            if let Some(computer) = args.on.take() {
+                return run_on(&computer, &name, args);
+            }
             let (client, snapshot) = current()?;
             let mut cwd = find(&snapshot, &name)?;
             let folder_given = args.folder.is_some();
@@ -193,13 +209,10 @@ pub fn run(args: &[String]) -> Result<String> {
                 model: args.model.take().unwrap_or_default(),
                 effort: args.effort.take().unwrap_or_default(),
                 workspace: name.clone(),
-                task: args.rest().join(" "),
+                task: args.text()?,
                 domain: args.domain.take().map(|d| domain_name(&d)).transpose()?.unwrap_or_default(),
                 ..Default::default()
             };
-            if start.task == "-" {
-                start.task = std::io::read_to_string(std::io::stdin())?;
-            }
             let own = own_terminal();
             // A person at a shell isn't told what becomes of it.
             let caller = snapshot.panes.iter().find(|p| Some(&p.address) == own.as_ref() && p.has_agent());
@@ -215,13 +228,13 @@ pub fn run(args: &[String]) -> Result<String> {
                         "" => repository_of(Path::new(&start.cwd)).unwrap_or_default(),
                         domain => domain.to_string(),
                     };
-                    let told = told_with(bot, &domain, caller);
+                    let told = told_with(bot, &domain, caller, false);
                     if !start.domain.is_empty() {
                         let lock = std::fs::File::create(karas_config_dir().join("dispatch.lock"))?;
                         lock.lock()?;
                         _dispatch = lock;
                         let now = current()?.1;
-                        let has_it = workers_on(&file, &now, &bot.id, &domain);
+                        let has_it = workers_on(&file, &now, &bot.id, &domain, None);
                         let chosen = !start.model.is_empty() || !start.effort.is_empty();
                         let fits = |p: &HerdrPane| start.agent.eq_ignore_ascii_case(p.display_agent());
                         let free = has_it.iter().find(|(pane, free)| *free && fits(pane));
@@ -260,6 +273,41 @@ pub fn run(args: &[String]) -> Result<String> {
                 or_default(&start.effort)
             ))
         }
+        "tell" => {
+            let to = args.next().context("which session?")?;
+            let text = args.text()?;
+            args.done()?;
+            ensure!(!text.trim().is_empty(), "there is nothing to tell it");
+            let (computer, session) = at(&to)?;
+            let own = own_terminal().unwrap_or_default();
+            // Here it answers by itself.
+            let told = match computer_of(&to).0 {
+                Some(_) if !own.is_empty() => desk().tell(&computer, &session, &own, text.trim()),
+                _ => computer.tell(&session, &own, text.trim()),
+            };
+            match told {
+                Ok(()) => Ok(format!("told {to}")),
+                Err(Failure::No(err)) => Err(err),
+                Err(Failure::Unsure(err)) => Err(err.context(format!(
+                    "{to} may have got it or not. Look with `workspace read {to}` before you tell it again"
+                ))),
+            }
+        }
+        "read" => {
+            let of = args.next().context("which session?")?;
+            args.done()?;
+            let (computer, session) = at(&of)?;
+            computer.said(&session)
+        }
+        "computers" => {
+            args.done()?;
+            let client = HerdrClient::connect_default().context("herdr isn't running")?;
+            let here = HerdrComputer::here(&client, &Arc::default())?;
+            let others = HerdrComputer::others(&client, &Arc::default())?;
+            let all = std::iter::once((&here, true)).chain(others.iter().map(|other| (other, false)));
+            let all: Vec<_> = all.map(|(computer, is_this)| told_of(computer, is_this)).collect();
+            Ok(serde_json::to_string_pretty(&all)?)
+        }
         "archived" => {
             args.done()?;
             let (_, snapshot) = current()?;
@@ -280,10 +328,7 @@ pub fn run(args: &[String]) -> Result<String> {
         }
         "wake" => {
             let id = args.next().context("which one? `archived` lists them")?;
-            let mut task = args.rest().join(" ");
-            if task == "-" {
-                task = std::io::read_to_string(std::io::stdin())?;
-            }
+            let mut task = args.text()?;
             let (client, snapshot) = current()?;
             let file = load_workspace()?.0;
             let named = |s: &&KarasProfileSession| s.id == id || s.address == id;
@@ -299,7 +344,7 @@ pub fn run(args: &[String]) -> Result<String> {
                 return Ok(runs);
             }
             if let Some((caller, bot)) = bot {
-                task += &told_with(bot, &had_domain(record).unwrap_or_default(), caller);
+                task += &told_with(bot, &had_domain(record).unwrap_or_default(), caller, false);
             }
             let from = caller.map_or("", |caller| caller.address.as_str());
             let sent = client.send_from(from, &pane.address, &task);
@@ -310,14 +355,132 @@ pub fn run(args: &[String]) -> Result<String> {
     }
 }
 
-/// What a worker is told beside its task: what `bot` knows of the domain, and whom to report to.
-fn told_with(bot: &KarasBot, domain: &str, caller: &HerdrPane) -> String {
-    format!(
-        "{}\n\nWhen you are done or stuck, report with `hc send {} '<result or blocker>'`: what you \
-         did, what you checked and what is open.",
-        from_memory(bot, domain),
-        caller.address
-    )
+/// Starts a session on another computer, or gives the task to a worker there that is free for it.
+fn run_on(name: &str, workspace: &str, mut args: Args) -> Result<String> {
+    let (client, snapshot) = current()?;
+    let mut others = HerdrComputer::others(&client, &Arc::default())?;
+    let Some(at) = others.iter().position(|other| other.name() == name) else {
+        let names: Vec<&str> = others.iter().map(Computer::name).collect();
+        ensure!(!names.is_empty(), "no other computer is connected; the user can add one in the settings");
+        bail!("no computer {name:?} is connected; there are: {}", names.join(", "));
+    };
+    let on = others.swap_remove(at);
+    let here = find(&snapshot, workspace)?;
+    let folder = match args.folder.take() {
+        Some(folder) => folder,
+        None => {
+            ensure!(!here.is_empty(), "in which folder on {name}? give it with --folder");
+            here
+        }
+    };
+    let agent = args.agent.take().unwrap_or_else(|| "omp".to_string());
+    let (model, effort) = (args.model.take().unwrap_or_default(), args.effort.take().unwrap_or_default());
+    let given = args.domain.take().map(|d| domain_name(&d)).transpose()?;
+    let fresh = args.fresh || !model.is_empty() || !effort.is_empty();
+    let mut task = args.text()?;
+    ensure!(!task.trim().is_empty(), "a session on another computer needs a task");
+
+    let own = own_terminal();
+    let caller = snapshot.panes.iter().find(|p| Some(&p.address) == own.as_ref() && p.has_agent());
+    let file = load_workspace()?.0;
+    let bot = caller.and_then(|caller| Some((caller, file.bot_itself_at(&caller.address)?)));
+    let last = Path::new(&folder).file_name().map(|last| last.to_string_lossy().into_owned());
+    let domain = given.or_else(|| domain_name(&last?).ok()).unwrap_or_default();
+    // Held until it is dropped, as where a session is started on this computer.
+    let _dispatch;
+    if let Some((caller, bot)) = bot {
+        let lock = std::fs::File::create(karas_config_dir().join("dispatch.lock"))?;
+        lock.lock()?;
+        _dispatch = lock;
+        task = format!("{}{}", task.trim(), told_with(bot, &domain, caller, true));
+        let workers = workers_on(&file, &snapshot, &bot.id, &domain, Some(name));
+        let free = workers.iter().find(|(pane, free)| *free && agent.eq_ignore_ascii_case(pane.display_agent()));
+        if let Some((pane, _)) = free.filter(|_| !fresh && !domain.is_empty()) {
+            let text = format!("Work in {folder}.\n\n{task}");
+            return match desk().tell(&on, computer_of(&pane.address).1, &caller.address, &text) {
+                Ok(()) => Ok(format!("gave it to {}, which has {domain}", pane.address)),
+                Err(Failure::No(err)) => Err(err),
+                Err(Failure::Unsure(err)) => Err(err.context(format!(
+                    "{} may have got it or not. Look with `workspace read {0}` before you do anything else",
+                    pane.address
+                ))),
+            };
+        }
+    }
+    let order = Order {
+        agent: agent.clone(),
+        model,
+        effort,
+        folder,
+        workspace: workspace.to_string(),
+        domain,
+        boss: caller.map(|caller| caller.address.clone()).unwrap_or_default(),
+        task,
+        ..Default::default()
+    };
+    let address = desk().give(&on, order)?;
+    Ok(format!("started {address} in {workspace:?}: {agent} on {name}"))
+}
+
+fn desk() -> Desk {
+    Desk::new(Jobs::new(karas_config_dir()))
+}
+
+/// The computer of a session, and what it is called there.
+fn at(terminal: &str) -> Result<(HerdrComputer, String)> {
+    let client = HerdrClient::connect_default().context("herdr isn't running")?;
+    let (name, session) = computer_of(terminal);
+    let computer = match name {
+        None => HerdrComputer::here(&client, &Arc::default())?,
+        Some(name) => {
+            let found = HerdrComputer::others(&client, &Arc::default())?.into_iter().find(|other| other.name() == name);
+            found.with_context(|| format!("no computer {name:?} is connected"))?
+        }
+    };
+    Ok((computer, session.to_string()))
+}
+
+fn told_of(computer: &dyn Computer, is_this: bool) -> serde_json::Value {
+    let mut told = json!({ "name": computer.name(), "isThis": is_this, "line": "connected" });
+    let sessions = computer.sessions().unwrap_or_default();
+    match computer.line() {
+        Line::Connected => {}
+        Line::Connecting => told["line"] = json!("connecting"),
+        Line::Off(off) => {
+            let why = match &off.why {
+                Why::Lost(why) => why.as_str(),
+                Why::NeedsLogin => "the user has to log in to it again",
+                Why::NeedsUpdate => "what runs there has to be updated",
+            };
+            told["line"] = json!("cut off");
+            told["since"] = json!(time_of(off.since_ms));
+            told["why"] = json!(why);
+        }
+    }
+    told["sessions"] = json!(sessions.iter().filter(|s| !matches!(s.state, State::Over(_))).count());
+    told["atWork"] = json!(sessions.iter().filter(|s| s.state == State::Working).count());
+    told
+}
+
+fn time_of(ms: i64) -> Option<String> {
+    Some(chrono::DateTime::from_timestamp_millis(ms)?.to_rfc3339())
+}
+
+/// What a worker is told beside its task: what `bot` knows of the domain, and how to report. On
+/// another computer there may be no Karas to do that with.
+fn told_with(bot: &KarasBot, domain: &str, caller: &HerdrPane, is_far: bool) -> String {
+    let report = match own_command().filter(|_| !is_far) {
+        Some(karas) => format!(
+            "When you are done or stuck, report with `{karas} workspace tell {} - <<'EOF'`, the result or \
+             blocker and `EOF`: what you did, what you checked and what is open.",
+            caller.address
+        ),
+        None => "When you are done or stuck, end your turn with a report: what you did, what you checked and \
+                 what is open. All you say after your last step is passed on to who gave you this, so don't \
+                 send it anywhere."
+            .to_string(),
+    };
+    format!("{}\n\n{report}", from_memory(bot, domain))
 }
 
 /// The domain an archived session looked after, as [`domain_of`] one that is there.
@@ -335,7 +498,6 @@ fn archived(snapshot: &HerdrSnapshot, file: &KarasWorkspaceFile, own: Option<&Ka
     let (away, mut panes): (Vec<_>, Vec<_>) =
         away.filter_map(|(bot, s)| Some(((bot, s), s.stand_in()?))).unzip();
     TranscriptStore::default().mark_last_turns(&mut panes);
-    let when = |ms| chrono::DateTime::from_timestamp_millis(ms).map(|at| at.to_rfc3339());
     let list: Vec<_> = away
         .iter()
         .zip(&panes)
@@ -348,7 +510,7 @@ fn archived(snapshot: &HerdrSnapshot, file: &KarasWorkspaceFile, own: Option<&Ka
                 "workspace": session.workspace,
                 "agent": session.agent,
                 "folder": pane.cwd,
-                "lastActive": when(pane.last_active_ms),
+                "lastActive": time_of(pane.last_active_ms),
                 "said": pane.say,
                 "wasIn": session.address,
             })
@@ -370,12 +532,14 @@ fn domain_of(pane: &HerdrPane) -> Option<String> {
 }
 
 /// A bot's workers that look after `domain`, and whether each can take on something now. Those
-/// that were given it come first, then the one that was at work last.
+/// that were given it come first, then the one that was at work last. Only those on this computer, or
+/// on the one called `on`.
 pub(crate) fn workers_on<'a>(
     file: &KarasWorkspaceFile,
     snapshot: &'a HerdrSnapshot,
     bot: &str,
     domain: &str,
+    on: Option<&str>,
 ) -> Vec<(&'a HerdrPane, bool)> {
     let owned = partition_bot_panes(file, &snapshot.panes).worker_panes_by_bot.remove(bot);
     let owned = owned.unwrap_or_default();
@@ -383,7 +547,7 @@ pub(crate) fn workers_on<'a>(
         .panes
         .iter()
         .filter(|p| owned.contains(&p.id) && p.has_agent() && p.side_of.is_empty())
-        .filter(|p| p.machine().is_none() && domain_of(p).is_some_and(|d| d == domain))
+        .filter(|p| p.machine() == on && p.cut_off.is_none() && domain_of(p).is_some_and(|d| d == domain))
         // Where a trigger woke the bot, it leads itself.
         .filter(|p| file.bot_itself_at(&p.address).is_none())
         // One that hasn't said anything yet is only starting on what it was started for.
@@ -435,6 +599,7 @@ struct Args {
     model: Option<String>,
     effort: Option<String>,
     domain: Option<String>,
+    on: Option<String>,
     fresh: bool,
 }
 
@@ -449,6 +614,7 @@ impl Args {
                 "--model" => &mut parsed.model,
                 "--effort" => &mut parsed.effort,
                 "--domain" => &mut parsed.domain,
+                "--on" => &mut parsed.on,
                 "--new" => {
                     parsed.fresh = true;
                     continue;
@@ -481,11 +647,17 @@ impl Args {
         self.plain.drain(..).collect()
     }
 
+    /// All that is left, or what comes from stdin.
+    fn text(&mut self) -> Result<String> {
+        let text = self.rest().join(" ");
+        if text == "-" { Ok(std::io::read_to_string(std::io::stdin())?) } else { Ok(text) }
+    }
+
     fn done(&self) -> Result<()> {
         if let Some(extra) = self.plain.front() {
             bail!("unexpected {extra:?}; quote names with spaces");
         }
-        let options = [&self.folder, &self.agent, &self.model, &self.effort, &self.domain];
+        let options = [&self.folder, &self.agent, &self.model, &self.effort, &self.domain, &self.on];
         if self.fresh || options.iter().any(|o| o.is_some()) {
             bail!("this command takes no such option\n\n{HELP}");
         }
@@ -541,11 +713,13 @@ fn list(snapshot: &HerdrSnapshot, file: &KarasWorkspaceFile) -> Result<String> {
                 .iter()
                 .filter(|p| p.workspace_label == w.label)
                 .map(|p| {
+                    let status = if p.cut_off.is_some() { "cut off" } else { p.status.as_str() };
                     json!({
                         "terminal": p.address,
                         "title": p.conversation_title(),
                         "agent": p.display_agent(),
-                        "status": p.status,
+                        "status": status,
+                        "cutOffSince": p.cut_off.as_ref().and_then(|off| time_of(off.since_ms)),
                         "folder": p.cwd,
                         "bot": bot_of(p),
                         "domain": domain_of(p),

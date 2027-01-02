@@ -213,7 +213,23 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                         .text_ellipsis()
                         .whitespace_nowrap()
                         .child(title),
-                ),
+                )
+                .when_some(p.pane.and_then(HerdrPane::machine), |d, machine| {
+                    d.child(
+                        div()
+                            .key("hdr-machine")
+                            .flex_shrink_0()
+                            .max_w(px(160.0))
+                            .text_size(px(12.0))
+                            // As high as the title, whose line cuts off what hangs below it.
+                            .line_height(relative(1.3))
+                            .text_color(with_alpha(th.muted_fg, 0.85))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .child(machine.to_string()),
+                    )
+                }),
         )
         .children(p.notice)
         .child({

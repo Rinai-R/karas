@@ -3,6 +3,18 @@
 //! What is in here knows computers only as [`Computer`]. What runs the sessions there, and how it is
 //! reached, is up to whoever implements that, so none of it may be named here.
 
+mod desk;
+#[cfg(test)]
+mod fake;
+mod follow;
+mod jobs;
+#[cfg(test)]
+mod tests;
+
+pub use desk::{Desk, Waits, address, computer_of};
+pub use follow::{Computers, Follower, Following, follow};
+pub use jobs::{Job, Jobs};
+
 /// How the line to a computer is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
@@ -40,6 +52,9 @@ pub enum State {
     Rests,
     /// Its last turn failed because of this.
     Failed(String),
+    /// Its agent never says what it is at, so nobody knows when it is done. Also one that is only
+    /// starting.
+    Silent,
     /// Its program ended, because of this if that is known. It takes no more messages.
     Over(String),
 }
@@ -113,4 +128,8 @@ pub trait Computer: Send + Sync {
 
     /// All that its agent said last, after the last of its steps.
     fn said(&self, session: &str) -> anyhow::Result<String>;
+
+    /// The same as it was when its agent was told something last: the end of the turn before, if the
+    /// next one began at once. Fails if it had said nothing by then.
+    fn said_before(&self, session: &str) -> anyhow::Result<String>;
 }

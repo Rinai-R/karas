@@ -232,7 +232,7 @@ pub fn render_side_chat(p: SideChatProps<'_>) -> AnyElement {
         .is_some_and(|pane| !pane.blocked_kind.is_empty() || pane.status == "blocked");
     let working = p.pending.is_some()
         || p.pane
-            .is_some_and(|pane| pane.status == "working" || pane.status == "running");
+            .is_some_and(HerdrPane::is_working);
     if blocked {
         let on_promote = p.cb.on_promote.clone();
         rows.push(

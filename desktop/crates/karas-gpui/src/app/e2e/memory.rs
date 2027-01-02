@@ -94,7 +94,7 @@ fn work_on_a_domain_goes_to_the_worker_that_has_it_with_what_is_known() {
         assert!(said.contains("started t5") && said.contains("has shop"), "{said}");
         let task = words(&t.core.calls("terminal.run")[2]).pop().unwrap();
         assert!(task.starts_with("Build the page.") && task.contains("The shop's pages."), "{task}");
-        assert!(!task.contains("The blog's feed.") && task.contains("hc send t3 "));
+        assert!(!task.contains("The blog's feed.") && task.contains("workspace tell t3 "));
 
         // It is busy, so the next one starts beside it.
         assert!(give(&["--domain", "shop", "Paint it."]).contains("started t6"));

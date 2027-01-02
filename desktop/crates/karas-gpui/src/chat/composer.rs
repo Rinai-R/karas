@@ -15,6 +15,7 @@ use crate::chat::composer_extras::{
     render_attachment_strip, render_file_mention_popover, render_prompt_queue_strip,
     render_slash_popover,
 };
+use crate::chat::cut_off::cut_off_line;
 use crate::chat::ended::{render_ended_card, render_unsent};
 use crate::chat::model_picker::{active_effort, active_model, render_effort_menu, render_model_menu};
 use crate::chat::notes_view::{composer_notes, removed_notes};
@@ -225,6 +226,7 @@ pub(super) fn render_composer(
                 .children(todo_line)
                 .child(todo_list)
                 .children(queue_strip)
+                .children(cut_off_line(pane, p.dialing, th, lang, p.cb.on_get_back.clone()))
                 .child(p.exits.here.banner.reveal("chat-banner", |notice| {
                     let bar = notice_bar(notice, false, th, lang, p.cb.on_close_notice.clone());
                     div().key("chat-notice").pb(px(6.0)).child(bar).into_any_element()

@@ -50,7 +50,7 @@ pub enum Unreached {
 impl std::fmt::Display for Unreached {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Away => f.write_str("Karas isn't open there"),
+            Self::Away => f.write_str("it is offline, or Karas isn't open there"),
             Self::Unpaired => f.write_str("it isn't paired anymore"),
             Self::Relay(why) => why.fmt(f),
         }

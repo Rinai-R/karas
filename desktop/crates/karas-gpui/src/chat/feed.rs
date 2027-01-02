@@ -107,7 +107,7 @@ pub(super) fn render_feed(
                         cwd,
                         open_state: p.open_state,
                         expand: &p.cfg.chat.expand,
-                        live: pane_is_working(pane) || !pane.blocked_kind.is_empty(),
+                        live: pane.cut_off.is_none() && (pane_is_working(pane) || !pane.blocked_kind.is_empty()),
                         since: pane.created_ms,
                         agent_steps: p.agent_steps,
                         running: p.running_commands,
